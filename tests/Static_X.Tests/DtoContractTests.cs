@@ -32,6 +32,8 @@ public sealed class DtoContractTests
         typeof(StudentListRequest), typeof(StudentListResponse), typeof(ActivationResponse),
         typeof(DashboardResponse), typeof(DashboardStudentsResponse),
         typeof(GymListRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
+        typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),
+        typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
         typeof(InvitationListRequest), typeof(InvitationListResponse), typeof(InvitationLifecycleResponse),
         typeof(TrainerListRequest), typeof(TrainerListResponse), typeof(TrainerResponse),
@@ -108,7 +110,7 @@ public sealed class DtoContractTests
                 "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false}],\"page\":2,\"pageSize\":1,\"totalCount\":42}"),
             (new GymListRequest(), "{\"page\":1,\"pageSize\":20}"),
             (new GymListResponse([new GymResponse(2, "Example gym")], 1, 20, 1),
-                "{\"items\":[{\"id\":2,\"nombre\":\"Example gym\"}],\"page\":1,\"pageSize\":20,\"totalCount\":1}"),
+                "{\"items\":[{\"id\":2,\"nombre\":\"Example gym\",\"isEnabled\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1}"),
             (new PendingAdministratorResponse("opaque", "admin@example.invalid"),
                 "{\"accountId\":\"opaque\",\"email\":\"admin@example.invalid\"}"),
             (new PendingAdministratorListResponse([new PendingAdministratorResponse("opaque", "admin@example.invalid")], 2, 1, 3),
@@ -168,7 +170,7 @@ public sealed class DtoContractTests
             .UseSetting("Activation:KeyRingPath", ""));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(51, actions.Length);
+        Assert.Equal(54, actions.Length);
         Assert.All(actions, action => Assert.Equal(typeof(Program).Assembly, action.ControllerTypeInfo.Assembly));
         var dashboardAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(DashboardController));
         Assert.Equal(nameof(DashboardController.Get), dashboardAction.ActionName);
@@ -187,7 +189,7 @@ public sealed class DtoContractTests
         Assert.Contains(videoActions.Single(action => action.ActionName == nameof(VideoLibraryController.Upload)).Parameters,
             parameter => parameter.ParameterType == typeof(CreateVideoRequest));
         var provider = factory.Services.GetRequiredService<IModelMetadataProvider>();
-        foreach (var type in new[] { typeof(LoginRequest), typeof(ChangePasswordRequest), typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(InviteAccountRequest) })
+        foreach (var type in new[] { typeof(LoginRequest), typeof(ChangePasswordRequest), typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(InviteAccountRequest), typeof(GymSubscriptionRequest) })
         {
             Assert.Contains(actions.SelectMany(action => action.Parameters), parameter => parameter.ParameterType == type);
             var metadata = provider.GetMetadataForType(type);
@@ -256,7 +258,7 @@ public sealed class DtoContractTests
             ["StudentListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["DashboardResponse"] = ["students"],
             ["DashboardStudentsResponse"] = ["active", "activeWithoutAccount", "inactive", "total"],
-            ["GymResponse"] = ["id", "nombre"],
+            ["GymResponse"] = ["id", "isEnabled", "nombre"],
             ["GymListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["PendingAdministratorResponse"] = ["accountId", "email"],
             ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],

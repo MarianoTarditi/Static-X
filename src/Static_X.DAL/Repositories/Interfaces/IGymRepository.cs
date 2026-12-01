@@ -5,6 +5,10 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IGymRepository
 {
+    Task<GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken);
+    Task<GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken);
+    Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey,
+        Func<GymSubscriptionSnapshot, GymSubscriptionCommit> calculate, CancellationToken cancellationToken);
     Task<Gym> AddAsync(Gym gym, CancellationToken cancellationToken);
     Task<GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken);
     Task<PendingAdministratorPage?> ListPendingAdministratorsAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken);

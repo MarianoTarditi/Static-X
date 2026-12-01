@@ -584,6 +584,14 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(client, route, new { })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, activated.GymId, "admin@example.com", "AdminPassword1!")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anonymous.GetAsync("/api/students")).StatusCode);
+        Assert.False((await context.Gimnasios.AsNoTracking().SingleAsync(g => g.Id == gym)).IsEnabled);
+        Assert.Empty(await context.Set<GymSubscriptionEntry>().ToArrayAsync());
+        Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(client, $"/api/gyms/{gym}/subscription/operations",
+            new { action = "Price", key = Guid.NewGuid(), amountCents = 10000 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(client, $"/api/gyms/{gym}/subscription/operations",
+            new { action = "Enable", key = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(anonymous, "/api/account/memberships/select", new { gymId = gym })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/api/students")).StatusCode);
         Assert.Null((await context.Users.AsNoTracking().SingleAsync(u => u.Id == globalId)).GymId);
     }
@@ -634,7 +642,7 @@ public sealed partial class AccountHttpTests
         using var gyms = await client.GetAsync("/api/gyms");
         Assert.Equal(HttpStatusCode.OK, gyms.StatusCode);
         Assert.True(gyms.Headers.CacheControl?.NoStore);
-        Assert.Equal($"{{\"items\":[{{\"id\":{gym},\"nombre\":\"Test gym\"}}],\"page\":1,\"pageSize\":20,\"totalCount\":1}}", await gyms.Content.ReadAsStringAsync());
+        Assert.Equal($"{{\"items\":[{{\"id\":{gym},\"nombre\":\"Test gym\",\"isEnabled\":true}}],\"page\":1,\"pageSize\":20,\"totalCount\":1}}", await gyms.Content.ReadAsStringAsync());
         using var pending = await client.GetAsync($"/api/gyms/{gym}/administrators/pending");
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
         Assert.True(pending.Headers.CacheControl?.NoStore);
@@ -752,7 +760,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(404, (await missing.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())?.Status);
         using var gyms = await client.GetAsync("/api/gyms?page=2&pageSize=1");
         Assert.Equal(HttpStatusCode.OK, gyms.StatusCode);
-        Assert.Equal($"{{\"items\":[{{\"id\":{second},\"nombre\":\"Test gym\"}}],\"page\":2,\"pageSize\":1,\"totalCount\":2}}", await gyms.Content.ReadAsStringAsync());
+        Assert.Equal($"{{\"items\":[{{\"id\":{second},\"nombre\":\"Test gym\",\"isEnabled\":true}}],\"page\":2,\"pageSize\":1,\"totalCount\":2}}", await gyms.Content.ReadAsStringAsync());
         using var gymsBeyond = await client.GetAsync("/api/gyms?page=3&pageSize=1");
         Assert.Equal(HttpStatusCode.OK, gymsBeyond.StatusCode);
         Assert.Equal("{\"items\":[],\"page\":3,\"pageSize\":1,\"totalCount\":2}", await gymsBeyond.Content.ReadAsStringAsync());
@@ -1050,6 +1058,9 @@ public sealed partial class AccountHttpTests
 
         private sealed class FaultingGymRepository : IGymRepository
         {
+            public Task<global::DAL.Repositories.Models.GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken ct) => throw new NotSupportedException();
+            public Task<global::DAL.Repositories.Models.GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken ct) => throw new NotSupportedException();
+            public Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey, Func<global::DAL.Repositories.Models.GymSubscriptionSnapshot, global::DAL.Repositories.Models.GymSubscriptionCommit> calculate, CancellationToken ct) => throw new NotSupportedException();
             public Task<Gym> AddAsync(Gym gym, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<global::DAL.Repositories.Models.GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken) =>
                 throw new InvalidDataException("private-database-detail AspNetUsers");

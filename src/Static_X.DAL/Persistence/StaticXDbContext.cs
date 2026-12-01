@@ -25,10 +25,30 @@ namespace DAL
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
         public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
 
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            ValidateSubscriptionHistory();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            ValidateSubscriptionHistory();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        private void ValidateSubscriptionHistory()
+        {
+            ChangeTracker.DetectChanges();
+            if (ChangeTracker.Entries<GymSubscriptionEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Subscription history is immutable.");
+        }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
             PaymentConfiguration.Configure(modelBuilder);
+            GymSubscriptionConfiguration.Configure(modelBuilder);
             StudentRoutineConfiguration.Configure(modelBuilder);
             VideoLibraryConfiguration.Configure(modelBuilder);
             modelBuilder.Entity<IdentityAccount>(account =>

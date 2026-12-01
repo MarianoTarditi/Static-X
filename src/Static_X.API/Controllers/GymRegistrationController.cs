@@ -6,6 +6,7 @@ using Static_X.API.Auth;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace Static_X.API.Controllers;
 // Administra el alta de gimnasios y las invitaciones de sus administradores. Solo puede usarla un usuario con rol SuperAdmin
@@ -24,6 +25,81 @@ public sealed class GymRegistrationController : ControllerBase
         this.activation = activation;
         this.logger = logger;
         this.gyms = gyms;
+    }
+
+    [HttpGet("{gymId:int:min(1)}/administrators")]
+    [AllowWithoutPayment]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("List safe gym administrator identity and membership access state.")]
+    [ProducesResponseType<GymAdministratorListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> ListAdministrators(int gymId, [FromQuery] GymListRequest request, CancellationToken cancellationToken)
+    {
+        return await SubscriptionActionAsync(async () =>
+        {
+            var result = await gyms.ListAdministratorsAsync(gymId, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+                User.IsInRole("SuperAdmin"), request, cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }, cancellationToken);
+    }
+
+    [HttpGet("{gymId:int:min(1)}/subscription")]
+    [AllowWithoutPayment]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Read subscription status, accrued debt and a bounded ledger page in ARS cents.")]
+    [ProducesResponseType<GymSubscriptionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> GetSubscription(int gymId, [FromQuery] GymListRequest request, CancellationToken cancellationToken)
+    {
+        return await SubscriptionActionAsync(async () =>
+        {
+            var result = await gyms.GetSubscriptionAsync(gymId, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+                User.IsInRole("SuperAdmin"), request, cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }, cancellationToken);
+    }
+
+    [HttpPost("{gymId:int:min(1)}/subscription/operations")]
+    [AllowWithoutPayment]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Manually configure price, initially enable, suspend, resume or record a subscription payment.")]
+    [ProducesResponseType<GymSubscriptionEntryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> ExecuteSubscription(int gymId, GymSubscriptionRequest request, CancellationToken cancellationToken)
+    {
+        return await SubscriptionActionAsync(async () =>
+        {
+            var result = await gyms.ExecuteSubscriptionAsync(gymId, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+                User.IsInRole("SuperAdmin"), request, cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }, cancellationToken);
+    }
+
+    private async Task<IActionResult> SubscriptionActionAsync(Func<Task<IActionResult>> action, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try { return await action(); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "Invalid subscription request."); }
+        catch (InvalidOperationException) { return Problem(statusCode: 409, title: "Subscription operation conflicts with current state."); }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError("Gym subscription operation failed.");
+            return Problem(statusCode: 500, title: "Subscription operation failed.");
+        }
     }
 
     [HttpGet("{gymId:int:min(1)}/administrators/invitations")]

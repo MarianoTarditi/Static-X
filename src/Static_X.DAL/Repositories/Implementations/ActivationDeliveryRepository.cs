@@ -18,7 +18,9 @@ public sealed class ActivationDeliveryRepository : IActivationDeliveryRepository
     /// <summary>Selecciona invitaciones con rol y ámbito vigentes, exigiendo vínculo activo para cuentas Student.</summary>
     private IQueryable<ActivationInvitation> EligibleInvitations(DateTime utc) => context.ActivationInvitations.Where(i =>
         i.ExpiresAt > utc && i.RevokedAt == null && i.ConsumedAt == null &&
-        context.Gimnasios.Any(g => g.Id == i.GymId && g.IsEnabled) &&
+        context.Gimnasios.Any(g => g.Id == i.GymId && (g.IsEnabled || i.ExpectedRole == AccountRole.GymAdmin &&
+            context.Set<GymSubscription>().Any(s => s.GymId == g.Id && s.StartedAtUtc == null) &&
+            context.ProvisioningRequests.Any(r => r.GymId == g.Id && r.InitialAdminAccountId == i.AccountId))) &&
         context.GymMemberships.Any(m => m.AccountId == i.AccountId && m.GymId == i.GymId && m.Role == i.ExpectedRole &&
             !m.IsAccepted && !m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended) &&
         context.Users.Any(u => u.Id == i.AccountId && u.IsEnabled &&

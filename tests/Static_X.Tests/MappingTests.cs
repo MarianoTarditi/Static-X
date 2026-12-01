@@ -22,11 +22,13 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlyThirteenExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlyFifteenExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(13, maps.Count);
+        Assert.Equal(15, maps.Count);
+        Assert.Contains(maps, map => map.SourceType == typeof(GymAdministratorProjection) && map.DestinationType == typeof(GymAdministratorResponse));
+        Assert.Contains(maps, map => map.SourceType == typeof(GymSubscriptionEntry) && map.DestinationType == typeof(GymSubscriptionEntryResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(MembershipOption) && map.DestinationType == typeof(MembershipResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(LibraryVideo) && map.DestinationType == typeof(VideoResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(DashboardStudentCounts) && map.DestinationType == typeof(DashboardStudentsResponse));
@@ -82,6 +84,7 @@ public sealed class MappingTests
         var result = TestMapper.Instance.Map<GymResponse>(new Gym { Id = 61, Name = " Persisted gym " });
 
         Assert.Equal((61, " Persisted gym "), (result.Id, result.Nombre));
+        Assert.True(result.IsEnabled);
         Assert.All(typeof(GymResponse).GetProperties(), property => Assert.Null(property.SetMethod));
     }
 

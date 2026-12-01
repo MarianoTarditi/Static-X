@@ -472,6 +472,112 @@ namespace DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entity.GymSubscription", b =>
+                {
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MonthlyPriceCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("NextSequence")
+                        .HasColumnType("int");
+
+                    b.Property<long>("PausedTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SuspendedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("GymId");
+
+                    b.ToTable("GymSubscriptions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GymSubscriptions_Amounts", "[MonthlyPriceCents] >= 0 AND [PausedTicks] >= 0 AND [NextSequence] >= 0");
+
+                            t.HasCheckConstraint("CK_GymSubscriptions_Start", "[SuspendedAtUtc] IS NULL OR [StartedAtUtc] IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Entity.GymSubscriptionEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<long>("AmountCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime?>("PeriodEndUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("PeriodSequence")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("PeriodStartUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ReceivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RequestKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("ResultDebtCents")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("GymId", "PeriodSequence")
+                        .IsUnique()
+                        .HasFilter("[PeriodSequence] IS NOT NULL");
+
+                    b.HasIndex("GymId", "RecordedAtUtc");
+
+                    b.HasIndex("GymId", "RequestKey")
+                        .IsUnique()
+                        .HasFilter("[RequestKey] IS NOT NULL");
+
+                    b.ToTable("GymSubscriptionEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GymSubscriptionEntries_Amounts", "[AmountCents] >= 0 AND [ResultDebtCents] >= 0");
+
+                            t.HasCheckConstraint("CK_GymSubscriptionEntries_Kind", "[Kind] IN ('Charge','Payment','Price','Enable','Suspend','Resume')");
+
+                            t.HasCheckConstraint("CK_GymSubscriptionEntries_Period", "([Kind] = 'Charge' AND [PeriodSequence] IS NOT NULL AND [PeriodSequence] >= 0 AND [PeriodStartUtc] IS NOT NULL AND [PeriodEndUtc] IS NOT NULL AND [PeriodEndUtc] > [PeriodStartUtc] AND [AmountCents] > 0) OR ([Kind] <> 'Charge' AND [PeriodSequence] IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Entity.LibraryVideo", b =>
                 {
                     b.Property<Guid>("Id")
@@ -939,6 +1045,30 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("Entity.GymPassPrice", b =>
                 {
+                    b.HasOne("Entity.Gym", null)
+                        .WithMany()
+                        .HasForeignKey("GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.GymSubscription", b =>
+                {
+                    b.HasOne("Entity.Gym", null)
+                        .WithOne()
+                        .HasForeignKey("Entity.GymSubscription", "GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.GymSubscriptionEntry", b =>
+                {
+                    b.HasOne("DAL.IdentityAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Entity.Gym", null)
                         .WithMany()
                         .HasForeignKey("GymId")

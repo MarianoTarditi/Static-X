@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Persiste altas y consulta páginas de gimnasios y administradores pendientes sin modificar datos.</summary>
+/// <summary>Consulta gimnasios y administradores y confirma su contabilidad y ciclo de vida bajo el mutex transaccional.</summary>
 public sealed class GymRepository : IGymRepository
 {
     private readonly StaticXDbContext context;
@@ -14,6 +14,100 @@ public sealed class GymRepository : IGymRepository
     public GymRepository(StaticXDbContext context)
     {
         this.context = context;
+    }
+
+    /// <summary>Comprueba la autoridad global persistida sin deducirla de roles o gimnasios heredados.</summary>
+    private async Task RequirePlatformAsync(string actorId, CancellationToken ct)
+    {
+        if (!await context.Users.AsNoTracking().AnyAsync(u => u.Id == actorId && u.IsPlatformAdministrator &&
+            u.IsEnabled && u.EmailConfirmed, ct)) throw new UnauthorizedAccessException();
+    }
+
+    /// <summary>Proyecta únicamente identidad pública y estado de membresía de todos los administradores del gimnasio.</summary>
+    public async Task<GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken)
+    {
+        await RequirePlatformAsync(actorId, cancellationToken);
+        if (!await context.Gimnasios.AsNoTracking().AnyAsync(g => g.Id == gymId, cancellationToken)) return null;
+        var query = from membership in context.GymMemberships.AsNoTracking()
+                    join user in context.Users.AsNoTracking() on membership.AccountId equals user.Id
+                    where membership.GymId == gymId && membership.Role == AccountRole.GymAdmin
+                    select new { user.Id, user.Email, user.EmailConfirmed, membership.IsAccepted, membership.IsEnabled, membership.IsBlocked };
+        var count = await query.CountAsync(cancellationToken);
+        var items = await query.OrderBy(a => a.Id).Skip(offset).Take(pageSize).ToArrayAsync(cancellationToken);
+        return new GymAdministratorPage(items.Select(a => new GymAdministratorProjection(a.Id, gymId, a.Email!,
+            a.EmailConfirmed, a.IsAccepted, a.IsEnabled, a.IsBlocked)).ToArray(), count);
+    }
+
+    /// <summary>Lee el estado financiero separado de las cuotas de alumnos para un operador global válido.</summary>
+    public async Task<GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        await RequirePlatformAsync(actorId, cancellationToken);
+        var snapshot = await LoadSubscriptionAsync(gymId, false, offset, pageSize, null, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return snapshot;
+    }
+
+    /// <summary>Carga el gimnasio, su estado y hechos financieros sin inferir administradores admitidos.</summary>
+    private async Task<GymSubscriptionSnapshot?> LoadSubscriptionAsync(int gymId, bool tracking, int offset, int pageSize, Guid? requestKey, CancellationToken ct)
+    {
+        var gyms = tracking ? context.Gimnasios : context.Gimnasios.AsNoTracking();
+        var gym = await gyms.SingleOrDefaultAsync(g => g.Id == gymId, ct);
+        if (gym is null) return null;
+        var states = tracking ? context.Set<GymSubscription>() : context.Set<GymSubscription>().AsNoTracking();
+        var state = await states.SingleOrDefaultAsync(s => s.GymId == gymId, ct) ?? new GymSubscription { GymId = gymId };
+        var facts = context.Set<GymSubscriptionEntry>().AsNoTracking().Where(e => e.GymId == gymId);
+        var chargeTotal = await facts.Where(e => e.Kind == "Charge").SumAsync(e => (long?)e.AmountCents, ct) ?? 0;
+        var paymentTotal = await facts.Where(e => e.Kind == "Payment").SumAsync(e => (long?)e.AmountCents, ct) ?? 0;
+        var count = await facts.CountAsync(ct);
+        var lastRecorded = await facts.MaxAsync(e => (DateTime?)e.RecordedAtUtc, ct);
+        var selected = requestKey.HasValue ? facts.Where(e => e.RequestKey == requestKey) : facts;
+        var entries = await selected.OrderBy(e => e.RecordedAtUtc).ThenBy(e => e.PeriodSequence).ThenBy(e => e.Id)
+            .Skip(offset).Take(pageSize).ToArrayAsync(ct);
+        var admitted = await context.GymMemberships.AsNoTracking().AnyAsync(m => m.GymId == gymId &&
+            m.Role == AccountRole.GymAdmin && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended &&
+            context.Users.Any(u => u.Id == m.AccountId && u.IsEnabled && u.EmailConfirmed && u.PasswordHash != null), ct);
+        return new GymSubscriptionSnapshot(gym, state, entries, admitted, chargeTotal, paymentTotal, count, lastRecorded);
+    }
+
+    /// <summary>Calcula y confirma hechos bajo el mutex del gimnasio con revocación exclusiva de sus membresías.</summary>
+    public async Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey,
+        Func<GymSubscriptionSnapshot, GymSubscriptionCommit> calculate, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            await RequirePlatformAsync(actorId, cancellationToken);
+            if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1) return null;
+            foreach (var tracked in context.ChangeTracker.Entries().Where(e =>
+                e.Entity is Gym gym && gym.Id == gymId || e.Entity is GymSubscription state && state.GymId == gymId ||
+                e.Entity is GymMembership membership && membership.GymId == gymId).ToArray())
+                await tracked.ReloadAsync(cancellationToken);
+            var snapshot = await LoadSubscriptionAsync(gymId, true, 0, 1, requestKey, cancellationToken);
+            if (snapshot is null) return null;
+            var plan = calculate(snapshot);
+            if (plan.Entries.Count != 0)
+            {
+                if (context.Entry(snapshot.Subscription).State == EntityState.Detached)
+                    context.Add(snapshot.Subscription);
+                snapshot.Subscription.Revision = Guid.NewGuid();
+                context.AddRange(plan.Entries);
+                if (plan.RevokeMemberships)
+                {
+                    var memberships = await context.GymMemberships.Where(m => m.GymId == gymId).ToArrayAsync(cancellationToken);
+                    foreach (var membership in memberships) membership.Revision = Guid.NewGuid();
+                }
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return plan.Result;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     /// <summary>Agrega el gimnasio al contexto, guarda los cambios y devuelve la entidad persistida.</summary>

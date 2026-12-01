@@ -1,0 +1,50 @@
+@baseUrl = https://localhost:7226
+@gymId = 1
+@csrfToken = replace-with-current-token
+
+### Requires an authenticated persisted platform administrator cookie.
+GET {{baseUrl}}/api/gyms?page=1&pageSize=20
+
+### Safe administrator membership projection
+GET {{baseUrl}}/api/gyms/{{gymId}}/administrators?page=1&pageSize=20
+
+### Current debt and persisted ledger (not Student payments)
+GET {{baseUrl}}/api/gyms/{{gymId}}/subscription?page=1&pageSize=20
+
+### Configure prospective monthly price: ARS 2,500.00
+POST {{baseUrl}}/api/gyms/{{gymId}}/subscription/operations
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{"action":"Price","key":"194e4cc1-4bce-4d6a-ab21-2977b32a9167","amountCents":250000}
+
+### First enablement requires admitted GymAdmin and configured price
+POST {{baseUrl}}/api/gyms/{{gymId}}/subscription/operations
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{"action":"Enable","key":"16f768c8-d3b8-4a65-ab43-1eebdd16bc80"}
+
+### Explicit suspend (no automatic suspension on debt)
+POST {{baseUrl}}/api/gyms/{{gymId}}/subscription/operations
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{"action":"Suspend","key":"63736241-092e-4e1a-88e4-d404d32ee7aa"}
+
+### Resume conserving remaining active time
+POST {{baseUrl}}/api/gyms/{{gymId}}/subscription/operations
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{"action":"Resume","key":"78495cdf-cf6d-42d8-9ec1-c103d22f6e88"}
+
+### Partial manual payment; replay exact key/input returns original receipt
+POST {{baseUrl}}/api/gyms/{{gymId}}/subscription/operations
+X-CSRF-TOKEN: {{csrfToken}}
+Content-Type: application/json
+
+{"action":"Payment","key":"edb7164c-2528-4e1e-98f5-64c9b29d7e75","amountCents":100000,"receivedAt":"2026-11-28T12:00:00Z"}
+
+### Missing gym returns 404; changed key payload returns 409; missing CSRF returns 400
+GET {{baseUrl}}/api/gyms/2147483647/subscription

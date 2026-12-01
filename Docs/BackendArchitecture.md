@@ -24,6 +24,16 @@ HTTP additions remain in existing owners: `GET /api/account/memberships`, `POST 
 
 **Do not apply the migration or reset a database as part of T1 verification.** Obtain independent review and explicit deployment authorization first; populated databases require a separately authorized reset or reviewed transition. Offline SQL tests prove refusal guards/model compatibility and operation ordering, not execution against SQL Server. No live host or external transport is used for verification. See [the deployment boundary](ActivationOperations.md#unified-identity-preparation-not-a-deployment-release).
 
+## Gym lifecycle and subscriptions (T2)
+
+T2 now extends existing gym controller/service/repository owners with platform-only safe administrator queries and manual subscriptions. Follow [GymSubscriptions.md](GymSubscriptions.md) for HTTP, ARS-cent accounting, UTC anniversaries, prospective snapshots, partial payments/idempotency, pauses and deployment gates. This supersedes the earlier table's statement that T2 has no implementation; T3 frontend and independent T4 review remain separate.
+
+Entity owns `GymSubscription`, `GymSubscriptionEntry` and `GymAdministratorProjection`; BLL owns necessary gym DTOs, `GymSubscriptionCalendar` and existing `GymProfile` response maps; DAL owns entity-based snapshots/commit results and `GymSubscriptionConfiguration`. `GymService` calculates over fresh snapshots inside `GymRepository`'s gym-mutex transaction. No additional service/repository owner, layer or DAL-to-BLL dependency is introduced. Charges/payments/state/audit commit atomically; consistent reads may derive debt without inventing public ledger IDs. Student accounting is unchanged.
+
+Provisioning creates disabled nonbillable gyms. Only exact provisioning-bound first GymAdmin onboarding bypasses pending gym denial. First enablement requires admitted administrator/price and starts billing now. Suspend revokes only the gym's membership revisions; resume conserves time without reviving cookies, altering eligibility/person stamps or forgiving debt. No automatic debt suspension. New concrete global actions retain action-scoped coverage exemptions and CSRF/no-store protections.
+
+Unapplied `20261128170435_AddGymSubscriptions` refuses existing gyms before DDL instead of grandfathering enabled defaults/fabricating history; Down refuses subscription state/history. T1 draft and historical migrations remain unchanged. Offline checks do not prove SQL Server concurrency or authorize schema application/reset.
+
 ## Quick verification
 
 ```powershell

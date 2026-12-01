@@ -56,9 +56,11 @@ public sealed class ActivationRepository : IActivationRepository
     private readonly StaticXDbContext context;
     private readonly UserManager<IdentityAccount> users;
 
-    /// <summary>Limita la admisión de invitaciones al gimnasio habilitado correspondiente.</summary>
+    /// <summary>Permite únicamente la primera admisión administrativa documentada en un gimnasio todavía pendiente.</summary>
     private IQueryable<Gym> AdmissionGyms(ActivationInvitation invitation) => context.Gimnasios.Where(g => g.Id == invitation.GymId &&
-        g.IsEnabled);
+        (g.IsEnabled || invitation.ExpectedRole == AccountRole.GymAdmin &&
+            context.Set<GymSubscription>().Any(s => s.GymId == g.Id && s.StartedAtUtc == null) &&
+            context.ProvisioningRequests.Any(r => r.GymId == g.Id && r.InitialAdminAccountId == invitation.AccountId)));
 
     /// <summary>Recibe el contexto transaccional y el administrador de cuentas Identity.</summary>
     public ActivationRepository(StaticXDbContext context, UserManager<IdentityAccount> users)
@@ -273,7 +275,7 @@ public sealed class ActivationRepository : IActivationRepository
             return await VerifyExistingAsync(existing, gymName, email, cancellationToken);
         }
 
-        var gym = new Gym { Name = gymName };
+        var gym = new Gym { Name = gymName, IsEnabled = false };
         context.Gimnasios.Add(gym);
         await context.SaveChangesAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gym.Id, cancellationToken) != 1)
@@ -295,6 +297,7 @@ public sealed class ActivationRepository : IActivationRepository
         var id = accountToCreate.Id;
         context.GymMemberships.Add(new GymMembership { AccountId = id, GymId = gym.Id, Role = AccountRole.GymAdmin });
         context.ProvisioningRequests.Add(new GymProvisioningRecord { IdempotencyKey = key, GymId = gym.Id, InitialAdminAccountId = id });
+        context.Add(new GymSubscription { GymId = gym.Id });
         context.ActivationInvitations.Add(new ActivationInvitation
         {
             Id = invitationId,

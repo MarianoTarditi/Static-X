@@ -1,5 +1,9 @@
 # Operate global administration and gym activation safely
 
+## Pending gym onboarding and explicit operational enablement
+
+T2 provisioning now creates disabled, nonbillable gyms. The exact provisioning-bound first GymAdmin may receive/activate/accept onboarding before enablement, without permitting tenant invitations or suspended-gym admission. Existing-person acceptance remains authenticated and never changes credentials. Platform administrators must configure a positive monthly ARS-cent price and explicitly enable after administrator admission. Admission/provisioning/delivery alone never starts billing. See [GymSubscriptions.md](GymSubscriptions.md) for safe administrator queries, accounting/lifecycle operations, CSRF/idempotency, pause revocation and the new unapplied migration's refusal of existing gyms. Historical enabled defaults do not authorize manufactured billing history. Student payments and person-wide recovery remain unchanged.
+
 <a id="unified-identity-preparation-not-a-deployment-release"></a>
 
 ## Unified identity runtime: deployment gates
