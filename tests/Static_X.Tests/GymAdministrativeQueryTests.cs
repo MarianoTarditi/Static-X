@@ -64,8 +64,12 @@ public sealed class GymAdministrativeQueryTests
         db.Context.Gimnasios.AddRange(new Gym { Id = 1, Name = "Selected" }, new Gym { Id = 2, Name = "Other" });
         var account = new IdentityAccount
         {
-            Id = "opaque-account", UserName = "opaque-account", Email = "admin@example.invalid",
-            NormalizedEmail = "ADMIN@EXAMPLE.INVALID", GymId = 1, Role = AccountRole.GymAdmin,
+            Id = "opaque-account",
+            UserName = "opaque-account",
+            Email = "admin@example.invalid",
+            NormalizedEmail = "ADMIN@EXAMPLE.INVALID",
+            GymId = 1,
+            Role = AccountRole.GymAdmin,
             EmailConfirmed = scenario == "confirmed",
             PasswordHash = scenario == "password" ? "private-password-hash" : scenario == "empty-password" ? "" : null
         };
@@ -74,18 +78,33 @@ public sealed class GymAdministrativeQueryTests
         if (scenario == "global") { account.Role = AccountRole.SuperAdmin; account.GymId = null; }
         if (scenario == "other-gym") account.GymId = 2;
         db.Context.Users.Add(account);
+        if (account.GymId is int memberGym)
+            db.Context.GymMemberships.Add(new GymMembership { AccountId = account.Id, GymId = memberGym, Role = account.Role });
         if (scenario == "wrong-provision-account")
-            db.Context.Users.Add(new IdentityAccount { Id = "other-account", UserName = "other-account", GymId = 1,
-                Role = AccountRole.Trainer, Email = "other@example.invalid", NormalizedEmail = "OTHER@EXAMPLE.INVALID" });
+            db.Context.Users.Add(new IdentityAccount
+            {
+                Id = "other-account",
+                UserName = "other-account",
+                GymId = 1,
+                Role = AccountRole.Trainer,
+                Email = "other@example.invalid",
+                NormalizedEmail = "OTHER@EXAMPLE.INVALID"
+            });
         if (scenario != "no-provision")
             db.Context.ProvisioningRequests.Add(new GymProvisioningRecord
-            { IdempotencyKey = "request", GymId = scenario == "wrong-provision-gym" ? 2 : 1,
-                InitialAdminAccountId = scenario == "wrong-provision-account" ? "other-account" : account.Id });
+            {
+                IdempotencyKey = "request",
+                GymId = scenario == "wrong-provision-gym" ? 2 : 1,
+                InitialAdminAccountId = scenario == "wrong-provision-account" ? "other-account" : account.Id
+            });
         if (scenario != "missing-invitation")
         {
             var invitation = new ActivationInvitation
             {
-                Id = Guid.NewGuid(), GymId = 1, AccountId = account.Id, TokenHash = "private-token-hash",
+                Id = Guid.NewGuid(),
+                GymId = 1,
+                AccountId = account.Id,
+                TokenHash = "private-token-hash",
                 ExpiresAt = scenario == "expired" ? new DateTime(2020, 1, 1) : new DateTime(2099, 1, 1),
                 RevokedAt = scenario == "revoked" ? new DateTime(2020, 1, 1) : null,
                 ConsumedAt = scenario == "consumed" ? new DateTime(2020, 1, 1) : null
@@ -93,8 +112,11 @@ public sealed class GymAdministrativeQueryTests
             db.Context.ActivationInvitations.Add(invitation);
             db.Context.ActivationOutbox.Add(new ActivationOutbox
             {
-                Id = Guid.NewGuid(), InvitationId = invitation.Id, ProtectedToken = "private-protected-token",
-                CreatedAt = new DateTime(2020, 1, 1), SentAt = scenario == "sent" ? new DateTime(2020, 1, 1) : null
+                Id = Guid.NewGuid(),
+                InvitationId = invitation.Id,
+                ProtectedToken = "private-protected-token",
+                CreatedAt = new DateTime(2020, 1, 1),
+                SentAt = scenario == "sent" ? new DateTime(2020, 1, 1) : null
             });
         }
         await db.Context.SaveChangesAsync();

@@ -4,6 +4,8 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IActivationRepository
 {
+    Task<Account?> AcceptMembershipAsync(string accountId, string securityStamp, string tokenHash, DateTimeOffset now,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
     // Fail closed for older implementations; lifecycle support must be implemented explicitly.
     Task<DAL.Repositories.Models.InvitationLifecyclePage> ListInvitationsAsync(int gymId, AccountRole role, int offset, int pageSize,
         CancellationToken cancellationToken) => throw new NotSupportedException();

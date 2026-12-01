@@ -1,4 +1,5 @@
 using System.Net;
+using BLL.DTOs.Accounts;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BLL.DTOs.Activations;
@@ -38,7 +39,7 @@ public sealed partial class AccountHttpTests
         var items = body.GetProperty("items").EnumerateArray().ToArray();
         Assert.Equal(new[] { "a-pending", "b-disabled" }, items.Select(i => i.GetProperty("accountId").GetString()));
         Assert.All(items, i => Assert.Equal(new[] { "accountId", "email", "isEnabled", "emailConfirmed" }, i.EnumerateObject().Select(p => p.Name)));
-        Assert.True(items[0].GetProperty("isEnabled").GetBoolean());
+        Assert.False(items[0].GetProperty("isEnabled").GetBoolean());
         Assert.False(items[0].GetProperty("emailConfirmed").GetBoolean());
         Assert.False(items[1].GetProperty("isEnabled").GetBoolean());
         Assert.Equal("a-pending@example.invalid", items[0].GetProperty("email").GetString());
@@ -194,7 +195,7 @@ public sealed partial class AccountHttpTests
     }
 
     [Fact]
-    public async Task Trainers_DisableRevokesAllCookiesAndRecovery_ReactivationRequiresFreshLogin()
+    public async Task Trainers_DisableRevokesSelectedCookiesButPreservesPersonRecoveryAndOtherPeople()
     {
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
@@ -229,8 +230,8 @@ public sealed partial class AccountHttpTests
         foreach (var session in new[] { current, copied }) Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await actor.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await app.LoginAsync(anonymous, gym, original.Email!, "CorrectPassword1!")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(anonymous, "/api/account/reset-password", new { token = recovery, newPassword = "NewPassword2!" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, null, original.Email!, "CorrectPassword1!")).StatusCode);
+        Assert.Null((await anonymous.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
         Assert.Equal(HttpStatusCode.Accepted, (await app.PostAsync(anonymous, "/api/account/forgot-password", new { email = original.Email, gymId = gym })).StatusCode);
         string rotated;
         string concurrency;
@@ -240,11 +241,11 @@ public sealed partial class AccountHttpTests
             var user = await db.Users.SingleAsync(u => u.Id == original.Id);
             rotated = user.SecurityStamp!;
             concurrency = user.ConcurrencyStamp!;
-            Assert.NotEqual(original.SecurityStamp, rotated);
-            Assert.NotEqual(original.ConcurrencyStamp, concurrency);
-            Assert.False(user.IsEnabled);
-            Assert.False(await scope.ServiceProvider.GetRequiredService<IAccountRepository>().ChangePasswordAsync(gym, user.Id, "CorrectPassword1!", "NewPassword2!", default));
-            Assert.Null(await scope.ServiceProvider.GetRequiredService<IAccountRepository>().LeaseDueAsync(DateTimeOffset.UtcNow, default));
+            Assert.Equal(original.SecurityStamp, rotated);
+            Assert.Equal(original.ConcurrencyStamp, concurrency);
+            Assert.True(user.IsEnabled);
+            Assert.True(await scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>().CheckPasswordAsync(user, "CorrectPassword1!"));
+            Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IAccountRepository>().LeaseDueAsync(DateTimeOffset.UtcNow, default));
         }
         using var repeat = await TrainerPatchAsync(actor, original.Id, "deactivate");
         Assert.Equal(HttpStatusCode.NoContent, repeat.StatusCode);
@@ -260,16 +261,16 @@ public sealed partial class AccountHttpTests
         using var repeatEnabled = await TrainerPatchAsync(actor, original.Id, "reactivate");
         Assert.Equal(HttpStatusCode.NoContent, repeatEnabled.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await copied.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(anonymous, "/api/account/reset-password", new { token = recovery, newPassword = "NewPassword2!" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.PostAsync(anonymous, "/api/account/reset-password", new { token = recovery, newPassword = "NewPassword2!" })).StatusCode);
         using (var scope = app.Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
             var user = await db.Users.SingleAsync(u => u.Id == original.Id);
             Assert.True(user.IsEnabled);
             Assert.False(user.StudentAccessSuspended);
-            Assert.Equal(rotated, user.SecurityStamp);
+            Assert.NotEqual(rotated, user.SecurityStamp);
             Assert.NotEqual(concurrency, user.ConcurrencyStamp);
-            Assert.True(original.PasswordHash == user.PasswordHash, "State transitions preserve the password hash.");
+            Assert.True(original.PasswordHash != user.PasswordHash, "The still-valid person recovery token must change the password independently of membership transitions.");
             Assert.Equal((original.Email, original.EmailConfirmed, original.GymId, original.Role, original.LockoutEnd, original.AccessFailedCount),
                 (user.Email, user.EmailConfirmed, user.GymId, user.Role, user.LockoutEnd, user.AccessFailedCount));
             Assert.Equal(student, (await db.Alumnos.SingleAsync()).Id);
@@ -278,7 +279,7 @@ public sealed partial class AccountHttpTests
             Assert.Empty(await db.ActivationInvitations.ToListAsync());
             Assert.Single(await db.PasswordRecoveryOutbox.ToListAsync());
         }
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, gym, original.Email!, "CorrectPassword1!")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, null, original.Email!, "NewPassword2!")).StatusCode);
     }
 
     [Fact]
@@ -340,12 +341,18 @@ public sealed partial class AccountHttpTests
         Assert.Contains(results[0].StatusCode, new[] { HttpStatusCode.OK, operation == "activate" ? HttpStatusCode.BadRequest : HttpStatusCode.Conflict });
         using var verify = app.Factory.Services.CreateScope();
         var user = await verify.ServiceProvider.GetRequiredService<StaticXDbContext>().Users.SingleAsync(u => u.Id == id);
-        Assert.False(user.IsEnabled);
+        Assert.True(user.IsEnabled);
+        var membership = await verify.ServiceProvider.GetRequiredService<StaticXDbContext>().GymMemberships.SingleAsync(m => m.AccountId == id && m.GymId == gym);
+        Assert.True(membership.IsBlocked);
+        Assert.False(membership.IsEnabled);
         Assert.False(user.StudentAccessSuspended);
         if (operation == "activate") Assert.Equal(results[0].IsSuccessStatusCode, user.EmailConfirmed);
         else Assert.Null(user.PasswordHash);
         using var anonymous = app.Client();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await app.LoginAsync(anonymous, gym, "pending@example.invalid", "CorrectPassword1!")).StatusCode);
+        var loginStatus = (await app.LoginAsync(anonymous, null, "pending@example.invalid", "CorrectPassword1!")).StatusCode;
+        Assert.Equal(user.EmailConfirmed ? HttpStatusCode.OK : HttpStatusCode.Unauthorized, loginStatus);
+        if (user.EmailConfirmed)
+            Assert.Null((await anonymous.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
         foreach (var result in results) result.Dispose();
     }
 
@@ -372,10 +379,30 @@ public sealed partial class AccountHttpTests
     {
         using var scope = app.Factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>();
-        var account = new IdentityAccount { Id = id, UserName = id.Length <= 256 ? id : "long-id-user", GymId = gym, Role = AccountRole.Trainer,
-            Email = id.Length <= 64 ? id + "@example.invalid" : "long-id@example.invalid", IsEnabled = enabled, EmailConfirmed = confirmed, LockoutEnabled = true };
+        var account = new IdentityAccount
+        {
+            Id = id,
+            UserName = id.Length <= 256 ? id : "long-id-user",
+            GymId = gym,
+            Role = AccountRole.Trainer,
+            Email = id.Length <= 64 ? id + "@example.invalid" : "long-id@example.invalid",
+            IsEnabled = enabled,
+            EmailConfirmed = confirmed,
+            LockoutEnabled = true
+        };
         var result = confirmed ? await users.CreateAsync(account, "CorrectPassword1!") : await users.CreateAsync(account);
         Assert.True(result.Succeeded);
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        db.GymMemberships.Add(new GymMembership
+        {
+            AccountId = account.Id,
+            GymId = gym,
+            Role = AccountRole.Trainer,
+            IsEnabled = enabled && account.PasswordHash != null,
+            IsAccepted = account.PasswordHash != null,
+            IsBlocked = !enabled
+        });
+        await db.SaveChangesAsync();
     }
 
     private static async Task<HttpResponseMessage> TrainerPatchAsync(HttpClient actor, string id, string action)

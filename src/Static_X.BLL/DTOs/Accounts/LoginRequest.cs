@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace BLL.DTOs.Accounts;
 
-/// <summary>Credentials for an existing gym account, or a global account when gym is omitted.</summary>
+/// <summary>Global person credentials; the optional legacy gym field never selects authority.</summary>
 public sealed class LoginRequest
 {
     [Range(1, int.MaxValue)] public int? GymId { get; init; }

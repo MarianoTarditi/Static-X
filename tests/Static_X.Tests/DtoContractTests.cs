@@ -26,6 +26,7 @@ public sealed class DtoContractTests
     [
         typeof(LoginRequest), typeof(AccountResponse), typeof(CsrfResponse), typeof(ChangePasswordRequest),
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
+        typeof(MembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentResponse),
         typeof(CreateAccountRequest), typeof(ProvisionGymRequest), typeof(CreateGymRequest), typeof(GymResponse),
         typeof(StudentListRequest), typeof(StudentListResponse), typeof(ActivationResponse),
@@ -76,7 +77,7 @@ public sealed class DtoContractTests
             (new LoginRequest { GymId = 7, Email = "member@example.com", Password = "example" },
                 "{\"gymId\":7,\"email\":\"member@example.com\",\"password\":\"example\"}"),
             (new AccountResponse(Id: "account-1", GymId: 7, Email: "member@example.com", Role: AccountRole.GymAdmin),
-                "{\"id\":\"account-1\",\"gymId\":7,\"email\":\"member@example.com\",\"role\":1}"),
+                "{\"id\":\"account-1\",\"gymId\":7,\"email\":\"member@example.com\",\"role\":1,\"isPlatformAdministrator\":false,\"membershipRevision\":null}"),
             (new CsrfResponse("request-token"), "{\"token\":\"request-token\"}"),
             (new DashboardStudentsResponse(42, 36, 6, 12), "{\"total\":42,\"active\":36,\"inactive\":6,\"activeWithoutAccount\":12}"),
             (new DashboardResponse(new DashboardStudentsResponse(42, 36, 6, 12)),
@@ -151,7 +152,7 @@ public sealed class DtoContractTests
         var global = JsonSerializer.Deserialize<LoginRequest>("{\"email\":\"global@example.com\",\"password\":\"example\"}", options)!;
         Assert.Null(global.GymId);
         Assert.Empty(InvalidMembers(global));
-        Assert.Equal("{\"id\":\"global\",\"gymId\":null,\"email\":\"global@example.com\",\"role\":4}",
+        Assert.Equal("{\"id\":\"global\",\"gymId\":null,\"email\":\"global@example.com\",\"role\":4,\"isPlatformAdministrator\":false,\"membershipRevision\":null}",
             JsonSerializer.Serialize(new AccountResponse("global", null, "global@example.com", AccountRole.SuperAdmin), options));
         Assert.Equal(new[] { "Password", "Token" }, InvalidMembers(new ActivateAccountRequest { Token = " ", Password = "" }));
         Assert.Empty(InvalidMembers(new ActivateAccountRequest { Token = "token", Password = "example" }));
@@ -167,7 +168,7 @@ public sealed class DtoContractTests
             .UseSetting("Activation:KeyRingPath", ""));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(48, actions.Length);
+        Assert.Equal(51, actions.Length);
         Assert.All(actions, action => Assert.Equal(typeof(Program).Assembly, action.ControllerTypeInfo.Assembly));
         var dashboardAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(DashboardController));
         Assert.Equal(nameof(DashboardController.Get), dashboardAction.ActionName);
@@ -244,7 +245,7 @@ public sealed class DtoContractTests
             ["ForgotPasswordRequest"] = ["email", "gymId"],
             ["ForgotPasswordResponse"] = ["message"],
             ["ResetPasswordRequest"] = ["newPassword", "token"],
-            ["AccountResponse"] = ["email", "gymId", "id", "role"],
+            ["AccountResponse"] = ["email", "gymId", "id", "isPlatformAdministrator", "membershipRevision", "role"],
             ["ActivateAccountRequest"] = ["password", "token"],
             ["InviteAccountRequest"] = ["email", "key", "role", "studentId"],
             ["AccountInvitationResponse"] = ["accountId"],

@@ -18,13 +18,17 @@ public sealed class ActivationDeliveryRepository : IActivationDeliveryRepository
     /// <summary>Selecciona invitaciones con rol y ámbito vigentes, exigiendo vínculo activo para cuentas Student.</summary>
     private IQueryable<ActivationInvitation> EligibleInvitations(DateTime utc) => context.ActivationInvitations.Where(i =>
         i.ExpiresAt > utc && i.RevokedAt == null && i.ConsumedAt == null &&
-        context.Users.Any(u => u.Id == i.AccountId && u.GymId == i.GymId && u.IsEnabled &&
-            u.Role == i.ExpectedRole && !u.EmailConfirmed && u.PasswordHash == null &&
+        context.Gimnasios.Any(g => g.Id == i.GymId && g.IsEnabled) &&
+        context.GymMemberships.Any(m => m.AccountId == i.AccountId && m.GymId == i.GymId && m.Role == i.ExpectedRole &&
+            !m.IsAccepted && !m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended) &&
+        context.Users.Any(u => u.Id == i.AccountId && u.IsEnabled &&
+            (i.RequiresOwnershipAcceptance ? u.EmailConfirmed && u.PasswordHash != null : !u.EmailConfirmed && u.PasswordHash == null) &&
             (i.ExpectedRole == AccountRole.GymAdmin ||
                 context.TenantInvitationRequests.Any(r => r.GymId == i.GymId && r.AccountId == u.Id &&
                     r.Role == i.ExpectedRole && r.NormalizedEmail == u.NormalizedEmail &&
                     (r.Role == AccountRole.Trainer || r.Role == AccountRole.Student &&
-                        context.Alumnos.Any(s => s.Id == r.StudentId && s.GymId == i.GymId && s.IsActive && s.AccountId == u.Id))))));
+                        context.Alumnos.Any(s => s.Id == r.StudentId && s.GymId == i.GymId && s.IsActive &&
+                            (i.RequiresOwnershipAcceptance ? s.AccountId == null : s.AccountId == u.Id)))))));
 
     /// <summary>Descarta tokens de invitaciones terminadas e intenta reservar durante cinco minutos un envío pendiente y vigente.</summary>
     public async Task<ActivationDelivery?> LeaseDueAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -40,14 +44,14 @@ public sealed class ActivationDeliveryRepository : IActivationDeliveryRepository
         for (var attempt = 0; attempt < 8; attempt++)
         {
             var candidate = await (from o in context.ActivationOutbox.AsNoTracking()
-                join i in EligibleInvitations(utc).AsNoTracking() on o.InvitationId equals i.Id
-                join u in context.Users.AsNoTracking() on i.AccountId equals u.Id
-                where o.SentAt == null && o.ProtectedToken != string.Empty && o.NextAttemptAt <= utc &&
-                    (o.LeaseExpiresAt == null || o.LeaseExpiresAt <= utc) &&
-                    i.ExpiresAt > utc && i.RevokedAt == null && i.ConsumedAt == null &&
-                    u.GymId == i.GymId && !u.EmailConfirmed && u.PasswordHash == null
-                orderby o.NextAttemptAt, o.Id
-                select new { o.Id, o.InvitationId }).FirstOrDefaultAsync(cancellationToken);
+                                   join i in EligibleInvitations(utc).AsNoTracking() on o.InvitationId equals i.Id
+                                   join u in context.Users.AsNoTracking() on i.AccountId equals u.Id
+                                   where o.SentAt == null && o.ProtectedToken != string.Empty && o.NextAttemptAt <= utc &&
+                                       (o.LeaseExpiresAt == null || o.LeaseExpiresAt <= utc) &&
+                                       i.ExpiresAt > utc && i.RevokedAt == null && i.ConsumedAt == null &&
+                                       u.IsEnabled
+                                   orderby o.NextAttemptAt, o.Id
+                                   select new { o.Id, o.InvitationId }).FirstOrDefaultAsync(cancellationToken);
             if (candidate is null) return null;
             var owner = Guid.NewGuid();
             var claimed = await context.ActivationOutbox.Where(o => o.Id == candidate.Id &&
@@ -58,10 +62,10 @@ public sealed class ActivationDeliveryRepository : IActivationDeliveryRepository
                     .SetProperty(o => o.LeaseExpiresAt, utc.AddMinutes(5)), cancellationToken);
             if (claimed != 1) continue;
             return await (from o in context.ActivationOutbox.AsNoTracking()
-                join i in EligibleInvitations(utc).AsNoTracking() on o.InvitationId equals i.Id
-                join u in context.Users.AsNoTracking() on i.AccountId equals u.Id
-                where o.Id == candidate.Id && o.LeaseOwner == owner && u.GymId == i.GymId
-                select new ActivationDelivery(o.Id, i.Id, owner, u.Email!, o.ProtectedToken))
+                          join i in EligibleInvitations(utc).AsNoTracking() on o.InvitationId equals i.Id
+                          join u in context.Users.AsNoTracking() on i.AccountId equals u.Id
+                          where o.Id == candidate.Id && o.LeaseOwner == owner
+                          select new ActivationDelivery(o.Id, i.Id, owner, u.Email!, o.ProtectedToken))
                 .SingleOrDefaultAsync(cancellationToken);
         }
         return null;

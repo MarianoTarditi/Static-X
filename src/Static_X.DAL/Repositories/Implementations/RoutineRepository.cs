@@ -36,15 +36,17 @@ public sealed class RoutineRepository : IRoutineRepository
             .AsNoTracking().AsSingleQuery().SingleOrDefaultAsync(cancellationToken);
     }
 
-    /// <summary>Verifica el entrenador y la revisión bajo el bloqueo del gimnasio y guarda la publicación atómicamente.</summary>
+    /// <summary>Verifica el acceso vigente del gimnasio, el entrenador y la revisión antes de publicar bajo bloqueo.</summary>
     public async Task<RoutineWriteResult> PublishAsync(int gymId, string trainerId, StudentRoutine publication,
         Guid? expectedRevision, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
 
-        if (!await context.Users.AnyAsync(u => u.Id == trainerId && u.GymId == gymId &&
-                u.Role == AccountRole.Trainer && u.IsEnabled, cancellationToken))
+        if (!await context.GymMemberships.AnyAsync(m => m.AccountId == trainerId && m.GymId == gymId && m.Role == AccountRole.Trainer &&
+                m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended &&
+                context.Users.Any(u => u.Id == trainerId && u.IsEnabled && u.EmailConfirmed) &&
+                context.Gimnasios.Any(g => g.Id == gymId && g.IsEnabled), cancellationToken))
             return new RoutineWriteResult(RoutineWriteOutcome.Forbidden);
 
         var studentId = publication.StudentId;

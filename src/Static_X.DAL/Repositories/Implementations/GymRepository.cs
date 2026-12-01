@@ -39,12 +39,15 @@ public sealed class GymRepository : IGymRepository
     {
         if (!await context.Gimnasios.AsNoTracking().AnyAsync(g => g.Id == gymId, cancellationToken))
             return null;
-        var pending = context.Users.AsNoTracking().Where(u => u.GymId == gymId &&
-            u.Role == AccountRole.GymAdmin && u.IsEnabled && !u.EmailConfirmed && u.PasswordHash == null &&
+        var pending = context.Users.AsNoTracking().Where(u => u.IsEnabled &&
+            (!u.EmailConfirmed && u.PasswordHash == null || u.EmailConfirmed && u.PasswordHash != null &&
+                context.ActivationInvitations.Any(i => i.AccountId == u.Id && i.GymId == gymId && i.ExpectedRole == AccountRole.GymAdmin && i.RequiresOwnershipAcceptance)) &&
+            context.GymMemberships.Any(m => m.AccountId == u.Id && m.GymId == gymId && m.Role == AccountRole.GymAdmin &&
+                !m.IsAccepted && !m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended) &&
             context.ProvisioningRequests.Any(r => r.GymId == gymId && r.InitialAdminAccountId == u.Id));
         var count = await pending.CountAsync(cancellationToken);
         var items = await pending.OrderBy(u => u.Id).Skip(offset).Take(pageSize)
-            .Select(u => new Account(u.Id, u.GymId, u.Email!, u.Role)).ToArrayAsync(cancellationToken);
+            .Select(u => new Account(u.Id, gymId, u.Email!, AccountRole.GymAdmin)).ToArrayAsync(cancellationToken);
         return new PendingAdministratorPage(items, count);
     }
 }

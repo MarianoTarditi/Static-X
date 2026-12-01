@@ -23,6 +23,7 @@ namespace DAL
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<GymPassPrice> GymPassPrices => Set<GymPassPrice>();
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
+        public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -35,22 +36,38 @@ namespace DAL
                 account.Property(a => a.Email).IsRequired();
                 account.Property(a => a.NormalizedEmail).IsRequired();
                 account.Property(a => a.IsEnabled).HasDefaultValue(true);
-                account.ToTable("AspNetUsers", table => table.HasCheckConstraint("CK_AspNetUsers_StudentSuspension",
-                    "[StudentAccessSuspended] = 0 OR ([IsEnabled] = 0 AND [Role] = 'Student')"));
                 account.Property(a => a.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
                 account.HasOne<Gym>().WithMany().HasForeignKey(a => a.GymId)
                     .OnDelete(DeleteBehavior.Restrict);
-                account.HasIndex(a => new { a.GymId, a.NormalizedEmail }).IsUnique();
-                account.HasIndex(a => a.NormalizedEmail, "GlobalEmailIndex").IsUnique()
-                    .HasFilter("[GymId] IS NULL");
-                account.ToTable("AspNetUsers", table => table.HasCheckConstraint("CK_AspNetUsers_RoleGym",
-                    "([Role] = 'SuperAdmin' AND [GymId] IS NULL) OR ([Role] IN ('GymAdmin', 'Trainer', 'Student') AND [GymId] IS NOT NULL)"));
+                account.HasIndex(a => a.NormalizedEmail).IsUnique().HasDatabaseName("EmailIndex");
             });
 
             modelBuilder.Entity<Gym>(gym =>
             {
                 gym.ToTable("Gimnasios");
                 gym.Property(g => g.Name).HasColumnName("Nombre").HasMaxLength(200).IsRequired();
+                gym.Property(g => g.IsEnabled).HasDefaultValue(true);
+            });
+
+            modelBuilder.Entity<GymMembership>(membership =>
+            {
+                // Keep the 450-character Identity key plus gym discriminator out of a clustered key.
+                membership.HasKey(m => new { m.AccountId, m.GymId }).IsClustered(false);
+                membership.Property(m => m.AccountId).HasMaxLength(450);
+                membership.Property(m => m.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
+                membership.Property(m => m.Revision).IsConcurrencyToken().ValueGeneratedNever();
+                membership.HasOne<IdentityAccount>().WithMany().HasForeignKey(m => m.AccountId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                membership.HasOne<Gym>().WithMany().HasForeignKey(m => m.GymId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                membership.ToTable("GymMemberships", table =>
+                {
+                    table.HasCheckConstraint("CK_GymMemberships_Role", "[Role] IN ('GymAdmin', 'Trainer', 'Student')");
+                    table.HasCheckConstraint("CK_GymMemberships_Gym", "[GymId] > 0");
+                    table.HasCheckConstraint("CK_GymMemberships_Revision", "[Revision] <> '00000000-0000-0000-0000-000000000000'");
+                    table.HasCheckConstraint("CK_GymMemberships_StudentSuspension",
+                        "[StudentAccessSuspended] = 0 OR ([IsEnabled] = 0 AND [Role] = 'Student')");
+                });
             });
 
             modelBuilder.Entity<Student>(student =>
@@ -63,7 +80,7 @@ namespace DAL
                 student.Property(s => s.Email).HasMaxLength(320).IsRequired();
                 student.Property(s => s.AccountId).IsConcurrencyToken();
                 student.HasOne<IdentityAccount>().WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Restrict);
-                student.HasIndex(s => s.AccountId).IsUnique().HasFilter("[AccountId] IS NOT NULL");
+                student.HasIndex(s => new { s.GymId, s.AccountId }).IsUnique().HasFilter("[AccountId] IS NOT NULL");
                 student.HasOne<Gym>().WithMany().HasForeignKey(s => s.GymId)
                     .OnDelete(DeleteBehavior.Restrict);
                 student.HasIndex(s => new { s.GymId, s.Email }).IsUnique().HasDatabaseName("IX_Alumnos_GimnasioId_Email");

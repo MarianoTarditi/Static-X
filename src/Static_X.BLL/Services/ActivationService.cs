@@ -11,6 +11,15 @@ namespace BLL;
 /// <summary>Valida las solicitudes de activación y prepara invitaciones protegidas para su persistencia.</summary>
 public sealed class ActivationService : IActivationService
 {
+    /// <summary>Valida la aceptación autenticada de una invitación personal sin recibir ni sustituir contraseñas.</summary>
+    public async Task<ActivationResponse?> AcceptMembershipAsync(string accountId, string securityStamp, AcceptMembershipRequest request, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || string.IsNullOrWhiteSpace(securityStamp) || request is null ||
+            string.IsNullOrWhiteSpace(request.Token) || request.Token.Length != 64 || !request.Token.All(Uri.IsHexDigit)) return null;
+        var account = await repository.AcceptMembershipAsync(accountId, securityStamp, Hash(request.Token.ToUpperInvariant()), clock.GetUtcNow(), cancellationToken);
+        return account?.GymId is int gym ? new ActivationResponse(gym) : null;
+    }
+
     private readonly IActivationRepository repository;
     private readonly IDataProtectionProvider protection;
     private readonly IConfiguration configuration;
@@ -168,8 +177,11 @@ public sealed class ActivationService : IActivationService
         var protectedToken = protection.CreateProtector("Static-X.ActivationDelivery.v1", id.ToString("N"))
             .Protect(token);
         var now = clock.GetUtcNow();
-        try { return await repository.ReissueAsync(gymId, accountId, Hash(token), id, protectedToken,
-            now, now.AddHours(24), ct); }
+        try
+        {
+            return await repository.ReissueAsync(gymId, accountId, Hash(token), id, protectedToken,
+            now, now.AddHours(24), ct);
+        }
         catch (DAL.Repositories.Models.InvitationCooldownException) { throw new BLL.Exceptions.InvitationCooldownException(); }
     }
 

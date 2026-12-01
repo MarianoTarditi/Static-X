@@ -18,29 +18,31 @@ namespace Static_X.Tests;
 public sealed class TenantAccountTests
 {
     [Theory]
-    [InlineData("wrong-gym")]
-    [InlineData("global-selector")]
     [InlineData("unconfirmed")]
     [InlineData("missing")]
-    [InlineData("zero-gym")]
-    [InlineData("negative-gym")]
-    public async Task ChangePassword_Repository_RequiresMatchingConfirmedPersistedScope(string scenario)
+    [InlineData("disabled")]
+    [InlineData("null-id")]
+    [InlineData("empty-id")]
+    [InlineData("blank-id")]
+    [InlineData("oversized-id")]
+    public async Task ChangePassword_Repository_RequiresEligiblePersistedPerson(string scenario)
     {
         await using var db = await AccountDatabase.CreateAsync();
         var gym = await db.Gyms.AddAsync(new CreateGymRequest("First"));
         var account = await db.Accounts.CreateAsync(gym.Id, new CreateAccountRequest("scope@example.invalid", "CorrectPassword1!"), AccountRole.Student);
         var user = (await db.Users.FindByIdAsync(account.Id))!;
         user.EmailConfirmed = scenario != "unconfirmed";
+        user.IsEnabled = scenario != "disabled";
         Assert.True((await db.Users.UpdateAsync(user)).Succeeded);
         var before = System.Text.Json.JsonSerializer.Serialize(user);
         var repository = new AccountRepository(db.Context, db.Users, db.SignIn, db.Protection);
-        int? scope = scenario == "wrong-gym" ? gym.Id + 1 : scenario == "global-selector" ? null : scenario == "zero-gym" ? 0 : scenario == "negative-gym" ? -1 : gym.Id;
-
-        Assert.False(await repository.ChangePasswordAsync(scope, scenario == "missing" ? "missing-id" : account.Id,
+        var targetId = scenario == "null-id" ? null! : scenario == "empty-id" ? "" : scenario == "blank-id" ? " " :
+            scenario == "oversized-id" ? new string('a', 451) : scenario == "missing" ? "missing-id" : account.Id;
+        Assert.False(await repository.ChangePasswordAsync(targetId,
             "CorrectPassword1!", "NewPassword2!", default));
 
         db.Context.ChangeTracker.Clear();
-        Assert.True(before == System.Text.Json.JsonSerializer.Serialize(await db.Context.Users.SingleAsync()), "Rejected scope must not mutate persisted account state.");
+        Assert.True(before == System.Text.Json.JsonSerializer.Serialize(await db.Context.Users.SingleAsync()), "Rejected person or input must not mutate persisted account state.");
     }
 
     [Fact]
@@ -62,7 +64,7 @@ public sealed class TenantAccountTests
             persistedBefore = System.Text.Json.JsonSerializer.Serialize(current);
         }
 
-        Assert.False(await new AccountRepository(db.Context, db.Users, db.SignIn, db.Protection).ChangePasswordAsync(gym.Id, account.Id,
+        Assert.False(await new AccountRepository(db.Context, db.Users, db.SignIn, db.Protection).ChangePasswordAsync(account.Id,
             "CorrectPassword1!", "NewPassword2!", default));
 
         using var verification = db.CreateScope();
@@ -80,7 +82,7 @@ public sealed class TenantAccountTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => new AccountRepository(db.Context, db.Users, db.SignIn, db.Protection)
-            .ChangePasswordAsync(null, "id", "current", "replacement", cancellation.Token));
+            .ChangePasswordAsync("id", "current", "replacement", cancellation.Token));
         Assert.Equal(cancellation.Token, exception.CancellationToken);
         Assert.Equal(0, await db.Context.Users.CountAsync());
     }
@@ -95,7 +97,7 @@ public sealed class TenantAccountTests
         user.EmailConfirmed = true;
         Assert.True((await db.Users.UpdateAsync(user)).Succeeded);
         var stamp = user.SecurityStamp;
-        Assert.True(await new AccountRepository(db.Context, db.Users, db.SignIn, db.Protection).ChangePasswordAsync(gym.Id, account.Id,
+        Assert.True(await new AccountRepository(db.Context, db.Users, db.SignIn, db.Protection).ChangePasswordAsync(account.Id,
             "CorrectPassword1!", "CorrectPassword1!", default));
         db.Context.ChangeTracker.Clear();
         var persisted = await db.Context.Users.SingleAsync();
@@ -104,31 +106,27 @@ public sealed class TenantAccountTests
     }
 
     [Fact]
-    public async Task Create_SameEmailAcrossGyms_PersistsSeparateIdentityPasswordsAndUsernames()
+    public async Task Create_SameEmailAcrossGyms_RejectsSecondCredentialWithoutMergingOrGrantingMembership()
     {
         await using var db = await AccountDatabase.CreateAsync();
         var first = await db.Gyms.AddAsync(new CreateGymRequest("First"));
         var second = await db.Gyms.AddAsync(new CreateGymRequest("Second"));
 
         var firstAccount = await db.Accounts.CreateAsync(first.Id, new CreateAccountRequest(" Ana@Example.com ", "FirstPassword1!"), AccountRole.GymAdmin);
-        var secondAccount = await db.Accounts.CreateAsync(second.Id, new CreateAccountRequest("ana@example.com", "SecondPassword1!"), AccountRole.Trainer);
-
-        Assert.NotEqual(firstAccount.Id, secondAccount.Id);
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.Accounts.CreateAsync(second.Id,
+            new CreateAccountRequest("ana@example.com", "SecondPassword1!"), AccountRole.Trainer));
+        db.Context.ChangeTracker.Clear();
+        Assert.Equal(1, await db.Context.Users.CountAsync());
+        Assert.False(await db.Context.GymMemberships.AnyAsync(m => m.GymId == second.Id));
         Assert.Equal(first.Id, firstAccount.GymId);
-        Assert.Equal(second.Id, secondAccount.GymId);
         Assert.Equal("Ana@Example.com", firstAccount.Email);
         Assert.Equal(AccountRole.GymAdmin, firstAccount.Role);
-        Assert.Equal(AccountRole.Trainer, secondAccount.Role);
         var firstUser = await db.Users.FindByIdAsync(firstAccount.Id);
-        var secondUser = await db.Users.FindByIdAsync(secondAccount.Id);
         Assert.NotNull(firstUser);
-        Assert.NotNull(secondUser);
-        Assert.NotEqual(firstUser.UserName, secondUser.UserName);
         Assert.Equal("ANA@EXAMPLE.COM", firstUser.NormalizedEmail);
-        Assert.Equal(firstUser.NormalizedEmail, secondUser.NormalizedEmail);
         Assert.NotEqual("FirstPassword1!", firstUser.PasswordHash);
         Assert.True(await db.Users.CheckPasswordAsync(firstUser, "FirstPassword1!"));
-        Assert.False(await db.Users.CheckPasswordAsync(secondUser, "FirstPassword1!"));
+        Assert.False(await db.Users.CheckPasswordAsync(firstUser, "SecondPassword1!"));
     }
 
     [Fact]
@@ -168,10 +166,11 @@ public sealed class TenantAccountTests
         var first = await db.Gyms.AddAsync(new CreateGymRequest("First"));
         var second = await db.Gyms.AddAsync(new CreateGymRequest("Second"));
         var firstAccount = await db.Accounts.CreateAsync(first.Id, new CreateAccountRequest("same@example.com", "FirstPassword1!"), AccountRole.Student);
-        var secondAccount = await db.Accounts.CreateAsync(second.Id, new CreateAccountRequest("same@example.com", "SecondPassword1!"), AccountRole.GymAdmin);
+        var secondAccount = await db.Accounts.CreateAsync(second.Id, new CreateAccountRequest("different@example.com", "SecondPassword1!"), AccountRole.GymAdmin);
 
         Assert.Equal(firstAccount.Id, (await db.Accounts.FindByEmailAsync(first.Id, "SAME@example.com"))?.Id);
-        Assert.Equal(secondAccount.Id, (await db.Accounts.FindByEmailAsync(second.Id, "same@example.com"))?.Id);
+        Assert.Null(await db.Accounts.FindByEmailAsync(second.Id, "same@example.com"));
+        Assert.Equal(secondAccount.Id, (await db.Accounts.FindByEmailAsync(second.Id, "different@example.com"))?.Id);
         Assert.Null(await db.Accounts.FindByEmailAsync(second.Id, "missing@example.com"));
     }
 
@@ -206,33 +205,59 @@ public sealed class TenantAccountTests
     [InlineData("global-with-gym")]
     [InlineData("unknown-role")]
     [InlineData("missing-gym")]
-    public async Task AccountSchema_InvalidRoleScopeOrForeignGym_IsRejected(string scenario)
+    public async Task AccountSchema_LegacyMetadataCannotCreateMembershipOrPlatformAuthority(string scenario)
     {
         await using var db = await AccountDatabase.CreateAsync();
         var gym = await db.Gyms.AddAsync(new CreateGymRequest("Existing"));
-        var account = new IdentityAccount { Id = "invalid", UserName = "invalid", Email = "invalid@example.com", NormalizedEmail = "INVALID@EXAMPLE.COM",
+        var account = new IdentityAccount
+        {
+            Id = "invalid",
+            UserName = "invalid",
+            Email = "invalid@example.com",
+            NormalizedEmail = "INVALID@EXAMPLE.COM",
             GymId = scenario is "global-with-gym" or "unknown-role" ? gym.Id : scenario == "missing-gym" ? gym.Id + 1 : null,
-            Role = scenario switch { "admin-without-gym" => AccountRole.GymAdmin, "trainer-without-gym" => AccountRole.Trainer,
-                "student-without-gym" or "missing-gym" => AccountRole.Student, "unknown-role" => (AccountRole)99, _ => AccountRole.SuperAdmin } };
+            Role = scenario switch
+            {
+                "admin-without-gym" => AccountRole.GymAdmin,
+                "trainer-without-gym" => AccountRole.Trainer,
+                "student-without-gym" or "missing-gym" => AccountRole.Student,
+                "unknown-role" => (AccountRole)99,
+                _ => AccountRole.SuperAdmin
+            }
+        };
         db.Context.Users.Add(account);
-        await Assert.ThrowsAsync<DbUpdateException>(() => db.Context.SaveChangesAsync());
-        Assert.Equal(0, await db.Context.Users.AsNoTracking().CountAsync());
+        if (scenario == "missing-gym")
+        {
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.Context.SaveChangesAsync());
+            Assert.Equal(0, await db.Context.Users.AsNoTracking().CountAsync());
+        }
+        else
+        {
+            await db.Context.SaveChangesAsync();
+            var persisted = await db.Context.Users.AsNoTracking().SingleAsync();
+            Assert.False(persisted.IsPlatformAdministrator);
+            Assert.Equal(account.Role, persisted.Role);
+            Assert.Empty(await db.Context.GymMemberships.ToArrayAsync());
+        }
     }
 
     [Fact]
-    public async Task AccountSchema_GlobalEmailUnique_AllowsSameEmailInSeparateTenantsWithoutFakeGym()
+    public async Task AccountSchema_GlobalEmailUnique_RejectsSeparateTenantCredentialsWithoutMerging()
     {
         await using var db = await AccountDatabase.CreateAsync();
-        var global = new IdentityAccount { Id = "global", UserName = "global", Email = "same@example.com", Role = AccountRole.SuperAdmin };
+        var global = new IdentityAccount { Id = "global", UserName = "global", Email = "same@example.com", Role = AccountRole.SuperAdmin, IsPlatformAdministrator = true };
         Assert.True((await db.Users.CreateAsync(global, "GlobalPassword1!")).Succeeded);
         Assert.Equal(0, await db.Context.Gimnasios.CountAsync());
         var first = await db.Gyms.AddAsync(new CreateGymRequest("First"));
         var second = await db.Gyms.AddAsync(new CreateGymRequest("Second"));
-        await db.Accounts.CreateAsync(first.Id, new CreateAccountRequest("same@example.com", "TenantPassword1!"), AccountRole.GymAdmin);
-        await db.Accounts.CreateAsync(second.Id, new CreateAccountRequest("same@example.com", "TenantPassword1!"), AccountRole.Student);
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.Accounts.CreateAsync(first.Id, new CreateAccountRequest("same@example.com", "TenantPassword1!"), AccountRole.GymAdmin));
+        db.Context.ChangeTracker.Clear();
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.Accounts.CreateAsync(second.Id, new CreateAccountRequest("same@example.com", "TenantPassword1!"), AccountRole.Student));
+        db.Context.ChangeTracker.Clear();
         await Assert.ThrowsAsync<DbUpdateException>(() => db.Users.CreateAsync(new IdentityAccount
         { Id = "duplicate", UserName = "duplicate", Email = "SAME@example.com", Role = AccountRole.SuperAdmin }, "OtherPassword1!"));
-        Assert.Equal(3, await db.Context.Users.CountAsync());
+        Assert.Equal(1, await db.Context.Users.CountAsync());
+        Assert.Empty(await db.Context.GymMemberships.ToArrayAsync());
         Assert.Equal(1, await db.Context.Users.CountAsync(u => u.GymId == null));
     }
 

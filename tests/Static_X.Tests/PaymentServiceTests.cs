@@ -397,6 +397,7 @@ internal sealed class PaymentFixture : IAsyncDisposable
         await db.Database.EnsureCreatedAsync();
         db.Gimnasios.AddRange(new Gym { Id = 1, Name = "First" }, new Gym { Id = 2, Name = "Second" });
         db.Users.Add(new IdentityAccount { Id = "student", UserName = "student", Email = "same@example.invalid", NormalizedEmail = "SAME@EXAMPLE.INVALID", GymId = 1, Role = AccountRole.Student });
+        db.GymMemberships.Add(new GymMembership { AccountId = "student", GymId = 1, Role = AccountRole.Student, IsAccepted = true, IsEnabled = true });
         db.Alumnos.AddRange(new Student { Id = 1, GymId = 1, AccountId = "student", FirstName = "Ana", LastName = "One", Email = "CONTACT@EXAMPLE.INVALID" },
             new Student { Id = 2, GymId = 2, FirstName = "Ana", LastName = "Foreign", Email = "SAME@EXAMPLE.INVALID" });
         await db.SaveChangesAsync(); db.ChangeTracker.Clear();

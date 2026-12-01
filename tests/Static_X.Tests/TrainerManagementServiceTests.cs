@@ -119,6 +119,8 @@ public sealed class TrainerManagementServiceTests
 
     private sealed class TrainerRepositorySpy : IAccountRepository
     {
+        public Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken) => throw new NotSupportedException();
         public int Calls { get; private set; }
         public bool Exists { get; init; }
         public (int Gym, int Offset, int Size, CancellationToken Token) ListInput { get; private set; }
@@ -142,8 +144,8 @@ public sealed class TrainerManagementServiceTests
         public Task<Account?> FindByEmailAsync(int gymId, string email, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> FindByIdAsync(int? gymId, string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> SignInAsync(int? gymId, string email, string password, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> ChangePasswordAsync(int? gymId, string accountId, string currentPassword, string newPassword, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task EnqueueAsync(int? gymId, string email, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> ChangePasswordAsync(string accountId, string currentPassword, string newPassword, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task EnqueueAsync(string email, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<string?> ResetAsync(string token, string password, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task CleanupAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<PasswordRecoveryDelivery?> LeaseDueAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();

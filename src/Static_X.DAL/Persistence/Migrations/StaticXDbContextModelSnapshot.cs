@@ -48,6 +48,9 @@ namespace DAL.Migrations
                     b.Property<int>("GymId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("RequiresOwnershipAcceptance")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("datetime2");
 
@@ -112,6 +115,31 @@ namespace DAL.Migrations
                     b.ToTable("ActivationOutbox");
                 });
 
+            modelBuilder.Entity("DAL.GymProvisioningRecord", b =>
+                {
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("Key");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("InitialAdminAccountId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)")
+                        .HasColumnName("AccountId");
+
+                    b.HasKey("IdempotencyKey");
+
+                    b.HasIndex("GymId")
+                        .IsUnique();
+
+                    b.HasIndex("InitialAdminAccountId");
+
+                    b.ToTable("ProvisioningRequests", (string)null);
+                });
+
             modelBuilder.Entity("DAL.IdentityAccount", b =>
                 {
                     b.Property<string>("Id")
@@ -139,6 +167,9 @@ namespace DAL.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<bool>("IsPlatformAdministrator")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("bit");
@@ -184,7 +215,10 @@ namespace DAL.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("GymId");
+
                     b.HasIndex("NormalizedEmail")
+                        .IsUnique()
                         .HasDatabaseName("EmailIndex");
 
                     b.HasIndex("NormalizedUserName")
@@ -192,20 +226,7 @@ namespace DAL.Migrations
                         .HasDatabaseName("UserNameIndex")
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
-                    b.HasIndex("GymId", "NormalizedEmail")
-                        .IsUnique()
-                        .HasFilter("[GymId] IS NOT NULL");
-
-                    b.HasIndex(new[] { "NormalizedEmail" }, "GlobalEmailIndex")
-                        .IsUnique()
-                        .HasFilter("[GymId] IS NULL");
-
-                    b.ToTable("AspNetUsers", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_AspNetUsers_RoleGym", "([Role] = 'SuperAdmin' AND [GymId] IS NULL) OR ([Role] IN ('GymAdmin', 'Trainer', 'Student') AND [GymId] IS NOT NULL)");
-
-                            t.HasCheckConstraint("CK_AspNetUsers_StudentSuspension", "[StudentAccessSuspended] = 0 OR ([IsEnabled] = 0 AND [Role] = 'Student')");
-                        });
+                    b.ToTable("AspNetUsers", (string)null);
                 });
 
             modelBuilder.Entity("DAL.PasswordRecoveryOutbox", b =>
@@ -271,31 +292,6 @@ namespace DAL.Migrations
                     b.HasIndex("AccountId", "SentAt", "ExpiresAt");
 
                     b.ToTable("PasswordRecoveryOutbox");
-                });
-
-            modelBuilder.Entity("DAL.GymProvisioningRecord", b =>
-                {
-                    b.Property<string>("IdempotencyKey")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)")
-                        .HasColumnName("Key");
-
-                    b.Property<string>("InitialAdminAccountId")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(450)")
-                        .HasColumnName("AccountId");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.HasKey("IdempotencyKey");
-
-                    b.HasIndex("InitialAdminAccountId");
-
-                    b.HasIndex("GymId")
-                        .IsUnique();
-
-                    b.ToTable("ProvisioningRequests");
                 });
 
             modelBuilder.Entity("DAL.TenantInvitationRequest", b =>
@@ -368,65 +364,6 @@ namespace DAL.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Entity.Student", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("AccountId")
-                        .IsConcurrencyToken()
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<bool>("IsActive")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasColumnName("Activo")
-                        .HasDefaultValue(true);
-
-                    b.Property<string>("LastName")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("Apellido");
-
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(320)
-                        .HasColumnType("nvarchar(320)");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int")
-                        .HasColumnName("GimnasioId");
-
-                    b.Property<string>("FirstName")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("Nombre");
-
-                    b.Property<long>("PaymentRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(0L);
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AccountId")
-                        .IsUnique()
-                        .HasFilter("[AccountId] IS NOT NULL");
-
-                    b.HasAlternateKey("GymId", "Id")
-                        .HasName("AK_Alumnos_GimnasioId_Id");
-
-                    b.HasIndex("GymId", "Email")
-                        .IsUnique()
-                        .HasDatabaseName("IX_Alumnos_GimnasioId_Email");
-
-                    b.ToTable("Alumnos");
-                });
-
             modelBuilder.Entity("Entity.Gym", b =>
                 {
                     b.Property<int>("Id")
@@ -434,6 +371,11 @@ namespace DAL.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -443,7 +385,55 @@ namespace DAL.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Gimnasios");
+                    b.ToTable("Gimnasios", (string)null);
+                });
+
+            modelBuilder.Entity("Entity.GymMembership", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsAccepted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsBlocked")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<bool>("StudentAccessSuspended")
+                        .HasColumnType("bit");
+
+                    b.HasKey("AccountId", "GymId");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("AccountId", "GymId"), false);
+
+                    b.HasIndex("GymId");
+
+                    b.ToTable("GymMemberships", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GymMemberships_Gym", "[GymId] > 0");
+
+                            t.HasCheckConstraint("CK_GymMemberships_Revision", "[Revision] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_GymMemberships_Role", "[Role] IN ('GymAdmin', 'Trainer', 'Student')");
+
+                            t.HasCheckConstraint("CK_GymMemberships_StudentSuspension", "[StudentAccessSuspended] = 0 OR ([IsEnabled] = 0 AND [Role] = 'Student')");
+                        });
                 });
 
             modelBuilder.Entity("Entity.GymPassPrice", b =>
@@ -629,6 +619,67 @@ namespace DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entity.Student", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("Nombre");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int")
+                        .HasColumnName("GimnasioId");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true)
+                        .HasColumnName("Activo");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("Apellido");
+
+                    b.Property<long>("PaymentRevision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("GymId", "Id")
+                        .HasName("AK_Alumnos_GimnasioId_Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("GymId", "AccountId")
+                        .IsUnique()
+                        .HasFilter("[AccountId] IS NOT NULL");
+
+                    b.HasIndex("GymId", "Email")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Alumnos_GimnasioId_Email");
+
+                    b.ToTable("Alumnos", (string)null);
+                });
+
             modelBuilder.Entity("Entity.StudentRoutine", b =>
                 {
                     b.Property<int>("StudentId")
@@ -805,6 +856,21 @@ namespace DAL.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DAL.GymProvisioningRecord", b =>
+                {
+                    b.HasOne("Entity.Gym", null)
+                        .WithMany()
+                        .HasForeignKey("GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DAL.IdentityAccount", null)
+                        .WithMany()
+                        .HasForeignKey("InitialAdminAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DAL.IdentityAccount", b =>
                 {
                     b.HasOne("Entity.Gym", null)
@@ -825,21 +891,6 @@ namespace DAL.Migrations
                         .WithMany()
                         .HasForeignKey("GymId")
                         .OnDelete(DeleteBehavior.Restrict);
-                });
-
-            modelBuilder.Entity("DAL.GymProvisioningRecord", b =>
-                {
-                    b.HasOne("DAL.IdentityAccount", null)
-                        .WithMany()
-                        .HasForeignKey("InitialAdminAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Gym", null)
-                        .WithMany()
-                        .HasForeignKey("GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("DAL.TenantInvitationRequest", b =>
@@ -871,12 +922,13 @@ namespace DAL.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Entity.Student", b =>
+            modelBuilder.Entity("Entity.GymMembership", b =>
                 {
                     b.HasOne("DAL.IdentityAccount", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.HasOne("Entity.Gym", null)
                         .WithMany()
@@ -930,6 +982,20 @@ namespace DAL.Migrations
                         .HasForeignKey("GymId", "StudentId", "PreviousPaymentId")
                         .HasPrincipalKey("GymId", "StudentId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Entity.Student", b =>
+                {
+                    b.HasOne("DAL.IdentityAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Entity.Gym", null)
+                        .WithMany()
+                        .HasForeignKey("GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Entity.StudentRoutine", b =>

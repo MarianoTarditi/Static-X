@@ -6,6 +6,7 @@ public sealed class ActivationInvitation
     public int GymId { get; set; }
     public string AccountId { get; set; } = string.Empty;
     public Entity.AccountRole ExpectedRole { get; set; } = Entity.AccountRole.GymAdmin;
+    public bool RequiresOwnershipAcceptance { get; set; }
     public string TokenHash { get; set; } = string.Empty;
     public DateTime ExpiresAt { get; set; }
     public DateTime? ConsumedAt { get; set; }

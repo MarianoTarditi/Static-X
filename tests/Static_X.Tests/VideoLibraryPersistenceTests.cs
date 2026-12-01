@@ -51,7 +51,10 @@ public sealed class VideoLibraryPersistenceTests
         var after = initializer.Initialize(migration.TargetModel).GetRelationalModel();
         var differ = context.GetService<IMigrationsModelDiffer>();
         Assert.Equal(migration.UpOperations.Select(OperationShape).Order(), differ.GetDifferences(before, after).Select(OperationShape).Order());
-        Assert.False(differ.HasDifferences(after, context.GetService<IDesignTimeModel>().Model.GetRelationalModel()));
+        // Later approved migrations may extend the model; the frozen video migration still has its exact predecessor delta.
+        var latest = migrations.CreateMigration(migrations.Migrations.Last().Value, context.Database.ProviderName!);
+        var latestModel = initializer.Initialize(latest.TargetModel).GetRelationalModel();
+        Assert.False(differ.HasDifferences(latestModel, context.GetService<IDesignTimeModel>().Model.GetRelationalModel()));
         var script = context.GetService<IMigrator>().GenerateScript(previous, current);
         Assert.Equal(2, script.Split("CREATE TABLE [", StringSplitOptions.None).Length - 1);
         Assert.Contains("CREATE TABLE [VideoObjects]", script);

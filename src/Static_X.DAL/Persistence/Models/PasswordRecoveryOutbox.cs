@@ -7,6 +7,7 @@ public sealed class PasswordRecoveryOutbox
 {
     public Guid Id { get; set; }
     public string AccountId { get; set; } = string.Empty;
+    // Historical issuance metadata, not tenant authority or credential selection for person-wide recovery.
     public int? GymId { get; set; }
     public AccountRole Role { get; set; }
     public string StampBinding { get; set; } = string.Empty;

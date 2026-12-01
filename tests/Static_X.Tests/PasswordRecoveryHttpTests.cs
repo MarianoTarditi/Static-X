@@ -41,7 +41,7 @@ public sealed partial class AccountHttpTests
     [InlineData("locked", 1)]
     [InlineData("unconfirmed", 0)]
     [InlineData("no-password", 0)]
-    [InlineData("wrong-scope", 0)]
+    [InlineData("no-gym-selector", 1)]
     [InlineData("unknown", 0)]
     public async Task ForgotPassword_EligibilityIsPrivateAndDoesNotChangeIdentity(string scenario, int jobs)
     {
@@ -59,7 +59,7 @@ public sealed partial class AccountHttpTests
         var before = await app.LogoutStateAsync();
         using var client = app.Client();
         using var response = await app.PostAsync(client, "/api/account/forgot-password", new
-        { email = scenario == "unknown" ? "unknown@example.invalid" : "member@example.invalid", gymId = scenario == "wrong-scope" ? (int?)null : gym });
+        { email = scenario == "unknown" ? "unknown@example.invalid" : "member@example.invalid", gymId = scenario == "no-gym-selector" ? (int?)null : gym });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         Assert.Equal("{\"message\":\"If an eligible account exists, password reset instructions will be sent.\"}", await response.Content.ReadAsStringAsync());
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -141,33 +141,27 @@ public sealed partial class AccountHttpTests
     }
 
     [Fact]
-    public async Task Recovery_SameEmailGlobalAndTwoGyms_SelectsOnlyPersistedScopeWithoutFallback()
+    public async Task Recovery_GlobalCredentialCannotBeDuplicatedOrReboundByLegacyGymSelector()
     {
         await using var app = await TestApp.CreateAsync(activation: true);
         var global = await app.CreateGlobalAsync("same@example.invalid", "CorrectPassword1!");
         var firstGym = await app.CreateGymAsync();
         var secondGym = await app.CreateGymAsync();
-        var first = await app.CreateAccountAsync(firstGym, "same@example.invalid", "CorrectPassword1!", true);
-        var second = await app.CreateAccountAsync(secondGym, "same@example.invalid", "CorrectPassword1!", true);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.CreateAccountAsync(firstGym, "same@example.invalid", "CorrectPassword1!", true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.CreateAccountAsync(secondGym, "same@example.invalid", "CorrectPassword1!", true));
         using var client = app.Client();
-        var ids = new[] { global, first.Id, second.Id };
-        var gyms = new int?[] { null, firstGym, secondGym };
-        for (var index = 0; index < 3; index++)
+        var before = await ReadPasswordAccountsAsync(app);
+        foreach (var selector in new int?[] { null, firstGym, secondGym, secondGym + 100 })
         {
-            var before = await ReadPasswordAccountsAsync(app);
-            var token = await RecoveryLinkAsync(app, client, "same@example.invalid", gyms[index]);
-            using var reset = await app.PostAsync(client, "/api/account/reset-password", new
-            { token, newPassword = "NewPassword2!", gymId = gyms[(index + 1) % 3], accountId = ids[(index + 1) % 3], role = 4 });
-            Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
-            var after = await ReadPasswordAccountsAsync(app);
-            Assert.True(before[ids[index]].SecurityStamp != after[ids[index]].SecurityStamp, "Selected account stamp must rotate.");
-            foreach (var other in ids.Where(id => id != ids[index]))
-                Assert.True(JsonSerializer.Serialize(before[other]) == JsonSerializer.Serialize(after[other]), "Other scope must remain unchanged.");
+            using var response = await app.PostAsync(client, "/api/account/forgot-password", new { email = "same@example.invalid", gymId = selector });
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            Assert.Equal("{\"message\":\"If an eligible account exists, password reset instructions will be sent.\"}", await response.Content.ReadAsStringAsync());
         }
-        using var wrong = await app.PostAsync(client, "/api/account/forgot-password", new { email = "same@example.invalid", gymId = secondGym + 100 });
-        Assert.Equal(HttpStatusCode.Accepted, wrong.StatusCode);
+        var after = await ReadPasswordAccountsAsync(app);
+        Assert.Single(after);
+        Assert.True(JsonSerializer.Serialize(before[global]) == JsonSerializer.Serialize(after[global]), "Failed duplicate credentials and recovery must not change or merge the person.");
         using var check = app.Factory.Services.CreateScope();
-        Assert.Equal(3, await check.ServiceProvider.GetRequiredService<StaticXDbContext>().PasswordRecoveryOutbox.CountAsync());
+        Assert.Equal(global, (await check.ServiceProvider.GetRequiredService<StaticXDbContext>().PasswordRecoveryOutbox.SingleAsync()).AccountId);
     }
 
     [Theory]
@@ -183,14 +177,14 @@ public sealed partial class AccountHttpTests
         var id = gym is null ? await app.CreateGlobalAsync("same@example.invalid", "CorrectPassword1!") :
             (await app.CreateAccountAsync(gym.Value, "same@example.invalid", "CorrectPassword1!", true, role)).Id;
         var otherGym = await app.CreateGymAsync();
-        var other = await app.CreateAccountAsync(otherGym, "same@example.invalid", "OtherPassword1!", true);
+        var other = await app.CreateAccountAsync(otherGym, "other@example.invalid", "OtherPassword1!", true);
         using var current = app.Client();
         using var second = app.Client();
         using var unaffected = app.Client();
         using var anonymous = app.Client();
         using var login = await app.LoginAsync(current, gym, "same@example.invalid", "CorrectPassword1!");
         using var login2 = await app.LoginAsync(second, gym, "same@example.invalid", "CorrectPassword1!");
-        using var otherLogin = await app.LoginAsync(unaffected, otherGym, "same@example.invalid", "OtherPassword1!");
+        using var otherLogin = await app.LoginAsync(unaffected, otherGym, "other@example.invalid", "OtherPassword1!");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Equal(HttpStatusCode.OK, login2.StatusCode);
         Assert.Equal(HttpStatusCode.OK, otherLogin.StatusCode);
@@ -442,7 +436,8 @@ public sealed partial class AccountHttpTests
         {
             ["Activation:KeyRingPath"] = app.Factory.Services.GetRequiredService<IConfiguration>()["Activation:KeyRingPath"],
             ["PasswordRecovery:FrontendUrl"] = "https://frontend.example.invalid/reset",
-            ["Resend:ApiKey"] = "re_fake_never_sent", ["Resend:FromAddress"] = "sender@example.invalid"
+            ["Resend:ApiKey"] = "re_fake_never_sent",
+            ["Resend:FromAddress"] = "sender@example.invalid"
         }).Build();
 
     private sealed class RecoverySender : IPasswordRecoveryEmailSender

@@ -29,13 +29,13 @@ public sealed partial class AccountHttpTests
             ? await app.CreateGlobalAsync("same@example.invalid", "CorrectPassword1!")
             : (await app.CreateAccountAsync(gym.Value, "same@example.invalid", "CorrectPassword1!", true, role)).Id;
         var otherGym = await app.CreateGymAsync();
-        var other = await app.CreateAccountAsync(otherGym, "same@example.invalid", "OtherPassword1!", true);
+        var other = await app.CreateAccountAsync(otherGym, "other@example.invalid", "OtherPassword1!", true);
         using var client = app.Client();
         using var second = app.Client();
         using var unaffected = app.Client();
         using var login = await app.LoginAsync(client, gym, "same@example.invalid", "CorrectPassword1!");
         using var secondLogin = await app.LoginAsync(second, gym, "same@example.invalid", "CorrectPassword1!");
-        using var otherLogin = await app.LoginAsync(unaffected, otherGym, "same@example.invalid", "OtherPassword1!");
+        using var otherLogin = await app.LoginAsync(unaffected, otherGym, "other@example.invalid", "OtherPassword1!");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Equal(HttpStatusCode.OK, secondLogin.StatusCode);
         Assert.Equal(HttpStatusCode.OK, otherLogin.StatusCode);
@@ -54,8 +54,11 @@ public sealed partial class AccountHttpTests
         // Extra client selectors must never target the other same-email account or change membership.
         using var changed = await app.PostAsync(client, "/api/account/change-password", new
         {
-            currentPassword = "CorrectPassword1!", newPassword = " NewPassword2! ",
-            accountId = other.Id, gymId = otherGym, role = 4
+            currentPassword = "CorrectPassword1!",
+            newPassword = " NewPassword2! ",
+            accountId = other.Id,
+            gymId = otherGym,
+            role = 4
         });
 
         Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);

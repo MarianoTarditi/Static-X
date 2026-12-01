@@ -1,4 +1,5 @@
 using System.Net;
+using BLL.DTOs.Accounts;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BLL.DTOs.Activations;
@@ -211,7 +212,7 @@ public sealed partial class AccountHttpTests
     }
 
     [Fact]
-    public async Task LinkedLifecycle_RevokesCurrentAndCopiedCookiesAndRecoveryWithoutRestoringOldStamp()
+    public async Task LinkedLifecycle_RevokesSelectedCookiesWithoutRevokingPersonRecoveryOrRevivingOldContext()
     {
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
@@ -242,13 +243,13 @@ public sealed partial class AccountHttpTests
         }
         Assert.Equal(HttpStatusCode.OK, (await InvitationPatchAsync(app, actor, student, "deactivate")).StatusCode);
         foreach (var session in new[] { current, copied }) Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await app.LoginAsync(anonymous, gym, "member@example.invalid", "CorrectPassword1!")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(anonymous, "/api/account/reset-password", new { token = recovery, newPassword = "NewPassword2!" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, null, "member@example.invalid", "CorrectPassword1!")).StatusCode);
+        Assert.Null((await anonymous.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
         Assert.Equal(HttpStatusCode.Accepted, (await app.PostAsync(anonymous, "/api/account/forgot-password", new { email = "member@example.invalid", gymId = gym })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await InvitationPatchAsync(app, actor, student, "reactivate")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await copied.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(anonymous, "/api/account/reset-password", new { token = recovery, newPassword = "NewPassword2!" })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, gym, "member@example.invalid", "CorrectPassword1!")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.PostAsync(anonymous, "/api/account/reset-password", new { token = recovery, newPassword = "NewPassword2!" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, null, "member@example.invalid", "NewPassword2!")).StatusCode);
         using var verify = app.Factory.Services.CreateScope();
         var context = verify.ServiceProvider.GetRequiredService<StaticXDbContext>();
         var user = await context.Users.SingleAsync(u => u.Id == accountId);
@@ -256,7 +257,7 @@ public sealed partial class AccountHttpTests
         Assert.False(user.StudentAccessSuspended);
         Assert.NotEqual(stamp, user.SecurityStamp);
         Assert.Single(await context.PasswordRecoveryOutbox.ToListAsync());
-        Assert.Null((await context.PasswordRecoveryOutbox.SingleAsync()).ConsumedAt);
+        Assert.NotNull((await context.PasswordRecoveryOutbox.SingleAsync()).ConsumedAt);
     }
 
     [Fact]
@@ -339,9 +340,8 @@ public sealed partial class AccountHttpTests
         using (var scope = app.Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            var user = await db.Users.SingleAsync(u => u.Id == id);
-            if (scenario == "role") user.Role = AccountRole.Trainer;
-            if (scenario == "gym") user.GymId = other;
+            if (scenario == "role") await db.GymMemberships.Where(m => m.AccountId == id).ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, AccountRole.Trainer));
+            if (scenario == "gym") await db.GymMemberships.Where(m => m.AccountId == id).ExecuteUpdateAsync(s => s.SetProperty(m => m.GymId, other));
             if (scenario == "link") (await db.Alumnos.SingleAsync()).AccountId = null;
             if (scenario == "expired") (await db.ActivationInvitations.SingleAsync()).ExpiresAt = DateTime.UtcNow.AddMinutes(-1);
             await db.SaveChangesAsync();
@@ -403,14 +403,19 @@ public sealed partial class AccountHttpTests
         using var verify = app.Factory.Services.CreateScope();
         var db = verify.ServiceProvider.GetRequiredService<StaticXDbContext>();
         var user = await db.Users.SingleAsync(u => u.Id == id);
-        Assert.False(user.IsEnabled);
-        Assert.True(user.StudentAccessSuspended);
+        Assert.True(user.IsEnabled);
+        Assert.False(user.StudentAccessSuspended);
+        var membership = await db.GymMemberships.SingleAsync(m => m.AccountId == id && m.GymId == gym);
+        Assert.False(membership.IsEnabled);
+        Assert.True(membership.StudentAccessSuspended);
         Assert.False((await db.Alumnos.SingleAsync()).IsActive);
         if (operation == "activate") Assert.Equal(results[0].IsSuccessStatusCode, user.EmailConfirmed);
         else Assert.Null(user.PasswordHash);
         foreach (var result in results) result.Dispose();
         using var login = app.Client();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await app.LoginAsync(login, gym, "member@example.invalid", "CorrectPassword1!")).StatusCode);
+        Assert.Equal(user.EmailConfirmed ? HttpStatusCode.OK : HttpStatusCode.Unauthorized,
+            (await app.LoginAsync(login, null, "member@example.invalid", "CorrectPassword1!")).StatusCode);
+        if (user.EmailConfirmed) Assert.Null((await login.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
     }
 
     [Fact]
@@ -548,7 +553,7 @@ public sealed partial class AccountHttpTests
         using (var scope = app.Factory.Services.CreateScope())
         {
             var repository = scope.ServiceProvider.GetRequiredService<IAccountRepository>();
-            Assert.False(await repository.ChangePasswordAsync(gym, account.Id, "CorrectPassword1!", "NewPassword2!", default));
+            Assert.False(await repository.ChangePasswordAsync(account.Id, "CorrectPassword1!", "NewPassword2!", default));
             Assert.Null(await repository.FindByIdAsync(gym, account.Id, default));
             Assert.Null(await repository.LeaseDueAsync(DateTimeOffset.UtcNow, default));
         }

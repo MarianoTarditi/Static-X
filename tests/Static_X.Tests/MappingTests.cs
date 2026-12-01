@@ -22,11 +22,12 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlyTwelveExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlyThirteenExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(12, maps.Count);
+        Assert.Equal(13, maps.Count);
+        Assert.Contains(maps, map => map.SourceType == typeof(MembershipOption) && map.DestinationType == typeof(MembershipResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(LibraryVideo) && map.DestinationType == typeof(VideoResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(DashboardStudentCounts) && map.DestinationType == typeof(DashboardStudentsResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Payment) && map.DestinationType == typeof(PaymentResponse));
@@ -72,7 +73,7 @@ public sealed class MappingTests
 
         Assert.Equal(("account-82", 31, " Mixed@Example.com ", AccountRole.Trainer),
             (result.Id, result.GymId, result.Email, result.Role));
-        Assert.Equal(new[] { "Email", "GymId", "Id", "Role" }, typeof(AccountResponse).GetProperties().Select(property => property.Name).Order());
+        Assert.Equal(new[] { "Email", "GymId", "Id", "IsPlatformAdministrator", "MembershipRevision", "Role" }, typeof(AccountResponse).GetProperties().Select(property => property.Name).Order());
     }
 
     [Fact]

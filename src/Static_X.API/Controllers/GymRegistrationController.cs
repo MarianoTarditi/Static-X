@@ -2,6 +2,7 @@ using BLL.DTOs.Activations;
 using BLL.DTOs.Gyms;
 using BLL.Services.Interfaces;
 using Static_X.API.Filters;
+using Static_X.API.Auth;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -26,6 +27,7 @@ public sealed class GymRegistrationController : ControllerBase
     }
 
     [HttpGet("{gymId:int:min(1)}/administrators/invitations")]
+    [AllowWithoutPayment]
     [AdministrativeQueryResponse]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [EndpointSummary("List latest pending, expired and cancelled gym administrator invitations.")]
@@ -41,6 +43,7 @@ public sealed class GymRegistrationController : ControllerBase
     }
 
     [HttpPost("{gymId:int:min(1)}/administrators/{accountId}/invitation/cancel")]
+    [AllowWithoutPayment]
     [AdministrativeQueryResponse]
     [EndpointSummary("Cancel pending gym administrator links without changing the account.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -70,6 +73,8 @@ public sealed class GymRegistrationController : ControllerBase
     }
 
     [HttpGet]
+    // Platform operations are independent of coverage in a selected Student membership.
+    [AllowWithoutPayment]
     [AdministrativeQueryResponse]
     [EndpointSummary("List all gyms for global administration.")]
     [ProducesResponseType<GymListResponse>(StatusCodes.Status200OK)]
@@ -89,6 +94,7 @@ public sealed class GymRegistrationController : ControllerBase
     }
 
     [HttpGet("{gymId}/administrators/pending")]
+    [AllowWithoutPayment]
     [AdministrativeQueryResponse]
     [EndpointSummary("List pending gym administrators eligible for invitation reissue.")]
     [ProducesResponseType<PendingAdministratorListResponse>(StatusCodes.Status200OK)]
@@ -114,6 +120,7 @@ public sealed class GymRegistrationController : ControllerBase
     }
 
     [HttpPost("provision")]
+    [AllowWithoutPayment]
     [ProducesResponseType<int>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -135,6 +142,7 @@ public sealed class GymRegistrationController : ControllerBase
     }
 
     [HttpPost("{gymId:int:min(1)}/administrators/{accountId}/invitation")]
+    [AllowWithoutPayment]
     [AdministrativeQueryResponse]
     [EndpointSummary("Resend a pending administrator invitation after one hour from last queueing.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

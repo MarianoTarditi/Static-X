@@ -11,10 +11,18 @@ internal static class AccountScope
         gymId = null;
         var roles = principal.FindAll(ClaimTypes.Role).ToArray();
         var gyms = principal.FindAll("gym_id").ToArray();
-        if (roles.Length != 1) return false;
-        if (roles[0].Value == nameof(AccountRole.SuperAdmin)) return gyms.Length == 0;
-        if (!Enum.TryParse<AccountRole>(roles[0].Value, out var role) || !Enum.IsDefined(role) ||
-            role == AccountRole.SuperAdmin || gyms.Length != 1 ||
+        var revisions = principal.FindAll("membership_revision").ToArray();
+        var versions = principal.FindAll("session_version").ToArray();
+        var platform = principal.FindAll("platform_admin").ToArray();
+        if (principal.FindAll(ClaimTypes.NameIdentifier).Count() != 1 || versions.Length != 1 || versions[0].Value != "person.v1" ||
+            platform.Length != 1 || platform[0].Value is not ("true" or "false")) return false;
+        var platformRoles = roles.Count(r => r.Value == nameof(AccountRole.SuperAdmin));
+        if (platformRoles != (platform[0].Value == "true" ? 1 : 0)) return false;
+        var tenant = roles.Where(r => r.Value != nameof(AccountRole.SuperAdmin)).ToArray();
+        if (tenant.Length == 0) return gyms.Length == 0 && revisions.Length == 0;
+        if (tenant.Length != 1 || !Enum.TryParse<AccountRole>(tenant[0].Value, out var role) ||
+            tenant[0].Value != role.ToString() || role is not (AccountRole.GymAdmin or AccountRole.Trainer or AccountRole.Student) || gyms.Length != 1 ||
+            revisions.Length != 1 || !Guid.TryParseExact(revisions[0].Value, "N", out var revision) || revision == Guid.Empty ||
             !int.TryParse(gyms[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
             return false;
         gymId = id;

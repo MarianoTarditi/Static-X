@@ -15,6 +15,44 @@ namespace Static_X.API.Controllers;
 [Route("api/account")]
 public sealed class AuthenticationController : ControllerBase
 {
+    [HttpGet("memberships")]
+    [Static_X.API.Filters.AdministrativeQueryResponse]
+    [AllowWithoutPayment]
+    [Authorize]
+    [ProducesResponseType<MembershipResponse[]>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Memberships(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (id is null) return Forbid();
+        try { return Ok(await accounts.ListMembershipsAsync(id, cancellationToken)); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Memberships are temporarily unavailable." }); }
+    }
+
+    [HttpPost("memberships/select")]
+    [Static_X.API.Filters.AdministrativeQueryResponse]
+    [AllowWithoutPayment]
+    [Authorize]
+    [ProducesResponseType<AccountResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> SelectMembership(SelectMembershipRequest request, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var stamp = User.FindFirstValue("AspNet.Identity.SecurityStamp");
+        if (id is null || stamp is null) return Forbid();
+        try
+        {
+            var session = await accounts.SelectMembershipAsync(id, request.GymId, stamp, cancellationToken);
+            return session is null ? NotFound(new ProblemDetails { Status = 404, Title = "Membership is unavailable." }) : Ok(session);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Membership selection is temporarily unavailable." }); }
+    }
+
     private readonly IAccountService accounts;
     private readonly IAntiforgery antiforgery;
 
@@ -68,10 +106,10 @@ public sealed class AuthenticationController : ControllerBase
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken cancellationToken)
     {
         var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (id is null || !AccountScope.TryGetGymId(User, out var gymId))
+        if (id is null)
             return Forbid();
         Response.Headers.CacheControl = "no-store";
-        if (!await accounts.ChangePasswordAsync(gymId, id, request, cancellationToken))
+        if (!await accounts.ChangePasswordAsync(id, request, cancellationToken))
             return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid password change request." });
 
         await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
@@ -131,7 +169,7 @@ public sealed class AuthenticationController : ControllerBase
         if (!AccountScope.TryGetGymId(User, out var gymId) || id is null)
             return Forbid();
         var account = await accounts.FindByIdAsync(gymId, id, cancellationToken);
-        if (account is null || User.FindFirstValue(ClaimTypes.Role) != account.Role.ToString())
+        if (account is null || User.FindFirstValue(ClaimTypes.Role) != account.Role?.ToString())
             return Forbid();
         Response.Headers.CacheControl = "no-store";
         return Ok(account);

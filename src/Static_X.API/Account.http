@@ -14,13 +14,36 @@ Content-Type: application/json
 X-CSRF-TOKEN: <token-from-csrf-response>
 
 {
-  "gymId": 1,
   "email": "member@example.com",
   "password": "<local-password>"
 }
 
 ### Send the identity cookie obtained at login in the same client session.
 GET {{baseUrl}}/api/account/me
+
+### Own eligible memberships. Zero/multiple memberships leave login without tenant context; one auto-enters.
+GET {{baseUrl}}/api/account/memberships
+
+### Select only an existing own live membership, using fresh authenticated CSRF. No role/account selector.
+GET {{baseUrl}}/api/account/csrf
+
+### Use the fresh authenticated request token above in the same cookie jar.
+POST {{baseUrl}}/api/account/memberships/select
+Content-Type: application/json
+X-CSRF-TOKEN: {{authenticatedCsrf}}
+
+{
+  "gymId": 1
+}
+
+### Established-person invitation acceptance requires the matching authenticated owner, never a new password.
+POST {{baseUrl}}/api/account/activation/accept
+Content-Type: application/json
+X-CSRF-TOKEN: {{authenticatedCsrf}}
+
+{
+  "token": "<opaque-invitation-token-from-email>"
+}
 
 ### Refresh CSRF after login; use the authenticated token below, not the pre-login token.
 GET {{baseUrl}}/api/account/csrf
@@ -48,17 +71,17 @@ X-CSRF-TOKEN: {{authenticatedCsrf}}
   "newPassword": "{{newPassword}}"
 }
 
-### After success: fresh anonymous CSRF, explicit login with the NEW password and original gym selector,
-### then fresh authenticated CSRF. Never log or commit real passwords or tokens.
+### After success: fresh anonymous CSRF, global email/password login with the NEW password,
+### then fresh authenticated CSRF and own-membership selection when needed. Never log or commit real passwords or tokens.
 GET {{baseUrl}}/api/account/csrf
-### Anonymous recovery: fetch a fresh CSRF token using the same cookie jar first.
+### Person-wide anonymous recovery: fetch fresh CSRF using the same cookie jar first.
+### No gym selector is needed. Ambiguous legacy emails privately enqueue nothing; no accounts are merged.
 POST {{baseUrl}}/api/account/forgot-password
 Content-Type: application/json
 X-CSRF-TOKEN: {{csrfToken}}
 
 {
-  "email": "member@example.invalid",
-  "gymId": 2
+  "email": "member@example.invalid"
 }
 
 ### Future frontend obtains the opaque token only from the emailed fragment, never from an API preview.

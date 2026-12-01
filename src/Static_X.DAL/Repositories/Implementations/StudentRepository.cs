@@ -106,7 +106,7 @@ public sealed class StudentRepository : IStudentRepository
         return new StudentPage(items, totalCount);
     }
 
-    /// <summary>Sincroniza atómicamente el estado de la ficha y el acceso de su cuenta Student explícitamente vinculada.</summary>
+    /// <summary>Sincroniza ficha y suspensión de la membresía Student explícita sin cambiar credenciales personales.</summary>
     public async Task<Student?> SetActiveAsync(int gimnasioId, int studentId, bool active, CancellationToken cancellationToken)
     {
         var student = await context.Alumnos.SingleOrDefaultAsync(
@@ -124,21 +124,15 @@ public sealed class StudentRepository : IStudentRepository
             throw new DbUpdateConcurrencyException("The student is no longer available in the requested gym.");
         if (student.AccountId is not null)
         {
-            var account = await context.Users.SingleOrDefaultAsync(u => u.Id == student.AccountId &&
-                u.GymId == gimnasioId && u.Role == AccountRole.Student, cancellationToken);
-            if (account is null) throw new InvalidOperationException("The student account link is invalid.");
-            if (!active && account.IsEnabled)
+            var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == student.AccountId &&
+                m.GymId == gimnasioId && m.Role == AccountRole.Student, cancellationToken);
+            if (membership is null || membership.IsEnabled != (membership.IsAccepted && !membership.IsBlocked && !membership.StudentAccessSuspended))
+                throw new InvalidOperationException("The explicit student membership is missing or inconsistent.");
+            if (membership.StudentAccessSuspended != !active)
             {
-                account.IsEnabled = false;
-                account.StudentAccessSuspended = true;
-                account.SecurityStamp = Guid.NewGuid().ToString("N");
-                account.ConcurrencyStamp = Guid.NewGuid().ToString("N");
-            }
-            else if (active && account.StudentAccessSuspended)
-            {
-                account.IsEnabled = true;
-                account.StudentAccessSuspended = false;
-                account.ConcurrencyStamp = Guid.NewGuid().ToString("N");
+                membership.IsEnabled = active && membership.IsAccepted && !membership.IsBlocked;
+                membership.StudentAccessSuspended = !active;
+                membership.Revision = Guid.NewGuid();
             }
         }
         var persisted = await SaveStateAsync(student, active, cancellationToken);

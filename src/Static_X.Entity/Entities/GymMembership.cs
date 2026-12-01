@@ -1,0 +1,18 @@
+namespace Entity;
+
+// Membership state is independent of credentials and confers no authority without live session validation.
+public sealed class GymMembership
+{
+    public string AccountId { get; set; } = string.Empty;
+    public int GymId { get; set; }
+    public AccountRole Role { get; set; }
+    public bool IsEnabled { get; set; }
+    public bool IsAccepted { get; set; }
+    public bool IsBlocked { get; set; }
+    public bool StudentAccessSuspended { get; set; }
+    public Guid Revision { get; set; } = Guid.NewGuid();
+
+    public GymMembership()
+    {
+    }
+}

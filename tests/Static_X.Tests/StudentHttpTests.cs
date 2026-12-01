@@ -322,10 +322,11 @@ public sealed class StudentHttpTests
         var csrf = await app.TokenAsync(client);
         using (var scope = app.Factory.Services.CreateScope())
         {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>();
-            var user = await scope.ServiceProvider.GetRequiredService<StaticXDbContext>().Users.SingleAsync();
-            user.Role = AccountRole.Student;
-            Assert.True((await users.UpdateAsync(user)).Succeeded);
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var membership = await db.GymMemberships.SingleAsync();
+            membership.Role = AccountRole.Student;
+            membership.Revision = Guid.NewGuid();
+            await db.SaveChangesAsync();
         }
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students/1")).StatusCode);
@@ -417,8 +418,12 @@ public sealed class StudentHttpTests
         var beforeAccountJson = JsonSerializer.Serialize(beforeAccount);
         var response = await app.PutAsync(client, $"/api/students/{id}?gymId={otherGym}&id=2147483647", new
         {
-            nombre = " Bea ", apellido = " Jones ", email = " Bea@Example.com ",
-            gymId = otherGym, gimnasioId = otherGym, id = int.MaxValue
+            nombre = " Bea ",
+            apellido = " Jones ",
+            email = " Bea@Example.com ",
+            gymId = otherGym,
+            gimnasioId = otherGym,
+            id = int.MaxValue
         });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -801,7 +806,12 @@ public sealed class StudentHttpTests
         public async Task<int> GymAsync()
         {
             using var scope = Factory.Services.CreateScope();
-            return (await scope.ServiceProvider.GetRequiredService<IGymService>().AddAsync(new CreateGymRequest("Test gym"))).Id;
+            // Existing tenant tests arrange an already operational gym, not pending onboarding.
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var gym = new Gym { Name = "Test gym", IsEnabled = true };
+            db.Gimnasios.Add(gym);
+            await db.SaveChangesAsync();
+            return gym.Id;
         }
 
         public async Task<HttpClient> LoginAsync(int gym, AccountRole role)
@@ -814,13 +824,14 @@ public sealed class StudentHttpTests
         public async Task SignInAsync(HttpClient client, int gym, AccountRole role)
         {
             using var scope = Factory.Services.CreateScope();
-            var account = await scope.ServiceProvider.GetRequiredService<IAccountService>().CreateAsync(gym, new CreateAccountRequest("staff@example.com", "CorrectPassword1!"), role);
+            var email = $"staff-{gym}-{role}@example.invalid";
+            var account = await scope.ServiceProvider.GetRequiredService<IAccountService>().CreateAsync(gym, new CreateAccountRequest(email, "CorrectPassword1!"), role);
             var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>();
             var user = await users.FindByIdAsync(account.Id);
             Assert.NotNull(user);
             user.EmailConfirmed = true;
             Assert.True((await users.UpdateAsync(user)).Succeeded);
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/login") { Content = JsonContent.Create(new { gymId = gym, email = "staff@example.com", password = "CorrectPassword1!" }) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/login") { Content = JsonContent.Create(new { email, password = "CorrectPassword1!" }) };
             request.Headers.Add("X-CSRF-TOKEN", await TokenAsync(client));
             Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request)).StatusCode);
         }

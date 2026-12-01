@@ -139,7 +139,7 @@ public sealed class DashboardHttpTests
     [InlineData("0")]
     [InlineData("-1")]
     [InlineData("invalid")]
-    public async Task Get_InvalidGymClaim_IsRejectedByExistingCookieValidation(string? claim)
+    public async Task Get_PersonOnlyOrInvalidGymClaimNeverGrantsDashboardAccess(string? claim)
     {
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
@@ -154,18 +154,21 @@ public sealed class DashboardHttpTests
             .Get(IdentityConstants.ApplicationScheme);
         var ticket = new AuthenticationTicket(principal, new AuthenticationProperties
         {
-            IssuedUtc = DateTimeOffset.UtcNow, ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(5)
+            IssuedUtc = DateTimeOffset.UtcNow,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(5)
         }, IdentityConstants.ApplicationScheme);
         using var client = app.Factory.CreateClient(new WebApplicationFactoryClientOptions
         {
-            BaseAddress = new Uri("https://localhost"), HandleCookies = false, AllowAutoRedirect = false
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = false,
+            AllowAutoRedirect = false
         });
         client.DefaultRequestHeaders.Add("Cookie", options.Cookie.Name + "=" + options.TicketDataFormat.Protect(ticket));
         app.Commands.Clear();
 
         using var response = await client.GetAsync($"/api/dashboard?gymId={gym}");
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(claim is null ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Empty(app.Commands.StudentReads);
     }
@@ -275,7 +278,9 @@ public sealed class DashboardHttpTests
 
         public HttpClient Client() => Factory.CreateClient(new WebApplicationFactoryClientOptions
         {
-            BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = true
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = true
         });
 
         public async Task<int> GymAsync()
@@ -293,8 +298,14 @@ public sealed class DashboardHttpTests
             using var scope = Factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
             foreach (var active in states)
-                db.Alumnos.Add(new Student { GymId = gym, IsActive = active, FirstName = "Private", LastName = "Student",
-                    Email = Guid.NewGuid().ToString("N") + "@example.invalid" });
+                db.Alumnos.Add(new Student
+                {
+                    GymId = gym,
+                    IsActive = active,
+                    FirstName = "Private",
+                    LastName = "Student",
+                    Email = Guid.NewGuid().ToString("N") + "@example.invalid"
+                });
             await db.SaveChangesAsync();
         }
 
@@ -303,8 +314,14 @@ public sealed class DashboardHttpTests
             using var scope = Factory.Services.CreateScope();
             var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>();
             var email = Guid.NewGuid().ToString("N") + "@example.invalid";
-            var user = new IdentityAccount { GymId = gym, Role = role, UserName = email, Email = email, EmailConfirmed = true, IsEnabled = true };
+            var user = new IdentityAccount { GymId = gym, Role = role, IsPlatformAdministrator = role == AccountRole.SuperAdmin, UserName = email, Email = email, EmailConfirmed = true, IsEnabled = true };
             Assert.True((await users.CreateAsync(user, "CorrectPassword1!")).Succeeded);
+            if (gym is int tenant)
+            {
+                var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+                db.GymMemberships.Add(new GymMembership { AccountId = user.Id, GymId = tenant, Role = role, IsAccepted = true, IsEnabled = true });
+                await db.SaveChangesAsync();
+            }
             return email;
         }
 

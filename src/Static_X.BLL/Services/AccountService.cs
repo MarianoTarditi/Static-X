@@ -10,6 +10,19 @@ namespace BLL;
 /// <summary>Valida cuentas y coordina autenticación, recuperación y administración acotada de entrenadores por gimnasio.</summary>
 public sealed class AccountService : IAccountService
 {
+    /// <summary>Lista únicamente las membresías vigentes de la persona autenticada mediante proyecciones públicas.</summary>
+    public async Task<IReadOnlyList<MembershipResponse>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450) throw new ArgumentException("Invalid person.");
+        return mapper.Map<MembershipResponse[]>(await repository.ListMembershipsAsync(accountId, cancellationToken));
+    }
+
+    /// <summary>Selecciona una membresía propia vigente sin aceptar roles ni credenciales del cliente.</summary>
+    public async Task<AccountResponse?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken = default)
+    {
+        if (gymId <= 0 || string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || string.IsNullOrWhiteSpace(securityStamp)) return null;
+        return mapper.Map<AccountResponse?>(await repository.SelectMembershipAsync(accountId, gymId, securityStamp, cancellationToken));
+    }
     private readonly IAccountRepository repository;
     private readonly IMapper mapper;
     private readonly IDataProtectionProvider protection;
@@ -47,13 +60,13 @@ public sealed class AccountService : IAccountService
         return mapper.Map<AccountResponse?>(await repository.FindByEmailAsync(gymId, RequiredEmail(email), cancellationToken));
     }
 
-    /// <summary>Valida las credenciales y selecciona únicamente el ámbito global o el gimnasio indicado.</summary>
+    /// <summary>Valida credenciales personales globales sin usar el selector legacy para conceder un gimnasio.</summary>
     public async Task<AccountResponse?> SignInAsync(int? gymId, LoginRequest request,
         CancellationToken cancellationToken = default)
     {
         if (gymId <= 0 || request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
             return null;
-        // GymId in the HTTP request is a credential selector, never proof of membership.
+        // The legacy selector is ignored by persistence; only verified person credentials and live memberships select authority.
         return mapper.Map<AccountResponse?>(await repository.SignInAsync(gymId, request.Email.Trim(), request.Password, cancellationToken));
     }
 
@@ -66,19 +79,19 @@ public sealed class AccountService : IAccountService
         return mapper.Map<AccountResponse?>(await repository.FindByIdAsync(gymId, accountId, cancellationToken));
     }
 
-    /// <summary>Valida las contraseñas y solicita el cambio únicamente para la identidad y el ámbito confiables.</summary>
-    public Task<bool> ChangePasswordAsync(int? gymId, string accountId, ChangePasswordRequest request,
+    /// <summary>Valida las contraseñas y solicita su cambio para la persona autenticada sin seleccionar gimnasio.</summary>
+    public Task<bool> ChangePasswordAsync(string accountId, ChangePasswordRequest request,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (gymId <= 0 || string.IsNullOrWhiteSpace(accountId) || request is null ||
+        if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || request is null ||
             string.IsNullOrWhiteSpace(request.CurrentPassword) || string.IsNullOrWhiteSpace(request.NewPassword))
             return Task.FromResult(false);
 
-        return repository.ChangePasswordAsync(gymId, accountId, request.CurrentPassword, request.NewPassword, cancellationToken);
+        return repository.ChangePasswordAsync(accountId, request.CurrentPassword, request.NewPassword, cancellationToken);
     }
 
-    /// <summary>Comprueba dependencias antes de buscar y acepta uniformemente solicitudes válidas.</summary>
+    /// <summary>Valida el correo y las dependencias y solicita recuperación personal sin seleccionar gimnasio.</summary>
     public async Task<ForgotPasswordResponse> ForgotAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default)
     {
         if (request is null || request.GymId <= 0 || string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 256 ||
@@ -91,7 +104,8 @@ public sealed class AccountService : IAccountService
         var probe = protection.CreateProtector("Static-X.PasswordRecovery.Readiness.v1");
         if (probe.Unprotect(probe.Protect("ready")) != "ready")
             throw new InvalidOperationException("Recovery protection is unavailable.");
-        await repository.EnqueueAsync(request.GymId, request.Email.Trim(), clock.GetUtcNow(), cancellationToken);
+        // The legacy optional selector is validated for compatibility but never chooses a credential.
+        await repository.EnqueueAsync(request.Email.Trim(), clock.GetUtcNow(), cancellationToken);
         return new ForgotPasswordResponse();
     }
 

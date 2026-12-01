@@ -79,10 +79,22 @@ public sealed class PaymentHttpTests
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
             db.GymPassPrices.Add(new GymPassPrice { GymId = 2, AmountCents = 999, CreatedBy = "foreign", EffectiveFrom = new DateOnly(2026, 11, 1) });
             await db.SaveChangesAsync();
-            db.Payments.Add(new Payment { GymId = 2, StudentId = 2, PriceId = (await db.GymPassPrices.SingleAsync(p => p.GymId == 2)).Id,
-                Sequence = 1, PaidOn = new DateOnly(2026, 11, 15), CoverageStart = new DateOnly(2026, 11, 15), ExtensionStart = new DateOnly(2026, 11, 15),
-                CoverageEndExclusive = new DateOnly(2026, 12, 15), AmountCents = 999, Method = PaymentMethod.Card,
-                ActorId = "foreign", IdempotencyKey = "foreign", RequestFingerprint = new string('A', 64) });
+            db.Payments.Add(new Payment
+            {
+                GymId = 2,
+                StudentId = 2,
+                PriceId = (await db.GymPassPrices.SingleAsync(p => p.GymId == 2)).Id,
+                Sequence = 1,
+                PaidOn = new DateOnly(2026, 11, 15),
+                CoverageStart = new DateOnly(2026, 11, 15),
+                ExtensionStart = new DateOnly(2026, 11, 15),
+                CoverageEndExclusive = new DateOnly(2026, 12, 15),
+                AmountCents = 999,
+                Method = PaymentMethod.Card,
+                ActorId = "foreign",
+                IdempotencyKey = "foreign",
+                RequestFingerprint = new string('A', 64)
+            });
             await db.SaveChangesAsync();
         }
         var response = await client.GetAsync("/api/payments/collections?from=2026-11-15&to=2026-11-15&gymId=2");
@@ -365,11 +377,14 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
                 Id = role.ToString(),
                 GymId = role == AccountRole.SuperAdmin ? null : 1,
                 Role = role,
+                IsPlatformAdministrator = role == AccountRole.SuperAdmin,
                 UserName = role.ToString(),
                 Email = role + "@example.invalid",
                 EmailConfirmed = true
             };
             Assert.True((await users.CreateAsync(user, "CorrectPassword1!")).Succeeded);
+            if (role != AccountRole.SuperAdmin)
+                db.GymMemberships.Add(new GymMembership { AccountId = user.Id, GymId = 1, Role = role, IsAccepted = true, IsEnabled = true });
         }
         db.Alumnos.AddRange(new Student { Id = 1, GymId = 1, AccountId = "Student", FirstName = "Ana", LastName = "Own", Email = "STUDENT@EXAMPLE.INVALID" },
             new Student { Id = 2, GymId = 2, FirstName = "Ana", LastName = "Foreign", Email = "STUDENT@EXAMPLE.INVALID" });

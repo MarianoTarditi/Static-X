@@ -1,8 +1,10 @@
 # Student fichas: search, pagination, and active state
 
-GymAdmin and Trainer can create, view, edit, deactivate, and reactivate student fichas in their authenticated session gym. A ficha remains independent of an account and can exist without one. The explicitly approved exception is **access synchronization for an explicitly linked Student identity**: deactivation disables that login and rotates its security stamp; reactivation restores only access suspended by that ficha. Contact edits never change login email or infer/reassign a link. No operation changes routines, grants roles, confirms email, creates passwords, or automatically generates invitations.
+GymAdmin and Trainer can create, view, edit, deactivate, and reactivate student fichas in their validated selected gym. A ficha remains independent of an account. Deactivation suspends only the explicitly linked same-gym Student membership and rotates its revision, not the global person credential/stamp. Reactivation clears only ficha-derived suspension, never administrative blocking or pending admission. Contact edits never change login email or infer/reassign a link. No operation changes routines, grants platform roles, confirms email, creates passwords or automatically generates invitations.
 
 ## HTTP contract
+
+**Unified identity runtime:** a person can have explicitly linked fichas in several gyms; the unique link is `(GymId, AccountId)`, never a global one-ficha limit or contact-email match. Linked-state writers require the explicit same-person/same-gym Student membership under the tenant mutex. Missing/inconsistent membership is an integrity failure, never a reconstruction trigger. Transitions rotate only that revision and repeats preserve it; existing selected cookies fail live validation and never revive after re-enable. An established person's invitation links the staff-selected active unlinked ficha only during authenticated ownership-bound acceptance. Person password/recovery, platform authority, other gyms and immutable payment history remain independent. Historical credential-disable/link descriptions below are superseded by this contract.
 
 | Request | Behavior |
 | --- | --- |

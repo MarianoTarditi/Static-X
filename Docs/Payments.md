@@ -4,6 +4,8 @@ This is a tenant gym pass ledger, **not** SaaS billing or a payment gateway. Dep
 
 ## Money, dates and coverage
 
+Unified identity does not change this ledger's ownership or grants. Live Student lookup now requires the selected accepted/enabled/unblocked Student membership and explicit same-gym `(GymId, AccountId)` ficha link. One person may have separate fichas/coverage in several gyms; neither email matching, platform authority, invitation acceptance nor membership selection creates coverage or rewrites payment provenance. Only concrete account/security actions (including own membership listing/selection and invitation acceptance) bypass the coverage gate, never authentication, ownership or CSRF.
+
 All money fields are **integer ARS cents** (`amountCents`, `pricePer30DaysCents`): `100099` means ARS 1,000.99. The accepted tariff range is 1 through 10,000,000,000 cents. JSON fractional amounts cannot bind to this integer contract. Currency is fixed to ARS. Clients never submit a payment amount, discount or duration. Methods retain numeric JSON values: Cash=1, Transfer=2, Card=3. Status values: NoPayments=0, Current=1, ExpiringSoon=2, Expired=3.
 
 Business dates use `America/Argentina/Buenos_Aires`, explicitly converted from the injected `TimeProvider` UTC clock. Date-only JSON uses `yyyy-MM-dd`; UTC audit uses ISO 8601 timestamps. Thirty days means fixed calendar days, not a calendar month. A November 15 first payment covers November 15 through December 14 inclusive; its exclusive end is December 15. Full last-day access is allowed until local midnight (03:00 UTC with the current Argentina rules).

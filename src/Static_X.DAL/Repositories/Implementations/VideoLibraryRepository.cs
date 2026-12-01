@@ -110,10 +110,13 @@ public sealed class VideoLibraryRepository : IVideoLibraryRepository
         return true;
     }
 
-    /// <summary>Comprueba el estado y rol persistidos del entrenador dentro de la transacción.</summary>
+    /// <summary>Comprueba el acceso vigente del gimnasio y el estado y rol persistidos del entrenador dentro de la transacción.</summary>
     private async Task RequireTrainerAsync(int gymId, string actorId, CancellationToken cancellationToken)
     {
-        if (!await context.Users.AnyAsync(u => u.Id == actorId && u.GymId == gymId && u.Role == AccountRole.Trainer && u.IsEnabled, cancellationToken))
+        if (!await context.GymMemberships.AnyAsync(m => m.AccountId == actorId && m.GymId == gymId && m.Role == AccountRole.Trainer &&
+                m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended &&
+                context.Users.Any(u => u.Id == actorId && u.IsEnabled && u.EmailConfirmed) &&
+                context.Gimnasios.Any(g => g.Id == gymId && g.IsEnabled), cancellationToken))
             throw new UnauthorizedAccessException();
     }
 }

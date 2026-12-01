@@ -72,8 +72,12 @@ public sealed class ActivationTests
         {
             Token = scenario switch
             {
-                "token-null" => null!, "token-blank" => " ", "token-short" => token[..63],
-                "token-long" => token + "A", "token-nonhex" => "Z" + token[1..], _ => token
+                "token-null" => null!,
+                "token-blank" => " ",
+                "token-short" => token[..63],
+                "token-long" => token + "A",
+                "token-nonhex" => "Z" + token[1..],
+                _ => token
             },
             Password = scenario == "password-null" ? null! : scenario == "password-blank" ? " " : "StrongPassword1!"
         };
@@ -171,8 +175,11 @@ public sealed class ActivationTests
         var originalAccount = invitation.AccountId;
         var trainer = new IdentityAccount
         {
-            Id = Guid.NewGuid().ToString("N"), UserName = Guid.NewGuid().ToString("N"),
-            GymId = invitation.GymId, Email = "trainer@example.com", Role = AccountRole.Trainer
+            Id = Guid.NewGuid().ToString("N"),
+            UserName = Guid.NewGuid().ToString("N"),
+            GymId = invitation.GymId,
+            Email = "trainer@example.com",
+            Role = AccountRole.Trainer
         };
         Assert.True((await fixture.Users.CreateAsync(trainer)).Succeeded);
         invitation.AccountId = trainer.Id;
@@ -525,10 +532,13 @@ public sealed class ActivationTests
         await using var fixture = await Fixture.CreateAsync();
         var gym = await fixture.Service.ProvisionAsync(new ProvisionGymRequest("pending", "Pending", "admin@example.com"));
         var user = await fixture.Context.Users.SingleAsync();
-        user.Role = AccountRole.Trainer;
-        Assert.True((await fixture.Users.UpdateAsync(user)).Succeeded);
+        var membership = await fixture.Context.GymMemberships.SingleAsync();
+        membership.Role = AccountRole.Trainer;
+        membership.Revision = Guid.NewGuid();
+        await fixture.Context.SaveChangesAsync();
         Assert.False(await fixture.Service.ReissueAsync(gym, user.Id));
-        user.Role = AccountRole.GymAdmin;
+        membership.Role = AccountRole.GymAdmin;
+        membership.Revision = Guid.NewGuid();
         Assert.True((await fixture.Users.AddPasswordAsync(user, "StrongPassword1!")).Succeeded);
         Assert.False(await fixture.Service.ReissueAsync(gym, user.Id));
         Assert.Equal(1, await fixture.Context.ActivationInvitations.CountAsync());

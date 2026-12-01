@@ -173,15 +173,15 @@ public sealed partial class AccountHttpTests
     }
 
     [Fact]
-    public async Task Login_SameEmailOtherGymOrWrongPassword_ReturnsIndistinguishableUnauthorized()
+    public async Task Login_UnknownEmailAndWrongGlobalPassword_ReturnIndistinguishableUnauthorized()
     {
         await using var app = await TestApp.CreateAsync();
         var first = await app.CreateGymAsync();
         var second = await app.CreateGymAsync();
         await app.CreateAccountAsync(first, "same@example.com", "FirstPassword1!", true);
-        await app.CreateAccountAsync(second, "same@example.com", "SecondPassword1!", true);
+        await app.CreateAccountAsync(second, "other@example.com", "SecondPassword1!", true);
         var client = app.Client();
-        var wrongGym = await app.LoginAsync(client, second, "same@example.com", "FirstPassword1!");
+        var wrongGym = await app.LoginAsync(client, second, "same@example.com", "WrongPassword1!");
         var unknown = await app.LoginAsync(client, second, "unknown@example.com", "FirstPassword1!");
 
         Assert.Equal(HttpStatusCode.Unauthorized, wrongGym.StatusCode);
@@ -264,11 +264,11 @@ public sealed partial class AccountHttpTests
 
         using (var scope = app.Factory.Services.CreateScope())
         {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>();
-            var user = await users.FindByIdAsync(account.Id);
-            Assert.NotNull(user);
-            user.Role = AccountRole.Trainer;
-            Assert.True((await users.UpdateAsync(user)).Succeeded);
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var membership = await db.GymMemberships.SingleAsync(m => m.AccountId == account.Id && m.GymId == gym);
+            membership.Role = AccountRole.Trainer;
+            membership.Revision = Guid.NewGuid();
+            await db.SaveChangesAsync();
         }
 
         var response = await client.GetAsync("/api/account/me");
@@ -314,7 +314,9 @@ public sealed partial class AccountHttpTests
         {
             Content = JsonContent.Create(new LoginRequest
             {
-                GymId = gym, Email = "member@example.com", Password = "CorrectPassword1!"
+                GymId = gym,
+                Email = "member@example.com",
+                Password = "CorrectPassword1!"
             })
         };
         request.Headers.Add("X-CSRF-TOKEN", "not-the-issued-request-token");
@@ -432,16 +434,16 @@ public sealed partial class AccountHttpTests
     private sealed record CsrfToken(string Token);
 
     [Fact]
-    public async Task Login_GlobalAndTenantSameEmail_SelectsOnlyExplicitScopeAndMeHasNullGym()
+    public async Task Login_PlatformAuthorityAndTenantMembershipAreSeparateFromLegacySelector()
     {
         await using var app = await TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
-        await app.CreateAccountAsync(gym, "same@example.com", "TenantPassword1!", true);
-        var global = await app.CreateGlobalAsync("same@example.com", "GlobalPassword1!");
+        await app.CreateAccountAsync(gym, "tenant@example.com", "TenantPassword1!", true);
+        var global = await app.CreateGlobalAsync("platform@example.com", "GlobalPassword1!");
         var client = app.Client();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await app.LoginAsync(client, null, "same@example.com", "TenantPassword1!")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await app.LoginAsync(client, gym, "same@example.com", "GlobalPassword1!")).StatusCode);
-        using var login = await app.LoginAsync(client, null, "same@example.com", "GlobalPassword1!");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.LoginAsync(client, null, "platform@example.com", "TenantPassword1!")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.LoginAsync(client, gym, "tenant@example.com", "GlobalPassword1!")).StatusCode);
+        using var login = await app.LoginAsync(client, gym, "platform@example.com", "GlobalPassword1!");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         var me = await client.GetFromJsonAsync<AccountResponse>("/api/account/me");
         Assert.Equal(global, me!.Id);
@@ -450,12 +452,12 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.PostAsync(client, "/api/students", new { nombre = "Ana", apellido = "Smith", email = "a@example.com" })).StatusCode);
         using var tenant = app.Client();
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(tenant, gym, "same@example.com", "TenantPassword1!")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(tenant, null, "tenant@example.com", "TenantPassword1!")).StatusCode);
         Assert.Equal(gym, (await tenant.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
     }
 
     [Fact]
-    public async Task Login_OmittedGym_DoesNotFallBackToTenantAndIgnoresClientRole()
+    public async Task Login_OmittedGym_AutoSelectsOnlyMembershipAndIgnoresClientRole()
     {
         await using var app = await TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
@@ -463,8 +465,12 @@ public sealed partial class AccountHttpTests
         using var client = app.Client();
         using var response = await app.PostAsync(client, "/api/account/login", new
         { email = "tenant@example.com", password = "TenantPassword1!", role = "SuperAdmin" });
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var session = await response.Content.ReadFromJsonAsync<AccountResponse>();
+        Assert.Equal(gym, session!.GymId);
+        Assert.Equal(AccountRole.GymAdmin, session.Role);
+        Assert.False(session.IsPlatformAdministrator);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/gyms")).StatusCode);
     }
 
     [Fact]
@@ -714,9 +720,18 @@ public sealed partial class AccountHttpTests
         using (var scope = app.Factory.Services.CreateScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            context.Users.Add(new IdentityAccount { Id = "opaque-pending", UserName = "opaque-pending", GymId = first,
-                Role = AccountRole.GymAdmin, Email = "pending@example.invalid", NormalizedEmail = "PENDING@EXAMPLE.INVALID",
-                SecurityStamp = "unchanged-stamp", ConcurrencyStamp = "unchanged-concurrency" });
+            context.Users.Add(new IdentityAccount
+            {
+                Id = "opaque-pending",
+                UserName = "opaque-pending",
+                GymId = first,
+                Role = AccountRole.GymAdmin,
+                Email = "pending@example.invalid",
+                NormalizedEmail = "PENDING@EXAMPLE.INVALID",
+                SecurityStamp = "unchanged-stamp",
+                ConcurrencyStamp = "unchanged-concurrency"
+            });
+            context.GymMemberships.Add(new GymMembership { AccountId = "opaque-pending", GymId = first, Role = AccountRole.GymAdmin });
             context.ProvisioningRequests.Add(new GymProvisioningRecord { IdempotencyKey = "query-only", GymId = first, InitialAdminAccountId = "opaque-pending" });
             await context.SaveChangesAsync();
         }
@@ -814,8 +829,16 @@ public sealed partial class AccountHttpTests
         using (var scope = app.Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            db.Users.Add(new IdentityAccount { Id = "advisory-account", UserName = "advisory-account", GymId = gym,
-                Role = AccountRole.GymAdmin, Email = "advisory@example.invalid", NormalizedEmail = "ADVISORY@EXAMPLE.INVALID" });
+            db.Users.Add(new IdentityAccount
+            {
+                Id = "advisory-account",
+                UserName = "advisory-account",
+                GymId = gym,
+                Role = AccountRole.GymAdmin,
+                Email = "advisory@example.invalid",
+                NormalizedEmail = "ADVISORY@EXAMPLE.INVALID"
+            });
+            db.GymMemberships.Add(new GymMembership { AccountId = "advisory-account", GymId = gym, Role = AccountRole.GymAdmin });
             db.ProvisioningRequests.Add(new GymProvisioningRecord { IdempotencyKey = "advisory-request", GymId = gym, InitialAdminAccountId = "advisory-account" });
             await db.SaveChangesAsync();
         }
@@ -846,7 +869,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(0, await context.ActivationOutbox.CountAsync());
     }
 
-    private sealed class TestApp : IAsyncDisposable
+    internal sealed class TestApp : IAsyncDisposable
     {
         private readonly SqliteConnection connection;
         private readonly string? activationKeys;
@@ -882,7 +905,8 @@ public sealed partial class AccountHttpTests
                 .ConfigureServices(services =>
                 {
                     // Worker lifecycle tests start it explicitly after the isolated database is initialized.
-                    foreach (var worker in services.Where(d => d.ImplementationType == typeof(Static_X.API.Integrations.PasswordRecoveryOutboxWorker)).ToArray())
+                    foreach (var worker in services.Where(d => d.ImplementationType == typeof(Static_X.API.Integrations.PasswordRecoveryOutboxWorker) ||
+                        d.ImplementationType == typeof(Static_X.API.Integrations.VideoLibrary.VideoCleanupWorker)).ToArray())
                         services.Remove(worker);
                     services.RemoveAll<DbContextOptions<StaticXDbContext>>();
                     services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
@@ -927,8 +951,17 @@ public sealed partial class AccountHttpTests
         public async Task<string> CreateGlobalAsync(string email, string password, bool confirmed = true)
         {
             using var scope = Factory.Services.CreateScope();
-            var user = new IdentityAccount { Id = Guid.NewGuid().ToString("N"), UserName = Guid.NewGuid().ToString("N"),
-                Email = email, Role = AccountRole.SuperAdmin, GymId = null, EmailConfirmed = confirmed, LockoutEnabled = true };
+            var user = new IdentityAccount
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                UserName = Guid.NewGuid().ToString("N"),
+                Email = email,
+                Role = AccountRole.SuperAdmin,
+                GymId = null,
+                IsPlatformAdministrator = true,
+                EmailConfirmed = confirmed,
+                LockoutEnabled = true
+            };
             Assert.True((await scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>().CreateAsync(user, password)).Succeeded);
             return user.Id;
         }
@@ -949,6 +982,7 @@ public sealed partial class AccountHttpTests
             return JsonSerializer.Serialize(new
             {
                 Accounts = await context.Users.AsNoTracking().OrderBy(u => u.Id).ToListAsync(),
+                Memberships = await context.GymMemberships.AsNoTracking().OrderBy(m => m.AccountId).ThenBy(m => m.GymId).ToListAsync(),
                 Gyms = await context.Gimnasios.CountAsync(),
                 Invitations = await context.ActivationInvitations.CountAsync(),
                 ProvisioningRequests = await context.ProvisioningRequests.CountAsync(),
@@ -966,7 +1000,12 @@ public sealed partial class AccountHttpTests
         public async Task<int> CreateGymAsync()
         {
             using var scope = Factory.Services.CreateScope();
-            return (await scope.ServiceProvider.GetRequiredService<IGymService>().AddAsync(new CreateGymRequest("Test gym"))).Id;
+            // Existing tenant tests arrange an already operational gym, not pending onboarding.
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var gym = new Gym { Name = "Test gym", IsEnabled = true };
+            db.Gimnasios.Add(gym);
+            await db.SaveChangesAsync();
+            return gym.Id;
         }
 
         public async Task<AccountResponse> CreateAccountAsync(int gym, string email, string password,

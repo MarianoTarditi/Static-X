@@ -12,18 +12,17 @@ namespace Static_X.Tests;
 public sealed class ServiceDtoTests
 {
     [Theory]
-    [InlineData(null, true)]
-    [InlineData(7, true)]
-    [InlineData(7, false)]
-    public async Task ChangePassword_Service_PreservesTrustedScopePasswordsCancellationAndRepositoryOutcome(int? gym, bool outcome)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChangePassword_Service_PreservesTrustedPersonPasswordsCancellationAndRepositoryOutcome(bool outcome)
     {
         var repository = new Accounts { ChangeResult = outcome };
         using var cancellation = new CancellationTokenSource();
-        var result = await CreateAccountService(repository).ChangePasswordAsync(gym, "trusted-id",
+        var result = await CreateAccountService(repository).ChangePasswordAsync("trusted-id",
             new ChangePasswordRequest { CurrentPassword = " current ", NewPassword = " replacement " }, cancellation.Token);
         Assert.Equal(outcome, result);
         Assert.Equal("change-password", repository.Operation);
-        Assert.Equal(gym, repository.Gym);
+        Assert.Null(repository.Gym);
         Assert.Equal("trusted-id", repository.AccountId);
         Assert.True(repository.Password == " current " && repository.NewPassword == " replacement ", "Passwords must be forwarded unchanged.");
         Assert.Equal(cancellation.Token, repository.Token);
@@ -40,8 +39,8 @@ public sealed class ServiceDtoTests
     [InlineData("blank-new")]
     [InlineData("null-id")]
     [InlineData("blank-id")]
-    [InlineData("zero-gym")]
-    [InlineData("negative-gym")]
+    [InlineData("empty-id")]
+    [InlineData("oversized-id")]
     public async Task ChangePassword_Service_IndependentlyRejectsIncompleteInputWithoutRepository(string scenario)
     {
         var repository = new Accounts();
@@ -51,8 +50,8 @@ public sealed class ServiceDtoTests
             NewPassword = scenario == "null-new" ? null! : scenario == "empty-new" ? "" : scenario == "blank-new" ? " " : "replacement"
         };
         Assert.False(await CreateAccountService(repository).ChangePasswordAsync(
-            scenario == "zero-gym" ? 0 : scenario == "negative-gym" ? -1 : 7,
-            scenario == "null-id" ? null! : scenario == "blank-id" ? " " : "id", request!));
+            scenario == "null-id" ? null! : scenario == "blank-id" ? " " : scenario == "empty-id" ? "" :
+                scenario == "oversized-id" ? new string('a', 451) : "id", request!));
         Assert.Equal(0, repository.Calls);
     }
 
@@ -63,7 +62,7 @@ public sealed class ServiceDtoTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => CreateAccountService(repository)
-            .ChangePasswordAsync(7, "id", new ChangePasswordRequest { CurrentPassword = "current", NewPassword = "replacement" }, cancellation.Token));
+            .ChangePasswordAsync("id", new ChangePasswordRequest { CurrentPassword = "current", NewPassword = "replacement" }, cancellation.Token));
         Assert.Equal(cancellation.Token, exception.CancellationToken);
         Assert.Equal(0, repository.Calls);
     }
@@ -237,9 +236,11 @@ public sealed class ServiceDtoTests
 
     private sealed class Accounts : IAccountRepository
     {
+        public Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task EnqueueAsync(int? gymId, string email, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task EnqueueAsync(string email, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<string?> ResetAsync(string token, string password, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task CleanupAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.PasswordRecoveryDelivery?> LeaseDueAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -247,11 +248,11 @@ public sealed class ServiceDtoTests
         public Task<bool> IsCurrentAsync(global::DAL.Repositories.Models.PasswordRecoveryDelivery delivery, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task CompleteAsync(global::DAL.Repositories.Models.PasswordRecoveryDelivery delivery, DateTimeOffset now, bool accepted, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<bool> ChangePasswordAsync(int? gymId, string accountId, string currentPassword, string newPassword,
+        public Task<bool> ChangePasswordAsync(string accountId, string currentPassword, string newPassword,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Capture("change-password", gymId, null, currentPassword, cancellationToken);
+            Capture("change-password", null, null, currentPassword, cancellationToken);
             AccountId = accountId;
             NewPassword = newPassword;
             return Task.FromResult(ChangeResult);

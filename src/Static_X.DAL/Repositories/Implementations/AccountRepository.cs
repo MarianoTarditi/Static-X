@@ -7,12 +7,51 @@ using System.Security.Cryptography;
 using System.Text;
 using DAL.Repositories.Models;
 using Microsoft.AspNetCore.DataProtection;
+using System.Security.Claims;
 
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Persiste cuentas, autenticación, recuperación y acceso de entrenadores con aislamiento de gimnasio.</summary>
 public sealed class AccountRepository : IAccountRepository
 {
+    /// <summary>Consulta solo membresías aceptadas y habilitadas de una persona confirmada con gimnasios operativos.</summary>
+    public async Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken)
+    {
+        return await (from m in context.GymMemberships.AsNoTracking()
+                      join g in context.Gimnasios.AsNoTracking() on m.GymId equals g.Id
+                      join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
+                      where u.Id == accountId && u.IsEnabled && u.EmailConfirmed && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && g.IsEnabled
+                      orderby g.Id
+                      select new MembershipOption(g.Id, g.Name, m.Role)).ToArrayAsync(cancellationToken);
+    }
+
+    /// <summary>Revalida persona, sello original y membresía bajo el mutex antes de emitir el contexto seleccionado.</summary>
+    public async Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1) return null;
+        var user = await context.Users.SingleOrDefaultAsync(u => u.Id == accountId && u.IsEnabled && u.EmailConfirmed && u.SecurityStamp == securityStamp, cancellationToken);
+        if (user is null || !string.Equals(user.SecurityStamp, securityStamp, StringComparison.Ordinal)) return null;
+        var session = await FindByIdAsync(gymId, accountId, cancellationToken);
+        if (session is null) return null;
+        await transaction.CommitAsync(cancellationToken);
+        await IssueSessionAsync(user, session);
+        return session;
+    }
+
+    /// <summary>Emite solo autoridad personal, plataforma persistida y el contexto de membresía previamente revalidado.</summary>
+    private Task IssueSessionAsync(IdentityAccount user, Account session)
+    {
+        var claims = new List<Claim>();
+        if (session.GymId is int gym && session.Role is AccountRole role && session.MembershipRevision is Guid revision)
+        {
+            claims.Add(new Claim("gym_id", gym.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            claims.Add(new Claim("membership_revision", revision.ToString("N")));
+            claims.Add(new Claim(ClaimTypes.Role, role.ToString()));
+        }
+        if (user.IsPlatformAdministrator) claims.Add(new Claim(ClaimTypes.Role, nameof(AccountRole.SuperAdmin)));
+        return signIn.SignInWithClaimsAsync(user, false, claims);
+    }
     private readonly StaticXDbContext context;
     private readonly UserManager<IdentityAccount> users;
     private readonly SignInManager<IdentityAccount> signIn;
@@ -35,14 +74,17 @@ public sealed class AccountRepository : IAccountRepository
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         if (pageSize is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(pageSize));
-        var query = context.Users.AsNoTracking().Where(u => u.GymId == gymId && u.Role == AccountRole.Trainer);
+        var query = from m in context.GymMemberships.AsNoTracking()
+                    join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
+                    where m.GymId == gymId && m.Role == AccountRole.Trainer
+                    select new { u.Id, u.Email, m.IsEnabled, u.EmailConfirmed };
         var count = await query.CountAsync(cancellationToken);
         var items = await query.OrderBy(u => u.Id).Skip(offset).Take(pageSize)
             .Select(u => new TrainerAccountProjection(u.Id, u.Email!, u.IsEnabled, u.EmailConfirmed)).ToListAsync(cancellationToken);
         return new DAL.Repositories.Models.TrainerAccountPage(items, count);
     }
 
-    /// <summary>Serializa el cambio de acceso del entrenador y actualiza únicamente su estado y sellos de forma atómica.</summary>
+    /// <summary>Bloquea o rehabilita solo la membresía Trainer con revisión independiente sin alterar credenciales personales.</summary>
     public async Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
@@ -50,34 +92,38 @@ public sealed class AccountRepository : IAccountRepository
             throw new ArgumentException("Invalid account identifier.", nameof(accountId));
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1) return false;
-        var target = context.Users.Where(u => u.Id == accountId && u.GymId == gymId && u.Role == AccountRole.Trainer);
-        var transition = target.Where(u => u.IsEnabled != enabled);
-        var concurrencyStamp = Guid.NewGuid().ToString("N");
-        var securityStamp = enabled ? null : Guid.NewGuid().ToString("N");
-        // Rotate on disable only. Re-enabling never restores an old cookie or changes activation/lockout state.
-        var changed = enabled
-            ? await transition.ExecuteUpdateAsync(s => s.SetProperty(u => u.IsEnabled, true)
-                .SetProperty(u => u.ConcurrencyStamp, concurrencyStamp), cancellationToken)
-            : await transition.ExecuteUpdateAsync(s => s.SetProperty(u => u.IsEnabled, false)
-                .SetProperty(u => u.SecurityStamp, securityStamp)
-                .SetProperty(u => u.ConcurrencyStamp, concurrencyStamp), cancellationToken);
-        if (changed == 0 && !await target.AsNoTracking().AnyAsync(cancellationToken)) return false;
+        var membership = await context.GymMemberships.AsNoTracking().SingleOrDefaultAsync(m =>
+            m.AccountId == accountId && m.GymId == gymId && m.Role == AccountRole.Trainer, cancellationToken);
+        if (membership is null || membership.StudentAccessSuspended || membership.IsEnabled != (membership.IsAccepted && !membership.IsBlocked)) return false;
+        if (membership.IsBlocked == enabled)
+        {
+            var revision = Guid.NewGuid();
+            var admitted = enabled && membership.IsAccepted;
+            var updated = await context.GymMemberships.Where(m => m.AccountId == accountId && m.GymId == gymId &&
+                    m.Role == AccountRole.Trainer && m.Revision == membership.Revision)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsEnabled, admitted).SetProperty(m => m.IsBlocked, !enabled)
+                    .SetProperty(m => m.Revision, revision), cancellationToken);
+            if (updated != 1) throw new DbUpdateConcurrencyException("The trainer membership changed concurrently.");
+        }
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
 
-    /// <summary>Crea una cuenta con contraseña mediante Identity, un nombre de usuario único y el gimnasio y rol indicados.</summary>
+    /// <summary>Crea credenciales y su membresía explícita en una transacción serializada por el gimnasio.</summary>
     public async Task<Account> CreateAsync(int gymId, string email, string password, AccountRole role,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (gymId <= 0 || !Enum.IsDefined(role) || role == AccountRole.SuperAdmin)
             throw new ArgumentOutOfRangeException(nameof(role));
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1)
+            throw new InvalidOperationException("The target gym is unavailable.");
         var id = Guid.NewGuid().ToString("N");
         var user = new IdentityAccount
         {
             Id = id,
-            UserName = id, 
+            UserName = id,
             Email = email,
             GymId = gymId,
             Role = role
@@ -86,56 +132,64 @@ public sealed class AccountRepository : IAccountRepository
         if (!result.Succeeded)
             throw new InvalidOperationException($"Account creation failed: {string.Join(", ", result.Errors.Select(e => e.Code))}");
 
-        return new Account(user.Id, user.GymId, user.Email!, user.Role);
+        var membership = new GymMembership { AccountId = user.Id, GymId = gymId, Role = role, IsEnabled = true, IsAccepted = true };
+        context.GymMemberships.Add(membership);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return new Account(user.Id, membership.GymId, user.Email!, membership.Role);
     }
 
-    /// <summary>Normaliza el correo y consulta sin seguimiento la cuenta correspondiente dentro del gimnasio indicado.</summary>
+    /// <summary>Normaliza el correo global y proyecta solo el rol de la membresía explícita del gimnasio solicitado.</summary>
     public async Task<Account?> FindByEmailAsync(int gymId, string email, CancellationToken cancellationToken)
     {
         var normalized = users.NormalizeEmail(email);
-        var user = await context.Users.AsNoTracking()
-            .Where(u => u.GymId == gymId && u.NormalizedEmail == normalized)
-            .Select(u => new Account(u.Id, u.GymId, u.Email!, u.Role))
+        var user = await (from u in context.Users.AsNoTracking()
+                          join m in context.GymMemberships.AsNoTracking() on u.Id equals m.AccountId
+                          where m.GymId == gymId && u.NormalizedEmail == normalized
+                          select new Account(u.Id, m.GymId, u.Email!, m.Role))
             .SingleOrDefaultAsync(cancellationToken);
         return user;
     }
 
-    /// <summary>Consulta una cuenta confirmada por identificador dentro del ámbito global o de gimnasio seleccionado.</summary>
+    /// <summary>Proyecta la persona confirmada y únicamente la membresía propia vigente del contexto solicitado.</summary>
     public async Task<Account?> FindByIdAsync(int? gymId, string accountId, CancellationToken cancellationToken)
     {
-        var user = await context.Users.AsNoTracking()
-            .SingleOrDefaultAsync(u => u.Id == accountId && u.GymId == gymId && u.EmailConfirmed && u.IsEnabled &&
-                (gymId != null || u.Role == AccountRole.SuperAdmin),
-                cancellationToken);
-        return user is null ? null : new Account(user.Id, user.GymId, user.Email!, user.Role);
+        var user = await context.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == accountId && u.EmailConfirmed && u.IsEnabled, cancellationToken);
+        if (user is null) return null;
+        if (gymId is null) return new Account(user.Id, null, user.Email!, user.IsPlatformAdministrator ? AccountRole.SuperAdmin : null)
+        { IsPlatformAdministrator = user.IsPlatformAdministrator };
+        var membership = await context.GymMemberships.AsNoTracking().SingleOrDefaultAsync(m => m.AccountId == accountId && m.GymId == gymId &&
+            m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && context.Gimnasios.Any(g => g.Id == m.GymId && g.IsEnabled), cancellationToken);
+        return membership is null ? null : new Account(user.Id, membership.GymId, user.Email!, membership.Role)
+        { IsPlatformAdministrator = user.IsPlatformAdministrator, MembershipRevision = membership.Revision };
     }
 
-    /// <summary>Autentica por correo normalizado y ámbito explícito mediante Identity con control de bloqueo por fallos.</summary>
+    /// <summary>Autentica credenciales globales y selecciona una única membresía disponible o conserva el contexto personal.</summary>
     public async Task<Account?> SignInAsync(int? gymId, string email, string password,
         CancellationToken cancellationToken)
     {
         var normalized = users.NormalizeEmail(email);
-        var user = await context.Users.SingleOrDefaultAsync(
-            u => u.GymId == gymId && u.NormalizedEmail == normalized && u.IsEnabled &&
-                (gymId != null || u.Role == AccountRole.SuperAdmin), cancellationToken);
-        if (user is null)
-            return null;
-
-        // Identity owns password verification, confirmed-email checks, lockout and cookie issuance.
-        var result = await signIn.PasswordSignInAsync(user, password, isPersistent: false,
-            lockoutOnFailure: true);
-        return result.Succeeded ? new Account(user.Id, user.GymId, user.Email!, user.Role) : null;
+        var candidates = await context.Users.Where(u => u.NormalizedEmail == normalized).Take(2).ToArrayAsync(cancellationToken);
+        if (candidates.Length != 1 || !candidates[0].IsEnabled) return null;
+        var user = candidates[0];
+        if (!(await signIn.CheckPasswordSignInAsync(user, password, true)).Succeeded) return null;
+        var memberships = await ListMembershipsAsync(user.Id, cancellationToken);
+        var session = await FindByIdAsync(memberships.Count == 1 ? memberships[0].GymId : null, user.Id, cancellationToken);
+        if (session is null) return null;
+        await IssueSessionAsync(user, session);
+        return session;
     }
 
-    /// <summary>Cambia la contraseña de la cuenta confirmada y rota su sello mediante la actualización concurrente de Identity.</summary>
-    public async Task<bool> ChangePasswordAsync(int? gymId, string accountId, string currentPassword, string newPassword,
+    /// <summary>Cambia la contraseña de la persona confirmada y rota su sello global mediante Identity sin alterar membresías.</summary>
+    public async Task<bool> ChangePasswordAsync(string accountId, string currentPassword, string newPassword,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (gymId <= 0 || string.IsNullOrWhiteSpace(accountId))
+        if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450)
             return false;
-        var user = await context.Users.SingleOrDefaultAsync(u => u.Id == accountId && u.GymId == gymId &&
-            u.EmailConfirmed && u.IsEnabled && (gymId != null || u.Role == AccountRole.SuperAdmin), cancellationToken);
+        var user = await context.Users.SingleOrDefaultAsync(u => u.Id == accountId &&
+            u.EmailConfirmed && u.IsEnabled, cancellationToken);
         if (user is null)
             return false;
 
@@ -144,8 +198,8 @@ public sealed class AccountRepository : IAccountRepository
         return (await users.ChangePasswordAsync(user, currentPassword, newPassword)).Succeeded;
     }
 
-    /// <summary>Encola un token para una cuenta elegible o conserva su envío pendiente sin modificar credenciales.</summary>
-    public async Task EnqueueAsync(int? gymId, string email, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>Resuelve una persona por correo global no ambiguo y encola su recuperación sin seleccionar gimnasio.</summary>
+    public async Task EnqueueAsync(string email, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // Resolve token infrastructure before lookup for eligible and ineligible requests alike.
         if (!users.Options.Tokens.ProviderMap.ContainsKey(PasswordResetTokenProvider.ProviderName))
@@ -153,17 +207,21 @@ public sealed class AccountRepository : IAccountRepository
         var normalized = users.NormalizeEmail(email);
         var utc = now.UtcDateTime;
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var user = await context.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized && u.GymId == gymId,
-            cancellationToken);
-        if (user is null || !Eligible(user))
+        // Until the guarded identity cutover, legacy rows can share an email. Never select, merge,
+        // or recover one of those rows from a client-supplied gym selector. Include ineligible rows
+        // in the ambiguity check so confirmation/enablement cannot silently select another person.
+        var candidates = await context.Users.Where(u => u.NormalizedEmail == normalized)
+            .Take(2).ToArrayAsync(cancellationToken);
+        if (candidates.Length != 1 || !Eligible(candidates[0]))
         {
             await transaction.CommitAsync(cancellationToken);
             return;
         }
+        var user = candidates[0];
         var binding = Bind(user.SecurityStamp);
         var pending = await context.PasswordRecoveryOutbox.AsNoTracking().Where(o => o.AccountId == user.Id &&
             o.SentAt == null && o.ConsumedAt == null && o.RevokedAt == null && o.ExpiresAt > utc &&
-            o.StampBinding == binding && o.GymId == user.GymId && o.Role == user.Role).AnyAsync(cancellationToken);
+            o.StampBinding == binding).AnyAsync(cancellationToken);
         if (!pending)
         {
             var id = Guid.NewGuid();
@@ -172,8 +230,14 @@ public sealed class AccountRepository : IAccountRepository
                 .Protect(id.ToString("N") + ":" + identityToken);
             context.PasswordRecoveryOutbox.Add(new PasswordRecoveryOutbox
             {
-                Id = id, AccountId = user.Id, GymId = user.GymId, Role = user.Role, StampBinding = binding,
-                CreatedAt = utc, ExpiresAt = utc.AddMinutes(30), NextAttemptAt = utc,
+                Id = id,
+                AccountId = user.Id,
+                GymId = user.GymId,
+                Role = user.Role,
+                StampBinding = binding,
+                CreatedAt = utc,
+                ExpiresAt = utc.AddMinutes(30),
+                NextAttemptAt = utc,
                 ProtectedPayload = protection.CreateProtector("Static-X.PasswordRecoveryDelivery.v1", id.ToString("N")).Protect(envelope)
             });
             await context.SaveChangesAsync(cancellationToken);
@@ -322,14 +386,13 @@ public sealed class AccountRepository : IAccountRepository
                 .SetProperty(o => o.ProtectedPayload, string.Empty).SetProperty(o => o.NextAttemptAt, (DateTime?)null)
                 .SetProperty(o => o.LeaseOwner, (Guid?)null).SetProperty(o => o.LeaseExpiresAt, (DateTime?)null), cancellationToken);
 
-    /// <summary>Exige correo confirmado, contraseña y una combinación persistida válida de gimnasio y rol.</summary>
+    /// <summary>Exige credenciales personales habilitadas, correo confirmado, contraseña y sello sin depender de membresías.</summary>
     private static bool Eligible(IdentityAccount user) => user.IsEnabled && user.EmailConfirmed && !string.IsNullOrEmpty(user.PasswordHash) &&
-        !string.IsNullOrEmpty(user.SecurityStamp) && (user.GymId is null ? user.Role == AccountRole.SuperAdmin :
-            user.GymId > 0 && user.Role is AccountRole.GymAdmin or AccountRole.Trainer or AccountRole.Student);
+        !string.IsNullOrEmpty(user.SecurityStamp);
 
-    /// <summary>Comprueba elegibilidad, ámbito, rol y vínculo criptográfico con el sello original.</summary>
+    /// <summary>Comprueba la persona elegible y su sello original sin convertir la instantánea de gimnasio en autoridad.</summary>
     private static bool Matches(IdentityAccount user, PasswordRecoveryOutbox request) => Eligible(user) &&
-        user.GymId == request.GymId && user.Role == request.Role && Bind(user.SecurityStamp) == request.StampBinding;
+        user.Id == request.AccountId && Bind(user.SecurityStamp) == request.StampBinding;
 
     /// <summary>Vincula la solicitud al sello sin almacenar otra copia en claro.</summary>
     private static string Bind(string? stamp) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp ?? string.Empty)));

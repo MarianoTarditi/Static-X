@@ -24,7 +24,10 @@ public sealed class StudentRoutinePersistenceTests
         var path = Path.Combine(Path.GetTempPath(), $"static-x-routine-{Guid.NewGuid():N}.db");
         var connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = path, ForeignKeys = true, DefaultTimeout = 10, Pooling = false
+            DataSource = path,
+            ForeignKeys = true,
+            DefaultTimeout = 10,
+            Pooling = false
         }.ToString();
         var options = new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connectionString).Options;
         try
@@ -294,9 +297,15 @@ public sealed class StudentRoutinePersistenceTests
         db.Alumnos.Add(new Student { Id = 1, GymId = 1, FirstName = "Ana", LastName = "Student", Email = "student@example.invalid" });
         db.Users.Add(new IdentityAccount
         {
-            Id = "trainer", GymId = 1, Role = AccountRole.Trainer, IsEnabled = true,
-            Email = "trainer@example.invalid", NormalizedEmail = "TRAINER@EXAMPLE.INVALID"
+            Id = "trainer",
+            GymId = 1,
+            Role = AccountRole.Trainer,
+            IsEnabled = true,
+            EmailConfirmed = true,
+            Email = "trainer@example.invalid",
+            NormalizedEmail = "TRAINER@EXAMPLE.INVALID"
         });
+        db.GymMemberships.Add(new GymMembership { AccountId = "trainer", GymId = 1, Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true });
         await db.SaveChangesAsync();
     }
 

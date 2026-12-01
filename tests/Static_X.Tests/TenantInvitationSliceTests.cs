@@ -20,7 +20,7 @@ namespace Static_X.Tests;
 public sealed class TenantInvitationSliceTests
 {
     [Fact]
-    public async Task Deactivate_ExplicitLink_DisablesAccountAndRotatesStampAtomically()
+    public async Task Deactivate_ExplicitLink_SuspendsOnlyMembershipAndPreservesPersonStamp()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -31,6 +31,7 @@ public sealed class TenantInvitationSliceTests
         await db.SaveChangesAsync();
         var account = new IdentityAccount { Id = "linked", UserName = "linked", Email = "login@example.invalid", NormalizedEmail = "LOGIN@EXAMPLE.INVALID", GymId = gym.Id, Role = AccountRole.Student, SecurityStamp = "original" };
         db.Users.Add(account);
+        db.GymMemberships.Add(new GymMembership { AccountId = account.Id, GymId = gym.Id, Role = AccountRole.Student });
         var student = new Student { GymId = gym.Id, FirstName = "Selected", LastName = "Student", Email = "contact@example.invalid" };
         var link = typeof(Student).GetProperty("AccountId");
         Assert.NotNull(link);
@@ -43,8 +44,11 @@ public sealed class TenantInvitationSliceTests
         var persisted = await db.Users.SingleAsync();
         var enabled = typeof(IdentityAccount).GetProperty("IsEnabled");
         Assert.NotNull(enabled);
-        Assert.Equal(false, enabled.GetValue(persisted));
-        Assert.NotEqual("original", persisted.SecurityStamp);
+        Assert.Equal(true, enabled.GetValue(persisted));
+        Assert.Equal("original", persisted.SecurityStamp);
+        var membership = await db.GymMemberships.SingleAsync();
+        Assert.False(membership.IsEnabled);
+        Assert.True(membership.StudentAccessSuspended);
         Assert.Equal("contact@example.invalid", (await db.Alumnos.SingleAsync()).Email);
     }
 
@@ -110,10 +114,19 @@ public sealed class TenantInvitationSliceTests
         var other = new Gym { Name = "Other" };
         db.Gimnasios.AddRange(first, other);
         await db.SaveChangesAsync();
-        var account = new IdentityAccount { Id = "target", UserName = "target", GymId = scenario == "foreign-gym" ? other.Id : first.Id,
-            Role = scenario == "wrong-role" ? AccountRole.Trainer : AccountRole.Student, Email = "target@example.invalid", NormalizedEmail = "TARGET@EXAMPLE.INVALID",
-            SecurityStamp = "original-stamp", ConcurrencyStamp = "original-concurrency" };
+        var account = new IdentityAccount
+        {
+            Id = "target",
+            UserName = "target",
+            GymId = scenario == "foreign-gym" ? other.Id : first.Id,
+            Role = scenario == "wrong-role" ? AccountRole.Trainer : AccountRole.Student,
+            Email = "target@example.invalid",
+            NormalizedEmail = "TARGET@EXAMPLE.INVALID",
+            SecurityStamp = "original-stamp",
+            ConcurrencyStamp = "original-concurrency"
+        };
         db.Users.Add(account);
+        db.GymMemberships.Add(new GymMembership { AccountId = account.Id, GymId = account.GymId!.Value, Role = account.Role });
         var student = new Student { GymId = first.Id, AccountId = account.Id, FirstName = "Selected", LastName = "Student", Email = "contact@example.invalid" };
         db.Alumnos.Add(student);
         await db.SaveChangesAsync();
@@ -141,10 +154,21 @@ public sealed class TenantInvitationSliceTests
         db.Gimnasios.Add(gym);
         await db.SaveChangesAsync();
         var until = DateTimeOffset.UtcNow.AddDays(1);
-        var account = new IdentityAccount { Id = "disabled", UserName = "disabled", GymId = gym.Id, Role = AccountRole.Student,
-            Email = "same@example.invalid", NormalizedEmail = "SAME@EXAMPLE.INVALID", IsEnabled = enabled, SecurityStamp = "do-not-restore",
-            LockoutEnd = until, AccessFailedCount = 4 };
+        var account = new IdentityAccount
+        {
+            Id = "disabled",
+            UserName = "disabled",
+            GymId = gym.Id,
+            Role = AccountRole.Student,
+            Email = "same@example.invalid",
+            NormalizedEmail = "SAME@EXAMPLE.INVALID",
+            IsEnabled = enabled,
+            SecurityStamp = "do-not-restore",
+            LockoutEnd = until,
+            AccessFailedCount = 4
+        };
         db.Users.Add(account);
+        db.GymMemberships.Add(new GymMembership { AccountId = account.Id, GymId = gym.Id, Role = AccountRole.Student });
         var student = new Student { GymId = gym.Id, AccountId = linked ? account.Id : null, FirstName = "Independent", LastName = "Ficha", Email = "same@example.invalid" };
         db.Alumnos.Add(student);
         await db.SaveChangesAsync();
@@ -224,8 +248,16 @@ public sealed class TenantInvitationSliceTests
         {
             await seed.Database.EnsureCreatedAsync();
             seed.Gimnasios.Add(new Gym { Id = 1, Name = "Isolated" });
-            seed.Users.Add(new IdentityAccount { Id = "new-link", UserName = "new-link", GymId = 1, Role = AccountRole.Student,
-                Email = "login@example.invalid", NormalizedEmail = "LOGIN@EXAMPLE.INVALID", SecurityStamp = "original" });
+            seed.Users.Add(new IdentityAccount
+            {
+                Id = "new-link",
+                UserName = "new-link",
+                GymId = 1,
+                Role = AccountRole.Student,
+                Email = "login@example.invalid",
+                NormalizedEmail = "LOGIN@EXAMPLE.INVALID",
+                SecurityStamp = "original"
+            });
             seed.Alumnos.Add(new Student { Id = 1, GymId = 1, FirstName = "Selected", LastName = "Student", Email = "contact@example.invalid" });
             await seed.SaveChangesAsync();
         }

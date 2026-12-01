@@ -32,6 +32,11 @@ public sealed partial class AccountHttpTests
             new IdentityAccount { Id = "student", UserName = "student", GymId = 1, Role = AccountRole.Student, Email = "student@example.invalid" });
         foreach (var entry in db.ChangeTracker.Entries<IdentityAccount>())
             entry.Entity.NormalizedEmail = entry.Entity.Email!.ToUpperInvariant();
+        db.GymMemberships.AddRange(
+            new GymMembership { AccountId = "z", GymId = 1, Role = AccountRole.Trainer, IsBlocked = true },
+            new GymMembership { AccountId = "a", GymId = 1, Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true },
+            new GymMembership { AccountId = "foreign", GymId = 2, Role = AccountRole.Trainer },
+            new GymMembership { AccountId = "student", GymId = 1, Role = AccountRole.Student });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         commands.Commands.Clear();
@@ -152,21 +157,21 @@ public sealed partial class AccountHttpTests
         var repository = scope.ServiceProvider.GetRequiredService<IAccountRepository>();
         Assert.True(await repository.SetTrainerEnabledAsync(gym, id, false, default));
         var disabled = await db.Users.AsNoTracking().SingleAsync(u => u.Id == id);
-        Assert.False(disabled.IsEnabled);
-        Assert.NotEqual(originalStamp, disabled.SecurityStamp);
-        Assert.NotEqual(original.ConcurrencyStamp, disabled.ConcurrencyStamp);
+        Assert.True(disabled.IsEnabled);
+        Assert.Equal(originalStamp, disabled.SecurityStamp);
+        Assert.Equal(original.ConcurrencyStamp, disabled.ConcurrencyStamp);
+        Assert.True((await db.GymMemberships.AsNoTracking().SingleAsync(m => m.AccountId == id)).IsBlocked);
         Assert.True(await repository.SetTrainerEnabledAsync(gym, id, false, default));
         Assert.True(JsonSerializer.Serialize(disabled) == JsonSerializer.Serialize(await db.Users.AsNoTracking().SingleAsync(u => u.Id == id)), "Repeated disable must preserve both stamps and every field.");
         Assert.True(await repository.SetTrainerEnabledAsync(gym, id, true, default));
         var enabled = await db.Users.AsNoTracking().SingleAsync(u => u.Id == id);
         Assert.True(enabled.IsEnabled);
         Assert.Equal(disabled.SecurityStamp, enabled.SecurityStamp);
-        Assert.NotEqual(disabled.ConcurrencyStamp, enabled.ConcurrencyStamp);
+        Assert.Equal(disabled.ConcurrencyStamp, enabled.ConcurrencyStamp);
+        Assert.False((await db.GymMemberships.AsNoTracking().SingleAsync(m => m.AccountId == id)).IsBlocked);
         Assert.True(await repository.SetTrainerEnabledAsync(gym, id, true, default));
         Assert.True(JsonSerializer.Serialize(enabled) == JsonSerializer.Serialize(await db.Users.AsNoTracking().SingleAsync(u => u.Id == id)), "Repeated enable must preserve both stamps and every field.");
-        enabled.SecurityStamp = original.SecurityStamp;
-        enabled.ConcurrencyStamp = original.ConcurrencyStamp;
-        Assert.True(originalJson == JsonSerializer.Serialize(enabled), "Only enablement and stamps may change, including for locked pending accounts.");
+        Assert.True(originalJson == JsonSerializer.Serialize(enabled), "Membership transitions must preserve every person field, including for locked pending people.");
         Assert.False(enabled.StudentAccessSuspended);
         Assert.Null(enabled.PasswordHash);
         Assert.False(enabled.EmailConfirmed);
@@ -178,7 +183,7 @@ public sealed partial class AccountHttpTests
     [Theory]
     [InlineData("change")]
     [InlineData("reset")]
-    public async Task TrainerRepository_StaleIdentityPasswordWriter_CannotResurrectDisabledTrainer(string operation)
+    public async Task TrainerRepository_PersonPasswordWriter_CannotResurrectRevokedMembership(string operation)
     {
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
@@ -190,16 +195,17 @@ public sealed partial class AccountHttpTests
         var token = operation == "reset" ? await users.GeneratePasswordResetTokenAsync(stale) : null;
         using (var writer = app.Factory.Services.CreateScope())
             Assert.True(await writer.ServiceProvider.GetRequiredService<IAccountRepository>().SetTrainerEnabledAsync(gym, stale.Id, false, default));
-        // Deliberately stale Identity snapshot, not a claimed SQL Server interleaving. ConcurrencyStamp must reject its full-row update.
+        // Membership revocation does not stale the person credential. A subsequent legitimate password write cannot change that membership.
         var result = operation == "reset" ? await users.ResetPasswordAsync(stale, token!, "NewPassword2!") :
             await users.ChangePasswordAsync(stale, "CorrectPassword1!", "NewPassword2!");
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Errors, e => e.Code == "ConcurrencyFailure");
+        Assert.True(result.Succeeded);
         using var verify = app.Factory.Services.CreateScope();
         var persisted = await verify.ServiceProvider.GetRequiredService<StaticXDbContext>().Users.AsNoTracking().SingleAsync();
-        Assert.False(persisted.IsEnabled);
-        Assert.NotEqual(stale.ConcurrencyStamp, persisted.ConcurrencyStamp);
-        Assert.True(await verify.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>().CheckPasswordAsync(persisted, "CorrectPassword1!"));
+        Assert.True(persisted.IsEnabled);
+        var membership = await verify.ServiceProvider.GetRequiredService<StaticXDbContext>().GymMemberships.SingleAsync();
+        Assert.True(membership.IsBlocked);
+        Assert.False(membership.IsEnabled);
+        Assert.True(await verify.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>().CheckPasswordAsync(persisted, "NewPassword2!"));
     }
 
     private sealed class TrainerCommands : DbCommandInterceptor

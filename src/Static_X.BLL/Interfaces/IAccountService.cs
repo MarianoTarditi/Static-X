@@ -5,6 +5,8 @@ namespace BLL.Services.Interfaces;
 
 public interface IAccountService
 {
+    Task<IReadOnlyList<MembershipResponse>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken = default);
+    Task<AccountResponse?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken = default);
     Task<TrainerListResponse> ListTrainersAsync(int gymId, AccountRole actorRole, TrainerListRequest request,
         CancellationToken cancellationToken = default);
     Task<bool> SetTrainerEnabledAsync(int gymId, AccountRole actorRole, string accountId, bool enabled,
@@ -17,6 +19,6 @@ public interface IAccountService
     Task<AccountResponse?> SignInAsync(int? gymId, LoginRequest request,
         CancellationToken cancellationToken = default);
     Task<AccountResponse?> FindByIdAsync(int? gymId, string accountId, CancellationToken cancellationToken = default);
-    Task<bool> ChangePasswordAsync(int? gymId, string accountId, ChangePasswordRequest request,
+    Task<bool> ChangePasswordAsync(string accountId, ChangePasswordRequest request,
         CancellationToken cancellationToken = default);
 }

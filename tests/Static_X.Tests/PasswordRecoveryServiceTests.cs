@@ -12,6 +12,29 @@ namespace Static_X.Tests;
 public sealed class PasswordRecoveryServiceTests
 {
     [Theory]
+    [InlineData(null)]
+    [InlineData(42)]
+    public async Task RecoveryService_ForgotForwardsPersonEmailWithoutLegacyGymAuthority(int? legacyGymSelector)
+    {
+        var repository = new Repository();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Activation:KeyRingPath"] = Path.GetTempPath()
+        }).Build();
+        var clock = new RecoveryClock();
+        var service = new AccountService(repository, TestMapper.Instance, new EphemeralDataProtectionProvider(), configuration, clock);
+        using var cancellation = new CancellationTokenSource();
+
+        var response = await service.ForgotAsync(new ForgotPasswordRequest { Email = " Person@example.invalid ", GymId = legacyGymSelector }, cancellation.Token);
+
+        Assert.Equal("If an eligible account exists, password reset instructions will be sent.", response.Message);
+        Assert.Equal(1, repository.Calls);
+        Assert.Equal("Person@example.invalid", repository.Email);
+        Assert.Equal(clock.GetUtcNow(), repository.RequestedAt);
+        Assert.Equal(cancellation.Token, repository.Cancellation);
+    }
+
+    [Theory]
     [InlineData(null, null)]
     [InlineData("", null)]
     [InlineData(" ", null)]
@@ -56,20 +79,29 @@ public sealed class PasswordRecoveryServiceTests
     private static AccountService Create(Repository repository) => new(repository, TestMapper.Instance, new EphemeralDataProtectionProvider(),
         new ConfigurationBuilder().Build(), TimeProvider.System);
 
+    private sealed class RecoveryClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 11, 26, 12, 0, 0, TimeSpan.Zero);
+    }
+
     private sealed class Repository : IAccountRepository
     {
+        public Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account> CreateAsync(int gymId, string email, string password, AccountRole role, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> FindByEmailAsync(int gymId, string email, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> FindByIdAsync(int? gymId, string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> SignInAsync(int? gymId, string email, string password, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> ChangePasswordAsync(int? gymId, string accountId, string currentPassword, string newPassword, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> ChangePasswordAsync(string accountId, string currentPassword, string newPassword, CancellationToken cancellationToken) => throw new NotSupportedException();
         public int Calls { get; private set; }
         public string? Password { get; private set; }
         public CancellationToken Cancellation { get; private set; }
-        public Task EnqueueAsync(int? gymId, string email, DateTimeOffset now, CancellationToken cancellationToken)
-        { Calls++; return Task.CompletedTask; }
+        public string? Email { get; private set; }
+        public DateTimeOffset RequestedAt { get; private set; }
+        public Task EnqueueAsync(string email, DateTimeOffset now, CancellationToken cancellationToken)
+        { Calls++; Email = email; RequestedAt = now; Cancellation = cancellationToken; return Task.CompletedTask; }
         public Task<string?> ResetAsync(string token, string password, DateTimeOffset now, CancellationToken cancellationToken)
         { Calls++; Password = password; Cancellation = cancellationToken; return Task.FromResult<string?>("account-id"); }
         public Task<PasswordRecoveryDelivery?> LeaseDueAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();

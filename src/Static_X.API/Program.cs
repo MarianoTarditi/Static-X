@@ -44,7 +44,7 @@ if (!string.IsNullOrWhiteSpace(activationKeyRing))
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
 builder.Services.AddIdentityCore<IdentityAccount>(options =>
     {
-        options.User.RequireUniqueEmail = false;
+        options.User.RequireUniqueEmail = true;
         options.SignIn.RequireConfirmedEmail = true;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         options.Lockout.MaxFailedAccessAttempts = 5;
@@ -80,9 +80,8 @@ builder.Services.ConfigureApplicationCookie(options =>
             await signIn.SignOutAsync();
             return;
         }
-        await SecurityStampValidator.ValidatePrincipalAsync(context);
-        if (context.Principal is null)
-            return;
+        // Person stamps are checked on every request. Periodic factory regeneration must not
+        // discard the selected membership or reconstruct tenant authority from legacy fields.
         var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null || !AccountScope.TryGetGymId(context.Principal!, out var gymId))
         {
@@ -91,7 +90,9 @@ builder.Services.ConfigureApplicationCookie(options =>
         }
         var account = await context.HttpContext.RequestServices.GetRequiredService<IAccountService>()
             .FindByIdAsync(gymId, userId, context.HttpContext.RequestAborted);
-        if (account is null || context.Principal?.FindFirstValue(ClaimTypes.Role) != account.Role.ToString())
+        if (account is null || context.Principal?.FindFirstValue(ClaimTypes.Role) != account.Role?.ToString() ||
+            context.Principal?.FindFirstValue("platform_admin") != (account.IsPlatformAdministrator ? "true" : "false") ||
+            context.Principal?.FindFirstValue("membership_revision") != account.MembershipRevision?.ToString("N"))
             context.RejectPrincipal();
     };
 });

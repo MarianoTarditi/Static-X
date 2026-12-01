@@ -154,7 +154,10 @@ public sealed class VideoOperationsTests
         {
             new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "Trainer"),
             new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, "Trainer"),
-            new System.Security.Claims.Claim("gym_id", "1")
+            new System.Security.Claims.Claim("gym_id", "1"),
+            new System.Security.Claims.Claim("session_version", "person.v1"),
+            new System.Security.Claims.Claim("platform_admin", "false"),
+            new System.Security.Claims.Claim("membership_revision", Guid.NewGuid().ToString("N"))
         }, "test"));
         controller.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = context };
         using var content = new MemoryStream();

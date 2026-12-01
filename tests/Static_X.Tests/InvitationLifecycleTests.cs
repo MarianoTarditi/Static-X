@@ -156,7 +156,7 @@ public sealed partial class AccountHttpTests
             var user = await db.Users.SingleAsync(u => u.Id == id);
             if (change == "password") user.PasswordHash = "historical-password";
             if (change == "confirmed") user.EmailConfirmed = true;
-            if (change == "wrong-role") user.Role = AccountRole.Trainer;
+            if (change == "wrong-role") (await db.GymMemberships.SingleAsync(m => m.AccountId == id)).Role = AccountRole.Trainer;
             if (change == "disabled") user.IsEnabled = false;
             if (change == "link") (await db.Alumnos.SingleAsync()).AccountId = null;
             if (change == "inactive") (await db.Alumnos.SingleAsync()).IsActive = false;

@@ -93,7 +93,9 @@ public sealed class PaymentRepository : IPaymentRepository
 
     /// <summary>Busca exclusivamente el vínculo explícito entre cuenta y ficha del mismo gimnasio.</summary>
     public Task<Student?> FindOwnAsync(int gymId, string accountId, CancellationToken cancellationToken) =>
-        context.Alumnos.AsNoTracking().SingleOrDefaultAsync(s => s.GymId == gymId && s.AccountId == accountId, cancellationToken);
+        context.Alumnos.AsNoTracking().SingleOrDefaultAsync(s => s.GymId == gymId && s.AccountId == accountId &&
+            context.GymMemberships.Any(m => m.GymId == gymId && m.AccountId == accountId && m.Role == AccountRole.Student &&
+                m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended), cancellationToken);
 
     /// <summary>Busca el resultado original de una clave idempotente incluso después de su anulación.</summary>
     public Task<Payment?> FindReplayAsync(int gymId, string key, CancellationToken cancellationToken) =>

@@ -12,9 +12,12 @@ public sealed class GymClaimsPrincipalFactory(
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(IdentityAccount user)
     {
         var identity = await base.GenerateClaimsAsync(user);
-        if (user.GymId is int gymId)
-            identity.AddClaim(new Claim("gym_id", gymId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        identity.AddClaim(new Claim(ClaimTypes.Role, user.Role.ToString()));
+        // Persisted custom user claims are metadata, not a source of platform or tenant authority.
+        foreach (var claim in identity.Claims.Where(c => c.Type == ClaimTypes.Role || c.Type is
+                     "gym_id" or "membership_revision" or "session_version" or "platform_admin").ToArray())
+            identity.RemoveClaim(claim);
+        identity.AddClaim(new Claim("session_version", "person.v1"));
+        identity.AddClaim(new Claim("platform_admin", user.IsPlatformAdministrator ? "true" : "false"));
         return identity;
     }
 }

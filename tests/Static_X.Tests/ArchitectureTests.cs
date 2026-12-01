@@ -125,7 +125,7 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void RenamedEntities_PreserveFrozenMigrationRelationalModelOffline()
+    public void UnifiedIdentityCutover_AddsOnlyApprovedRelationalDifferencesToFrozenHistory()
     {
         using var context = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
             .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
@@ -133,8 +133,24 @@ public class ArchitectureTests
         var migration = assembly.CreateMigration(assembly.Migrations["20261125013528_AddVideoLibrary"], context.Database.ProviderName!);
         var frozen = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
             .Initialize(migration.TargetModel, designTime: true);
-        var current = context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model;
-        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(frozen.GetRelationalModel(), current.GetRelationalModel()));
+        var cutover = assembly.CreateMigration(assembly.Migrations["20261127012847_AddUnifiedIdentityMemberships"], context.Database.ProviderName!);
+        var current = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(cutover.TargetModel, designTime: true);
+        var differences = context.GetService<IMigrationsModelDiffer>().GetDifferences(frozen.GetRelationalModel(), current.GetRelationalModel());
+        Assert.Equal(15, differences.Count);
+        Assert.Equal(new[] { "ActivationInvitations.RequiresOwnershipAcceptance", "AspNetUsers.IsPlatformAdministrator", "Gimnasios.IsEnabled" },
+            differences.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>().Select(c => c.Table + "." + c.Name).Order());
+        var table = Assert.Single(differences.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>());
+        Assert.Equal("GymMemberships", table.Name);
+        Assert.Equal(new[] { "AccountId", "GymId" }, table.PrimaryKey!.Columns);
+        Assert.Equal(new[] { "EmailIndex", "GlobalEmailIndex", "IX_Alumnos_AccountId", "IX_AspNetUsers_GymId_NormalizedEmail" },
+            differences.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropIndexOperation>().Select(i => i.Name).Order());
+        Assert.Equal(new[] { "CK_AspNetUsers_RoleGym", "CK_AspNetUsers_StudentSuspension" },
+            differences.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropCheckConstraintOperation>().Select(c => c.Name).Order());
+        Assert.Equal(new[] { "EmailIndex", "IX_Alumnos_AccountId", "IX_Alumnos_GimnasioId_AccountId", "IX_AspNetUsers_GymId", "IX_GymMemberships_GymId" },
+            differences.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Select(i => i.Name).Order());
+        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(current.GetRelationalModel(),
+            context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -233,7 +249,7 @@ public class ArchitectureTests
         AssertSignature<IAccountService>("SignInAsync", typeof(Task<AccountResponse>), typeof(int?), typeof(LoginRequest), typeof(CancellationToken));
         AssertSignature<IAccountService>("FindByEmailAsync", typeof(Task<AccountResponse>), typeof(int), typeof(string), typeof(CancellationToken));
         AssertSignature<IAccountService>("FindByIdAsync", typeof(Task<AccountResponse>), typeof(int?), typeof(string), typeof(CancellationToken));
-        AssertSignature<IAccountService>("ChangePasswordAsync", typeof(Task<bool>), typeof(int?), typeof(string), typeof(ChangePasswordRequest), typeof(CancellationToken));
+        AssertSignature<IAccountService>("ChangePasswordAsync", typeof(Task<bool>), typeof(string), typeof(ChangePasswordRequest), typeof(CancellationToken));
         AssertSignature<IAccountService>("ListTrainersAsync", typeof(Task<TrainerListResponse>), typeof(int), typeof(AccountRole), typeof(TrainerListRequest), typeof(CancellationToken));
         AssertSignature<IAccountService>("SetTrainerEnabledAsync", typeof(Task<bool>), typeof(int), typeof(AccountRole), typeof(string), typeof(bool), typeof(CancellationToken));
         AssertSignature<IAccountRepository>("ListTrainersAsync", typeof(Task<global::DAL.Repositories.Models.TrainerAccountPage>), typeof(int), typeof(int), typeof(int), typeof(CancellationToken));
@@ -241,7 +257,8 @@ public class ArchitectureTests
         Assert.Equal(new[] { "Page", "PageSize" }, typeof(TrainerListRequest).GetProperties().Select(property => property.Name).Order());
         Assert.Same(typeof(Account).Assembly, typeof(TrainerAccountProjection).Assembly);
         Assert.Equal(typeof(IReadOnlyList<TrainerAccountProjection>), typeof(global::DAL.Repositories.Models.TrainerAccountPage).GetProperty("Items")!.PropertyType);
-        AssertSignature<IAccountRepository>("ChangePasswordAsync", typeof(Task<bool>), typeof(int?), typeof(string), typeof(string), typeof(string), typeof(CancellationToken));
+        AssertSignature<IAccountRepository>("ChangePasswordAsync", typeof(Task<bool>), typeof(string), typeof(string), typeof(string), typeof(CancellationToken));
+        AssertSignature<IAccountRepository>("EnqueueAsync", typeof(Task), typeof(string), typeof(DateTimeOffset), typeof(CancellationToken));
         Assert.Equal(new[] { "CurrentPassword", "NewPassword" }, typeof(ChangePasswordRequest).GetProperties().Select(property => property.Name).Order());
         AssertSignature<IGymService>("AddAsync", typeof(Task<GymResponse>), typeof(CreateGymRequest), typeof(CancellationToken));
         AssertSignature<IGymService>("ListAsync", typeof(Task<GymListResponse>), typeof(GymListRequest), typeof(CancellationToken));
@@ -429,7 +446,7 @@ public class ArchitectureTests
         Assert.Same(configuration, second.ServiceProvider.GetRequiredService<IMapper>().ConfigurationProvider);
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
-        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "PaymentProfile", "PaymentProfile",
+        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "PaymentProfile", "PaymentProfile",
                 "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "VideoProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
@@ -536,7 +553,8 @@ public class ArchitectureTests
         Assert.Equal("AspNetUsers", user.GetTableName());
         Assert.Equal(typeof(string), user.FindProperty(nameof(IdentityAccount.Role))?.GetTypeMapping().Converter?.ProviderClrType);
         Assert.Contains(user.GetIndexes(), index => index.IsUnique &&
-            index.Properties.Select(property => property.Name).SequenceEqual(new[] { "GymId", "NormalizedEmail" }));
+            index.Properties.Select(property => property.Name).SequenceEqual(new[] { "NormalizedEmail" }));
+        Assert.NotNull(user.FindProperty(nameof(IdentityAccount.IsPlatformAdministrator)));
         Assert.Null(context.Model.FindEntityType(typeof(ActivationDelivery)));
         Assert.Null(context.Model.FindEntityType(typeof(Account)));
     }
@@ -608,7 +626,8 @@ public class ArchitectureTests
             "20261028230341_AddGlobalSuperAdmin", "20261109221729_AddPasswordRecoveryOutbox",
             "20261111012132_AddTenantAccountInvitations", "20261116000000_AddPayments",
             "20261119013122_AddStudentRoutines", "20261123000000_AddRoutineMetadata",
-            "20261123010000_AddExerciseDuration", "20261125013528_AddVideoLibrary"
+            "20261123010000_AddExerciseDuration", "20261125013528_AddVideoLibrary",
+            "20261127012847_AddUnifiedIdentityMemberships"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();
