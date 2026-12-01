@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { App } from '@/app';
 import { createSession } from '@/auth/session';
 
-const staff = { id: 'staff-1', gymId: 7, email: 'trainer@example.test', role: 2 };
+const staff = { id: 'staff-1', gymId: 7, email: 'trainer@example.test', role: 2, isPlatformAdministrator: false, membershipRevision: '194e4cc1-4bce-4d6a-ab21-2977b32a9167' };
 const page = { items: [{ id: 12, nombre: 'Alex', apellido: 'River', email: 'alex@example.test', activo: true }], page: 1, pageSize: 20, totalCount: 21 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
@@ -45,7 +45,7 @@ describe('session boundaries', () => {
       if (url.endsWith('/csrf')) return json({ token: signedIn ? 'authenticated-token' : 'anonymous-token' });
       if (url.endsWith('/login')) {
         expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('anonymous-token');
-        expect(JSON.parse(String(init?.body))).toEqual({ gymId: 7, email: 'trainer@example.test', password: 'secret-value' });
+        expect(JSON.parse(String(init?.body))).toEqual({ email: 'trainer@example.test', password: 'secret-value' });
         signedIn = true;
         return json(staff);
       }
@@ -55,7 +55,8 @@ describe('session boundaries', () => {
     render(<MemoryRouter><App session={session} /></MemoryRouter>);
     fireEvent.change(await screen.findByLabelText('Email'), { target: { value: staff.email } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret-value' } });
-    fireEvent.change(screen.getByLabelText('Gym ID'), { target: { value: '7' } });
+    expect(screen.queryByLabelText('Gym ID')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Account type')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Alex River')).toBeVisible();
     const loginIndex = sequence.indexOf('/api/account/login');
@@ -73,7 +74,7 @@ describe('session boundaries', () => {
   });
 
   it.each([3, 4])('does not request students for nonstaff role %s even at the staff URL', async (role) => {
-    const { fetcher } = setup(() => json({ ...staff, role, gymId: role === 4 ? null : 7 }), '/students');
+    const { fetcher } = setup((url) => url.endsWith('/memberships') ? json([]) : json({ ...staff, role, gymId: role === 4 ? null : 7, isPlatformAdministrator: role === 4, membershipRevision: role === 4 ? null : staff.membershipRevision }), '/students');
     expect(await screen.findByRole('heading', { name: 'Your account' })).toBeVisible();
     expect(screen.queryByRole('link', { name: /Students/ })).not.toBeInTheDocument();
     expect(fetcher.mock.calls.some(([url]) => String(url).startsWith('/api/students'))).toBe(false);
@@ -122,30 +123,32 @@ describe('session boundaries', () => {
     render(<MemoryRouter><App session={createSession()} /></MemoryRouter>);
     fireEvent.change(await screen.findByLabelText('Email'), { target: { value: staff.email } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
-    fireEvent.change(screen.getByLabelText('Gym ID'), { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Session could not be confirmed');
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
     expect(screen.queryByText('Alex River')).not.toBeInTheDocument();
   });
 
-  it('submits explicit global login without a gym and renders only the account landing', async () => {
+  it('submits person login without selectors and opens the private platform dashboard', async () => {
     let submitted: unknown;
     setup((url, init) => {
       if (url.endsWith('/me')) return json({}, 401);
       if (url.endsWith('/login')) {
         submitted = JSON.parse(String(init.body));
-        return json({ ...staff, role: 4, gymId: null });
+        return json({ ...staff, role: 4, gymId: null, isPlatformAdministrator: true, membershipRevision: null });
       }
+      if (url.endsWith('/memberships')) return json([]);
+      if (url.startsWith('/api/gyms')) return json({ items: [], page: 1, pageSize: 20, totalCount: 0 });
       throw new Error('Unexpected private request');
     });
-    fireEvent.change(await screen.findByLabelText('Account type'), { target: { value: 'global' } });
+    await screen.findByLabelText('Email');
+    expect(screen.queryByLabelText('Account type')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Gym ID')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: staff.email } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('heading', { name: 'Your account' })).toBeVisible();
-    expect(submitted).toEqual({ gymId: null, email: staff.email, password: 'secret' });
+    expect(await screen.findByRole('heading', { name: 'Gyms' })).toBeVisible();
+    expect(submitted).toEqual({ email: staff.email, password: 'secret' });
   });
 
   it('rejects credentials without leaking server details or retrying the unsafe request', async () => {
@@ -157,7 +160,6 @@ describe('session boundaries', () => {
     });
     fireEvent.change(await screen.findByLabelText('Email'), { target: { value: staff.email } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
-    fireEvent.change(screen.getByLabelText('Gym ID'), { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed');
     expect(screen.getByLabelText('Password')).toHaveValue('');

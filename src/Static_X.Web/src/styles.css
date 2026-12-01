@@ -148,6 +148,24 @@ tbody tr:hover { background: #1d1b23; }
 .account-details > div + div { border-top: 1px solid var(--border); }
 .account-details dt { font-size: .7rem; color: var(--muted-foreground); margin-bottom: .5rem; }
 .account-details dd { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+.membership-selector { display: grid; gap: .8rem; }
+.membership-empty { font-size: .85rem; line-height: 1.7; }
+.gym-detail { margin-top: 2.5rem; }
+.subscription-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin: 2rem 0; }
+.subscription-summary > div, .operation-grid > form, .lifecycle-actions { padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.subscription-summary dt { color: var(--muted-foreground); font-size: .75rem; margin-bottom: .75rem; }
+.subscription-summary dd { margin: 0; font-size: 1.1rem; }
+.operation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1rem; margin-block: 1.5rem; }
+.operation-grid legend { font-weight: 600; margin-bottom: 1.5rem; }
+.operation-grid label { margin-top: 1rem; }
+.operation-grid button { margin-top: 1rem; }
+.lifecycle-actions p, .retry-operation p { font-size: .85rem; line-height: 1.7; }
+.confirmation { border-top: 1px solid var(--border); padding-top: 1rem; margin-top: 1rem; }
+.confirmation button + button { margin-left: .75rem; }
+.panel-heading { padding: 0 1.5rem; }
+.operation-success, .retry-operation { padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.operation-success { color: #b5dac7; }
+.sidebar nav { flex-wrap: wrap; }
 
 @media (min-width: 1500px) {
   .login-story { padding-inline: 5rem; }

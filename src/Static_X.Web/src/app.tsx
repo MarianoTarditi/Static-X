@@ -7,8 +7,10 @@ import { Brand } from '@/components/brand';
 import { ErrorNotice, Loading } from '@/components/feedback';
 import LoginPage from '@/pages/login';
 import AccountPage from '@/pages/account';
+import MembershipsPage from '@/pages/memberships';
 
 const StudentsPage = lazy(() => import('@/pages/students'));
+const GymsPage = lazy(() => import('@/pages/gyms'));
 
 function SessionRoutes() {
   const { session, state } = useSession();
@@ -31,7 +33,8 @@ function SessionRoutes() {
       </Routes>
     );
   }
-  const home = isStaff(state.account) ? '/students' : '/account';
+  if (state.busy) return <div className="session-gate"><Brand /><Loading>Updating your session…</Loading></div>;
+  const home = state.account.isPlatformAdministrator ? '/gyms' : isStaff(state.account) ? '/students' : state.account.gymId === null ? '/memberships' : '/account';
   return (
     <Routes>
       <Route element={<Shell />}>
@@ -39,6 +42,8 @@ function SessionRoutes() {
           <Suspense fallback={<Loading>Loading directory…</Loading>}><StudentsPage /></Suspense>
         ) : <Navigate replace to="/account" />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/memberships" element={<MembershipsPage />} />
+        <Route path="/gyms" element={state.account.isPlatformAdministrator ? <Suspense fallback={<Loading>Loading gyms…</Loading>}><GymsPage /></Suspense> : <Navigate replace to="/account" />} />
         <Route path="*" element={<Navigate replace to={home} />} />
       </Route>
     </Routes>
