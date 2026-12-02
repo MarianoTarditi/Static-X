@@ -1,9 +1,9 @@
 namespace DAL.Repositories.Exceptions;
 
-/// <summary>Indica que el correo del alumno ya existe dentro del mismo gimnasio.</summary>
+/// <summary>Indicates that the student email already exists within the same gym.</summary>
 public sealed class DuplicateStudentEmailException : Exception
 {
-    /// <summary>Representa el conflicto de integridad sin exponer detalles del proveedor.</summary>
+    /// <summary>Represents the integrity conflict without exposing provider details.</summary>
     public DuplicateStudentEmailException() : base("The student email already exists in this gym.")
     {
     }

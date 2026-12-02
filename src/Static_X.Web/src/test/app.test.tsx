@@ -28,12 +28,12 @@ describe('session boundaries', () => {
     let resolve!: (response: Response) => void;
     const me = new Promise<Response>((done) => { resolve = done; });
     const { fetcher } = setup((url) => url.endsWith('/me') ? me : json(page), '/students');
-    expect(screen.getByRole('status')).toHaveTextContent('Checking your session');
+    expect(screen.getByRole('status')).toHaveTextContent('Verificando su sesión');
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(fetcher.mock.calls[0][0]).toBe('/api/account/me');
     await act(async () => { resolve(json(staff)); });
     expect(await screen.findByText('Alex River')).toBeVisible();
-    expect(screen.getByRole('link', { name: /Students/ })).toHaveAttribute('href', '/students');
+    expect(screen.getByRole('link', { name: /Alumnos/ })).toHaveAttribute('href', '/students');
   });
 
   it('uses an anonymous CSRF token for login and refreshes it before staff requests', async () => {
@@ -53,11 +53,11 @@ describe('session boundaries', () => {
     }));
     const session = createSession();
     render(<MemoryRouter><App session={session} /></MemoryRouter>);
-    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: staff.email } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret-value' } });
+    fireEvent.change(await screen.findByLabelText('Correo electrónico'), { target: { value: staff.email } });
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secret-value' } });
     expect(screen.queryByLabelText('Gym ID')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Account type')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     expect(await screen.findByText('Alex River')).toBeVisible();
     const loginIndex = sequence.indexOf('/api/account/login');
     expect(sequence.slice(loginIndex, loginIndex + 2)).toEqual(['/api/account/login', '/api/account/csrf']);
@@ -66,17 +66,17 @@ describe('session boundaries', () => {
 
   it('treats restore 401 as anonymous but keeps restore 403 as a recoverable session error', async () => {
     const { fetcher, session } = setup(() => json({}, 403));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Access is not available');
-    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta cuenta no tiene acceso');
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
     fetcher.mockImplementation(async () => json({}, 401));
     await act(async () => { await session.restore(); });
-    expect(await screen.findByLabelText('Password')).toBeVisible();
+    expect(await screen.findByLabelText('Contraseña')).toBeVisible();
   });
 
   it.each([3, 4])('does not request students for nonstaff role %s even at the staff URL', async (role) => {
     const { fetcher } = setup((url) => url.endsWith('/memberships') ? json([]) : json({ ...staff, role, gymId: role === 4 ? null : 7, isPlatformAdministrator: role === 4, membershipRevision: role === 4 ? null : staff.membershipRevision }), '/students');
-    expect(await screen.findByRole('heading', { name: 'Your account' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: /Students/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Su cuenta' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: /Alumnos/ })).not.toBeInTheDocument();
     expect(fetcher.mock.calls.some(([url]) => String(url).startsWith('/api/students'))).toBe(false);
   });
 
@@ -88,27 +88,27 @@ describe('session boundaries', () => {
       return json(page);
     });
     await screen.findByText('Alex River');
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-out was not confirmed');
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se confirmó el cierre de sesión');
     expect(screen.getByText(staff.email)).toBeVisible();
     expect(screen.queryByText('SQL secret')).not.toBeInTheDocument();
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    expect(await screen.findByLabelText('Password')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByLabelText('Contraseña')).toBeVisible();
     expect(session.queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(screen.queryByText('Alex River')).not.toBeInTheDocument();
   });
 
   it('expires a staff session on list 401 without rendering a stale private result', async () => {
     const { session } = setup((url) => url.endsWith('/me') ? json(staff) : json({}, 401));
-    expect(await screen.findByLabelText('Password')).toBeVisible();
+    expect(await screen.findByLabelText('Contraseña')).toBeVisible();
     expect(session.queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(screen.queryByText('Alex River')).not.toBeInTheDocument();
   });
 
   it('rejects unsupported numeric roles instead of granting a staff route', async () => {
     const { fetcher } = setup(() => json({ ...staff, role: 99 }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Session could not be confirmed');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar la sesión');
     expect(fetcher.mock.calls.some(([url]) => String(url).startsWith('/api/students'))).toBe(false);
   });
 
@@ -121,11 +121,11 @@ describe('session boundaries', () => {
       throw new Error('Unexpected private request');
     }));
     render(<MemoryRouter><App session={createSession()} /></MemoryRouter>);
-    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: staff.email } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Session could not be confirmed');
-    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText('Correo electrónico'), { target: { value: staff.email } });
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar la sesión');
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
     expect(screen.queryByText('Alex River')).not.toBeInTheDocument();
   });
 
@@ -141,13 +141,13 @@ describe('session boundaries', () => {
       if (url.startsWith('/api/gyms')) return json({ items: [], page: 1, pageSize: 20, totalCount: 0 });
       throw new Error('Unexpected private request');
     });
-    await screen.findByLabelText('Email');
+    await screen.findByLabelText('Correo electrónico');
     expect(screen.queryByLabelText('Account type')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Gym ID')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: staff.email } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('heading', { name: 'Gyms' })).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: staff.email } });
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    expect(await screen.findByRole('heading', { name: 'Gimnasios' })).toBeVisible();
     expect(submitted).toEqual({ email: staff.email, password: 'secret' });
   });
 
@@ -158,11 +158,11 @@ describe('session boundaries', () => {
       loginCalls += 1;
       return json({ detail: 'private credential details' }, 401);
     });
-    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: staff.email } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed');
-    expect(screen.getByLabelText('Password')).toHaveValue('');
+    fireEvent.change(await screen.findByLabelText('Correo electrónico'), { target: { value: staff.email } });
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo iniciar sesión');
+    expect(screen.getByLabelText('Contraseña')).toHaveValue('');
     expect(screen.queryByText('private credential details')).not.toBeInTheDocument();
     expect(loginCalls).toBe(1);
   });
@@ -173,10 +173,10 @@ describe('session boundaries', () => {
       if (fail) throw new TypeError('private network details');
       return url.endsWith('/me') ? json(staff) : json(page);
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Session could not be confirmed');
-    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar la sesión');
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('Alex River')).toBeVisible();
   });
 
@@ -189,8 +189,8 @@ describe('session boundaries', () => {
       return delayed;
     });
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url).startsWith('/api/students'))).toBe(true));
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    await screen.findByLabelText('Password');
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await screen.findByLabelText('Contraseña');
     await act(async () => { resolve(json(page)); });
     expect(screen.queryByText('Alex River')).not.toBeInTheDocument();
     expect(session.queryClient.getQueryCache().getAll()).toHaveLength(0);
@@ -200,9 +200,9 @@ describe('session boundaries', () => {
 describe('staff directory', () => {
   it('keeps list 403 as an authorization error without pretending the session ended', async () => {
     setup((url) => url.endsWith('/me') ? json(staff) : json({}, 403));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Access is not available');
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
-    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta cuenta no tiene acceso');
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
   });
 
   it('does not show the previous filter result while a new filter is loading', async () => {
@@ -210,11 +210,11 @@ describe('staff directory', () => {
     const delayed = new Promise<Response>((done) => { resolve = done; });
     setup((url) => url.endsWith('/me') ? json(staff) : url.includes('activo=false') ? delayed : json(page));
     await screen.findByText('Alex River');
-    fireEvent.change(screen.getByLabelText('Student state'), { target: { value: 'false' } });
-    expect(await screen.findByText('Loading students…')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Estado del alumno'), { target: { value: 'false' } });
+    expect(await screen.findByText('Cargando alumnos…')).toBeVisible();
     expect(screen.queryByText('Alex River')).not.toBeInTheDocument();
     await act(async () => { resolve(json({ ...page, items: [], totalCount: 0 })); });
-    expect(await screen.findByText('No students found')).toBeVisible();
+    expect(await screen.findByText('No se encontraron alumnos')).toBeVisible();
   });
 
   it('sends server pagination and resets the page when search or state changes', async () => {
@@ -225,14 +225,14 @@ describe('staff directory', () => {
       return json({ ...page, page: Number(new URL(url, 'https://localhost').searchParams.get('page')) });
     });
     await screen.findByText('Alex River');
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
     await waitFor(() => expect(urls.at(-1)).toContain('page=2'));
     await screen.findByText('Alex River');
-    fireEvent.change(screen.getByLabelText('Search students'), { target: { value: '  Alex  ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    fireEvent.change(screen.getByLabelText('Buscar alumnos'), { target: { value: '  Alex  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
     await waitFor(() => expect(urls.at(-1)).toContain('search=Alex'));
     expect(urls.at(-1)).toContain('page=1');
-    fireEvent.change(screen.getByLabelText('Student state'), { target: { value: 'false' } });
+    fireEvent.change(screen.getByLabelText('Estado del alumno'), { target: { value: 'false' } });
     await waitFor(() => expect(urls.at(-1)).toContain('activo=false'));
     expect(urls.at(-1)).toContain('page=1');
     expect(urls.every((url) => !url.includes('gymId'))).toBe(true);
@@ -245,11 +245,11 @@ describe('staff directory', () => {
       if (fail) throw new TypeError('internal network information');
       return json({ ...page, items: [], totalCount: 0 });
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load students');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar los alumnos');
     expect(screen.queryByText('internal network information')).not.toBeInTheDocument();
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('No students found')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('No se encontraron alumnos')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
   });
 });

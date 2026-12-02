@@ -5,26 +5,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Consulta y publica rutinas de fichas dentro del gimnasio autorizado.</summary>
+/// <summary>Queries and publishes student record routines within the authorized gym.</summary>
 public sealed class RoutineRepository : IRoutineRepository
 {
     private readonly StaticXDbContext context;
 
-    /// <summary>Recibe el contexto que administra las fichas y sus rutinas.</summary>
+    /// <summary>Receives the context that manages student records and their routines.</summary>
     public RoutineRepository(StaticXDbContext context)
     {
         this.context = context;
     }
 
-    /// <summary>Busca la rutina actual de una ficha por gimnasio e identificador.</summary>
+    /// <summary>Finds the current routine for a student record by gym and identifier.</summary>
     public Task<RoutineReadResult?> FindForTrainerAsync(int gymId, int studentId, CancellationToken cancellationToken) =>
         FindAsync(context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId), cancellationToken);
 
-    /// <summary>Busca la rutina actual de la ficha activa vinculada explícitamente a la cuenta.</summary>
+    /// <summary>Finds the current routine for the active student record explicitly linked to the account.</summary>
     public Task<RoutineReadResult?> FindForStudentAsync(int gymId, string accountId, CancellationToken cancellationToken) =>
         FindAsync(context.Alumnos.Where(s => s.GymId == gymId && s.AccountId == accountId && s.IsActive), cancellationToken);
 
-    /// <summary>Distingue una ficha inexistente de una ficha sin rutina y carga el contenido en orden.</summary>
+    /// <summary>Distinguishes a missing student record from one without a routine and loads content in order.</summary>
     private Task<RoutineReadResult?> FindAsync(IQueryable<Student> students, CancellationToken cancellationToken)
     {
         var routines = context.StudentRoutines.Include(r => r.Days.OrderBy(d => d.Position))
@@ -36,7 +36,7 @@ public sealed class RoutineRepository : IRoutineRepository
             .AsNoTracking().AsSingleQuery().SingleOrDefaultAsync(cancellationToken);
     }
 
-    /// <summary>Verifica el acceso vigente del gimnasio, el entrenador y la revisión antes de publicar bajo bloqueo.</summary>
+    /// <summary>Verifies current gym access, the trainer and revision before publishing under a lock.</summary>
     public async Task<RoutineWriteResult> PublishAsync(int gymId, string trainerId, StudentRoutine publication,
         Guid? expectedRevision, CancellationToken cancellationToken)
     {

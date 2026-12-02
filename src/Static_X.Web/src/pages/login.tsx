@@ -21,26 +21,26 @@ export default function LoginPage() {
   }
 
   return <main className="login-layout">
-    <section className="login-story" aria-label="Static-X workspace">
+    <section className="login-story" aria-label="Espacio de Static-X">
       <Brand />
-      <div className="story-copy"><p className="eyebrow">THE WORK STARTS HERE</p><h1>Built for<br />the everyday<br /><span>commitment.</span></h1><p>Less friction. More focus.<br />Your gym, connected.</p></div>
+      <div className="story-copy"><p className="eyebrow">EL ESFUERZO COMIENZA AQUÍ</p><h1>Creado para<br />el compromiso<br /><span>de cada día.</span></h1><p>Menos obstáculos. Más enfoque.<br />Su gimnasio, conectado.</p></div>
       <img className="hero-mark" src="/brand/static-x-mark.svg" alt="" width="685" height="440" />
-      <div className="story-footer"><span>STATIC-X / GYM WORKSPACE</span><span aria-hidden="true">01 — ACCESS</span></div>
+      <div className="story-footer"><span>STATIC-X / ESPACIO DEL GIMNASIO</span><span aria-hidden="true">01 — ACCESO</span></div>
     </section>
     <section className="login-form-panel" aria-labelledby="login-heading">
       <div className="mobile-brand"><Brand /></div>
-      <div className="login-form-wrap"><p className="eyebrow">YOUR NEXT SESSION</p><h2 id="login-heading">Welcome back.</h2><p className="muted intro">Sign in to your Static-X workspace.</p>
+      <div className="login-form-wrap"><p className="eyebrow">SU PRÓXIMA SESIÓN</p><h2 id="login-heading">Bienvenido nuevamente.</h2><p className="muted intro">Inicie sesión en su espacio de Static-X.</p>
         <form onSubmit={submit} className="login-form">
-          <fieldset disabled={busy}><legend className="sr-only">Sign-in details</legend>
-            <div className="field"><label htmlFor="email">Email</label><Input id="email" name="email" type="email" autoComplete="username" required placeholder="you@example.com" /></div>
-            <div className="field"><label htmlFor="password">Password</label><Input id="password" name="password" type="password" autoComplete="current-password" required /></div>
-            <Button type="submit" className="w-full mt-3">{busy ? 'Signing in…' : 'Sign in'}<span aria-hidden="true">↗</span></Button>
+          <fieldset disabled={busy}><legend className="sr-only">Datos de inicio de sesión</legend>
+            <div className="field"><label htmlFor="email">Correo electrónico</label><Input id="email" name="email" type="email" autoComplete="username" required placeholder="usuario@ejemplo.com" /></div>
+            <div className="field"><label htmlFor="password">Contraseña</label><Input id="password" name="password" type="password" autoComplete="current-password" required /></div>
+            <Button type="submit" className="w-full mt-3">{busy ? 'Iniciando sesión…' : 'Iniciar sesión'}<span aria-hidden="true">↗</span></Button>
           </fieldset>
         </form>
         {state.status === 'anonymous' && state.message ? <ErrorNotice message={state.message} /> : null}
-        <p className="login-help">Need access? Contact your gym administrator.</p>
+        <p className="login-help">¿Necesita acceso? Comuníquese con la administración de su gimnasio.</p>
       </div>
-      <p className="security-note"><span aria-hidden="true">◇</span> Secure session. Credentials stay private.</p>
+      <p className="security-note"><span aria-hidden="true">◇</span> Sesión segura. Sus credenciales son privadas.</p>
     </section>
   </main>;
 }

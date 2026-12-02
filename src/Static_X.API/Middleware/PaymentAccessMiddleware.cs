@@ -27,26 +27,26 @@ public sealed class PaymentAccessMiddleware
                 if (!AccountScope.TryGetGymId(context.User, out var gym) || gym is null ||
                     context.User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } account ||
                     !await payments.HasCoverageAsync(gym.Value, account, context.RequestAborted))
-                { await Error(context, 403, "Active payment coverage is required."); return; }
+                { await Error(context, 403, "Se requiere cobertura de pagos vigente."); return; }
             }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
             catch (Exception exception)
             {
                 logger.LogError(exception, "Live payment coverage lookup failed.");
-                await Error(context, 503, "Payment coverage is temporarily unavailable."); return;
+                await Error(context, 503, "La consulta de cobertura de pagos no está disponible temporalmente."); return;
             }
         }
         if (!paymentApi) { await next(context); return; }
         try { await next(context); }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
-        catch (UnauthorizedAccessException) { await Error(context, 403, "Payment operation is not permitted."); }
-        catch (KeyNotFoundException) { await Error(context, 404, "Payment target not found."); }
-        catch (ArgumentException) { await Error(context, 400, "Invalid payment request."); }
-        catch (InvalidOperationException) { await Error(context, 409, "Payment state conflicts with this request. Request a new preview; tariff dates cannot be replaced."); }
+        catch (UnauthorizedAccessException) { await Error(context, 403, "No tiene permiso para realizar esta operación de pagos."); }
+        catch (KeyNotFoundException) { await Error(context, 404, "No se encontró el destino del pago."); }
+        catch (ArgumentException) { await Error(context, 400, "La solicitud de pago no es válida."); }
+        catch (InvalidOperationException) { await Error(context, 409, "El estado de pagos entra en conflicto con esta solicitud. Solicite una nueva vista previa; no se pueden reemplazar las fechas de las tarifas."); }
         catch (Exception exception)
         {
             logger.LogError(exception, "Payment operation failed.");
-            await Error(context, 503, "Payment service is temporarily unavailable.");
+            await Error(context, 503, "El servicio de pagos no está disponible temporalmente.");
         }
     }
 

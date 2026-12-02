@@ -7,6 +7,6 @@ public sealed class ForgotPasswordResponse
 
     public ForgotPasswordResponse()
     {
-        Message = "If an eligible account exists, password reset instructions will be sent.";
+        Message = "Si existe una cuenta que cumple los requisitos, se enviarán instrucciones para restablecer la contraseña.";
     }
 }

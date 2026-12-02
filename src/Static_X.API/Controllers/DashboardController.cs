@@ -45,7 +45,7 @@ public sealed class DashboardController : ControllerBase
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError("Dashboard query failed.");
-            return Problem(statusCode: 500, title: "Dashboard query failed.");
+            return Problem(statusCode: 500, title: "No se pudo consultar el panel.");
         }
     }
 }

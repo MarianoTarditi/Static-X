@@ -296,7 +296,7 @@ public sealed class StudentHttpTests
         Assert.True(duplicate.Headers.CacheControl?.NoStore);
         Assert.Equal("application/problem+json", duplicate.Content.Headers.ContentType?.MediaType);
         var problem = await duplicate.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("A student with this email already exists in this gym.", problem.GetProperty("title").GetString());
+        Assert.Equal("Ya existe un alumno con este correo electrónico en el gimnasio.", problem.GetProperty("title").GetString());
         Assert.DoesNotContain("Sqlite", problem.ToString());
         Assert.DoesNotContain("IX_", problem.ToString());
         Assert.Equal(1, await app.CountAsync());
@@ -397,7 +397,7 @@ public sealed class StudentHttpTests
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("An unexpected error occurred.", body.GetProperty("title").GetString());
+        Assert.Equal("Se produjo un error inesperado.", body.GetProperty("title").GetString());
         Assert.DoesNotContain("secret", body.ToString());
         Assert.DoesNotContain("SELECT", body.ToString());
     }
@@ -462,7 +462,7 @@ public sealed class StudentHttpTests
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("A student with this email already exists in this gym.", problem.GetProperty("title").GetString());
+        Assert.Equal("Ya existe un alumno con este correo electrónico en el gimnasio.", problem.GetProperty("title").GetString());
         Assert.DoesNotContain("Sqlite", problem.ToString());
         Assert.DoesNotContain("IX_", problem.ToString());
         Assert.Equal(original, await client.GetStringAsync(url));

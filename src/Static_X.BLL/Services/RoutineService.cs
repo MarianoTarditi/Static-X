@@ -8,20 +8,20 @@ using Entity;
 
 namespace BLL;
 
-/// <summary>Valida el acceso, prepara publicaciones y devuelve las rutinas persistidas.</summary>
+/// <summary>Validates access, prepares publications and returns persisted routines.</summary>
 public sealed class RoutineService : IRoutineService
 {
     private readonly IRoutineRepository repository;
     private readonly IMapper mapper;
 
-    /// <summary>Recibe el repositorio de rutinas y el conversor de respuestas.</summary>
+    /// <summary>Receives the routine repository and response mapper.</summary>
     public RoutineService(IRoutineRepository repository, IMapper mapper)
     {
         this.repository = repository;
         this.mapper = mapper;
     }
 
-    /// <summary>Autoriza al entrenador y consulta la ficha solicitada en su gimnasio.</summary>
+    /// <summary>Authorizes the trainer and queries the requested record within their gym.</summary>
     public async Task<RoutineEnvelopeResponse?> ReadForTrainerAsync(int gymId, AccountRole role, int studentId,
         CancellationToken cancellationToken)
     {
@@ -30,7 +30,7 @@ public sealed class RoutineService : IRoutineService
         return result is null ? null : Map(result.Routine);
     }
 
-    /// <summary>Autoriza al alumno y consulta únicamente su ficha vinculada.</summary>
+    /// <summary>Authorizes the student and queries only their linked record.</summary>
     public async Task<RoutineEnvelopeResponse?> ReadForStudentAsync(int gymId, AccountRole role, string accountId,
         CancellationToken cancellationToken)
     {
@@ -40,7 +40,7 @@ public sealed class RoutineService : IRoutineService
         return result is null ? null : Map(result.Routine);
     }
 
-    /// <summary>Valida toda la rutina antes de solicitar su publicación con la revisión esperada.</summary>
+    /// <summary>Validates the entire routine before requesting publication with the expected revision.</summary>
     public async Task<RoutineEnvelopeResponse?> PublishAsync(int gymId, AccountRole role, string trainerId, int studentId,
         PublishRoutineRequest request, CancellationToken cancellationToken)
     {
@@ -58,13 +58,13 @@ public sealed class RoutineService : IRoutineService
         };
     }
 
-    /// <summary>Comprueba el rol requerido y el ámbito de gimnasio de la sesión.</summary>
+    /// <summary>Checks the required role and the session gym scope.</summary>
     private static void RequireRole(int gymId, AccountRole role, AccountRole requiredRole)
     {
         if (gymId <= 0 || role != requiredRole) throw new UnauthorizedAccessException();
     }
 
-    /// <summary>Valida el contenido completo y asigna posiciones según el orden de entrada.</summary>
+    /// <summary>Validates all content and assigns positions according to input order.</summary>
     private static StudentRoutine BuildPublication(int studentId, PublishRoutineRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -116,7 +116,7 @@ public sealed class RoutineService : IRoutineService
         return routine;
     }
 
-    /// <summary>Valida la longitud del texto opcional y normaliza los valores en blanco a nulo.</summary>
+    /// <summary>Validates optional text length and normalizes blank values to null.</summary>
     private static string? NormalizeMetadata(string? value, int maxLength, string field)
     {
         if (value?.Length > maxLength)
@@ -124,7 +124,7 @@ public sealed class RoutineService : IRoutineService
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
-    /// <summary>Convierte una rutina persistida o representa la ausencia de publicación.</summary>
+    /// <summary>Maps a persisted routine or represents the absence of a publication.</summary>
     private RoutineEnvelopeResponse Map(StudentRoutine? routine) =>
         new RoutineEnvelopeResponse(routine is null ? null : mapper.Map<RoutineResponse>(routine));
 }

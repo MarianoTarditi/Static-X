@@ -28,7 +28,7 @@ public sealed class AuthenticationController : ControllerBase
         if (id is null) return Forbid();
         try { return Ok(await accounts.ListMembershipsAsync(id, cancellationToken)); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Memberships are temporarily unavailable." }); }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Las membresías no están disponibles temporalmente." }); }
     }
 
     [HttpPost("memberships/select")]
@@ -47,10 +47,10 @@ public sealed class AuthenticationController : ControllerBase
         try
         {
             var session = await accounts.SelectMembershipAsync(id, request.GymId, stamp, cancellationToken);
-            return session is null ? NotFound(new ProblemDetails { Status = 404, Title = "Membership is unavailable." }) : Ok(session);
+            return session is null ? NotFound(new ProblemDetails { Status = 404, Title = "La membresía no está disponible." }) : Ok(session);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Membership selection is temporarily unavailable." }); }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La selección de membresía no está disponible temporalmente." }); }
     }
 
     private readonly IAccountService accounts;
@@ -79,7 +79,7 @@ public sealed class AuthenticationController : ControllerBase
     {
         var account = await accounts.SignInAsync(request.GymId, request, cancellationToken);
         if (account is null)
-            return Unauthorized(new ProblemDetails { Status = 401, Title = "Invalid credentials." });
+            return Unauthorized(new ProblemDetails { Status = 401, Title = "Las credenciales no son válidas." });
         Response.Headers.CacheControl = "no-store";
         return Ok(account);
     }
@@ -110,7 +110,7 @@ public sealed class AuthenticationController : ControllerBase
             return Forbid();
         Response.Headers.CacheControl = "no-store";
         if (!await accounts.ChangePasswordAsync(id, request, cancellationToken))
-            return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid password change request." });
+            return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de cambio de contraseña no es válida." });
 
         await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         return NoContent();
@@ -128,9 +128,9 @@ public sealed class AuthenticationController : ControllerBase
     {
         SecureResponse();
         try { return Accepted(await accounts.ForgotAsync(request, cancellationToken)); }
-        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid recovery request." }); }
+        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de recuperación no es válida." }); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Password recovery is unavailable." }); }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La recuperación de contraseña no está disponible." }); }
     }
 
     [HttpPost("reset-password")]
@@ -145,9 +145,9 @@ public sealed class AuthenticationController : ControllerBase
         string? accountId;
         try { accountId = await accounts.ResetAsync(request, cancellationToken); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Password recovery is unavailable." }); }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La recuperación de contraseña no está disponible." }); }
         if (accountId is null)
-            return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid password reset request." });
+            return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de restablecimiento de contraseña no es válida." });
         // Do not sign out a different account that happens to open this recovery link.
         if (User.FindFirstValue(ClaimTypes.NameIdentifier) == accountId)
             await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);

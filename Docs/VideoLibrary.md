@@ -44,3 +44,22 @@ The worker uses fresh scopes, batches up to 20 attempts, and waits 30 seconds be
 ## Local evidence and limits
 
 Tests use in-process HTTP, SQLite, and fully substituted SDK/storage operations; no live S3 or application database is contacted. Regression cases exercise HTTP lifecycle, authorization/coverage, exact byte intervals, failed storage, stale competing publication, retry leases, tombstone-before-delete and late-PUT cleanup. SQL Server migration shape is checked offline. SQLite tests exercise controlled interleavings, not simultaneous production SQL Server locks. Real AWS interoperability, production SQL Server contention, codec decoding, and reverse-proxy request-size behavior still need deployment validation.
+
+## Web usage
+
+Select a Trainer or Student gym membership, then open **Video library** (`/videos`). Filter by Exercise or Informational and use Previous/Next. The API returns only `items`, not a total: Next is available for full 20-item pages, so the final page can be empty. Students can play; Trainers can upload, replace bytes without changing metadata, and explicitly confirm deletion. GymAdmin, person-only and platform-only sessions have no video navigation. These UI guards do not authorize access; the API checks live membership and Student coverage.
+
+The native player uses `/api/routines/videos/{id}/content` with browser-managed cookies and byte ranges, not external sources or blob downloads. Session changes, navigation, player changes and refresh teardown pause the element, remove its source and reload it. A browser media error cannot reliably identify an HTTP status: the UI closes playback, shows a safe message and rechecks the catalog. Already delivered bytes cannot be recalled.
+
+Writes reuse the private session CSRF token, epoch, abort signal and shared mutation lock. Multipart requests leave Content-Type to the browser; DELETE has no body. Every attempted write refreshes the catalog without optimistic publication or automatic replay. A conflict discards the old confirmation; review the refreshed entry before issuing a new intent. Unconfirmed/network outcomes may have committed: inspect the refreshed catalog before resubmitting. A denied catalog never renders retained query data or management controls.
+
+### Local checks and remaining smoke checks
+
+From `src/Static_X.Web`, run `npm test -- run src/test/video-library.test.tsx`, `npm test -- run`, `npm run lint` and `npm run build`. Tests substitute fetch and native media methods; they do not decode MP4s or contact an API, database or AWS. In this PowerShell/npm environment, passing `run` as the Vitest subcommand avoids npm consuming `--run`.
+
+The following checks remain **unexecuted** and require a separately authorized, provisioned environment (reviewed schema, private storage configuration, HTTPS web/API and same-origin proxy). This integration does not authorize migration application, SQL writes or live AWS operations:
+
+- Verify Trainer upload/replacement/deletion, explicit delete cancellation, stale-revision `409`, file-limit/proxy `413`, invalid MP4 `400` and safe unavailable/network responses. Inspect multipart boundaries, CSRF, and the bodyless DELETE in browser tools.
+- Verify Student with current coverage can browse/play but cannot write; expired coverage, revoked membership, GymAdmin and platform-only authority must be rejected by the API, including direct content requests. Refresh denial must hide previous catalog/player content.
+- Seek in supported desktop/mobile browsers and inspect same-origin `Range` requests, `206`, `Content-Range`, and `416` behavior. Check real codec compatibility, no-store headers and proxy streaming/request-size limits.
+- Switch gym/person or sign out during playback and an in-flight write; confirm media stops, drafts/private results disappear and late responses do not populate the new session. Check keyboard focus, file inputs and responsive layout at narrow widths.

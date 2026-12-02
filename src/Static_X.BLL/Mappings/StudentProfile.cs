@@ -4,10 +4,10 @@ using Entity;
 
 namespace BLL.Mappings;
 
-/// <summary>Define la conversión de alumnos persistidos a sus fichas públicas.</summary>
+/// <summary>Defines mappings from persisted students to public records.</summary>
 public sealed class StudentProfile : Profile
 {
-    /// <summary>Configura los parámetros del constructor de la respuesta sin modificar ni validar la entidad.</summary>
+    /// <summary>Configures response constructor parameters without modifying or validating the entity.</summary>
     public StudentProfile()
     {
         CreateMap<Student, StudentResponse>()

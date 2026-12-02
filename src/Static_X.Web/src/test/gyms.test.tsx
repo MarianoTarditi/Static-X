@@ -34,8 +34,8 @@ function mount(options: { status?: string; mixed?: boolean; handler?: (url: stri
 }
 
 async function detail() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Manage North Studio' }));
-  await screen.findByLabelText('Monthly price (ARS)');
+  fireEvent.click(await screen.findByRole('button', { name: 'Administrar North Studio' }));
+  await screen.findByLabelText('Precio mensual (ARS)');
 }
 
 describe('exact ARS and real response contracts', () => {
@@ -61,16 +61,16 @@ describe('private platform subscription panel', () => {
       if (url.includes('/administrators?')) return json(page([{ ...admin, isAccepted: scenario !== 'pending-admin' }]));
     } });
     await detail(); await screen.findByText('admin@example.test');
-    expect(screen.getByRole('button', { name: 'Enable gym' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Habilitar gimnasio' })).toBeDisabled();
   });
 
   it('shows unconfirmed pending blocked administrators without exposing credential fields', async () => {
     mount({ handler: (url) => url.includes('/administrators?') ? json(page([{ ...admin, emailConfirmed: false, isAccepted: false, isEnabled: false, isBlocked: true, passwordHash: 'credential-secret' }])) : undefined });
     await detail();
-    expect(await screen.findByText('Unconfirmed')).toBeVisible();
-    expect(screen.getByText('Pending acceptance')).toBeVisible();
-    expect(screen.getByText('Disabled')).toBeVisible();
-    expect(screen.getByText('Blocked')).toBeVisible();
+    expect(await screen.findByText('Sin confirmar')).toBeVisible();
+    expect(screen.getByText('Pendiente de aceptación')).toBeVisible();
+    expect(screen.getByText('Deshabilitado')).toBeVisible();
+    expect(screen.getByText('Bloqueado')).toBeVisible();
     expect(screen.queryByText('credential-secret')).not.toBeInTheDocument();
   });
 
@@ -80,69 +80,70 @@ describe('private platform subscription panel', () => {
       if (url.endsWith('/operations')) { paid = true; return json({ ...entry, kind: 'Payment', debtCents: 0 }); }
       if (url.includes('/subscription?') && paid) return json({ ...subscription, debtCents: 0 });
     } }); await detail();
-    fireEvent.change(screen.getByLabelText('Payment amount (ARS)'), { target: { value: '123.45' } });
-    fireEvent.change(screen.getByLabelText('Received date'), { target: { value: '2026-01-01T10:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Record payment' })).toBeDisabled());
+    fireEvent.change(screen.getByLabelText('Importe del pago (ARS)'), { target: { value: '123.45' } });
+    fireEvent.change(screen.getByLabelText('Fecha de recepción'), { target: { value: '2026-01-01T10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pago' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar pago' })).toBeDisabled());
     expect(JSON.parse(String(fetcher.mock.calls.find(([url]) => url.endsWith('/operations'))![1].body)).amountCents).toBe(12345);
   });
 
   it.each([400, 403, 404, 500])('handles operation failure %s without leaked details or automatic resend', async (status) => {
     const { fetcher } = mount({ handler: (url) => url.endsWith('/operations') ? json({ detail: 'private-secret' }, status) : undefined }); await detail();
-    fireEvent.change(screen.getByLabelText('Monthly price (ARS)'), { target: { value: '1.00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save monthly price' }));
+    fireEvent.change(screen.getByLabelText('Precio mensual (ARS)'), { target: { value: '1.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precio mensual' }));
     await screen.findByRole('alert');
     expect(screen.queryByText('private-secret')).not.toBeInTheDocument();
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/operations'))).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Retry exact operation' }) !== null).toBe(status === 500);
+    expect(screen.queryByRole('button', { name: 'Reintentar la misma operación' }) !== null).toBe(status === 500);
   });
 
   it('gates expired platform mutation authority without retaining private cache', async () => {
     const { session } = mount({ handler: (url) => url.endsWith('/operations') ? json({}, 401) : undefined }); await detail();
-    fireEvent.change(screen.getByLabelText('Monthly price (ARS)'), { target: { value: '1.00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save monthly price' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('session must be confirmed');
+    fireEvent.change(screen.getByLabelText('Precio mensual (ARS)'), { target: { value: '1.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precio mensual' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Debe confirmar su sesión');
     expect(session.queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(screen.queryByText('admin@example.test')).not.toBeInTheDocument();
   });
   it('allows mixed platform Student panel without granting tenant staff navigation', async () => {
     const { fetcher } = mount({ mixed: true });
-    await screen.findByRole('heading', { name: 'Gyms' });
-    expect(screen.getByRole('link', { name: /Gyms/ })).toBeVisible();
-    expect(screen.queryByRole('link', { name: /Students/ })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Gimnasios' });
+    expect(screen.getByRole('link', { name: /Gimnasios/ })).toBeVisible();
+    expect(screen.queryByRole('link', { name: /Alumnos/ })).not.toBeInTheDocument();
     await detail();
     expect(await screen.findByText('admin@example.test')).toBeVisible();
     expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/students'))).toBe(false);
   });
 
-  it.each(['Pending', 'Operational', 'Suspended'])('derives list status %s from subscription not gym enablement', async (status) => {
+  it.each([['Pending', 'Pendiente'], ['Operational', 'Operativo'], ['Suspended', 'Suspendido']])('derives list status %s from subscription not gym enablement', async (status, label) => {
     mount({ status });
-    expect(await screen.findByText(status)).toBeVisible();
+    expect(await screen.findByText(label)).toBeVisible();
+    expect(screen.queryByText(status)).not.toBeInTheDocument();
   });
 
   it('paginates gyms administrators and persisted history while displaying authoritative debt', async () => {
     const { fetcher } = mount();
-    await screen.findByRole('button', { name: 'Manage North Studio' });
-    fireEvent.click(screen.getByRole('button', { name: 'Next gyms page' }));
+    await screen.findByRole('button', { name: 'Administrar North Studio' });
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente de gimnasios' }));
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url === '/api/gyms?page=2&pageSize=20')).toBe(true));
     await detail();
-    expect(screen.getByText('ARS 123.45')).toBeVisible();
-    expect(await screen.findByText('Confirmed')).toBeVisible();
-    expect(screen.getByText('Accepted')).toBeVisible();
-    expect(screen.getByText('Not blocked')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Next history page' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Next administrators page' }));
+    expect(screen.getByText('ARS 123,45')).toBeVisible();
+    expect(await screen.findByText('Confirmado')).toBeVisible();
+    expect(screen.getByText('Aceptada')).toBeVisible();
+    expect(screen.getByText('Sin bloqueo')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente de historial' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente de administradores' }));
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes('/subscription?page=2'))).toBe(true));
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes('/administrators?page=2'))).toBe(true));
     expect(await screen.findByText(entry.id)).toBeVisible();
-    expect(screen.getByText('ARS 123.45')).toBeVisible();
+    expect(screen.getByText('ARS 123,45')).toBeVisible();
   });
 
   it('sends exact monthly price with a fresh UUID current CSRF and no actor', async () => {
     const { fetcher } = mount(); await detail();
-    fireEvent.change(screen.getByLabelText('Monthly price (ARS)'), { target: { value: '0.29' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save monthly price' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(`Price recorded. Receipt ${entry.id}`);
+    fireEvent.change(screen.getByLabelText('Precio mensual (ARS)'), { target: { value: '0.29' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precio mensual' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(`Operación registrada: Precio. Comprobante ${entry.id}`);
     const [, init] = fetcher.mock.calls.find(([url]) => url.endsWith('/operations'))!;
     expect(JSON.parse(String(init.body))).toEqual({ action: 'Price', amountCents: 29, key: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(new Headers(init.headers).get('X-CSRF-TOKEN')).toBe('operator-token');
@@ -151,12 +152,12 @@ describe('private platform subscription panel', () => {
 
   it('uses different request keys for separately intended operations', async () => {
     const { fetcher } = mount(); await detail();
-    fireEvent.change(screen.getByLabelText('Monthly price (ARS)'), { target: { value: '1.00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save monthly price' }));
+    fireEvent.change(screen.getByLabelText('Precio mensual (ARS)'), { target: { value: '1.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precio mensual' }));
     await screen.findByRole('status');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save monthly price' })).toBeEnabled());
-    fireEvent.change(screen.getByLabelText('Monthly price (ARS)'), { target: { value: '2.00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save monthly price' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar precio mensual' })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('Precio mensual (ARS)'), { target: { value: '2.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precio mensual' }));
     await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/operations'))).toHaveLength(2));
     const requests = fetcher.mock.calls.filter(([url]) => url.endsWith('/operations')).map(([, init]) => JSON.parse(String(init.body)) as { key: string; amountCents: number });
     expect(requests[0].key).not.toBe(requests[1].key);
@@ -165,57 +166,57 @@ describe('private platform subscription panel', () => {
 
   it('rejects overpayment and future receipt dates then records bounded exact partial payment', async () => {
     const { fetcher } = mount(); await detail();
-    fireEvent.change(screen.getByLabelText('Payment amount (ARS)'), { target: { value: '123.46' } });
-    fireEvent.change(screen.getByLabelText('Received date'), { target: { value: '2026-01-01T10:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('cannot exceed');
+    fireEvent.change(screen.getByLabelText('Importe del pago (ARS)'), { target: { value: '123.46' } });
+    fireEvent.change(screen.getByLabelText('Fecha de recepción'), { target: { value: '2026-01-01T10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pago' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('no puede superar');
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/operations'))).toHaveLength(0);
-    fireEvent.change(screen.getByLabelText('Payment amount (ARS)'), { target: { value: '0.29' } });
-    fireEvent.change(screen.getByLabelText('Received date'), { target: { value: '2099-01-01T10:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('not in the future');
-    fireEvent.change(screen.getByLabelText('Received date'), { target: { value: '2026-01-01T10:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Payment recorded');
+    fireEvent.change(screen.getByLabelText('Importe del pago (ARS)'), { target: { value: '0.29' } });
+    fireEvent.change(screen.getByLabelText('Fecha de recepción'), { target: { value: '2099-01-01T10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pago' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('no sea futura');
+    fireEvent.change(screen.getByLabelText('Fecha de recepción'), { target: { value: '2026-01-01T10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pago' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Operación registrada: Pago');
     expect(JSON.parse(String(fetcher.mock.calls.find(([url]) => url.endsWith('/operations'))![1].body))).toMatchObject({ action: 'Payment', amountCents: 29, receivedAt: new Date('2026-01-01T10:00').toISOString() });
   });
 
-  it.each([['Pending', 'Enable'], ['Operational', 'Suspend'], ['Suspended', 'Resume']])('requires explicit confirmation for manual %s %s', async (status, action) => {
+  it.each([['Pending', 'Enable', 'Habilitar', 'habilitación', 'Habilitación'], ['Operational', 'Suspend', 'Suspender', 'suspensión', 'Suspensión'], ['Suspended', 'Resume', 'Reanudar', 'reanudación', 'Reanudación']])('requires explicit confirmation for manual %s %s', async (status, action, verb, noun, label) => {
     const { fetcher } = mount({ status }); await detail();
     await screen.findByText('admin@example.test');
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/operations'))).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: `${action} gym` }));
-    expect(screen.getByRole('group', { name: `Confirm ${action}` })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: `${verb} gimnasio` }));
+    expect(screen.getByRole('group', { name: `Confirmar ${noun}` })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/operations'))).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: `${action} gym` }));
-    fireEvent.click(screen.getByRole('button', { name: `Confirm ${action.toLowerCase()}` }));
-    expect(await screen.findByRole('status')).toHaveTextContent(`${action} recorded`);
+    fireEvent.click(screen.getByRole('button', { name: `${verb} gimnasio` }));
+    fireEvent.click(screen.getByRole('button', { name: `Confirmar ${noun}` }));
+    expect(await screen.findByRole('status')).toHaveTextContent(`Operación registrada: ${label}`);
     expect(JSON.parse(String(fetcher.mock.calls.find(([url]) => url.endsWith('/operations'))![1].body))).toMatchObject({ action, amountCents: 0 });
   });
 
-  it.each(['Price', 'Payment', 'Enable', 'Suspend', 'Resume'])('retains exact idempotent body for explicit %s retry without automatic resend', async (action) => {
+  it.each([['Price', 'Precio', ''], ['Payment', 'Pago', ''], ['Enable', 'Habilitación', 'Habilitar'], ['Suspend', 'Suspensión', 'Suspender'], ['Resume', 'Reanudación', 'Reanudar']])('retains exact idempotent body for explicit %s retry without automatic resend', async (action, label, verb) => {
     let fail = true;
     const { fetcher, session } = mount({ status: action === 'Enable' ? 'Pending' : action === 'Resume' ? 'Suspended' : 'Operational', handler: (url) => {
       if (url.endsWith('/operations') && fail) return Promise.reject(new TypeError('network secret'));
     } }); await detail();
     if (action === 'Price' || action === 'Payment') {
-      fireEvent.change(screen.getByLabelText(action === 'Price' ? 'Monthly price (ARS)' : 'Payment amount (ARS)'), { target: { value: '12.34' } });
-      if (action === 'Payment') fireEvent.change(screen.getByLabelText('Received date'), { target: { value: '2026-01-01T10:00' } });
-      fireEvent.click(screen.getByRole('button', { name: action === 'Price' ? 'Save monthly price' : 'Record payment' }));
+      fireEvent.change(screen.getByLabelText(action === 'Price' ? 'Precio mensual (ARS)' : 'Importe del pago (ARS)'), { target: { value: '12.34' } });
+      if (action === 'Payment') fireEvent.change(screen.getByLabelText('Fecha de recepción'), { target: { value: '2026-01-01T10:00' } });
+      fireEvent.click(screen.getByRole('button', { name: action === 'Price' ? 'Guardar precio mensual' : 'Registrar pago' }));
     } else {
       await screen.findByText('admin@example.test');
-      fireEvent.click(screen.getByRole('button', { name: `${action} gym` }));
-      fireEvent.click(screen.getByRole('button', { name: `Confirm ${action.toLowerCase()}` }));
+      fireEvent.click(screen.getByRole('button', { name: `${verb} gimnasio` }));
+      fireEvent.click(screen.getByRole('button', { name: `Confirmar ${label.toLocaleLowerCase('es-AR')}` }));
     }
-    expect(await screen.findByRole('alert')).toHaveTextContent('outcome is uncertain');
-    expect(screen.getByRole('button', { name: 'Save monthly price' })).toBeDisabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('El resultado es incierto');
+    expect(screen.getByRole('button', { name: 'Guardar precio mensual' })).toBeDisabled();
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/operations'))).toHaveLength(1);
     expect(pendingOperation(session, 7)).toMatchObject({ action, amountCents: action === 'Price' || action === 'Payment' ? 1234 : 0 });
-    fireEvent.click(screen.getByRole('button', { name: 'Back to gyms' })); await detail();
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a gimnasios' })); await detail();
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry exact operation' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(`${action} recorded`);
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar la misma operación' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(`Operación registrada: ${label}`);
     const requests = fetcher.mock.calls.filter(([url]) => url.endsWith('/operations'));
     expect(requests).toHaveLength(2); expect(requests[0][1].body).toBe(requests[1][1].body);
     expect(pendingOperation(session, 7)).toBeNull();
@@ -224,12 +225,12 @@ describe('private platform subscription panel', () => {
   it('refreshes subscription on conflict and never displays backend error secrets', async () => {
     const { fetcher } = mount({ handler: (url) => url.endsWith('/operations') ? json({ detail: 'SQL secret' }, 409) : undefined }); await detail();
     const before = fetcher.mock.calls.filter(([url]) => url.includes('/subscription?')).length;
-    fireEvent.change(screen.getByLabelText('Monthly price (ARS)'), { target: { value: '1.00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save monthly price' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('conflicts with current state');
+    fireEvent.change(screen.getByLabelText('Precio mensual (ARS)'), { target: { value: '1.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precio mensual' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('entra en conflicto con el estado actual');
     await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => url.includes('/subscription?')).length).toBeGreaterThan(before));
     expect(screen.queryByText('SQL secret')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Retry exact operation' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reintentar la misma operación' })).not.toBeInTheDocument();
   });
 
   it('disables controls in flight and ignores a late platform mutation after switching context', async () => {
@@ -238,13 +239,13 @@ describe('private platform subscription panel', () => {
       if (url.endsWith('/operations')) return new Promise((done) => { resolve = done; });
       if (url.endsWith('/select')) return json({ ...platform, gymId: 8, role: 3, membershipRevision: entry.id });
     } }); await detail();
-    fireEvent.change(screen.getByLabelText('Monthly price (ARS)'), { target: { value: '1.00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save monthly price' }));
-    expect(screen.getByRole('button', { name: 'Save monthly price' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Precio mensual (ARS)'), { target: { value: '1.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precio mensual' }));
+    expect(screen.getByRole('button', { name: 'Guardar precio mensual' })).toBeDisabled();
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.endsWith('/operations'))).toBe(true));
     await act(async () => { await session.selectMembership(8); });
     await act(async () => { resolve(json(entry)); });
-    expect(screen.queryByText(/Price recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Operación registrada: Precio/)).not.toBeInTheDocument();
     expect(pendingOperation(session, 7)).toBeNull();
   });
 
@@ -254,18 +255,18 @@ describe('private platform subscription panel', () => {
       if (url.endsWith('/me')) return json(suspended ? {} : { ...platform, gymId: 7, role: 3, membershipRevision: entry.id }, suspended ? 401 : 200);
       if (url.endsWith('/operations')) { suspended = true; return json(entry); }
     } }); await detail();
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend gym' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm suspend' }));
-    expect(await screen.findByLabelText('Password')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Suspender gimnasio' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar suspensión' }));
+    expect(await screen.findByLabelText('Contraseña')).toBeVisible();
     expect(session.queryClient.getQueryCache().getAll()).toHaveLength(0);
   });
 
   it('shows empty gyms and safe read failure with explicit retry', async () => {
     let fail = true;
     mount({ handler: (url) => url.startsWith('/api/gyms?') ? fail ? json({ detail: 'secret' }, 500) : json(page([])) : undefined });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load gyms');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar los gimnasios');
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('No gyms found')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('No se encontraron gimnasios')).toBeVisible();
   });
 });

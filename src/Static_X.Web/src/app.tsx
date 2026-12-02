@@ -8,19 +8,21 @@ import { ErrorNotice, Loading } from '@/components/feedback';
 import LoginPage from '@/pages/login';
 import AccountPage from '@/pages/account';
 import MembershipsPage from '@/pages/memberships';
+import { canViewVideos } from '@/lib/video-library';
 
 const StudentsPage = lazy(() => import('@/pages/students'));
 const GymsPage = lazy(() => import('@/pages/gyms'));
+const VideoLibraryPage = lazy(() => import('@/pages/video-library'));
 
 function SessionRoutes() {
   const { session, state } = useSession();
   if (state.status === 'pending') {
-    return <div className="session-gate"><Brand /><Loading>Checking your session…</Loading></div>;
+    return <div className="session-gate"><Brand /><Loading>Verificando su sesión…</Loading></div>;
   }
   if (state.status === 'error') {
     return (
       <main className="session-gate">
-        <Brand /><h1>Let’s reconnect.</h1>
+        <Brand /><h1>Restablezcamos la conexión.</h1>
         <ErrorNotice message={state.message} retry={() => { void session.restore(); }} />
       </main>
     );
@@ -33,17 +35,18 @@ function SessionRoutes() {
       </Routes>
     );
   }
-  if (state.busy) return <div className="session-gate"><Brand /><Loading>Updating your session…</Loading></div>;
+  if (state.busy) return <div className="session-gate"><Brand /><Loading>Actualizando su sesión…</Loading></div>;
   const home = state.account.isPlatformAdministrator ? '/gyms' : isStaff(state.account) ? '/students' : state.account.gymId === null ? '/memberships' : '/account';
   return (
     <Routes>
       <Route element={<Shell />}>
         <Route path="/students" element={isStaff(state.account) ? (
-          <Suspense fallback={<Loading>Loading directory…</Loading>}><StudentsPage /></Suspense>
+          <Suspense fallback={<Loading>Cargando directorio…</Loading>}><StudentsPage /></Suspense>
         ) : <Navigate replace to="/account" />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/videos" element={canViewVideos(state.account) ? <Suspense fallback={<Loading>Cargando biblioteca de videos…</Loading>}><VideoLibraryPage /></Suspense> : <Navigate replace to="/account" />} />
         <Route path="/memberships" element={<MembershipsPage />} />
-        <Route path="/gyms" element={state.account.isPlatformAdministrator ? <Suspense fallback={<Loading>Loading gyms…</Loading>}><GymsPage /></Suspense> : <Navigate replace to="/account" />} />
+        <Route path="/gyms" element={state.account.isPlatformAdministrator ? <Suspense fallback={<Loading>Cargando gimnasios…</Loading>}><GymsPage /></Suspense> : <Navigate replace to="/account" />} />
         <Route path="*" element={<Navigate replace to={home} />} />
       </Route>
     </Routes>

@@ -5,10 +5,10 @@ using Entity;
 
 namespace BLL.Mappings;
 
-/// <summary>Define respuestas públicas de cuentas y proyecciones administrativas de entrenadores sin credenciales.</summary>
+/// <summary>Defines public account responses and administrative trainer projections without credentials.</summary>
 public sealed class AccountProfile : Profile
 {
-    /// <summary>Configura los constructores de respuesta a partir de cuentas y proyecciones seguras persistidas.</summary>
+    /// <summary>Configures response constructors from persisted accounts and safe projections.</summary>
     public AccountProfile()
     {
         CreateMap<MembershipOption, MembershipResponse>()

@@ -57,7 +57,7 @@ public sealed class PersonSessionCutoverTests
 
         using var tenant = await client.GetAsync("/api/student/me/routine");
         Assert.Equal(HttpStatusCode.Forbidden, tenant.StatusCode);
-        Assert.Equal("Active payment coverage is required.", (await tenant.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
+        Assert.Equal("Se requiere cobertura de pagos vigente.", (await tenant.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/trainers")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
         var retained = await client.GetFromJsonAsync<JsonElement>("/api/account/me");

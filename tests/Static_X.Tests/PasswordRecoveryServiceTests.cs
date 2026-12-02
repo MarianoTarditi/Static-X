@@ -27,7 +27,7 @@ public sealed class PasswordRecoveryServiceTests
 
         var response = await service.ForgotAsync(new ForgotPasswordRequest { Email = " Person@example.invalid ", GymId = legacyGymSelector }, cancellation.Token);
 
-        Assert.Equal("If an eligible account exists, password reset instructions will be sent.", response.Message);
+        Assert.Equal("Si existe una cuenta que cumple los requisitos, se enviarán instrucciones para restablecer la contraseña.", response.Message);
         Assert.Equal(1, repository.Calls);
         Assert.Equal("Person@example.invalid", repository.Email);
         Assert.Equal(clock.GetUtcNow(), repository.RequestedAt);

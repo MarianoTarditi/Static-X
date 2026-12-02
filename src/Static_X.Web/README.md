@@ -70,7 +70,8 @@ Use Visual Studio 2022 **17.11 or later** with the **ASP.NET and web development
 workload and JavaScript/TypeScript project support, plus Node 22.15+ and npm 11
 available on PATH. The project pins `Microsoft.VisualStudio.JavaScript.Sdk`
 to stable version `1.0.7204101`; restoring that SDK requires NuGet access or an
-existing local cache. Installed IDE compatibility still needs a local smoke test.
+existing local cache. Combined startup was verified on the installed Visual Studio
+18 instance; repeat the smoke test after changing IDE or SDK versions.
 
 1. Run `npm ci` in `src/Static_X.Web` if locked dependencies are not installed.
    Automatic npm installation is disabled; IDE restore/build does not install or
@@ -87,10 +88,18 @@ existing local cache. Installed IDE compatibility still needs a local smoke test
 5. Select **Static-X - API + Web** in the Start dropdown. In **Configure Startup
    Projects**, select **https** as the API entry's debug target once: the Vite
    proxy expects **https://localhost:7226**, not the API's HTTP-only profile.
-6. Press **F5** to start both applications. The web project runs `npm run dev`;
-   `.vscode/launch.json` opens Microsoft Edge at **https://localhost:5173**.
-   Edge must already be installed. The shared `Static-X.slnLaunch` file lives
-   beside the solution; no project dependency is added.
+6. Press **F5** to launch the selected projects. The **Static-X Web (HTTPS)**
+   profile in `.vscode/launch.json` explicitly launches Node with
+   `--use-system-ca` and the local `node_modules/vite/bin/vite.js` entry point,
+   using the web folder as its working directory. Vite receives
+   `--host localhost --open` and opens the default browser when the server starts
+   at **https://localhost:5173**, using the existing HTTPS configuration.
+    The shared `Static-X.slnLaunch` file lives beside the solution; no project
+    dependency is added.
+
+The debugger targets the Vite Node process, not browser JavaScript. Use browser
+DevTools for React debugging. This replaces the browser-only Edge profile;
+the exact profile name is preserved for the existing solution debug target.
 
 Before launching, stop any existing instance in its terminal (Ctrl+C) or Visual
 Studio (Stop Debugging) to avoid duplicate processes and occupied ports. The API
@@ -111,13 +120,19 @@ page reports that the API is still starting, use its retry action once ready.
 These profiles change only which projects Visual Studio starts. Authentication,
 TLS validation, certificates, database configuration and email settings remain
 unchanged. Starting the API also starts its persisted-outbox hosted workers,
-which can send pending email. Actual Visual Studio F5 behavior has not been
-manually verified.
+which can send pending email. A combined F5 smoke test against the real solution
+with this Node profile started both applications: the frontend returned **200**,
+and both direct and proxied anonymous account checks returned **401** with normal
+TLS validation. This proves combined server startup, not a real-account sign-in
+or a browser UI/accessibility test.
 
-The web project is excluded from both default solution build configurations
-(no `Build.0` entries), keeping the .NET CLI build independent of Visual Studio's
-JavaScript build tooling. Development builds also skip the production npm build
-(`ShouldRunBuildScript=false`). Run `npm run build` explicitly for TypeScript
+The web project participates in both Debug and Release solution builds through
+matching `Build.0` entries. SDK restore and project preparation can run, but
+automatic npm installation remains disabled (`ShouldRunNpmInstall=false`) and
+builds skip the production npm build (`ShouldRunBuildScript=false`). F5 uses
+the explicit Node/Vite launch profile; the `.esproj` startup command and
+independent `npm run dev` frontend/backend workflow remain unchanged.
+Run `npm run build` explicitly for TypeScript
 checks and the production bundle; `BuildCommand` retains that same command for
 JSPS production operations. No combined publish pipeline is configured.
 `dotnet run` cannot run this JavaScript project; use Visual Studio or `npm run dev`.

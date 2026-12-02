@@ -26,6 +26,12 @@ namespace Static_X.Tests;
 
 public sealed partial class AccountHttpTests
 {
+    private static void AssertRecoveryAcknowledgment(JsonElement body)
+    {
+        Assert.Equal(new[] { "message" }, body.EnumerateObject().Select(property => property.Name));
+        Assert.Equal("Si existe una cuenta que cumple los requisitos, se enviarán instrucciones para restablecer la contraseña.", body.GetProperty("message").GetString());
+    }
+
     [Fact]
     public async Task ForgotPassword_AnonymousUnknownAccount_ReturnsUniformAccepted()
     {
@@ -33,7 +39,7 @@ public sealed partial class AccountHttpTests
         using var client = app.Client();
         using var response = await app.PostAsync(client, "/api/account/forgot-password", new { email = "unknown@example.invalid" });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        Assert.Equal("{\"message\":\"If an eligible account exists, password reset instructions will be sent.\"}", await response.Content.ReadAsStringAsync());
+        AssertRecoveryAcknowledgment(await response.Content.ReadFromJsonAsync<JsonElement>());
     }
 
     [Theory]
@@ -61,7 +67,7 @@ public sealed partial class AccountHttpTests
         using var response = await app.PostAsync(client, "/api/account/forgot-password", new
         { email = scenario == "unknown" ? "unknown@example.invalid" : "member@example.invalid", gymId = scenario == "no-gym-selector" ? (int?)null : gym });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        Assert.Equal("{\"message\":\"If an eligible account exists, password reset instructions will be sent.\"}", await response.Content.ReadAsStringAsync());
+        AssertRecoveryAcknowledgment(await response.Content.ReadFromJsonAsync<JsonElement>());
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.False(response.Headers.Contains("Set-Cookie"));
         Assert.True(before == await app.LogoutStateAsync(), "Forgot must not mutate identity, lockout or activation state.");
@@ -137,7 +143,7 @@ public sealed partial class AccountHttpTests
         using var client = app.Client();
         using var response = await app.PostAsync(client, "/api/account/forgot-password", new { email = "member@example.invalid" });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal("Password recovery is unavailable.", (await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())!.Title);
+        Assert.Equal("La recuperación de contraseña no está disponible.", (await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())!.Title);
     }
 
     [Fact]
@@ -155,7 +161,7 @@ public sealed partial class AccountHttpTests
         {
             using var response = await app.PostAsync(client, "/api/account/forgot-password", new { email = "same@example.invalid", gymId = selector });
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-            Assert.Equal("{\"message\":\"If an eligible account exists, password reset instructions will be sent.\"}", await response.Content.ReadAsStringAsync());
+            AssertRecoveryAcknowledgment(await response.Content.ReadFromJsonAsync<JsonElement>());
         }
         var after = await ReadPasswordAccountsAsync(app);
         Assert.Single(after);
@@ -404,7 +410,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(new[] { "status", "title" }, body.RootElement.EnumerateObject().Select(p => p.Name).Order());
-        Assert.Equal("Invalid password reset request.", body.RootElement.GetProperty("title").GetString());
+        Assert.Equal("La solicitud de restablecimiento de contraseña no es válida.", body.RootElement.GetProperty("title").GetString());
         Assert.Equal(400, body.RootElement.GetProperty("status").GetInt32());
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.False(response.Headers.Contains("Set-Cookie"));

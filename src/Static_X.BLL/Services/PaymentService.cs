@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace BLL;
 
-/// <summary>Valida pagos manuales y calcula cobertura y tarifas según el calendario de Buenos Aires.</summary>
+/// <summary>Validates manual payments and calculates coverage and prices using the Buenos Aires calendar.</summary>
 public sealed class PaymentService : IPaymentService
 {
     private readonly IPaymentRepository repository;
@@ -21,17 +21,17 @@ public sealed class PaymentService : IPaymentService
     private readonly IDataProtector protector;
     private static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
-    /// <summary>Recibe persistencia, reloj, mapeador y protección duradera de confirmaciones.</summary>
+    /// <summary>Receives persistence, clock, mapping and durable confirmation protection.</summary>
     public PaymentService(IPaymentRepository repository, TimeProvider time, IMapper mapper, IDataProtectionProvider protection)
     {
         this.repository = repository; this.time = time; this.mapper = mapper;
         protector = protection.CreateProtector("Static-X.PaymentPreview.v1");
     }
 
-    /// <summary>Obtiene la fecha comercial sin depender de la zona horaria del servidor.</summary>
+    /// <summary>Gets the business date independently of the server time zone.</summary>
     private DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), BusinessZone).DateTime);
 
-    /// <summary>Resume fichas activas y renovaciones estimadas con una única fecha comercial de referencia.</summary>
+    /// <summary>Summarizes active records and estimated renewals using a single reference business date.</summary>
     public async Task<PaymentSummaryResponse> SummaryAsync(int gymId, AccountRole role, CancellationToken cancellationToken)
     {
         Staff(gymId, role);
@@ -42,7 +42,7 @@ public sealed class PaymentService : IPaymentService
             result.Current, result.RenewalCount, result.RenewalCents);
     }
 
-    /// <summary>Exige administrador y fechas inclusivas acotadas para informar cobros y anulaciones por medio.</summary>
+    /// <summary>Requires an administrator and bounded inclusive dates to report collections and voids by payment method.</summary>
     public async Task<PaymentCollectionResponse> CollectionsAsync(int gymId, AccountRole role, PaymentCollectionRequest request, CancellationToken cancellationToken)
     {
         Staff(gymId, role);
@@ -61,19 +61,19 @@ public sealed class PaymentService : IPaymentService
         return new PaymentCollectionResponse(today, request.From.Value, request.To.Value, methods);
     }
 
-    /// <summary>Exige autoridad de personal y un gimnasio confiable válido.</summary>
+    /// <summary>Requires staff authority and a valid trusted gym.</summary>
     private static void Staff(int gymId, AccountRole role)
     {
         if (gymId <= 0 || role is not (AccountRole.GymAdmin or AccountRole.Trainer)) throw new UnauthorizedAccessException();
     }
 
-    /// <summary>Valida identificadores opacos de operadores y cuentas.</summary>
+    /// <summary>Validates opaque operator and account identifiers.</summary>
     private static void Actor(string value)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Length > 450) throw new ArgumentException("Invalid account identifier.");
     }
 
-    /// <summary>Valida los límites de paginación sin desbordamiento.</summary>
+    /// <summary>Validates pagination bounds without overflow.</summary>
     private static int Offset(PaymentListRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -82,7 +82,7 @@ public sealed class PaymentService : IPaymentService
         return (request.Page - 1) * request.PageSize;
     }
 
-    /// <summary>Valida la fecha y el medio del pago y exige una ficha activa con tarifa histórica.</summary>
+    /// <summary>Validates the payment date and method and requires an active record with a historical price.</summary>
     private async Task<PaymentSnapshot> ValidateAsync(int gymId, int studentId, DateOnly paidOn, PaymentMethod method, CancellationToken cancellationToken)
     {
         if (studentId <= 0 || paidOn == default || paidOn > Today() || !Enum.IsDefined(method)) throw new ArgumentException("Invalid payment date or method.");
@@ -93,7 +93,7 @@ public sealed class PaymentService : IPaymentService
         return snapshot;
     }
 
-    /// <summary>Construye una extensión de treinta días preservando el inicio del intervalo continuo.</summary>
+    /// <summary>Builds a thirty-day extension while preserving the continuous interval start.</summary>
     private static Payment Terms(PaymentSnapshot snapshot, DateOnly paidOn, PaymentMethod method)
     {
         var prior = snapshot.LastPayment;
@@ -114,11 +114,11 @@ public sealed class PaymentService : IPaymentService
         };
     }
 
-    /// <summary>Vincula la confirmación al actor, fecha comercial, revisión y términos calculados.</summary>
+    /// <summary>Binds confirmation to the actor, business date, revision and calculated terms.</summary>
     private string Confirmation(Payment payment, string actorId, long revision) =>
         FormattableString.Invariant($"{payment.GymId}|{payment.StudentId}|{actorId}|{revision}|{payment.PriceId}|{payment.AmountCents}|{payment.PaidOn:yyyy-MM-dd}|{(int)payment.Method}|{payment.CoverageStart:yyyy-MM-dd}|{payment.ExtensionStart:yyyy-MM-dd}|{payment.CoverageEndExclusive:yyyy-MM-dd}|{Today():yyyy-MM-dd}");
 
-    /// <summary>Prepara términos confiables y protege su revisión contra alteraciones del cliente.</summary>
+    /// <summary>Prepares trusted terms and protects their revision against client tampering.</summary>
     public async Task<PaymentPreviewResponse> PreviewAsync(int gymId, AccountRole role, string actorId, int studentId, PaymentPreviewRequest request, CancellationToken cancellationToken)
     {
         Staff(gymId, role); Actor(actorId); ArgumentNullException.ThrowIfNull(request);
@@ -128,7 +128,7 @@ public sealed class PaymentService : IPaymentService
             protector.Protect(Confirmation(terms, actorId, snapshot.Student.PaymentRevision)));
     }
 
-    /// <summary>Reproduce claves idénticas o registra una confirmación vigente sin aceptar precio del cliente.</summary>
+    /// <summary>Replays identical keys or records a current confirmation without accepting a client price.</summary>
     public async Task<PaymentResponse> RegisterAsync(int gymId, AccountRole role, string actorId, int studentId, RegisterPaymentRequest request, CancellationToken cancellationToken)
     {
         Staff(gymId, role); Actor(actorId); ArgumentNullException.ThrowIfNull(request);
@@ -157,7 +157,7 @@ public sealed class PaymentService : IPaymentService
         }
     }
 
-    /// <summary>Reproduce únicamente la solicitud persistida del mismo actor y contenido confirmado.</summary>
+    /// <summary>Replays only the persisted request with the same actor and confirmed content.</summary>
     private async Task<PaymentResponse?> ReplayAsync(int gymId, string actorId, string key, string fingerprint, CancellationToken cancellationToken)
     {
         var replay = await repository.FindReplayAsync(gymId, key, cancellationToken);
@@ -166,7 +166,7 @@ public sealed class PaymentService : IPaymentService
         return mapper.Map<PaymentResponse>(replay);
     }
 
-    /// <summary>Permite al administrador fijar la tarifa inicial o programar una nueva para mañana.</summary>
+    /// <summary>Allows an administrator to set the initial price or schedule a new price for tomorrow.</summary>
     public async Task<PassPriceResponse> SetPriceAsync(int gymId, AccountRole role, string actorId, SetPassPriceRequest request, CancellationToken cancellationToken)
     {
         Staff(gymId, role); if (role != AccountRole.GymAdmin) throw new UnauthorizedAccessException(); Actor(actorId); ArgumentNullException.ThrowIfNull(request);
@@ -178,11 +178,11 @@ public sealed class PaymentService : IPaymentService
         return mapper.Map<PassPriceResponse>(await repository.SetPriceAsync(price, initial, cancellationToken));
     }
 
-    /// <summary>Obtiene las tarifas históricas y programadas para el personal del gimnasio.</summary>
+    /// <summary>Gets historical and scheduled prices for gym staff.</summary>
     public async Task<IReadOnlyList<PassPriceResponse>> PricesAsync(int gymId, AccountRole role, CancellationToken cancellationToken)
     { Staff(gymId, role); return mapper.Map<PassPriceResponse[]>(await repository.PricesAsync(gymId, cancellationToken)); }
 
-    /// <summary>Exige administrador y motivo acotado antes de anular el último pago vigente.</summary>
+    /// <summary>Requires an administrator and a bounded reason before voiding the latest valid payment.</summary>
     public Task<bool> VoidAsync(int gymId, AccountRole role, string actorId, int studentId, long paymentId, VoidPaymentRequest request, CancellationToken cancellationToken)
     {
         Staff(gymId, role); if (role != AccountRole.GymAdmin) throw new UnauthorizedAccessException(); Actor(actorId); ArgumentNullException.ThrowIfNull(request);
@@ -190,7 +190,7 @@ public sealed class PaymentService : IPaymentService
         return repository.VoidAsync(gymId, studentId, paymentId, actorId, request.Reason.Trim(), time.GetUtcNow(), cancellationToken);
     }
 
-    /// <summary>Calcula el estado para la fecha comercial indicada y separa la tarifa actual del importe histórico.</summary>
+    /// <summary>Calculates status for the specified business date and separates the current price from historical amounts.</summary>
     private PaymentStudentResponse Summary(PaymentSnapshot snapshot, DateOnly today)
     {
         var last = snapshot.LastPayment; var through = last?.CoverageEndExclusive.AddDays(-1);
@@ -200,7 +200,7 @@ public sealed class PaymentService : IPaymentService
             last is null ? null : mapper.Map<PaymentResponse>(last), today, through, last?.CoverageEndExclusive, status);
     }
 
-    /// <summary>Devuelve la tabla paginada del gimnasio con filtros validados independientemente de HTTP.</summary>
+    /// <summary>Returns the paged gym table with filters validated independently of HTTP.</summary>
     public async Task<PaymentListResponse> ListAsync(int gymId, AccountRole role, PaymentListRequest request, CancellationToken cancellationToken)
     {
         Staff(gymId, role); var skip = Offset(request);
@@ -209,14 +209,14 @@ public sealed class PaymentService : IPaymentService
         return new PaymentListResponse(result.Items.Select(snapshot => Summary(snapshot, today)).ToArray(), request.Page, request.PageSize, result.TotalCount);
     }
 
-    /// <summary>Resuelve la ficha propia exclusivamente por vínculo explícito y rol Student.</summary>
+    /// <summary>Resolves the caller's own record exclusively through an explicit link and the Student role.</summary>
     private Task<Student?> OwnAsync(int gymId, AccountRole role, string accountId, CancellationToken cancellationToken)
     {
         if (gymId <= 0 || role != AccountRole.Student) throw new UnauthorizedAccessException(); Actor(accountId);
         return repository.FindOwnAsync(gymId, accountId, cancellationToken);
     }
 
-    /// <summary>Obtiene el historial paginado y rechaza los filtros exclusivos de la tabla de alumnos.</summary>
+    /// <summary>Gets paged history and rejects filters exclusive to the student table.</summary>
     public async Task<IReadOnlyList<PaymentResponse>> HistoryAsync(int gymId, AccountRole role, string actorId, int? studentId, PaymentListRequest request, CancellationToken cancellationToken)
     {
         Actor(actorId); var skip = Offset(request);
@@ -238,11 +238,11 @@ public sealed class PaymentService : IPaymentService
         return responses;
     }
 
-    /// <summary>Devuelve la ficha propia sin inferir identidad a partir del correo de contacto.</summary>
+    /// <summary>Returns the caller's own record without inferring identity from the contact email.</summary>
     public async Task<StudentResponse?> OwnProfileAsync(int gymId, AccountRole role, string accountId, CancellationToken cancellationToken)
     { var student = await OwnAsync(gymId, role, accountId, cancellationToken); return student is null ? null : mapper.Map<StudentResponse>(student); }
 
-    /// <summary>Consulta en persistencia el estado de cobertura propio en cada solicitud.</summary>
+    /// <summary>Queries the caller's persisted coverage state on every request.</summary>
     public async Task<PaymentStudentResponse?> OwnCoverageAsync(int gymId, AccountRole role, string accountId, CancellationToken cancellationToken)
     {
         var student = await OwnAsync(gymId, role, accountId, cancellationToken);
@@ -251,7 +251,7 @@ public sealed class PaymentService : IPaymentService
         return snapshot is null ? null : Summary(snapshot, Today());
     }
 
-    /// <summary>Exige ficha activa y cobertura persistida vigente sin modificar autenticación ni cookies.</summary>
+    /// <summary>Requires an active record and current persisted coverage without changing authentication or cookies.</summary>
     public async Task<bool> HasCoverageAsync(int gymId, string accountId, CancellationToken cancellationToken)
     {
         var summary = await OwnCoverageAsync(gymId, AccountRole.Student, accountId, cancellationToken);

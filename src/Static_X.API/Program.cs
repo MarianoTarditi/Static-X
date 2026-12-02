@@ -140,7 +140,32 @@ builder.Services.Configure<ResendClientOptions>(options =>
 });
 builder.Services.AddTransient<IResend, ResendClient>();
 
-builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()))
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        // Preserve MVC validation, field keys, status and envelopes; never display attempted values or raw errors.
+        var defaultFactory = options.InvalidModelStateResponseFactory;
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var result = defaultFactory(context);
+            if (result is ObjectResult { Value: ValidationProblemDetails problem })
+            {
+                problem.Title = "La solicitud contiene datos no válidos.";
+                foreach (var key in problem.Errors.Keys.ToArray())
+                    problem.Errors[key] = problem.Errors[key].Select(_ => "El valor proporcionado no es válido.").ToArray();
+            }
+            return result;
+        };
+        foreach (var (status, title) in new Dictionary<int, string>
+        {
+            [400] = "La solicitud no es válida.", [401] = "Se requiere iniciar sesión.",
+            [403] = "No tiene permiso para realizar esta operación.", [404] = "No se encontró el recurso.",
+            [405] = "El método no está permitido.", [406] = "El formato solicitado no está disponible.",
+            [409] = "La solicitud entra en conflicto con el estado actual.", [415] = "El formato del contenido no es compatible.",
+            [422] = "No se pudo procesar la solicitud.", [500] = "Se produjo un error inesperado."
+        })
+            if (options.ClientErrorMapping.TryGetValue(status, out var error)) error.Title = title;
+    });
 
 builder.Services.AddOpenApi();
 builder.Services.AddRateLimiter(options =>
@@ -159,7 +184,7 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = 429;
         context.HttpContext.Response.Headers.RetryAfter = Math.Clamp(Math.Ceiling(seconds), 1, 900).ToString(CultureInfo.InvariantCulture);
         context.HttpContext.Response.Headers.CacheControl = "no-store";
-        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = "Too many recovery requests." }, cancellationToken);
+        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = "Se recibieron demasiadas solicitudes de recuperación." }, cancellationToken);
     };
 });
 

@@ -4,10 +4,10 @@ using DAL.Repositories.Models;
 
 namespace BLL.Mappings;
 
-/// <summary>Convierte los conteos persistidos del panel en su sección pública de alumnos.</summary>
+/// <summary>Maps persisted dashboard counts to the public student section.</summary>
 public sealed class DashboardProfile : Profile
 {
-    /// <summary>Configura los parámetros del constructor de los conteos públicos sin alterar su alcance.</summary>
+    /// <summary>Configures public count constructor parameters without changing their scope.</summary>
     public DashboardProfile()
     {
         CreateMap<DashboardStudentCounts, DashboardStudentsResponse>()

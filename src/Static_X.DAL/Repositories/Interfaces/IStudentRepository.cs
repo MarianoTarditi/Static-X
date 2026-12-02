@@ -7,9 +7,9 @@ namespace DAL.Repositories.Interfaces;
 public interface IStudentRepository
 {
     Task<Student> AddAsync(Student student, CancellationToken cancellationToken);
-    Task<Student?> FindAsync(int gimnasioId, int studentId, CancellationToken cancellationToken);
-    Task<Student?> UpdateAsync(int gimnasioId, int studentId, string nombre, string apellido, string email,
+    Task<Student?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken);
+    Task<Student?> UpdateAsync(int gymId, int studentId, string firstName, string lastName, string email,
         CancellationToken cancellationToken);
-    Task<Student?> SetActiveAsync(int gimnasioId, int studentId, bool active, CancellationToken cancellationToken);
-    Task<StudentPage> ListAsync(int gimnasioId, bool? activo, string? search, int offset, int pageSize, CancellationToken cancellationToken);
+    Task<Student?> SetActiveAsync(int gymId, int studentId, bool active, CancellationToken cancellationToken);
+    Task<StudentPage> ListAsync(int gymId, bool? active, string? search, int offset, int pageSize, CancellationToken cancellationToken);
 }

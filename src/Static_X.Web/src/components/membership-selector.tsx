@@ -20,14 +20,14 @@ export function MembershipSelector() {
     }
   }
   if (state.status !== 'authenticated' || state.busy) return null;
-  if (memberships.isPending) return <Loading>Loading available gyms…</Loading>;
-  if (memberships.isError) return <ErrorNotice message={safeError(memberships.error, 'Unable to load available gyms.')} retry={() => { void memberships.refetch(); }} />;
-  if (!memberships.data.length) return <div className="membership-empty"><p>No available gym memberships.</p><p className="muted">You are signed in. Contact your gym administrator if you need access. Suspended gyms are unavailable.</p><Button variant="outline" onClick={() => { void memberships.refetch(); }}>Refresh available gyms</Button></div>;
-  return <div className="membership-selector"><label htmlFor={id}>Gym workspace</label>
+  if (memberships.isPending) return <Loading>Cargando gimnasios disponibles…</Loading>;
+  if (memberships.isError) return <ErrorNotice message={safeError(memberships.error, 'No se pudieron cargar los gimnasios disponibles.')} retry={() => { void memberships.refetch(); }} />;
+  if (!memberships.data.length) return <div className="membership-empty"><p>No hay membresías de gimnasio disponibles.</p><p className="muted">Ya inició sesión. Si necesita acceso, comuníquese con la administración de su gimnasio. Los gimnasios suspendidos no están disponibles.</p><Button variant="outline" onClick={() => { void memberships.refetch(); }}>Actualizar gimnasios disponibles</Button></div>;
+  return <div className="membership-selector"><label htmlFor={id}>Espacio del gimnasio</label>
     <select id={id} value={state.account.gymId ?? ''} onChange={(event) => { if (event.target.value) void select(Number(event.target.value)); }}>
-      <option value="" disabled>Choose your gym</option>
+      <option value="" disabled>Elija su gimnasio</option>
       {memberships.data.map((m) => <option key={m.gymId} value={m.gymId}>{m.gymName} — {roleLabel(m.role)}</option>)}
-    </select><Button variant="outline" onClick={() => { void memberships.refetch(); }}>Refresh available gyms</Button>
+    </select><Button variant="outline" onClick={() => { void memberships.refetch(); }}>Actualizar gimnasios disponibles</Button>
   </div>;
 }
 
@@ -35,6 +35,6 @@ export function WorkspaceName() {
   const { state } = useSession();
   const memberships = useMemberships();
   if (state.status !== 'authenticated') return null;
-  return <>{state.account.gymId === null ? (state.account.isPlatformAdministrator ? 'Platform workspace' : 'No gym selected') :
-    memberships.data?.find((m) => m.gymId === state.account.gymId)?.gymName ?? 'Selected gym'}</>;
+  return <>{state.account.gymId === null ? (state.account.isPlatformAdministrator ? 'Espacio de la plataforma' : 'Ningún gimnasio seleccionado') :
+    memberships.data?.find((m) => m.gymId === state.account.gymId)?.gymName ?? 'Gimnasio seleccionado'}</>;
 }

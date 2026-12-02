@@ -50,10 +50,10 @@ public sealed class StudentsController : ControllerBase
     public async Task<ActionResult<StudentResponse>> GetStudentById(int id, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
-        if (id <= 0) return Problem(statusCode: 400, title: "A positive student identifier is required.");
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
         var student = await students.FindAsync(gymId, id, cancellationToken);
         return student is null
-            ? NotFound(new ProblemDetails { Status = 404, Title = "Student not found." })
+            ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
             : Ok(student);
     }
 
@@ -66,10 +66,10 @@ public sealed class StudentsController : ControllerBase
     public async Task<ActionResult<StudentResponse>> UpdateStudent(int id, UpdateStudentRequest request, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
-        if (id <= 0) return Problem(statusCode: 400, title: "A positive student identifier is required.");
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
         var student = await students.UpdateAsync(gymId, id, request, cancellationToken);
         return student is null
-            ? NotFound(new ProblemDetails { Status = 404, Title = "Student not found." })
+            ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
             : Ok(student);
     }
 
@@ -81,10 +81,10 @@ public sealed class StudentsController : ControllerBase
     public async Task<ActionResult<StudentResponse>> DeactivateStudent(int id, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
-        if (id <= 0) return Problem(statusCode: 400, title: "A positive student identifier is required.");
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
         var student = await students.DeactivateAsync(gymId, id, cancellationToken);
         return student is null
-            ? NotFound(new ProblemDetails { Status = 404, Title = "Student not found." })
+            ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
             : Ok(student);
     }
 
@@ -96,10 +96,10 @@ public sealed class StudentsController : ControllerBase
     public async Task<ActionResult<StudentResponse>> ReactivateStudent(int id, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
-        if (id <= 0) return Problem(statusCode: 400, title: "A positive student identifier is required.");
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
         var student = await students.ReactivateAsync(gymId, id, cancellationToken);
         return student is null
-            ? NotFound(new ProblemDetails { Status = 404, Title = "Student not found." })
+            ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
             : Ok(student);
     }
 

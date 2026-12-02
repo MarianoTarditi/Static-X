@@ -4,10 +4,10 @@ using Entity;
 
 namespace BLL.Mappings;
 
-/// <summary>Define la conversión del contenido publicado a las respuestas de rutina.</summary>
+/// <summary>Defines mappings from published content to routine responses.</summary>
 public sealed class RoutineProfile : Profile
 {
-    /// <summary>Configura los parámetros de los constructores y el orden de días y ejercicios.</summary>
+    /// <summary>Configures constructor parameters and day and exercise ordering.</summary>
     public RoutineProfile()
     {
         CreateMap<StudentRoutine, RoutineResponse>()

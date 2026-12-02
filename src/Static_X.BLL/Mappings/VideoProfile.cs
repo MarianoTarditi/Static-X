@@ -4,10 +4,10 @@ using Entity;
 
 namespace BLL.Mappings;
 
-/// <summary>Convierte entradas de videoteca sin exponer referencias privadas.</summary>
+/// <summary>Maps video library entries without exposing private references.</summary>
 public sealed class VideoProfile : Profile
 {
-    /// <summary>Configura los parámetros explícitos de la respuesta pública.</summary>
+    /// <summary>Configures explicit constructor parameters for the public response.</summary>
     public VideoProfile()
     {
         CreateMap<LibraryVideo, VideoResponse>()

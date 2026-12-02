@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 
 namespace Static_X.API.Controllers;
-// Administra el alta de gimnasios y las invitaciones de sus administradores. Solo puede usarla un usuario con rol SuperAdmin
+// Manage gym provisioning and administrator invitations exclusively for persisted platform administrators.
 
 [ApiController]
 [Authorize(Roles = "SuperAdmin")]
@@ -93,12 +93,12 @@ public sealed class GymRegistrationController : ControllerBase
         Response.Headers.CacheControl = "no-store";
         try { return await action(); }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Invalid subscription request."); }
-        catch (InvalidOperationException) { return Problem(statusCode: 409, title: "Subscription operation conflicts with current state."); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "La solicitud de suscripción no es válida."); }
+        catch (InvalidOperationException) { return Problem(statusCode: 409, title: "La operación de suscripción entra en conflicto con el estado actual."); }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError("Gym subscription operation failed.");
-            return Problem(statusCode: 500, title: "Subscription operation failed.");
+            return Problem(statusCode: 500, title: "No se pudo realizar la operación de suscripción.");
         }
     }
 
@@ -132,7 +132,7 @@ public sealed class GymRegistrationController : ControllerBase
     {
         return await InvitationActionAsync(async () => await activation.CancelInvitationAsync(gymId, Entity.AccountRole.SuperAdmin,
             Entity.AccountRole.GymAdmin, accountId, cancellationToken) ? NoContent() :
-                NotFound(new ProblemDetails { Status = 404, Title = "Pending administrator not found." }), cancellationToken);
+                NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al administrador pendiente." }), cancellationToken);
     }
 
     private async Task<IActionResult> InvitationActionAsync(Func<Task<IActionResult>> action, CancellationToken cancellationToken)
@@ -140,11 +140,11 @@ public sealed class GymRegistrationController : ControllerBase
         Response.Headers.CacheControl = "no-store";
         try { return await action(); }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Invalid invitation request."); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "La solicitud de invitación no es válida."); }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError("Administrator invitation operation failed.");
-            return Problem(statusCode: 500, title: "Invitation operation failed.");
+            return Problem(statusCode: 500, title: "No se pudo realizar la operación de invitación.");
         }
     }
 
@@ -161,11 +161,11 @@ public sealed class GymRegistrationController : ControllerBase
     public async Task<ActionResult<GymListResponse>> ListGyms([FromQuery] GymListRequest request, CancellationToken cancellationToken)
     {
         try { return Ok(await gyms.ListAsync(request, cancellationToken)); }
-        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid page request." }); }
+        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de página no es válida." }); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError("Administrative gym query failed.");
-            return Problem(statusCode: 500, title: "Administrative query failed.");
+            return Problem(statusCode: 500, title: "No se pudo realizar la consulta administrativa.");
         }
     }
 
@@ -185,13 +185,13 @@ public sealed class GymRegistrationController : ControllerBase
         try
         {
             var result = await gyms.ListPendingAdministratorsAsync(gymId, request, cancellationToken);
-            return result is null ? NotFound(new ProblemDetails { Status = 404, Title = "Gym not found." }) : Ok(result);
+            return result is null ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el gimnasio." }) : Ok(result);
         }
-        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid administrative query." }); }
+        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La consulta administrativa no es válida." }); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError("Pending administrator query failed.");
-            return Problem(statusCode: 500, title: "Administrative query failed.");
+            return Problem(statusCode: 500, title: "No se pudo realizar la consulta administrativa.");
         }
     }
 
@@ -205,15 +205,15 @@ public sealed class GymRegistrationController : ControllerBase
     {
         Response.Headers.CacheControl = "no-store";
         try { return Ok(await activation.ProvisionAsync(request, cancellationToken)); }
-        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid provisioning request." }); }
+        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de creación del gimnasio no es válida." }); }
         catch (BLL.Exceptions.ProvisioningConflictException)
-        { return Conflict(new ProblemDetails { Status = 409, Title = "Provisioning key belongs to another request." }); }
+        { return Conflict(new ProblemDetails { Status = 409, Title = "La clave de creación del gimnasio pertenece a otra solicitud." }); }
         catch (InvalidOperationException)
-        { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Provisioning is unavailable." }); }
+        { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La creación de gimnasios no está disponible." }); }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError("Gym provisioning failed. Inspect restricted database and service health without exposing request data.");
-            return Problem(statusCode: 500, title: "Gym provisioning failed.");
+            return Problem(statusCode: 500, title: "No se pudo crear el gimnasio.");
         }
     }
 
@@ -233,17 +233,17 @@ public sealed class GymRegistrationController : ControllerBase
         {
             return await activation.ReissueAsync(gymId, accountId, cancellationToken)
                 ? NoContent()
-                : NotFound(new ProblemDetails { Status = 404, Title = "Pending administrator not found." });
+                : NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al administrador pendiente." });
         }
-        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid invitation request." }); }
+        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de invitación no es válida." }); }
         catch (BLL.Exceptions.InvitationCooldownException)
-        { return Conflict(new ProblemDetails { Status = 409, Title = "Invitation resend is available one hour after last queueing." }); }
+        { return Conflict(new ProblemDetails { Status = 409, Title = "Puede reenviar la invitación una hora después de la última solicitud de envío." }); }
         catch (InvalidOperationException)
-        { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Invitation delivery is unavailable." }); }
+        { return StatusCode(503, new ProblemDetails { Status = 503, Title = "El envío de invitaciones no está disponible." }); }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError("Administrator invitation reissue failed. Inspect restricted database and service health without exposing request data.");
-            return Problem(statusCode: 500, title: "Invitation reissue failed.");
+            return Problem(statusCode: 500, title: "No se pudo reemitir la invitación.");
         }
     }
 }

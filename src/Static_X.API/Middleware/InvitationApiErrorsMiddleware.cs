@@ -26,12 +26,12 @@ public sealed class InvitationApiErrorsMiddleware
         {
             var (status, title) = exception switch
             {
-                UnauthorizedAccessException => (403, "Invitation access forbidden."),
-                ArgumentException => (400, "Invalid invitation request."),
-                BLL.Exceptions.InvitationCooldownException => (409, "Invitation resend is available one hour after last queueing."),
-                BLL.Exceptions.ProvisioningConflictException => (409, "Invitation conflicts with existing state."),
-                InvalidOperationException => (503, "Invitation service unavailable."),
-                _ => (500, "An unexpected error occurred.")
+                UnauthorizedAccessException => (403, "No tiene permiso para acceder a las invitaciones."),
+                ArgumentException => (400, "La solicitud de invitación no es válida."),
+                BLL.Exceptions.InvitationCooldownException => (409, "Puede reenviar la invitación una hora después de la última solicitud de envío."),
+                BLL.Exceptions.ProvisioningConflictException => (409, "La invitación entra en conflicto con el estado actual."),
+                InvalidOperationException => (503, "El servicio de invitaciones no está disponible."),
+                _ => (500, "Se produjo un error inesperado.")
             };
             if (status >= 500) logger.LogError("Invitation request failed. Trace identifier: {TraceIdentifier}", context.TraceIdentifier);
             context.Response.Clear();

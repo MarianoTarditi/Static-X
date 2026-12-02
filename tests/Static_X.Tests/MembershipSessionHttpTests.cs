@@ -128,7 +128,9 @@ public sealed class MembershipSessionHttpTests
         using var response = await app.PostAsync(client, "/api/account/forgot-password",
             new { email = "duplicate@example.invalid", gymId = legacyGymSelector });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        Assert.Equal("{\"message\":\"If an eligible account exists, password reset instructions will be sent.\"}", await response.Content.ReadAsStringAsync());
+        var acknowledgment = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(new[] { "message" }, acknowledgment.EnumerateObject().Select(property => property.Name));
+        Assert.Equal("Si existe una cuenta que cumple los requisitos, se enviarán instrucciones para restablecer la contraseña.", acknowledgment.GetProperty("message").GetString());
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
         Assert.Equal(person.Id, (await db.PasswordRecoveryOutbox.SingleAsync()).AccountId);

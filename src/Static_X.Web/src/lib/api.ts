@@ -23,9 +23,9 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
 
 export function safeError(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    if (error.status === 403) return 'Access is not available for this account. Contact your gym administrator.';
-    if (error.status === 429) return 'Too many requests. Please wait a moment and try again.';
-    if (error.status === 400) return 'The request could not be accepted. Check your details and try again.';
+    if (error.status === 403) return 'Esta cuenta no tiene acceso. Comuníquese con la administración de su gimnasio.';
+    if (error.status === 429) return 'Se recibieron demasiadas solicitudes. Espere un momento e intente nuevamente.';
+    if (error.status === 400) return 'No se pudo aceptar la solicitud. Revise los datos e intente nuevamente.';
   }
   return fallback;
 }

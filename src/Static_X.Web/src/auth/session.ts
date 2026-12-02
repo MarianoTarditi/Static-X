@@ -3,6 +3,7 @@ import { ApiError, request, safeError } from '@/lib/api';
 
 export interface Account { id: string; gymId: number | null; email: string; role: 1 | 2 | 3 | 4 | null; isPlatformAdministrator: boolean; membershipRevision: string | null }
 export interface LoginInput { email: string; password: string }
+type PrivateMutation = { method: 'POST' | 'PUT'; body: FormData } | { method: 'DELETE'; body?: never };
 export type SessionState =
   | { status: 'pending' }
   | { status: 'error'; message: string }
@@ -10,7 +11,7 @@ export type SessionState =
   | { status: 'authenticated'; account: Account; busy: boolean; message?: string };
 
 export const isStaff = (account: Account) => account.gymId !== null && (account.role === 1 || account.role === 2);
-export const roleLabel = (role: Account['role']) => role === null ? 'Person account' : ({ 1: 'Gym administrator', 2: 'Trainer', 3: 'Student', 4: 'Super administrator' })[role];
+export const roleLabel = (role: Account['role']) => role === null ? 'Cuenta personal' : ({ 1: 'Administrador del gimnasio', 2: 'Entrenador', 3: 'Alumno', 4: 'Superadministrador' })[role];
 export const accountKey = (account: Account) => [account.id, account.gymId, account.role, account.isPlatformAdministrator, account.membershipRevision];
 
 export function parseAccount(value: unknown): Account {
@@ -79,7 +80,7 @@ export function createSession() {
       publish({ status: 'authenticated', account, busy: false });
     } catch (error) {
       if (!identityConfirmed && error instanceof ApiError && error.status === 401) publish({ status: 'anonymous', busy: false });
-      else publish({ status: 'error', message: safeError(error, 'Session could not be confirmed. Check your connection and try again.') });
+      else publish({ status: 'error', message: safeError(error, 'No se pudo confirmar la sesión. Revise su conexión e intente nuevamente.') });
     } finally { locked = false; }
   }
 
@@ -108,12 +109,12 @@ export function createSession() {
       csrf = null;
       if (!identityChanged && error instanceof ApiError && [400, 401, 403, 429].includes(error.status)) {
         publish({ status: 'anonymous', busy: false, message: error.status === 401
-          ? 'Sign-in failed. Check your email and password.'
-          : safeError(error, 'Unable to sign in. Please try again.') });
+          ? 'No se pudo iniciar sesión. Revise su correo electrónico y contraseña.'
+          : safeError(error, 'No se pudo iniciar sesión. Intente nuevamente.') });
       } else if (sent) {
         // A lost response may still have set the cookie. Never claim anonymous here.
-        publish({ status: 'error', message: 'Session could not be confirmed. Check your connection and try again.' });
-      } else publish({ status: 'anonymous', busy: false, message: 'Unable to prepare secure sign-in. Check your connection and try again.' });
+        publish({ status: 'error', message: 'No se pudo confirmar la sesión. Revise su conexión e intente nuevamente.' });
+      } else publish({ status: 'anonymous', busy: false, message: 'No se pudo preparar el inicio de sesión seguro. Revise su conexión e intente nuevamente.' });
     } finally { locked = false; }
   }
 
@@ -134,7 +135,7 @@ export function createSession() {
     } catch {
       csrf = null;
       publish({ status: 'authenticated', account, busy: false,
-        message: 'Sign-out was not confirmed. Your session may still be active. Please try again.' });
+        message: 'No se confirmó el cierre de sesión. Su sesión puede seguir activa. Intente nuevamente.' });
     } finally { locked = false; }
   }
 
@@ -150,7 +151,7 @@ export function createSession() {
     } catch (error) {
       if (current === epoch && error instanceof ApiError && error.status === 401) {
         // Hide private UI immediately, then cancel and remove all identity-bound data.
-        publish({ status: 'anonymous', busy: false, message: 'Your session has expired. Please sign in again.' });
+        publish({ status: 'anonymous', busy: false, message: 'Su sesión venció. Inicie sesión nuevamente.' });
         await boundary();
       }
       throw error;
@@ -182,41 +183,51 @@ export function createSession() {
         try {
           await freshCsrf();
           publish({ status: 'authenticated', account: previous, busy: false,
-            message: 'This gym is unavailable. It may be suspended or your membership may have changed. Refresh available gyms and try again.' });
+            message: 'Este gimnasio no está disponible. Puede estar suspendido o su membresía puede haber cambiado. Actualice los gimnasios disponibles e intente nuevamente.' });
         } catch {
-          publish({ status: 'error', message: 'Your session could not be confirmed. Retry before continuing.' });
+          publish({ status: 'error', message: 'No se pudo confirmar su sesión. Reintente antes de continuar.' });
         }
       } else {
         // Even a failed selection response may follow a cookie change. Explicitly restore before exposing data.
-        publish({ status: 'error', message: 'Gym selection could not be confirmed. Retry to check your current session.' });
+        publish({ status: 'error', message: 'No se pudo confirmar la selección del gimnasio. Reintente para verificar su sesión actual.' });
       }
     } finally { locked = false; }
   }
 
-  async function privatePost(path: string, body: unknown) {
+  async function privateWrite(path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, format: 'json' | 'form' | 'empty') {
     if (state.status !== 'authenticated' || state.busy || !csrf) throw new Error('Session unavailable');
     const current = epoch;
     if (mutationEpoch === current) throw new Error('An operation is already in flight');
     mutationEpoch = current;
     const signal = identityAbort.signal;
     try {
-      const response = await request(path, { method: 'POST', signal,
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(body) });
-      const data: unknown = await response.json();
+      const headers: Record<string, string> = { 'X-CSRF-TOKEN': csrf };
+      if (format === 'json') headers['Content-Type'] = 'application/json';
+      const response = await request(path, { method, signal, headers,
+        ...(format === 'empty' ? {} : { body: format === 'json' ? JSON.stringify(body) : body as FormData }) });
+      const data: unknown = format !== 'json' && response.status === 204 ? undefined : await response.json();
       if (current !== epoch || signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       return data;
     } catch (error) {
       if (current !== epoch || signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       if (error instanceof ApiError && error.status === 401) {
-        publish({ status: 'error', message: 'Your session must be confirmed before continuing.' });
+        publish({ status: 'error', message: 'Debe confirmar su sesión antes de continuar.' });
         await boundary();
       }
       throw error;
     } finally { if (mutationEpoch === current) mutationEpoch = null; }
   }
 
+  function privatePost(path: string, body: unknown) {
+    return privateWrite(path, 'POST', body, 'json');
+  }
+
+  function privateMutation(path: string, input: PrivateMutation) {
+    return privateWrite(path, input.method, input.body, input.method === 'DELETE' ? 'empty' : 'form');
+  }
+
   return {
-    queryClient, restore, login, logout, privateGet, privatePost, selectMembership,
+    queryClient, restore, login, logout, privateGet, privatePost, privateMutation, selectMembership,
     getEpoch: () => epoch,
     start: () => { if (!started) { started = true; void restore(); } },
     getSnapshot: () => state,

@@ -166,6 +166,21 @@ tbody tr:hover { background: #1d1b23; }
 .operation-success, .retry-operation { padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
 .operation-success { color: #b5dac7; }
 .sidebar nav { flex-wrap: wrap; }
+.video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1rem; padding: 1.5rem; border-top: 1px solid var(--border); }
+.video-card { min-width: 0; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); overflow-wrap: anywhere; }
+.video-card h2 { font-size: 1.45rem; }
+.video-description { white-space: pre-wrap; font-size: .85rem; line-height: 1.7; }
+.video-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }
+.video-player, .video-management { margin-top: 2rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow-wrap: anywhere; }
+.video-player-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 1rem; }
+.video-player h2 { font-size: 1.5rem; }
+.video-player video { display: block; width: 100%; max-height: 65svh; margin-top: 1rem; background: #000; }
+.video-player video:focus-visible, .video-management textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+.video-management label { margin-top: 1rem; }
+.video-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1rem; }
+.video-management textarea { width: 100%; padding: .8rem; resize: vertical; font: inherit; color: var(--foreground); background: var(--background); border: 1px solid var(--input); border-radius: var(--radius); }
+.video-management form button { margin-top: 1rem; }
+.video-management .confirmation > button { margin-top: 1rem; }
 
 @media (min-width: 1500px) {
   .login-story { padding-inline: 5rem; }

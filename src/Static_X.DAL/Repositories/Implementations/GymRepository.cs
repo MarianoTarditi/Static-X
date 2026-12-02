@@ -5,25 +5,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Consulta gimnasios y administradores y confirma su contabilidad y ciclo de vida bajo el mutex transaccional.</summary>
+/// <summary>Queries gyms and administrators and commits their accounting and lifecycle under the transactional mutex.</summary>
 public sealed class GymRepository : IGymRepository
 {
     private readonly StaticXDbContext context;
 
-    /// <summary>Recibe el contexto de persistencia para altas y consultas administrativas.</summary>
+    /// <summary>Receives the persistence context for creation and administrative queries.</summary>
     public GymRepository(StaticXDbContext context)
     {
         this.context = context;
     }
 
-    /// <summary>Comprueba la autoridad global persistida sin deducirla de roles o gimnasios heredados.</summary>
+    /// <summary>Checks persisted global authority without inferring it from legacy roles or gyms.</summary>
     private async Task RequirePlatformAsync(string actorId, CancellationToken ct)
     {
         if (!await context.Users.AsNoTracking().AnyAsync(u => u.Id == actorId && u.IsPlatformAdministrator &&
             u.IsEnabled && u.EmailConfirmed, ct)) throw new UnauthorizedAccessException();
     }
 
-    /// <summary>Proyecta únicamente identidad pública y estado de membresía de todos los administradores del gimnasio.</summary>
+    /// <summary>Projects only public identity and membership state for all gym administrators.</summary>
     public async Task<GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken)
     {
         await RequirePlatformAsync(actorId, cancellationToken);
@@ -38,7 +38,7 @@ public sealed class GymRepository : IGymRepository
             a.EmailConfirmed, a.IsAccepted, a.IsEnabled, a.IsBlocked)).ToArray(), count);
     }
 
-    /// <summary>Lee el estado financiero separado de las cuotas de alumnos para un operador global válido.</summary>
+    /// <summary>Reads financial state separately from student payments for a valid global operator.</summary>
     public async Task<GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
@@ -48,7 +48,7 @@ public sealed class GymRepository : IGymRepository
         return snapshot;
     }
 
-    /// <summary>Carga el gimnasio, su estado y hechos financieros sin inferir administradores admitidos.</summary>
+    /// <summary>Loads the gym, its state and financial facts without inferring admitted administrators.</summary>
     private async Task<GymSubscriptionSnapshot?> LoadSubscriptionAsync(int gymId, bool tracking, int offset, int pageSize, Guid? requestKey, CancellationToken ct)
     {
         var gyms = tracking ? context.Gimnasios : context.Gimnasios.AsNoTracking();
@@ -70,7 +70,7 @@ public sealed class GymRepository : IGymRepository
         return new GymSubscriptionSnapshot(gym, state, entries, admitted, chargeTotal, paymentTotal, count, lastRecorded);
     }
 
-    /// <summary>Calcula y confirma hechos bajo el mutex del gimnasio con revocación exclusiva de sus membresías.</summary>
+    /// <summary>Calculates and commits facts under the gym mutex while revoking only its memberships.</summary>
     public async Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey,
         Func<GymSubscriptionSnapshot, GymSubscriptionCommit> calculate, CancellationToken cancellationToken)
     {
@@ -110,7 +110,7 @@ public sealed class GymRepository : IGymRepository
         }
     }
 
-    /// <summary>Agrega el gimnasio al contexto, guarda los cambios y devuelve la entidad persistida.</summary>
+    /// <summary>Adds the gym to the context, saves changes and returns the persisted entity.</summary>
     public async Task<Gym> AddAsync(Gym gym, CancellationToken cancellationToken)
     {
         await context.Gimnasios.AddAsync(gym, cancellationToken);
@@ -118,7 +118,7 @@ public sealed class GymRepository : IGymRepository
         return gym;
     }
 
-    /// <summary>Cuenta todos los gimnasios y obtiene una página ordenada por identificador sin seguimiento.</summary>
+    /// <summary>Counts all gyms and retrieves an untracked page ordered by identifier.</summary>
     public async Task<GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken)
     {
         var gyms = context.Gimnasios.AsNoTracking();
@@ -127,7 +127,7 @@ public sealed class GymRepository : IGymRepository
         return new GymPage(items, count);
     }
 
-    /// <summary>Consulta administradores elegibles para reemisión y distingue un gimnasio inexistente de una página vacía.</summary>
+    /// <summary>Queries administrators eligible for reissue and distinguishes a missing gym from an empty page.</summary>
     public async Task<PendingAdministratorPage?> ListPendingAdministratorsAsync(int gymId, int offset, int pageSize,
         CancellationToken cancellationToken)
     {

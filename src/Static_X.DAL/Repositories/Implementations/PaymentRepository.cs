@@ -5,15 +5,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Persiste tarifas y pagos aislados por gimnasio con revisión y exclusión transaccional.</summary>
+/// <summary>Persists gym-isolated prices and payments with revisions and transactional exclusion.</summary>
 public sealed class PaymentRepository : IPaymentRepository
 {
     private readonly StaticXDbContext context;
 
-    /// <summary>Recibe el contexto de persistencia del alcance actual.</summary>
+    /// <summary>Receives the persistence context for the current scope.</summary>
     public PaymentRepository(StaticXDbContext context) { this.context = context; }
 
-    /// <summary>Compone agregados de cobertura de fichas activas usando el último pago no anulado por secuencia.</summary>
+    /// <summary>Composes active record coverage aggregates using the latest nonvoid payment by sequence.</summary>
     private IQueryable<PaymentSummary> CoverageSummaryQuery(int gymId, DateOnly today, DateOnly soonEnd)
     {
         var latest = context.Payments.Where(p => p.GymId == gymId && p.VoidedAt == null &&
@@ -33,7 +33,7 @@ public sealed class PaymentRepository : IPaymentRepository
         });
     }
 
-    /// <summary>Agrega una renovación por cobertura activa restante del mes y selecciona su tarifa efectiva.</summary>
+    /// <summary>Aggregates one renewal per remaining active coverage in the month and selects its effective price.</summary>
     private IQueryable<PaymentSummary> RenewalSummaryQuery(int gymId, DateOnly today, DateOnly nextMonth)
     {
         var rows = context.Payments.Where(p => p.GymId == gymId && p.VoidedAt == null &&
@@ -52,7 +52,7 @@ public sealed class PaymentRepository : IPaymentRepository
         });
     }
 
-    /// <summary>Ejecuta agregados independientes sin cargar fichas ni garantizar una instantánea entre consultas.</summary>
+    /// <summary>Executes independent aggregates without loading records or guaranteeing a cross-query snapshot.</summary>
     public async Task<PaymentSummary> SummaryAsync(int gymId, DateOnly today, DateOnly soonEnd, DateOnly nextMonth, CancellationToken cancellationToken)
     {
         var result = await CoverageSummaryQuery(gymId, today, soonEnd).SingleOrDefaultAsync(cancellationToken) ?? new PaymentSummary();
@@ -63,7 +63,7 @@ public sealed class PaymentRepository : IPaymentRepository
         return result;
     }
 
-    /// <summary>Agrupa importes originales por medio y estado de anulación dentro de fechas de pago inclusivas.</summary>
+    /// <summary>Groups original amounts by payment method and void state within inclusive payment dates.</summary>
     private IQueryable<PaymentCollection> CollectionsQuery(int gymId, DateOnly from, DateOnly to) =>
         context.Payments.Where(p => p.GymId == gymId && p.PaidOn >= from && p.PaidOn <= to)
             .GroupBy(p => p.Method).Select(group => new PaymentCollection
@@ -75,11 +75,11 @@ public sealed class PaymentRepository : IPaymentRepository
                 VoidCents = group.Sum(p => p.VoidedAt != null ? p.AmountCents : 0L)
             });
 
-    /// <summary>Materializa únicamente los agregados por medio sin excluir fichas inactivas del historial.</summary>
+    /// <summary>Materializes only payment method aggregates without excluding inactive records from history.</summary>
     public async Task<IReadOnlyList<PaymentCollection>> CollectionsAsync(int gymId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         await CollectionsQuery(gymId, from, to).ToArrayAsync(cancellationToken);
 
-    /// <summary>Obtiene la ficha, el último pago vigente y la tarifa aplicable a la fecha solicitada.</summary>
+    /// <summary>Gets the student record, latest valid payment and price applicable on the requested date.</summary>
     public async Task<PaymentSnapshot?> SnapshotAsync(int gymId, int studentId, DateOnly paidOn, CancellationToken cancellationToken)
     {
         var student = await context.Alumnos.AsNoTracking().SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
@@ -91,17 +91,17 @@ public sealed class PaymentRepository : IPaymentRepository
         return new PaymentSnapshot(student, last, price);
     }
 
-    /// <summary>Busca exclusivamente el vínculo explícito entre cuenta y ficha del mismo gimnasio.</summary>
+    /// <summary>Finds only the explicit link between an account and student record in the same gym.</summary>
     public Task<Student?> FindOwnAsync(int gymId, string accountId, CancellationToken cancellationToken) =>
         context.Alumnos.AsNoTracking().SingleOrDefaultAsync(s => s.GymId == gymId && s.AccountId == accountId &&
             context.GymMemberships.Any(m => m.GymId == gymId && m.AccountId == accountId && m.Role == AccountRole.Student &&
                 m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended), cancellationToken);
 
-    /// <summary>Busca el resultado original de una clave idempotente incluso después de su anulación.</summary>
+    /// <summary>Finds the original result of an idempotency key even after the payment is voided.</summary>
     public Task<Payment?> FindReplayAsync(int gymId, string key, CancellationToken cancellationToken) =>
         context.Payments.AsNoTracking().SingleOrDefaultAsync(p => p.GymId == gymId && p.IdempotencyKey == key, cancellationToken);
 
-    /// <summary>Inserta una tarifa inmutable evitando fechas efectivas duplicadas bajo el mutex del gimnasio.</summary>
+    /// <summary>Inserts an immutable price while preventing duplicate effective dates under the gym mutex.</summary>
     public async Task<GymPassPrice> SetPriceAsync(GymPassPrice price, bool initial, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -116,7 +116,7 @@ public sealed class PaymentRepository : IPaymentRepository
         return price;
     }
 
-    /// <summary>Registra una única extensión condicionada a la revisión, tarifa y ficha activas observadas.</summary>
+    /// <summary>Records a single extension conditioned on the observed revision, price and active student record.</summary>
     public async Task<Payment> RegisterAsync(Payment payment, long revision, DateOnly today, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -149,7 +149,7 @@ public sealed class PaymentRepository : IPaymentRepository
         return payment;
     }
 
-    /// <summary>Anula únicamente el último pago no anulado y avanza la revisión sin borrar el historial.</summary>
+    /// <summary>Voids only the latest nonvoid payment and advances the revision without deleting history.</summary>
     public async Task<bool> VoidAsync(int gymId, int studentId, long paymentId, string actorId, string reason, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -167,16 +167,16 @@ public sealed class PaymentRepository : IPaymentRepository
         return true;
     }
 
-    /// <summary>Obtiene el historial de tarifas del gimnasio sin seguimiento de entidades.</summary>
+    /// <summary>Gets gym price history without entity tracking.</summary>
     public async Task<IReadOnlyList<GymPassPrice>> PricesAsync(int gymId, CancellationToken cancellationToken) =>
         await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId).OrderBy(p => p.EffectiveFrom).ToArrayAsync(cancellationToken);
 
-    /// <summary>Obtiene una página determinista del historial completo de pagos del alumno.</summary>
+    /// <summary>Gets a deterministic page of the student's complete payment history.</summary>
     public async Task<IReadOnlyList<Payment>> HistoryAsync(int gymId, int studentId, int skip, int take, CancellationToken cancellationToken) =>
         await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId)
             .OrderByDescending(p => p.Sequence).Skip(skip).Take(take).ToArrayAsync(cancellationToken);
 
-    /// <summary>Proyecta y pagina fichas con su último pago y filtra su cobertura sin consultas por fila.</summary>
+    /// <summary>Projects and pages records with their latest payment and filters coverage without per-row queries.</summary>
     public async Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, DateOnly today, int skip, int take, CancellationToken cancellationToken)
     {
         var query = context.Alumnos.AsNoTracking().Where(s => s.GymId == gymId);

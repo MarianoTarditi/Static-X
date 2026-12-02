@@ -16,8 +16,8 @@ public sealed class ResendPasswordRecoveryEmailSender : IPasswordRecoveryEmailSe
     {
         var response = await resend.EmailSendAsync(idempotencyKey, new EmailMessage
         {
-            From = from, To = to, Subject = "Reset your Static-X password",
-            TextBody = "Open this link to reset your password. It expires in 30 minutes: " + link
+            From = from, To = to, Subject = "Restablecer su contraseña de Static-X",
+            TextBody = "Abra este enlace para restablecer su contraseña. Vence en 30 minutos: " + link
         }, cancellationToken);
         return response.Success;
     }

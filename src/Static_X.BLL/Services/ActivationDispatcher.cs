@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace BLL;
 
-/// <summary>Coordina los intentos de envío de invitaciones pendientes y registra la aceptación del proveedor o el reintento.</summary>
+/// <summary>Coordinates pending invitation delivery attempts and records provider acceptance or retry.</summary>
 public sealed class ActivationDispatcher : IActivationDispatcher
 {
     private readonly IActivationDeliveryRepository repository;
@@ -14,7 +14,7 @@ public sealed class ActivationDispatcher : IActivationDispatcher
     private readonly TimeProvider clock;
     private readonly IActivationEmailSender senderClient;
 
-    /// <summary>Recibe la persistencia, la protección y el proveedor de correo sujeto a configuración obligatoria.</summary>
+    /// <summary>Receives persistence, protection and the email provider subject to required configuration.</summary>
     public ActivationDispatcher(IActivationDeliveryRepository repository, IDataProtectionProvider protection,
         IConfiguration configuration, TimeProvider clock, IActivationEmailSender senderClient)
     {
@@ -25,7 +25,7 @@ public sealed class ActivationDispatcher : IActivationDispatcher
         this.senderClient = senderClient;
     }
 
-    /// <summary>Valida la configuración, reserva un envío, comprueba su vigencia e intenta enviarlo con una clave de idempotencia estable.</summary>
+    /// <summary>Validates configuration, leases a delivery, checks eligibility and attempts delivery with a stable idempotency key.</summary>
     public async Task<bool> DispatchOneAsync(CancellationToken cancellationToken = default)
     {
         var ring = configuration["Activation:KeyRingPath"];

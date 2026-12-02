@@ -31,9 +31,9 @@ public sealed class StudentApiErrorsMiddleware
         {
             var (status, title) = exception switch
             {
-                StudentEmailConflictException => (409, "A student with this email already exists in this gym."),
-                ArgumentException => (400, "Invalid student data."),
-                _ => (500, "An unexpected error occurred.")
+                StudentEmailConflictException => (409, "Ya existe un alumno con este correo electrónico en el gimnasio."),
+                ArgumentException => (400, "Los datos del alumno no son válidos."),
+                _ => (500, "Se produjo un error inesperado.")
             };
             if (status == 500)
             {

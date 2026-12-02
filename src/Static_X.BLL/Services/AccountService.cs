@@ -7,17 +7,17 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace BLL;
 
-/// <summary>Valida cuentas y coordina autenticación, recuperación y administración acotada de entrenadores por gimnasio.</summary>
+/// <summary>Validates accounts and coordinates authentication, recovery and gym-scoped trainer administration.</summary>
 public sealed class AccountService : IAccountService
 {
-    /// <summary>Lista únicamente las membresías vigentes de la persona autenticada mediante proyecciones públicas.</summary>
+    /// <summary>Lists only the authenticated person's eligible memberships through public projections.</summary>
     public async Task<IReadOnlyList<MembershipResponse>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450) throw new ArgumentException("Invalid person.");
         return mapper.Map<MembershipResponse[]>(await repository.ListMembershipsAsync(accountId, cancellationToken));
     }
 
-    /// <summary>Selecciona una membresía propia vigente sin aceptar roles ni credenciales del cliente.</summary>
+    /// <summary>Selects an eligible owned membership without accepting client roles or credentials.</summary>
     public async Task<AccountResponse?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken = default)
     {
         if (gymId <= 0 || string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || string.IsNullOrWhiteSpace(securityStamp)) return null;
@@ -29,7 +29,7 @@ public sealed class AccountService : IAccountService
     private readonly IConfiguration configuration;
     private readonly TimeProvider clock;
 
-    /// <summary>Recibe persistencia de cuentas, mapeo público, protección, configuración y reloj de recuperación.</summary>
+    /// <summary>Receives account persistence, public mapping, protection, configuration and the recovery clock.</summary>
     public AccountService(IAccountRepository repository, IMapper mapper, IDataProtectionProvider protection,
         IConfiguration configuration, TimeProvider clock)
     {
@@ -40,7 +40,7 @@ public sealed class AccountService : IAccountService
         this.clock = clock;
     }
 
-    /// <summary>Valida el gimnasio, el rol y las credenciales antes de solicitar la creación de la cuenta.</summary>
+    /// <summary>Validates the gym, role and credentials before requesting account creation.</summary>
     public async Task<AccountResponse> CreateAsync(int gymId, CreateAccountRequest request, AccountRole role,
         CancellationToken cancellationToken = default)
     {
@@ -53,14 +53,14 @@ public sealed class AccountService : IAccountService
         return mapper.Map<AccountResponse>(await repository.CreateAsync(gymId, RequiredEmail(request.Email), request.Password, role, cancellationToken));
     }
 
-    /// <summary>Valida el gimnasio y el correo antes de buscar la cuenta dentro de ese gimnasio.</summary>
+    /// <summary>Validates the gym and email before finding an account within that gym.</summary>
     public async Task<AccountResponse?> FindByEmailAsync(int gymId, string email, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         return mapper.Map<AccountResponse?>(await repository.FindByEmailAsync(gymId, RequiredEmail(email), cancellationToken));
     }
 
-    /// <summary>Valida credenciales personales globales sin usar el selector legacy para conceder un gimnasio.</summary>
+    /// <summary>Validates global person credentials without using the legacy selector to grant a gym context.</summary>
     public async Task<AccountResponse?> SignInAsync(int? gymId, LoginRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -70,7 +70,7 @@ public sealed class AccountService : IAccountService
         return mapper.Map<AccountResponse?>(await repository.SignInAsync(gymId, request.Email.Trim(), request.Password, cancellationToken));
     }
 
-    /// <summary>Consulta una cuenta confirmada dentro del ámbito global o del gimnasio confiable indicado.</summary>
+    /// <summary>Queries a confirmed account within the global or specified trusted gym scope.</summary>
     public async Task<AccountResponse?> FindByIdAsync(int? gymId, string accountId, CancellationToken cancellationToken = default)
     {
         if (gymId <= 0 || string.IsNullOrWhiteSpace(accountId))
@@ -79,7 +79,7 @@ public sealed class AccountService : IAccountService
         return mapper.Map<AccountResponse?>(await repository.FindByIdAsync(gymId, accountId, cancellationToken));
     }
 
-    /// <summary>Valida las contraseñas y solicita su cambio para la persona autenticada sin seleccionar gimnasio.</summary>
+    /// <summary>Validates passwords and requests a change for the authenticated person without selecting a gym.</summary>
     public Task<bool> ChangePasswordAsync(string accountId, ChangePasswordRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -91,7 +91,7 @@ public sealed class AccountService : IAccountService
         return repository.ChangePasswordAsync(accountId, request.CurrentPassword, request.NewPassword, cancellationToken);
     }
 
-    /// <summary>Valida el correo y las dependencias y solicita recuperación personal sin seleccionar gimnasio.</summary>
+    /// <summary>Validates email and dependencies and requests person-wide recovery without selecting a gym.</summary>
     public async Task<ForgotPasswordResponse> ForgotAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default)
     {
         if (request is null || request.GymId <= 0 || string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 256 ||
@@ -109,7 +109,7 @@ public sealed class AccountService : IAccountService
         return new ForgotPasswordResponse();
     }
 
-    /// <summary>Rechaza entradas inválidas y solicita el consumo atómico del token y la actualización de Identity.</summary>
+    /// <summary>Rejects invalid input and requests atomic token consumption and Identity updates.</summary>
     public Task<string?> ResetAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default)
     {
         if (request is null || string.IsNullOrWhiteSpace(request.Token) || request.Token.Length > 8192 ||
@@ -118,7 +118,7 @@ public sealed class AccountService : IAccountService
         return repository.ResetAsync(request.Token, request.NewPassword, clock.GetUtcNow(), cancellationToken);
     }
 
-    /// <summary>Valida la autoridad y los límites y convierte la página persistida de entrenadores sin credenciales.</summary>
+    /// <summary>Validates authority and bounds and maps the persisted trainer page without credentials.</summary>
     public async Task<TrainerListResponse> ListTrainersAsync(int gymId, AccountRole actorRole, TrainerListRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -132,7 +132,7 @@ public sealed class AccountService : IAccountService
         return new TrainerListResponse(mapper.Map<TrainerResponse[]>(page.Items), request.Page, request.PageSize, page.TotalCount);
     }
 
-    /// <summary>Valida el administrador y el identificador opaco antes de cambiar el acceso de un entrenador del gimnasio.</summary>
+    /// <summary>Validates the administrator and opaque identifier before changing a gym trainer's access.</summary>
     public Task<bool> SetTrainerEnabledAsync(int gymId, AccountRole actorRole, string accountId, bool enabled,
         CancellationToken cancellationToken = default)
     {
@@ -143,14 +143,14 @@ public sealed class AccountService : IAccountService
         return repository.SetTrainerEnabledAsync(gymId, accountId, enabled, cancellationToken);
     }
 
-    /// <summary>Exige el rol de administrador y un gimnasio confiable válido para administrar entrenadores.</summary>
+    /// <summary>Requires an administrator role and a valid trusted gym for trainer administration.</summary>
     private static void ValidateTrainerActor(int gymId, AccountRole actorRole)
     {
         if (actorRole != AccountRole.GymAdmin) throw new UnauthorizedAccessException();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
     }
 
-    /// <summary>Exige un correo no vacío y elimina los espacios de sus extremos.</summary>
+    /// <summary>Requires a nonempty email and trims surrounding whitespace.</summary>
     private static string RequiredEmail(string? email) =>
         string.IsNullOrWhiteSpace(email)
             ? throw new ArgumentException("An email is required.", nameof(email))

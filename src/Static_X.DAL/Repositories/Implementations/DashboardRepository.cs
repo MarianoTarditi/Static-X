@@ -4,18 +4,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Consulta los conteos del panel mediante agregación de fichas acotada por gimnasio.</summary>
+/// <summary>Queries dashboard counts through gym-scoped student record aggregation.</summary>
 public sealed class DashboardRepository : IDashboardRepository
 {
     private readonly StaticXDbContext context;
 
-    /// <summary>Recibe el contexto utilizado para agregar las fichas persistidas.</summary>
+    /// <summary>Receives the context used to aggregate persisted student records.</summary>
     public DashboardRepository(StaticXDbContext context)
     {
         this.context = context;
     }
 
-    /// <summary>Obtiene total, activos, inactivos y activos sin cuenta en una sola consulta y devuelve ceros si no existen fichas.</summary>
+    /// <summary>Gets total, active, inactive and active-without-account counts in one query and returns zeros when no records exist.</summary>
     public async Task<DashboardStudentCounts> GetStudentCountsAsync(int gymId, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);

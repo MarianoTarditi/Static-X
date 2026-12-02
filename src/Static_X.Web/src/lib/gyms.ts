@@ -4,15 +4,15 @@ import type { Administrator, Gym, Page, Subscription, SubscriptionEntry, Subscri
 export const MAX_CENTS = 1_000_000_000_000;
 
 export function parseCents(text: string): number {
-  if (!/^\d{1,11}(?:\.\d{1,2})?$/.test(text.trim())) throw new Error('Enter a positive ARS amount with at most two decimal places.');
+  if (!/^\d{1,11}(?:\.\d{1,2})?$/.test(text.trim())) throw new Error('Ingrese un importe positivo en ARS con un máximo de dos decimales.');
   const [whole, fraction = ''] = text.trim().split('.');
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents) || cents <= 0 || cents > MAX_CENTS) throw new Error('Amount must be between ARS 0.01 and ARS 10,000,000,000.00.');
+  if (!Number.isSafeInteger(cents) || cents <= 0 || cents > MAX_CENTS) throw new Error('El importe debe estar entre ARS 0,01 y ARS 10.000.000.000,00.');
   return cents;
 }
 
-export const money = (cents: number) => `ARS ${new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100)}`;
-export const dateLabel = (value: string | null) => value === null ? 'Not started' : new Date(value).toLocaleString();
+export const money = (cents: number) => `ARS ${new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100)}`;
+export const dateLabel = (value: string | null) => value === null ? 'Sin iniciar' : new Date(value).toLocaleString('es-AR');
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid response');

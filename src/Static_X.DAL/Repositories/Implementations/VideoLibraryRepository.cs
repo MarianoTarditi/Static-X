@@ -4,24 +4,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Persiste el catálogo y serializa publicación y limpieza por gimnasio.</summary>
+/// <summary>Persists the catalog and serializes publication and cleanup by gym.</summary>
 public sealed class VideoLibraryRepository : IVideoLibraryRepository
 {
     private readonly StaticXDbContext context;
 
-    /// <summary>Recibe el contexto de persistencia de la videoteca.</summary>
+    /// <summary>Receives the video library persistence context.</summary>
     public VideoLibraryRepository(StaticXDbContext context) { this.context = context; }
 
-    /// <summary>Consulta una página ordenada dentro del gimnasio indicado.</summary>
+    /// <summary>Queries an ordered page within the specified gym.</summary>
     public async Task<IReadOnlyList<LibraryVideo>> ListAsync(int gymId, int skip, int take, string? category, CancellationToken cancellationToken) =>
         await context.Set<LibraryVideo>().AsNoTracking().Where(v => v.GymId == gymId && (category == null || v.Category == category))
             .OrderByDescending(v => v.CreatedAt).ThenBy(v => v.Id).Skip(skip).Take(take).ToListAsync(cancellationToken);
 
-    /// <summary>Busca una entrada sin distinguir identificadores inexistentes de otros gimnasios.</summary>
+    /// <summary>Finds an entry without distinguishing missing identifiers from those in other gyms.</summary>
     public Task<LibraryVideo?> FindAsync(int gymId, Guid videoId, CancellationToken cancellationToken) =>
         context.Set<LibraryVideo>().AsNoTracking().SingleOrDefaultAsync(v => v.GymId == gymId && v.Id == videoId, cancellationToken);
 
-    /// <summary>Registra la clave pendiente antes de permitir cualquier escritura externa.</summary>
+    /// <summary>Records the pending key before permitting any external write.</summary>
     public async Task BeginUploadAsync(int gymId, string actorId, string key, DateTime expiresAt, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -32,7 +32,7 @@ public sealed class VideoLibraryRepository : IVideoLibraryRepository
         await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>Publica una clave preparada y registra la limpieza anterior en la misma transacción.</summary>
+    /// <summary>Publishes a prepared key and records prior content cleanup in the same transaction.</summary>
     public async Task<LibraryVideo> PublishAsync(int gymId, string actorId, LibraryVideo video, Guid? expectedRevision, DateTime now, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -68,7 +68,7 @@ public sealed class VideoLibraryRepository : IVideoLibraryRepository
         return result;
     }
 
-    /// <summary>Elimina la entrada y confirma su limpieza duradera con la revisión esperada.</summary>
+    /// <summary>Deletes the entry and commits durable cleanup with the expected revision.</summary>
     public async Task DeleteAsync(int gymId, string actorId, Guid videoId, Guid expectedRevision, DateTime now, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -86,7 +86,7 @@ public sealed class VideoLibraryRepository : IVideoLibraryRepository
         context.ChangeTracker.Clear();
     }
 
-    /// <summary>Inhabilita una clave abandonada antes de borrar y conserva su reintento incluso ante fallos.</summary>
+    /// <summary>Disables an abandoned key before deletion and preserves its retry even on failure.</summary>
     public async Task<bool> CleanupOneAsync(DateTime now, Func<string, CancellationToken, Task> delete, CancellationToken cancellationToken)
     {
         var candidate = await context.Set<VideoObject>().AsNoTracking()
@@ -110,7 +110,7 @@ public sealed class VideoLibraryRepository : IVideoLibraryRepository
         return true;
     }
 
-    /// <summary>Comprueba el acceso vigente del gimnasio y el estado y rol persistidos del entrenador dentro de la transacción.</summary>
+    /// <summary>Checks current gym access and persisted trainer state and role within the transaction.</summary>
     private async Task RequireTrainerAsync(int gymId, string actorId, CancellationToken cancellationToken)
     {
         if (!await context.GymMemberships.AnyAsync(m => m.AccountId == actorId && m.GymId == gymId && m.Role == AccountRole.Trainer &&

@@ -10,15 +10,15 @@ using System.Globalization;
 
 namespace BLL;
 
-// Valida el nombre del gimnasio y coordina su alta mediante el repositorio
-/// <summary>Valida altas y consultas administrativas paginadas y devuelve representaciones públicas seguras.</summary>
+// Validate the gym name and coordinate creation through the repository.
+/// <summary>Validates creation and paged administrative queries and returns safe public representations.</summary>
 public sealed class GymService : IGymService
 {
     private readonly IGymRepository repository;
     private readonly IMapper mapper;
     private readonly TimeProvider clock;
 
-    /// <summary>Valida el operador y pagina administradores sin exponer entidades ni credenciales de Identity.</summary>
+    /// <summary>Validates the operator and pages administrators without exposing entities or Identity credentials.</summary>
     public async Task<GymAdministratorListResponse?> ListAdministratorsAsync(int gymId, string actorId, bool isPlatformAdministrator,
         GymListRequest request, CancellationToken cancellationToken = default)
     {
@@ -29,7 +29,7 @@ public sealed class GymService : IGymService
             page.TotalCount, request.Page, request.PageSize);
     }
 
-    /// <summary>Recibe la persistencia, el mapeador de respuestas y el reloj de las operaciones del gimnasio.</summary>
+    /// <summary>Receives persistence, response mapping and the clock for gym operations.</summary>
     public GymService(IGymRepository repository, IMapper mapper, TimeProvider? clock = null)
     {
         this.repository = repository;
@@ -37,7 +37,7 @@ public sealed class GymService : IGymService
         this.clock = clock ?? TimeProvider.System;
     }
 
-    /// <summary>Valida el operador y deriva la deuda vigente sin cobrar ni suspender automáticamente.</summary>
+    /// <summary>Validates the operator and derives current debt without automatic collection or suspension.</summary>
     public async Task<GymSubscriptionResponse?> GetSubscriptionAsync(int gymId, string actorId, bool isPlatformAdministrator,
         GymListRequest request, CancellationToken cancellationToken = default)
     {
@@ -56,7 +56,7 @@ public sealed class GymService : IGymService
             mapper.Map<GymSubscriptionEntryResponse[]>(snapshot.Entries), snapshot.TotalCount, request.Page, request.PageSize);
     }
 
-    /// <summary>Valida y confirma una operación manual idempotente con un único instante del reloj.</summary>
+    /// <summary>Validates and commits an idempotent manual operation using a single clock instant.</summary>
     public async Task<GymSubscriptionEntryResponse?> ExecuteSubscriptionAsync(int gymId, string actorId, bool isPlatformAdministrator,
         GymSubscriptionRequest request, CancellationToken cancellationToken = default)
     {
@@ -74,7 +74,7 @@ public sealed class GymService : IGymService
         return result is null ? null : mapper.Map<GymSubscriptionEntryResponse>(result);
     }
 
-    /// <summary>Exige identidad opaca y autoridad global confiable separadas de los campos del cliente.</summary>
+    /// <summary>Requires opaque identity and trusted global authority separate from client fields.</summary>
     private static void ValidateOperator(int gymId, string actorId, bool isPlatformAdministrator)
     {
         if (!isPlatformAdministrator) throw new UnauthorizedAccessException();
@@ -82,7 +82,7 @@ public sealed class GymService : IGymService
             throw new ArgumentException("Invalid subscription scope.");
     }
 
-    /// <summary>Calcula el plan financiero sobre el estado bloqueado sin reescribir hechos anteriores.</summary>
+    /// <summary>Calculates the financial plan over locked state without rewriting prior facts.</summary>
     private static GymSubscriptionCommit CalculateOperation(GymSubscriptionSnapshot snapshot, GymSubscriptionRequest request,
         string actorId, DateTime now, string fingerprint)
     {
@@ -152,7 +152,7 @@ public sealed class GymService : IGymService
         return new GymSubscriptionCommit(additions, revoke, result);
     }
 
-    /// <summary>Materializa solo períodos alcanzados durante tiempo activo con importes y límites originales inmutables.</summary>
+    /// <summary>Materializes only periods reached during active time with immutable original amounts and boundaries.</summary>
     private static List<GymSubscriptionEntry> Accrue(GymSubscriptionSnapshot snapshot, DateTime now, string actorId)
     {
         var result = new List<GymSubscriptionEntry>();
@@ -181,17 +181,17 @@ public sealed class GymService : IGymService
         return result;
     }
 
-    /// <summary>Suma cargos y pagos en centavos con detección explícita de desbordamientos.</summary>
+    /// <summary>Sums charges and payments in cents with explicit overflow detection.</summary>
     private static long Debt(IEnumerable<GymSubscriptionEntry> entries) => entries.Aggregate(0L,
         (total, entry) => checked(total + (entry.Kind == "Charge" ? entry.AmountCents : entry.Kind == "Payment" ? -entry.AmountCents : 0)));
 
-    /// <summary>Calcula la deuda de los importes históricos agregados por persistencia sin cargar el historial completo.</summary>
+    /// <summary>Calculates debt from persistence-aggregated historical amounts without loading the full history.</summary>
     private static long PersistedDebt(GymSubscriptionSnapshot snapshot) => checked(snapshot.ChargeTotalCents - snapshot.PaymentTotalCents);
 
-    /// <summary>Interpreta fechas persistidas como UTC sin conversiones de zona local.</summary>
+    /// <summary>Interprets persisted dates as UTC without local time zone conversions.</summary>
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
-    /// <summary>Rechaza nombres vacíos y devuelve el gimnasio creado sin exponer su entidad.</summary>
+    /// <summary>Rejects empty names and returns the created gym without exposing its entity.</summary>
     public async Task<GymResponse> AddAsync(CreateGymRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -203,7 +203,7 @@ public sealed class GymService : IGymService
         return mapper.Map<GymResponse>(gym);
     }
 
-    /// <summary>Valida los límites y devuelve una página de todos los gimnasios persistidos.</summary>
+    /// <summary>Validates bounds and returns a page of all persisted gyms.</summary>
     public async Task<GymListResponse> ListAsync(GymListRequest request, CancellationToken cancellationToken = default)
     {
         var offset = ValidatePage(request);
@@ -211,7 +211,7 @@ public sealed class GymService : IGymService
         return new GymListResponse(mapper.Map<GymResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
     }
 
-    /// <summary>Valida el gimnasio seleccionado y devuelve únicamente identificadores y correos de administradores pendientes.</summary>
+    /// <summary>Validates the selected gym and returns only pending administrator identifiers and emails.</summary>
     public async Task<PendingAdministratorListResponse?> ListPendingAdministratorsAsync(int gymId, GymListRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -222,7 +222,7 @@ public sealed class GymService : IGymService
             mapper.Map<PendingAdministratorResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
     }
 
-    /// <summary>Exige páginas positivas, tamaños acotados y desplazamientos representables sin desbordamiento.</summary>
+    /// <summary>Requires positive pages, bounded sizes and representable offsets without overflow.</summary>
     private static int ValidatePage(GymListRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

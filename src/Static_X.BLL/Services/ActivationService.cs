@@ -7,11 +7,11 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace BLL;
 
-// Valida las solicitudes de activación y prepara los tokens para el alta y la reemisión de invitaciones.
-/// <summary>Valida las solicitudes de activación y prepara invitaciones protegidas para su persistencia.</summary>
+// Validate activation requests and prepare tokens for creation and invitation reissue.
+/// <summary>Validates activation requests and prepares protected invitations for persistence.</summary>
 public sealed class ActivationService : IActivationService
 {
-    /// <summary>Valida la aceptación autenticada de una invitación personal sin recibir ni sustituir contraseñas.</summary>
+    /// <summary>Validates authenticated acceptance of a personal invitation without receiving or replacing passwords.</summary>
     public async Task<ActivationResponse?> AcceptMembershipAsync(string accountId, string securityStamp, AcceptMembershipRequest request, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || string.IsNullOrWhiteSpace(securityStamp) || request is null ||
@@ -25,7 +25,7 @@ public sealed class ActivationService : IActivationService
     private readonly IConfiguration configuration;
     private readonly TimeProvider clock;
 
-    /// <summary>Valida el ámbito y devuelve una página segura del estado de las últimas invitaciones persistidas.</summary>
+    /// <summary>Validates scope and returns a safe page of the latest persisted invitation states.</summary>
     public async Task<InvitationListResponse> ListInvitationsAsync(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole,
         InvitationListRequest request, CancellationToken ct = default)
     {
@@ -44,7 +44,7 @@ public sealed class ActivationService : IActivationService
         return new InvitationListResponse(items, page.TotalCount);
     }
 
-    /// <summary>Valida la autoridad y solicita revocar las invitaciones pendientes sin modificar la cuenta ni la ficha.</summary>
+    /// <summary>Validates authority and requests pending invitation revocation without changing the account or student record.</summary>
     public Task<bool> CancelInvitationAsync(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole, string accountId,
         CancellationToken ct = default)
     {
@@ -53,7 +53,7 @@ public sealed class ActivationService : IActivationService
         return repository.CancelInvitationAsync(gymId, accountId, targetRole, clock.GetUtcNow(), ct);
     }
 
-    /// <summary>Genera un enlace de reemplazo para un destino autorizado sujeto al intervalo persistido de reenvío.</summary>
+    /// <summary>Generates a replacement link for an authorized target subject to the persisted resend interval.</summary>
     public async Task<bool> ResendInvitationAsync(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole, string accountId,
         CancellationToken ct = default)
     {
@@ -68,7 +68,7 @@ public sealed class ActivationService : IActivationService
         catch (DAL.Repositories.Models.InvitationCooldownException) { throw new BLL.Exceptions.InvitationCooldownException(); }
     }
 
-    /// <summary>Exige un gimnasio válido y la matriz explícita de permisos sobre el rol de destino.</summary>
+    /// <summary>Requires a valid gym and the explicit permission matrix for the target role.</summary>
     private static void ValidateInvitationAuthority(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole, string? accountId = null)
     {
         if (!(actorRole == Entity.AccountRole.SuperAdmin && targetRole == Entity.AccountRole.GymAdmin ||
@@ -78,7 +78,7 @@ public sealed class ActivationService : IActivationService
             throw new ArgumentException("Invalid invitation target.");
     }
 
-    /// <summary>Recibe la persistencia, la protección de tokens, la configuración y el reloj de activación.</summary>
+    /// <summary>Receives persistence, token protection, configuration and the activation clock.</summary>
     public ActivationService(IActivationRepository repository, IDataProtectionProvider protection, IConfiguration configuration, TimeProvider clock)
     {
         this.repository = repository;
@@ -87,7 +87,7 @@ public sealed class ActivationService : IActivationService
         this.clock = clock;
     }
 
-    /// <summary>Valida los permisos y el destino explícito antes de persistir la invitación de una cuenta del gimnasio.</summary>
+    /// <summary>Validates permissions and the explicit target before persisting a gym account invitation.</summary>
     public async Task<AccountInvitationResponse?> InviteAsync(int gymId, Entity.AccountRole actorRole, InviteAccountRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -120,8 +120,8 @@ public sealed class ActivationService : IActivationService
         catch (DAL.Repositories.Models.InvitationCooldownException) { throw new BLL.Exceptions.InvitationCooldownException(); }
     }
 
-    // Valida los datos y el almacén de claves, genera un token y solicita el alta con su hash y su copia protegida.
-    /// <summary>Valida los datos de provisión y persiste una invitación con su token protegido.</summary>
+    // Validate data and the key ring, generate a token and request creation with its hash and protected copy.
+    /// <summary>Validates provisioning data and persists an invitation with its protected token.</summary>
     public async Task<int> ProvisionAsync(ProvisionGymRequest request, CancellationToken ct = default)
     {
         RequireKeyRing();
@@ -151,8 +151,8 @@ public sealed class ActivationService : IActivationService
         }
     }
 
-    // Comprueba el formato del token y la presencia de contraseña antes de solicitar la activación mediante su hash.
-    /// <summary>Valida las credenciales y devuelve el gimnasio de la cuenta cuya activación fue confirmada.</summary>
+    // Check token format and password presence before requesting activation using the token hash.
+    /// <summary>Validates credentials and returns the gym of the account whose activation was confirmed.</summary>
     public async Task<ActivationResponse?> ActivateAsync(ActivateAccountRequest request, CancellationToken ct = default)
     {
         if (request is null) return null;
@@ -165,8 +165,8 @@ public sealed class ActivationService : IActivationService
         return account?.GymId is int gymId && gymId > 0 ? new ActivationResponse(gymId) : null;
     }
 
-    // Genera un nuevo token protegido y solicita reemplazar la invitación de la cuenta y el gimnasio indicados
-    /// <summary>Reemite una invitación para la cuenta y el gimnasio identificados por el operador.</summary>
+    // Generate a new protected token and request invitation replacement for the specified account and gym.
+    /// <summary>Reissues an invitation for the account and gym identified by the operator.</summary>
     public async Task<bool> ReissueAsync(int gymId, string accountId, CancellationToken ct = default)
     {
         if (gymId <= 0 || string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450)
@@ -185,7 +185,7 @@ public sealed class ActivationService : IActivationService
         catch (DAL.Repositories.Models.InvitationCooldownException) { throw new BLL.Exceptions.InvitationCooldownException(); }
     }
 
-    /// <summary>Exige que la ruta configurada para el almacén de claves sea absoluta y corresponda a un directorio existente.</summary>
+    /// <summary>Requires the configured key ring path to be absolute and identify an existing directory.</summary>
     private void RequireKeyRing()
     {
         var ring = configuration["Activation:KeyRingPath"];
@@ -193,6 +193,6 @@ public sealed class ActivationService : IActivationService
             throw new InvalidOperationException("A persistent activation key ring is required.");
     }
 
-    /// <summary>Calcula el hash SHA-256 del token en ASCII y lo representa en hexadecimal.</summary>
+    /// <summary>Computes the SHA-256 hash of the ASCII token and represents it in hexadecimal.</summary>
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
 }

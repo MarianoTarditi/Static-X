@@ -701,6 +701,14 @@ public class ArchitectureTests
 
     private static string RepositoryRoot()
     {
+        // Isolated build outputs need an explicit source root; retain the same source assertions.
+        var configured = Environment.GetEnvironmentVariable("STATIC_X_TEST_REPOSITORY_ROOT");
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            if (!Path.IsPathFullyQualified(configured) || !File.Exists(Path.Combine(configured, "Static-X.sln")))
+                throw new InvalidOperationException("The configured test repository root is invalid.");
+            return Path.GetFullPath(configured);
+        }
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Static-X.sln")))
             directory = directory.Parent;

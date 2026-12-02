@@ -7,7 +7,7 @@ using DAL.Repositories.Models;
 
 namespace BLL;
 
-/// <summary>Entrega recuperaciones persistidas con configuración validada e idempotencia estable.</summary>
+/// <summary>Delivers persisted recovery messages with validated configuration and stable idempotency.</summary>
 public sealed class PasswordRecoveryDispatcher : IPasswordRecoveryDispatcher
 {
     private readonly IAccountRepository repository;
@@ -16,7 +16,7 @@ public sealed class PasswordRecoveryDispatcher : IPasswordRecoveryDispatcher
     private readonly TimeProvider clock;
     private readonly IPasswordRecoveryEmailSender sender;
 
-    /// <summary>Recibe persistencia, protección, configuración, reloj y transporte de recuperación.</summary>
+    /// <summary>Receives persistence, protection, configuration, clock and recovery transport.</summary>
     public PasswordRecoveryDispatcher(IAccountRepository repository, IDataProtectionProvider protection,
         IConfiguration configuration, TimeProvider clock, IPasswordRecoveryEmailSender sender)
     {
@@ -27,10 +27,10 @@ public sealed class PasswordRecoveryDispatcher : IPasswordRecoveryDispatcher
         this.sender = sender;
     }
 
-    /// <summary>Ejecuta mantenimiento acotado sin consultar configuración ni reservar envíos.</summary>
+    /// <summary>Performs bounded maintenance without querying configuration or leasing deliveries.</summary>
     public Task CleanupAsync(CancellationToken cancellationToken = default) => repository.CleanupAsync(clock.GetUtcNow(), cancellationToken);
 
-    /// <summary>Valida antes de reservar y congela el mensaje protegido antes de entregarlo o reintentarlo.</summary>
+    /// <summary>Validates before leasing and freezes the protected message before delivery or retry.</summary>
     public async Task<bool> DispatchOneAsync(CancellationToken cancellationToken = default)
     {
         var ring = configuration["Activation:KeyRingPath"];
@@ -60,7 +60,7 @@ public sealed class PasswordRecoveryDispatcher : IPasswordRecoveryDispatcher
         return true;
     }
 
-    /// <summary>Recupera el mensaje congelado o lo protege y persiste una sola vez bajo la reserva vigente.</summary>
+    /// <summary>Retrieves the frozen message or protects and persists it once under the current lease.</summary>
     private async Task<RecoveryMessage?> ReadOrFreezeAsync(PasswordRecoveryDelivery delivery, string from, Uri frontend,
         CancellationToken cancellationToken)
     {
@@ -75,14 +75,14 @@ public sealed class PasswordRecoveryDispatcher : IPasswordRecoveryDispatcher
         return await repository.FreezeDeliveryAsync(delivery, snapshot, clock.GetUtcNow(), cancellationToken) ? message : null;
     }
 
-    /// <summary>Conserva el remitente, el destinatario y el enlace exactos del primer intento de entrega.</summary>
+    /// <summary>Preserves the exact sender, recipient and link from the first delivery attempt.</summary>
     private sealed class RecoveryMessage
     {
         public string From { get; }
         public string To { get; }
         public string Link { get; }
 
-        /// <summary>Inicializa los valores inmutables que se guardan exclusivamente dentro del sobre protegido.</summary>
+        /// <summary>Initializes immutable values stored exclusively inside the protected envelope.</summary>
         public RecoveryMessage(string from, string to, string link)
         {
             From = from;

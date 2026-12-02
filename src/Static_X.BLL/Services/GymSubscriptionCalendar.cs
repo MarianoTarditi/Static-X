@@ -1,16 +1,16 @@
 namespace BLL;
 
-/// <summary>Calcula aniversarios mensuales UTC sin perder el día original por ajustes de fin de mes.</summary>
+/// <summary>Calculates monthly UTC anniversaries without losing the original day through end-of-month adjustments.</summary>
 public static class GymSubscriptionCalendar
 {
-    /// <summary>Obtiene el aniversario desde el ancla original y conserva la hora y precisión UTC.</summary>
+    /// <summary>Gets the anniversary from the original anchor while preserving UTC time and precision.</summary>
     public static DateTimeOffset Anniversary(DateTimeOffset anchor, int sequence)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sequence);
         return anchor.ToUniversalTime().AddMonths(sequence);
     }
 
-    /// <summary>Desplaza el aniversario por la duración acumulada de pausas sin modificar su ancla.</summary>
+    /// <summary>Shifts the anniversary by accumulated pause duration without modifying its anchor.</summary>
     public static DateTimeOffset EffectiveBoundary(DateTimeOffset anchor, int sequence, TimeSpan pausedDuration)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pausedDuration.Ticks);

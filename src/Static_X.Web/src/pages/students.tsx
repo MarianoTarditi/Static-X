@@ -32,25 +32,25 @@ export default function StudentsPage() {
     <section className="page-content" aria-labelledby="students-title">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">PEOPLE / DIRECTORY</p>
-          <h1 id="students-title">Students<span className="heading-dot">.</span></h1>
-          <p className="page-description">The people behind the progress. Your gym’s student directory.</p>
+          <p className="eyebrow">PERSONAS / DIRECTORIO</p>
+          <h1 id="students-title">Alumnos<span className="heading-dot">.</span></h1>
+          <p className="page-description">Las personas detrás del progreso. El directorio de alumnos de su gimnasio.</p>
         </div>
-        <span className="readonly-label">READ-ONLY ACCESS</span>
+        <span className="readonly-label">ACCESO DE SOLO LECTURA</span>
       </div>
       <div className="directory-panel">
         <div className="directory-toolbar">
           <form className="search-form" onSubmit={search}>
-            <label className="sr-only" htmlFor="search">Search students</label>
+            <label className="sr-only" htmlFor="search">Buscar alumnos</label>
             <Input
               id="search" value={draft} maxLength={320} type="search"
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="Search by name or email"
+              placeholder="Buscar por nombre o correo electrónico"
             />
-            <Button variant="outline" type="submit">Search</Button>
+            <Button variant="outline" type="submit">Buscar</Button>
           </form>
           <div className="state-filter">
-            <label htmlFor="student-state">Student state</label>
+            <label htmlFor="student-state">Estado del alumno</label>
             <select
               id="student-state" value={filters.state}
               onChange={(event) => {
@@ -58,37 +58,37 @@ export default function StudentsPage() {
                 setFilters((previous) => ({ ...previous, state: value, page: 1 }));
               }}
             >
-              <option value="">All states</option>
-              <option value="true">Active</option>
-              <option value="false">Inactive</option>
+              <option value="">Todos los estados</option>
+              <option value="true">Activo</option>
+              <option value="false">Inactivo</option>
             </select>
           </div>
         </div>
         <div className="directory-summary">
-          <span>{filters.search ? `Results for “${filters.search}”` : 'Student directory'}</span>
-          <span>{query.isFetching ? 'Updating…' : data && !query.isError
-            ? `${data.totalCount} ${data.totalCount === 1 ? 'student' : 'students'}` : '—'}</span>
+          <span>{filters.search ? `Resultados para “${filters.search}”` : 'Directorio de alumnos'}</span>
+          <span>{query.isFetching ? 'Actualizando…' : data && !query.isError
+            ? `${new Intl.NumberFormat('es-AR').format(data.totalCount)} ${data.totalCount === 1 ? 'alumno' : 'alumnos'}` : '—'}</span>
         </div>
         {query.isPending ? (
-          <Loading>Loading students…</Loading>
+          <Loading>Cargando alumnos…</Loading>
         ) : query.isError ? (
           <ErrorNotice
-            message={safeError(query.error, 'Unable to load students. Check your connection and try again.')}
+            message={safeError(query.error, 'No se pudieron cargar los alumnos. Revise su conexión e intente nuevamente.')}
             retry={() => { void query.refetch(); }}
           />
         ) : data && data.items.length === 0 ? (
           <div className="empty-state">
             <span aria-hidden="true">↗</span>
-            <h2>No students found</h2>
+            <h2>No se encontraron alumnos</h2>
             <p>{filters.search || filters.state
-              ? 'Try a different search or student state.'
-              : 'Students registered with your gym will appear here.'}</p>
+              ? 'Pruebe con otra búsqueda o estado del alumno.'
+              : 'Los alumnos registrados en su gimnasio aparecerán aquí.'}</p>
           </div>
         ) : data ? (
-          <div className="table-scroll" role="region" aria-label="Student results" tabIndex={0}>
+          <div className="table-scroll" role="region" aria-label="Resultados de alumnos" tabIndex={0}>
             <table>
-              <caption className="sr-only">Students in your gym</caption>
-              <thead><tr><th scope="col">Student</th><th scope="col">Email</th><th scope="col">State</th></tr></thead>
+              <caption className="sr-only">Alumnos de su gimnasio</caption>
+              <thead><tr><th scope="col">Alumno</th><th scope="col">Correo electrónico</th><th scope="col">Estado</th></tr></thead>
               <tbody>
                 {data.items.map((student) => (
                   <tr key={student.id}>
@@ -101,7 +101,7 @@ export default function StudentsPage() {
                     <td>{student.email}</td>
                     <td>
                       <span className={`state-badge ${student.activo ? 'is-active' : ''}`}>
-                        <span aria-hidden="true" />{student.activo ? 'Active' : 'Inactive'}
+                        <span aria-hidden="true" />{student.activo ? 'Activo' : 'Inactivo'}
                       </span>
                     </td>
                   </tr>
@@ -111,22 +111,22 @@ export default function StudentsPage() {
           </div>
         ) : null}
         <div className="pagination">
-          <p aria-live="polite">{data && !query.isError ? `Page ${data.page} of ${totalPages}` : `Page ${filters.page}`}</p>
+          <p aria-live="polite">{data && !query.isError ? `Página ${new Intl.NumberFormat('es-AR').format(data.page)} de ${new Intl.NumberFormat('es-AR').format(totalPages)}` : `Página ${new Intl.NumberFormat('es-AR').format(filters.page)}`}</p>
           <div>
             <Button
-              variant="outline" aria-label="Previous page"
+              variant="outline" aria-label="Página anterior"
               disabled={query.isFetching || filters.page <= 1}
               onClick={() => setFilters((previous) => ({ ...previous, page: previous.page - 1 }))}
-            >←<span>Previous</span></Button>
+            >←<span>Anterior</span></Button>
             <Button
-              variant="outline" aria-label="Next page"
+              variant="outline" aria-label="Página siguiente"
               disabled={query.isFetching || query.isError || !data || filters.page >= totalPages}
               onClick={() => setFilters((previous) => ({ ...previous, page: previous.page + 1 }))}
-            ><span>Next</span>→</Button>
+            ><span>Siguiente</span>→</Button>
           </div>
         </div>
       </div>
-      <p className="directory-footnote">Only students in your current gym are shown. Account access and student state are managed separately.</p>
+      <p className="directory-footnote">Solo se muestran alumnos de su gimnasio actual. El acceso a la cuenta y el estado del alumno se administran por separado.</p>
     </section>
   );
 }

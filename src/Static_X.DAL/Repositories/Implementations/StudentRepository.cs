@@ -8,18 +8,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Persiste alumnos y consulta sus datos con filtros por gimnasio.</summary>
+/// <summary>Persists students and queries their data within a gym.</summary>
 public sealed class StudentRepository : IStudentRepository
 {
     private readonly StaticXDbContext context;
 
-    /// <summary>Recibe el contexto que persiste y consulta los alumnos.</summary>
+    /// <summary>Receives the context used to persist and query students.</summary>
     public StudentRepository(StaticXDbContext context)
     {
         this.context = context;
     }
 
-    /// <summary>Agrega el alumno al contexto, guarda los cambios y devuelve la entidad persistida.</summary>
+    /// <summary>Adds the student to the context, saves changes and returns the persisted entity.</summary>
     public async Task<Student> AddAsync(Student student, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -37,16 +37,16 @@ public sealed class StudentRepository : IStudentRepository
         return student;
     }
 
-    /// <summary>Actualiza únicamente los campos de ficha de un alumno localizado por gimnasio e identificador.</summary>
-    public async Task<Student?> UpdateAsync(int gimnasioId, int studentId, string nombre, string apellido, string email,
+    /// <summary>Updates only record fields for a student located by gym and identifier.</summary>
+    public async Task<Student?> UpdateAsync(int gymId, int studentId, string firstName, string lastName, string email,
         CancellationToken cancellationToken)
     {
         var student = await context.Alumnos.SingleOrDefaultAsync(
-            s => s.GymId == gimnasioId && s.Id == studentId, cancellationToken);
+            s => s.GymId == gymId && s.Id == studentId, cancellationToken);
         if (student is null) return null;
 
-        student.FirstName = nombre;
-        student.LastName = apellido;
+        student.FirstName = firstName;
+        student.LastName = lastName;
         student.Email = email;
         // Issue a write even for identical fields so a deletion after retrieval is not reported as success.
         context.Entry(student).Property(s => s.FirstName).IsModified = true;
@@ -64,7 +64,7 @@ public sealed class StudentRepository : IStudentRepository
         return student;
     }
 
-    /// <summary>Reconoce únicamente la violación del índice único de correo por gimnasio en los proveedores admitidos.</summary>
+    /// <summary>Recognizes only the per-gym unique email index violation in supported providers.</summary>
     private static bool IsStudentEmailDuplicate(DbUpdateException exception)
     {
         // Require both the provider error code and the exact affected index/columns;
@@ -78,7 +78,7 @@ public sealed class StudentRepository : IStudentRepository
         };
     }
 
-    /// <summary>Comprueba el código SQL Server y los primeros identificadores citados del objeto y del índice afectados.</summary>
+    /// <summary>Checks the SQL Server code and the first quoted identifiers of the affected object and index.</summary>
     private static bool IsSqlStudentEmailDuplicate(SqlError error)
     {
         // SQL Server localizes the surrounding text, but quotes the object and index
@@ -88,16 +88,16 @@ public sealed class StudentRepository : IStudentRepository
             quoted[1] == "dbo.Alumnos" && quoted[3] == "IX_Alumnos_GimnasioId_Email";
     }
 
-    /// <summary>Busca sin seguimiento un alumno por su identificador y el gimnasio al que pertenece.</summary>
-    public Task<Student?> FindAsync(int gimnasioId, int studentId, CancellationToken cancellationToken) =>
+    /// <summary>Finds an untracked student by identifier and owning gym.</summary>
+    public Task<Student?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken) =>
         context.Alumnos.AsNoTracking()
-            .SingleOrDefaultAsync(s => s.GymId == gimnasioId && s.Id == studentId, cancellationToken);
+            .SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
 
-    /// <summary>Cuenta las coincidencias del gimnasio y obtiene una página ordenada sin seguimiento mediante consultas secuenciales.</summary>
-    public async Task<StudentPage> ListAsync(int gimnasioId, bool? activo, string? search, int offset, int pageSize, CancellationToken cancellationToken)
+    /// <summary>Counts gym matches and retrieves an ordered untracked page using sequential queries.</summary>
+    public async Task<StudentPage> ListAsync(int gymId, bool? active, string? search, int offset, int pageSize, CancellationToken cancellationToken)
     {
-        var query = context.Alumnos.Where(s => s.GymId == gimnasioId);
-        if (activo.HasValue) query = query.Where(s => s.IsActive == activo.Value);
+        var query = context.Alumnos.Where(s => s.GymId == gymId);
+        if (active.HasValue) query = query.Where(s => s.IsActive == active.Value);
         if (search is not null)
             query = query.Where(s => s.FirstName.ToUpper().Contains(search) ||
                 s.LastName.ToUpper().Contains(search) || s.Email.ToUpper().Contains(search));
@@ -106,11 +106,11 @@ public sealed class StudentRepository : IStudentRepository
         return new StudentPage(items, totalCount);
     }
 
-    /// <summary>Sincroniza ficha y suspensión de la membresía Student explícita sin cambiar credenciales personales.</summary>
-    public async Task<Student?> SetActiveAsync(int gimnasioId, int studentId, bool active, CancellationToken cancellationToken)
+    /// <summary>Synchronizes the student record and explicit Student membership suspension without changing person credentials.</summary>
+    public async Task<Student?> SetActiveAsync(int gymId, int studentId, bool active, CancellationToken cancellationToken)
     {
         var student = await context.Alumnos.SingleOrDefaultAsync(
-            s => s.GymId == gimnasioId && s.Id == studentId, cancellationToken);
+            s => s.GymId == gymId && s.Id == studentId, cancellationToken);
         if (student is null) return null;
         // Preserve the historical unlinked save/refresh and post-save cancellation contract.
         // AccountId is a concurrency token: an invitation that binds after this read makes this write fail closed.
@@ -118,14 +118,14 @@ public sealed class StudentRepository : IStudentRepository
             return await SaveStateAsync(student, active, cancellationToken);
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await TenantAccountLock.AcquireAsync(context, gimnasioId, cancellationToken);
+        await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
         await context.Entry(student).ReloadAsync(cancellationToken);
-        if (context.Entry(student).State == EntityState.Detached || student.GymId != gimnasioId)
+        if (context.Entry(student).State == EntityState.Detached || student.GymId != gymId)
             throw new DbUpdateConcurrencyException("The student is no longer available in the requested gym.");
         if (student.AccountId is not null)
         {
             var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == student.AccountId &&
-                m.GymId == gimnasioId && m.Role == AccountRole.Student, cancellationToken);
+                m.GymId == gymId && m.Role == AccountRole.Student, cancellationToken);
             if (membership is null || membership.IsEnabled != (membership.IsAccepted && !membership.IsBlocked && !membership.StudentAccessSuspended))
                 throw new InvalidOperationException("The explicit student membership is missing or inconsistent.");
             if (membership.StudentAccessSuspended != !active)
@@ -140,7 +140,7 @@ public sealed class StudentRepository : IStudentRepository
         return persisted;
     }
 
-    /// <summary>Guarda únicamente el estado de la ficha y actualiza su lectura, comprobando el vínculo original frente a cambios concurrentes.</summary>
+    /// <summary>Saves only record state and refreshes its data while checking the original link against concurrent changes.</summary>
     private async Task<Student> SaveStateAsync(Student student, bool active, CancellationToken cancellationToken)
     {
         student.IsActive = active;

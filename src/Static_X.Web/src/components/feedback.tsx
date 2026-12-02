@@ -5,5 +5,5 @@ export function Loading({ children }: { children: string }) {
 }
 
 export function ErrorNotice({ message, retry }: { message: string; retry?: () => void }) {
-  return <div className="error-notice"><p role="alert">{message}</p>{retry ? <Button variant="outline" onClick={retry}>Retry</Button> : null}</div>;
+  return <div className="error-notice"><p role="alert">{message}</p>{retry ? <Button variant="outline" onClick={retry}>Reintentar</Button> : null}</div>;
 }

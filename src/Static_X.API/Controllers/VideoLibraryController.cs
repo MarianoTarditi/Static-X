@@ -34,7 +34,7 @@ public sealed class VideoLibraryController : ControllerBase
     public Task<IActionResult> Upload([FromForm] CreateVideoRequest metadata, IFormFile file, CancellationToken cancellationToken) =>
         ExecuteAsync(async (gym, role, actor) =>
         {
-            if (file.Length > 100000000) return Problem(statusCode: 413, title: "Video exceeds 100 MB.");
+            if (file.Length > 100000000) return Problem(statusCode: 413, title: "El video supera los 100 MB.");
             if (Request.Form.Files.Count != 1) throw new ArgumentException();
             await using var stream = file.OpenReadStream();
             await VideoFileValidator.ValidateAsync(stream, file.Length, cancellationToken);
@@ -52,7 +52,7 @@ public sealed class VideoLibraryController : ControllerBase
     public Task<IActionResult> Replace(Guid videoId, [FromQuery] Guid expectedRevision, IFormFile file, CancellationToken cancellationToken) =>
         ExecuteAsync(async (gym, role, actor) =>
         {
-            if (file.Length > 100000000) return Problem(statusCode: 413, title: "Video exceeds 100 MB.");
+            if (file.Length > 100000000) return Problem(statusCode: 413, title: "El video supera los 100 MB.");
             if (Request.Form.Files.Count != 1) throw new ArgumentException();
             await using var stream = file.OpenReadStream();
             await VideoFileValidator.ValidateAsync(stream, file.Length, cancellationToken);
@@ -116,12 +116,12 @@ public sealed class VideoLibraryController : ControllerBase
         try { return await operation(gym.Value, role, User.FindFirstValue(ClaimTypes.NameIdentifier)!); }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Invalid video request or MP4 file."); }
-        catch (InvalidOperationException) { return Problem(statusCode: 409, title: "Video revision or upload state conflict."); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "La solicitud de video o el archivo MP4 no son válidos."); }
+        catch (InvalidOperationException) { return Problem(statusCode: 409, title: "La revisión del video o el estado de la carga entran en conflicto."); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError("Video operation failed.");
-            return Problem(statusCode: 500, title: "Video operation failed.");
+            return Problem(statusCode: 500, title: "No se pudo realizar la operación de video.");
         }
     }
 
@@ -143,11 +143,11 @@ public sealed class VideoLibraryController : ControllerBase
             return Ok(await videos.ListAsync(gym.Value, role, request, cancellationToken));
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Invalid video catalog query."); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "La consulta del catálogo de videos no es válida."); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError("Video catalog query failed.");
-            return Problem(statusCode: 500, title: "Video catalog query failed.");
+            return Problem(statusCode: 500, title: "No se pudo consultar el catálogo de videos.");
         }
     }
 }

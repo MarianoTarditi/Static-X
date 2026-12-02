@@ -22,6 +22,34 @@ namespace Static_X.Tests;
 
 public sealed class ActivationPageTests
 {
+    [Theory]
+    [InlineData("{\"email\":\"\",\"password\":\"\"}", "Email")]
+    [InlineData("{\"email\":\"a@example.test\",\"password\":\"example\",\"gymId\":0}", "GymId")]
+    [InlineData("{\"email\":\"private-invalid-email\",\"password\":\"example\"}", "Email")]
+    [InlineData("{", "$")]
+    [InlineData("{\"email\":\"a@example.test\",\"password\":\"example\",\"gymId\":\"private-invalid-type\"}", "$.gymId")]
+    public async Task ModelErrors_ReturnSafeSpanishWithoutChangingStatusOrFieldKeys(string json, string field)
+    {
+        await using var app = new TestHost(Environments.Development);
+        using var client = app.Client();
+        var csrf = await client.GetFromJsonAsync<JsonElement>(Csrf);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/login")
+        { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(400, body.GetProperty("status").GetInt32());
+        Assert.Equal("La solicitud contiene datos no válidos.", body.GetProperty("title").GetString());
+        var errors = body.GetProperty("errors");
+        Assert.True(errors.TryGetProperty(field, out _));
+        Assert.All(errors.EnumerateObject(), error => Assert.All(error.Value.EnumerateArray(),
+            message => Assert.Equal("El valor proporcionado no es válido.", message.GetString())));
+        Assert.DoesNotContain("private-invalid", body.ToString());
+        Assert.Equal(0, app.Activations.Calls);
+    }
+
     private const string Page = "/activate";
     private const string Script = "/activate/activation.js";
     private const string Styles = "/activate/activation.css";
@@ -61,6 +89,9 @@ public sealed class ActivationPageTests
         Assert.Contains("<label for=\"new-password\">", body);
         Assert.Contains("<input id=\"new-password\" type=\"password\" autocomplete=\"new-password\" required>", body);
         Assert.Contains("role=\"status\"", body);
+        Assert.Contains("<html lang=\"es\">", body);
+        Assert.Contains("Activar su cuenta", body);
+        Assert.Contains("Nueva contraseña", body);
     }
 
     [Theory]
@@ -136,6 +167,8 @@ public sealed class ActivationPageTests
         using var invalid = await SubmitAsync(client, requestToken, new string('B', 64));
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.True(invalid.Headers.CacheControl?.NoStore);
+        Assert.Equal("La solicitud de activación no es válida.",
+            (await invalid.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
 
         using var activated = await SubmitAsync(client, requestToken, SampleToken);
         Assert.Equal(HttpStatusCode.OK, activated.StatusCode);

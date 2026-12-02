@@ -90,7 +90,7 @@ public sealed class DtoContractTests
             (new TrainerListResponse(new[] { new TrainerResponse("opaque", "trainer@example.invalid", true, false) }, 2, 1, 3),
                 "{\"items\":[{\"accountId\":\"opaque\",\"email\":\"trainer@example.invalid\",\"isEnabled\":true,\"emailConfirmed\":false}],\"page\":2,\"pageSize\":1,\"totalCount\":3}"),
             (new ForgotPasswordRequest { Email = "member@example.invalid", GymId = null }, "{\"email\":\"member@example.invalid\",\"gymId\":null}"),
-            (new ForgotPasswordResponse(), "{\"message\":\"If an eligible account exists, password reset instructions will be sent.\"}"),
+            (new ForgotPasswordResponse(), "{\"message\":\"Si existe una cuenta que cumple los requisitos, se enviar\\u00E1n instrucciones para restablecer la contrase\\u00F1a.\"}"),
             (new ResetPasswordRequest { Token = "opaque", NewPassword = " unchanged " }, "{\"token\":\"opaque\",\"newPassword\":\" unchanged \"}"),
             (new ChangePasswordRequest { CurrentPassword = " current ", NewPassword = " replacement " },
                 "{\"currentPassword\":\" current \",\"newPassword\":\" replacement \"}"),

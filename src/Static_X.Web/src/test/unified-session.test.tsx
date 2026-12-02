@@ -27,15 +27,15 @@ describe('unified identity contract', () => {
       if (url.endsWith('/login')) return json(count === 'one' ? { ...selected, role: 3 } : person);
       return json(count === 'zero' ? [] : count === 'one' ? [memberships[0]] : memberships);
     });
-    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: person.email } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    if (count === 'zero') expect(await screen.findByText('No available gym memberships.')).toBeVisible();
-    if (count === 'one') expect(await screen.findByRole('heading', { name: 'Your account' })).toBeVisible();
+    fireEvent.change(await screen.findByLabelText('Correo electrónico'), { target: { value: person.email } });
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    if (count === 'zero') expect(await screen.findByText('No hay membresías de gimnasio disponibles.')).toBeVisible();
+    if (count === 'one') expect(await screen.findByRole('heading', { name: 'Su cuenta' })).toBeVisible();
     if (count === 'many') {
-      expect(await screen.findByRole('heading', { name: 'Choose your gym' })).toBeVisible();
-      expect(await screen.findByRole('option', { name: 'North Studio — Trainer' })).toBeInTheDocument();
-      expect(screen.getByRole('option', { name: 'South Studio — Student' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Elija su gimnasio' })).toBeVisible();
+      expect(await screen.findByRole('option', { name: 'North Studio — Entrenador' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'South Studio — Alumno' })).toBeInTheDocument();
     }
     expect(fetcher.mock.calls.some(([url]) => url.endsWith('/select'))).toBe(false);
   });
@@ -47,15 +47,15 @@ describe('unified identity contract', () => {
       if (url.endsWith('/select')) return new Promise((done) => { resolve = done; });
       return json(memberships);
     });
-    fireEvent.change(await screen.findByLabelText('Gym workspace'), { target: { value: '7' } });
+    fireEvent.change(await screen.findByLabelText('Espacio del gimnasio'), { target: { value: '7' } });
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.endsWith('/select'))).toBe(true));
-    expect(screen.getByRole('status')).toHaveTextContent('Updating your session');
+    expect(screen.getByRole('status')).toHaveTextContent('Actualizando su sesión');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     await act(async () => { await session.selectMembership(8); await session.logout(); });
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/select'))).toHaveLength(1);
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/logout'))).toHaveLength(0);
     await act(async () => { resolve(json({ ...selected, role: 3 })); });
-    expect(await screen.findByRole('heading', { name: 'Your account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Su cuenta' })).toBeVisible();
   });
   it.each([
     person, { ...person, role: 4, isPlatformAdministrator: true }, selected, { ...selected, role: 3, isPlatformAdministrator: true },
@@ -79,15 +79,15 @@ describe('unified identity contract', () => {
 
   it('shows authenticated zero membership state without a login error or private tenant request', async () => {
     const { fetcher } = mount((url) => url.endsWith('/me') ? json(person) : json([]));
-    expect(await screen.findByText('No available gym memberships.')).toBeVisible();
-    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+    expect(await screen.findByText('No hay membresías de gimnasio disponibles.')).toBeVisible();
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetcher.mock.calls.some(([url]) => url.includes('/students') || url.includes('/gyms'))).toBe(false);
   });
 
   it('uses the backend singleton selection without sending another selection', async () => {
     const { fetcher } = mount((url) => url.endsWith('/me') ? json({ ...selected, role: 3 }) : json([memberships[0]]));
-    expect(await screen.findByRole('heading', { name: 'Your account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Su cuenta' })).toBeVisible();
     expect(await screen.findAllByText('North Studio')).not.toHaveLength(0);
     expect(fetcher.mock.calls.some(([url]) => url.endsWith('/select'))).toBe(false);
   });
@@ -112,7 +112,7 @@ describe('unified identity contract', () => {
     vi.stubGlobal('fetch', fetcher);
     const session = createSession();
     render(<MemoryRouter><App session={session} /></MemoryRouter>);
-    fireEvent.change(await screen.findByLabelText('Gym workspace'), { target: { value: '8' } });
+    fireEvent.change(await screen.findByLabelText('Espacio del gimnasio'), { target: { value: '8' } });
     await waitFor(() => expect(session.getSnapshot()).toMatchObject({ status: 'authenticated', account: { gymId: 8 }, busy: false }));
     await session.privatePost('/test', {});
     const index = sequence.indexOf('/api/account/memberships/select');
@@ -122,8 +122,8 @@ describe('unified identity contract', () => {
 
   it.each([404, 503])('handles suspended or failed selection %s without claiming a new context', async (status) => {
     const { session, fetcher } = mount((url) => url.endsWith('/me') ? json(person) : url.endsWith('/select') ? json({ detail: 'secret' }, status) : json(memberships));
-    fireEvent.change(await screen.findByLabelText('Gym workspace'), { target: { value: '7' } });
-    expect(await screen.findByRole('alert')).toHaveTextContent(status === 404 ? 'This gym is unavailable' : 'Gym selection could not be confirmed');
+    fireEvent.change(await screen.findByLabelText('Espacio del gimnasio'), { target: { value: '7' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(status === 404 ? 'Este gimnasio no está disponible' : 'No se pudo confirmar la selección del gimnasio');
     expect(screen.queryByText('secret')).not.toBeInTheDocument();
     expect(session.getSnapshot()).toMatchObject(status === 404 ? { status: 'authenticated', account: { gymId: null } } : { status: 'error' });
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/select'))).toHaveLength(1);
@@ -136,10 +136,10 @@ describe('unified identity contract', () => {
       if (url.endsWith('/select')) { changed = true; throw new TypeError('lost response'); }
       return json(memberships);
     });
-    fireEvent.change(await screen.findByLabelText('Gym workspace'), { target: { value: '7' } });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Gym selection could not be confirmed');
-    expect(screen.queryByLabelText('Gym workspace')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.change(await screen.findByLabelText('Espacio del gimnasio'), { target: { value: '7' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar la selección del gimnasio');
+    expect(screen.queryByLabelText('Espacio del gimnasio')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     await waitFor(() => expect(session.getSnapshot()).toMatchObject({ status: 'authenticated', account: { gymId: 7 }, busy: false }));
   });
 
@@ -154,7 +154,7 @@ describe('unified identity contract', () => {
       if (url.endsWith('/slow-write')) { signals.push(init.signal!); return new Promise((done) => { resolveWrite = done; }); }
       return json(memberships);
     });
-    await screen.findByLabelText('Gym workspace');
+    await screen.findByLabelText('Espacio del gimnasio');
     const read = session.privateGet('/slow-read', new AbortController().signal).catch((e: unknown) => e);
     const write = session.privatePost('/slow-write', {}).catch((e: unknown) => e);
     session.queryClient.setQueryData(['old-private'], 'private');
@@ -175,7 +175,7 @@ describe('unified identity contract', () => {
       if (url.endsWith('/late-cache')) return new Promise((done) => { resolve = done; });
       return json(memberships);
     });
-    await screen.findByLabelText('Gym workspace');
+    await screen.findByLabelText('Espacio del gimnasio');
     const result = session.queryClient.fetchQuery({ queryKey: ['old-gym'], queryFn: ({ signal }) => session.privateGet('/late-cache', signal) }).catch((error: unknown) => error);
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.endsWith('/late-cache'))).toBe(true));
     await act(async () => { await session.selectMembership(7); });
@@ -187,8 +187,8 @@ describe('unified identity contract', () => {
 
   it('blocks direct platform URLs for an ordinary selected Student', async () => {
     const { fetcher } = mount((url) => url.endsWith('/me') ? json({ ...selected, role: 3 }) : json(memberships), '/gyms');
-    await screen.findByRole('heading', { name: 'Your account' });
-    expect(screen.queryByRole('link', { name: 'Gyms' })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Su cuenta' });
+    expect(screen.queryByRole('link', { name: 'Gimnasios' })).not.toBeInTheDocument();
     expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/gyms'))).toBe(false);
   });
 
@@ -199,7 +199,7 @@ describe('unified identity contract', () => {
       if (url.endsWith('/slow-operation')) return new Promise((done) => { resolve = done; });
       return json(memberships);
     });
-    await screen.findByLabelText('Gym workspace');
+    await screen.findByLabelText('Espacio del gimnasio');
     const first = session.privatePost('/slow-operation', {});
     await expect(session.privatePost('/slow-operation', {})).rejects.toThrow('already in flight');
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/slow-operation'))).toHaveLength(1);

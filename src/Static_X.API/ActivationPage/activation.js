@@ -7,14 +7,14 @@
         const fields = document.getElementById('activation-fields');
         const password = document.getElementById('new-password');
         const status = document.getElementById('activation-status');
-        const reopen = 'Open the activation link from your invitation email.';
+        const reopen = 'Abra el enlace de activación del correo de invitación.';
 
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
             if (!token || fields.disabled || !password.value) return;
 
             fields.disabled = true;
-            status.textContent = 'Activating your account…';
+            status.textContent = 'Activando su cuenta…';
             const body = JSON.stringify({ token, password: password.value });
             password.value = '';
             const options = { mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
@@ -35,14 +35,14 @@
                 if (response.status === 200) {
                     token = '';
                     form.hidden = true;
-                    status.textContent = 'Account activated. You can now sign in separately.';
+                    status.textContent = 'Cuenta activada. Ya puede iniciar sesión por separado.';
                 } else if (token) {
                     status.textContent = response.status === 400
-                        ? 'Activation was not accepted. Try a different password, or request a new invitation if this link has expired or was already used.'
-                        : 'Could not complete activation. Please try again.';
+                        ? 'No se aceptó la activación. Pruebe con otra contraseña o solicite una nueva invitación si el enlace venció o ya fue utilizado.'
+                        : 'No se pudo completar la activación. Intente nuevamente.';
                 }
             } catch {
-                if (token) status.textContent = 'Could not complete activation. Please try again.';
+                if (token) status.textContent = 'No se pudo completar la activación. Intente nuevamente.';
             } finally {
                 if (token) {
                     fields.disabled = false;
@@ -59,7 +59,7 @@
         });
 
         fields.disabled = !token;
-        status.textContent = token ? 'Enter your new password to activate your account.' : reopen;
+        status.textContent = token ? 'Ingrese su nueva contraseña para activar su cuenta.' : reopen;
     }, { once: true });
 
     function readInvitation() {

@@ -50,7 +50,7 @@ public sealed class AccountInvitationsController : ControllerBase
     {
         if (!TryGym(out var gymId) || !Enum.TryParse<AccountRole>(User.FindFirstValue(ClaimTypes.Role), out var actor)) return Forbid();
         return await activations.ResendInvitationAsync(gymId, actor, role, accountId, cancellationToken)
-            ? NoContent() : NotFound(new ProblemDetails { Status = 404, Title = "Invitation target not found." });
+            ? NoContent() : NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el destinatario de la invitación." });
     }
 
     /// <summary>Revokes pending links without removing the account or linked student.</summary>
@@ -66,7 +66,7 @@ public sealed class AccountInvitationsController : ControllerBase
     {
         if (!TryGym(out var gymId) || !Enum.TryParse<AccountRole>(User.FindFirstValue(ClaimTypes.Role), out var actor)) return Forbid();
         return await activations.CancelInvitationAsync(gymId, actor, role, accountId, cancellationToken)
-            ? NoContent() : NotFound(new ProblemDetails { Status = 404, Title = "Invitation target not found." });
+            ? NoContent() : NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el destinatario de la invitación." });
     }
 
     private bool TryGym(out int gymId)
@@ -91,13 +91,13 @@ public sealed class AccountInvitationsController : ControllerBase
         {
             var result = await activations.InviteAsync(gymId, actorRole, request, cancellationToken);
             return result is null
-                ? NotFound(new ProblemDetails { Status = 404, Title = "Invitation target not found." })
+                ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el destinatario de la invitación." })
                 : Ok(result);
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Invalid invitation request."); }
-        catch (BLL.Exceptions.ProvisioningConflictException) { return Problem(statusCode: 409, title: "Invitation conflicts with existing state."); }
-        catch (BLL.Exceptions.InvitationCooldownException) { return Problem(statusCode: 409, title: "Invitation resend is available one hour after last queueing."); }
-        catch (InvalidOperationException) { return Problem(statusCode: 503, title: "Invitation service unavailable."); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "La solicitud de invitación no es válida."); }
+        catch (BLL.Exceptions.ProvisioningConflictException) { return Problem(statusCode: 409, title: "La invitación entra en conflicto con el estado actual."); }
+        catch (BLL.Exceptions.InvitationCooldownException) { return Problem(statusCode: 409, title: "Puede reenviar la invitación una hora después de la última solicitud de envío."); }
+        catch (InvalidOperationException) { return Problem(statusCode: 503, title: "El servicio de invitaciones no está disponible."); }
     }
 }

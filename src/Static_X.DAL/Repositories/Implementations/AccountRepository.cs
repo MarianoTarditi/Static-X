@@ -11,10 +11,10 @@ using System.Security.Claims;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Persiste cuentas, autenticación, recuperación y acceso de entrenadores con aislamiento de gimnasio.</summary>
+/// <summary>Persists accounts, authentication, recovery and trainer access with gym isolation.</summary>
 public sealed class AccountRepository : IAccountRepository
 {
-    /// <summary>Consulta solo membresías aceptadas y habilitadas de una persona confirmada con gimnasios operativos.</summary>
+    /// <summary>Queries only accepted and enabled memberships of a confirmed person in operational gyms.</summary>
     public async Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken)
     {
         return await (from m in context.GymMemberships.AsNoTracking()
@@ -25,7 +25,7 @@ public sealed class AccountRepository : IAccountRepository
                       select new MembershipOption(g.Id, g.Name, m.Role)).ToArrayAsync(cancellationToken);
     }
 
-    /// <summary>Revalida persona, sello original y membresía bajo el mutex antes de emitir el contexto seleccionado.</summary>
+    /// <summary>Revalidates the person, original stamp and membership under the mutex before issuing the selected context.</summary>
     public async Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -39,7 +39,7 @@ public sealed class AccountRepository : IAccountRepository
         return session;
     }
 
-    /// <summary>Emite solo autoridad personal, plataforma persistida y el contexto de membresía previamente revalidado.</summary>
+    /// <summary>Issues only person authority, persisted platform authority and the previously revalidated membership context.</summary>
     private Task IssueSessionAsync(IdentityAccount user, Account session)
     {
         var claims = new List<Claim>();
@@ -57,7 +57,7 @@ public sealed class AccountRepository : IAccountRepository
     private readonly SignInManager<IdentityAccount> signIn;
     private readonly IDataProtectionProvider protection;
 
-    /// <summary>Recibe el contexto compartido, los administradores de Identity y la protección persistente de secretos.</summary>
+    /// <summary>Receives the shared context, Identity managers and persistent secret protection.</summary>
     public AccountRepository(StaticXDbContext context, UserManager<IdentityAccount> users,
         SignInManager<IdentityAccount> signIn, IDataProtectionProvider protection)
     {
@@ -67,7 +67,7 @@ public sealed class AccountRepository : IAccountRepository
         this.protection = protection;
     }
 
-    /// <summary>Consulta una página ordenada de todos los entrenadores del gimnasio mediante una proyección sin credenciales ni seguimiento.</summary>
+    /// <summary>Queries an ordered page of all gym trainers through an untracked projection without credentials.</summary>
     public async Task<DAL.Repositories.Models.TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize,
         CancellationToken cancellationToken)
     {
@@ -84,7 +84,7 @@ public sealed class AccountRepository : IAccountRepository
         return new DAL.Repositories.Models.TrainerAccountPage(items, count);
     }
 
-    /// <summary>Bloquea o rehabilita solo la membresía Trainer con revisión independiente sin alterar credenciales personales.</summary>
+    /// <summary>Blocks or restores only the Trainer membership with an independent revision without changing person credentials.</summary>
     public async Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
@@ -109,7 +109,7 @@ public sealed class AccountRepository : IAccountRepository
         return true;
     }
 
-    /// <summary>Crea credenciales y su membresía explícita en una transacción serializada por el gimnasio.</summary>
+    /// <summary>Creates credentials and their explicit membership in a gym-serialized transaction.</summary>
     public async Task<Account> CreateAsync(int gymId, string email, string password, AccountRole role,
         CancellationToken cancellationToken)
     {
@@ -140,7 +140,7 @@ public sealed class AccountRepository : IAccountRepository
         return new Account(user.Id, membership.GymId, user.Email!, membership.Role);
     }
 
-    /// <summary>Normaliza el correo global y proyecta solo el rol de la membresía explícita del gimnasio solicitado.</summary>
+    /// <summary>Normalizes global email and projects only the explicit membership role for the requested gym.</summary>
     public async Task<Account?> FindByEmailAsync(int gymId, string email, CancellationToken cancellationToken)
     {
         var normalized = users.NormalizeEmail(email);
@@ -152,7 +152,7 @@ public sealed class AccountRepository : IAccountRepository
         return user;
     }
 
-    /// <summary>Proyecta la persona confirmada y únicamente la membresía propia vigente del contexto solicitado.</summary>
+    /// <summary>Projects the confirmed person and only the eligible owned membership for the requested context.</summary>
     public async Task<Account?> FindByIdAsync(int? gymId, string accountId, CancellationToken cancellationToken)
     {
         var user = await context.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == accountId && u.EmailConfirmed && u.IsEnabled, cancellationToken);
@@ -165,7 +165,7 @@ public sealed class AccountRepository : IAccountRepository
         { IsPlatformAdministrator = user.IsPlatformAdministrator, MembershipRevision = membership.Revision };
     }
 
-    /// <summary>Autentica credenciales globales y selecciona una única membresía disponible o conserva el contexto personal.</summary>
+    /// <summary>Authenticates global credentials and selects a single available membership or preserves person-only context.</summary>
     public async Task<Account?> SignInAsync(int? gymId, string email, string password,
         CancellationToken cancellationToken)
     {
@@ -181,7 +181,7 @@ public sealed class AccountRepository : IAccountRepository
         return session;
     }
 
-    /// <summary>Cambia la contraseña de la persona confirmada y rota su sello global mediante Identity sin alterar membresías.</summary>
+    /// <summary>Changes the confirmed person's password and rotates their global stamp through Identity without changing memberships.</summary>
     public async Task<bool> ChangePasswordAsync(string accountId, string currentPassword, string newPassword,
         CancellationToken cancellationToken)
     {
@@ -198,7 +198,7 @@ public sealed class AccountRepository : IAccountRepository
         return (await users.ChangePasswordAsync(user, currentPassword, newPassword)).Succeeded;
     }
 
-    /// <summary>Resuelve una persona por correo global no ambiguo y encola su recuperación sin seleccionar gimnasio.</summary>
+    /// <summary>Resolves a person by unambiguous global email and queues recovery without selecting a gym.</summary>
     public async Task EnqueueAsync(string email, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // Resolve token infrastructure before lookup for eligible and ineligible requests alike.
@@ -245,7 +245,7 @@ public sealed class AccountRepository : IAccountRepository
         await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>Consume una solicitud vigente y guarda contraseña y sello de Identity en la misma transacción.</summary>
+    /// <summary>Consumes a current request and saves the Identity password and stamp in the same transaction.</summary>
     public async Task<string?> ResetAsync(string token, string password, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (token.Length > 8192 || string.IsNullOrWhiteSpace(password)) return null;
@@ -286,7 +286,7 @@ public sealed class AccountRepository : IAccountRepository
         }
     }
 
-    /// <summary>Borra un lote acotado de secretos terminados o vinculados a cuentas ya no vigentes sin depender del correo.</summary>
+    /// <summary>Deletes a bounded batch of finished secrets or secrets linked to ineligible accounts independently of email.</summary>
     public async Task CleanupAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var utc = now.UtcDateTime;
@@ -305,7 +305,7 @@ public sealed class AccountRepository : IAccountRepository
                     ? o.RevokedAt ?? utc : o.RevokedAt), cancellationToken);
     }
 
-    /// <summary>Reserva un envío vigente con propietario exclusivo sin ejecutar tareas de mantenimiento.</summary>
+    /// <summary>Leases a current delivery with exclusive ownership without performing maintenance.</summary>
     public async Task<PasswordRecoveryDelivery?> LeaseDueAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var utc = now.UtcDateTime;
@@ -335,7 +335,7 @@ public sealed class AccountRepository : IAccountRepository
         return null;
     }
 
-    /// <summary>Persiste la instantánea protegida mediante comparación condicional de contenido y reserva antes del envío.</summary>
+    /// <summary>Persists the protected snapshot through conditional content and lease comparison before delivery.</summary>
     public async Task<bool> FreezeDeliveryAsync(PasswordRecoveryDelivery delivery, string protectedSnapshot, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -348,7 +348,7 @@ public sealed class AccountRepository : IAccountRepository
             .ExecuteUpdateAsync(s => s.SetProperty(o => o.ProtectedPayload, protectedSnapshot), cancellationToken) == 1;
     }
 
-    /// <summary>Verifica la reserva y el sello actual inmediatamente antes de entregar el enlace.</summary>
+    /// <summary>Verifies the lease and current stamp immediately before delivering the link.</summary>
     public async Task<bool> IsCurrentAsync(PasswordRecoveryDelivery delivery, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var utc = now.UtcDateTime;
@@ -362,7 +362,7 @@ public sealed class AccountRepository : IAccountRepository
         return false;
     }
 
-    /// <summary>Confirma la aceptación o programa reintentos sin liberar reservas ajenas ni recuperar secretos borrados.</summary>
+    /// <summary>Confirms acceptance or schedules retries without releasing other leases or restoring deleted secrets.</summary>
     public async Task CompleteAsync(PasswordRecoveryDelivery delivery, DateTimeOffset now, bool accepted, CancellationToken cancellationToken)
     {
         var utc = now.UtcDateTime;
@@ -379,21 +379,21 @@ public sealed class AccountRepository : IAccountRepository
                 .SetProperty(o => o.LeaseExpiresAt, (DateTime?)null), cancellationToken);
     }
 
-    /// <summary>Revoca y borra el secreto solamente cuando la reserva pertenece al intento indicado.</summary>
+    /// <summary>Revokes and deletes the secret only when the lease belongs to the specified attempt.</summary>
     private Task<int> RevokeAsync(Guid id, Guid owner, DateTime utc, CancellationToken cancellationToken) =>
         context.PasswordRecoveryOutbox.Where(o => o.Id == id && o.LeaseOwner == owner)
             .ExecuteUpdateAsync(s => s.SetProperty(o => o.RevokedAt, utc)
                 .SetProperty(o => o.ProtectedPayload, string.Empty).SetProperty(o => o.NextAttemptAt, (DateTime?)null)
                 .SetProperty(o => o.LeaseOwner, (Guid?)null).SetProperty(o => o.LeaseExpiresAt, (DateTime?)null), cancellationToken);
 
-    /// <summary>Exige credenciales personales habilitadas, correo confirmado, contraseña y sello sin depender de membresías.</summary>
+    /// <summary>Requires enabled person credentials, confirmed email, a password and a stamp independently of memberships.</summary>
     private static bool Eligible(IdentityAccount user) => user.IsEnabled && user.EmailConfirmed && !string.IsNullOrEmpty(user.PasswordHash) &&
         !string.IsNullOrEmpty(user.SecurityStamp);
 
-    /// <summary>Comprueba la persona elegible y su sello original sin convertir la instantánea de gimnasio en autoridad.</summary>
+    /// <summary>Checks the eligible person and original stamp without treating the gym snapshot as authority.</summary>
     private static bool Matches(IdentityAccount user, PasswordRecoveryOutbox request) => Eligible(user) &&
         user.Id == request.AccountId && Bind(user.SecurityStamp) == request.StampBinding;
 
-    /// <summary>Vincula la solicitud al sello sin almacenar otra copia en claro.</summary>
+    /// <summary>Binds the request to the stamp without storing another plaintext copy.</summary>
     private static string Bind(string? stamp) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp ?? string.Empty)));
 }

@@ -146,7 +146,7 @@ public sealed partial class AccountHttpTests
         {
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             Assert.Equal(400, body.RootElement.GetProperty("status").GetInt32());
-            Assert.Equal("Invalid password change request.", body.RootElement.GetProperty("title").GetString());
+            Assert.Equal("La solicitud de cambio de contraseña no es válida.", body.RootElement.GetProperty("title").GetString());
             Assert.Equal(new[] { "status", "title" }, body.RootElement.EnumerateObject().Select(p => p.Name).Order());
             Assert.True(response.Headers.CacheControl?.NoStore);
         }

@@ -27,7 +27,7 @@ public sealed class PasswordRecoveryEmailSenderTests
         Assert.Equal(1, handler.Calls);
         Assert.Equal("password-recovery/test-id", handler.Key);
         using var body = JsonDocument.Parse(handler.Body!);
-        Assert.Equal("Reset your Static-X password", body.RootElement.GetProperty("subject").GetString());
+        Assert.Equal("Restablecer su contraseña de Static-X", body.RootElement.GetProperty("subject").GetString());
         Assert.Equal("sender@example.invalid", body.RootElement.GetProperty("from").GetString());
         Assert.Contains(link, body.RootElement.GetProperty("text").GetString());
     }

@@ -8,10 +8,10 @@ using System.Data;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Persiste el alta de gimnasios y administra sus invitaciones de activación mediante transacciones.</summary>
+/// <summary>Persists gym creation and manages activation invitations through transactions.</summary>
 public sealed class ActivationRepository : IActivationRepository
 {
-    /// <summary>Acepta una invitación de la persona autenticada y vincula solo la ficha explícita sin alterar sus credenciales.</summary>
+    /// <summary>Accepts an invitation for the authenticated person and links only the explicit student record without changing credentials.</summary>
     public async Task<Account?> AcceptMembershipAsync(string accountId, string securityStamp, string tokenHash, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -56,20 +56,20 @@ public sealed class ActivationRepository : IActivationRepository
     private readonly StaticXDbContext context;
     private readonly UserManager<IdentityAccount> users;
 
-    /// <summary>Permite únicamente la primera admisión administrativa documentada en un gimnasio todavía pendiente.</summary>
+    /// <summary>Allows only the first documented administrator admission in a gym that is still pending.</summary>
     private IQueryable<Gym> AdmissionGyms(ActivationInvitation invitation) => context.Gimnasios.Where(g => g.Id == invitation.GymId &&
         (g.IsEnabled || invitation.ExpectedRole == AccountRole.GymAdmin &&
             context.Set<GymSubscription>().Any(s => s.GymId == g.Id && s.StartedAtUtc == null) &&
             context.ProvisioningRequests.Any(r => r.GymId == g.Id && r.InitialAdminAccountId == invitation.AccountId)));
 
-    /// <summary>Recibe el contexto transaccional y el administrador de cuentas Identity.</summary>
+    /// <summary>Receives the transactional context and Identity account manager.</summary>
     public ActivationRepository(StaticXDbContext context, UserManager<IdentityAccount> users)
     {
         this.context = context;
         this.users = users;
     }
 
-    /// <summary>Selecciona cuentas pendientes con procedencia documentada y vínculo de ficha explícito cuando corresponde.</summary>
+    /// <summary>Selects pending accounts with documented provenance and an explicit student record link when applicable.</summary>
     private IQueryable<IdentityAccount> PendingTargets(int gymId, AccountRole role, bool requireActive) => context.Users.Where(u =>
         (!requireActive || u.IsEnabled) &&
         (!u.EmailConfirmed && u.PasswordHash == null || u.EmailConfirmed && u.PasswordHash != null &&
@@ -84,14 +84,14 @@ public sealed class ActivationRepository : IActivationRepository
                         context.Alumnos.Any(s => s.Id == r.StudentId && s.GymId == gymId &&
                             (s.AccountId == u.Id || s.AccountId == null && u.EmailConfirmed && u.PasswordHash != null) && (!requireActive || s.IsActive))))));
 
-    /// <summary>Obtiene el historial de emisión con la fecha inmutable del envío, sin depender de su entrega ni de su vigencia.</summary>
+    /// <summary>Gets issuance history with the immutable queued timestamp independently of delivery or validity.</summary>
     private IQueryable<InvitationLifecycleItem> History(int gymId, string accountId, AccountRole role) =>
         from i in context.ActivationInvitations.AsNoTracking()
         join o in context.ActivationOutbox.AsNoTracking() on i.Id equals o.InvitationId
         where i.GymId == gymId && i.AccountId == accountId && i.ExpectedRole == role
         select new InvitationLifecycleItem(i.AccountId, string.Empty, role, o.CreatedAt, i.ExpiresAt, i.RevokedAt);
 
-    /// <summary>Consulta una página del último envío de cada cuenta pendiente, conservando estados cancelados y vencidos.</summary>
+    /// <summary>Queries a page of each pending account's latest delivery while preserving canceled and expired states.</summary>
     public async Task<DAL.Repositories.Models.InvitationLifecyclePage> ListInvitationsAsync(int gymId, AccountRole role, int offset,
         int pageSize, CancellationToken cancellationToken)
     {
@@ -112,7 +112,7 @@ public sealed class ActivationRepository : IActivationRepository
         return new DAL.Repositories.Models.InvitationLifecyclePage(items, count);
     }
 
-    /// <summary>Exige una hora desde el último envío histórico, incluso si fue cancelado, enviado o vencido.</summary>
+    /// <summary>Requires one hour since the latest historical queueing, including canceled, sent or expired deliveries.</summary>
     private async Task RequireResendIntervalAsync(int gymId, string accountId, AccountRole role, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -124,7 +124,7 @@ public sealed class ActivationRepository : IActivationRepository
         if (last.Value > now.UtcDateTime.AddHours(-1)) throw new DAL.Repositories.Models.InvitationCooldownException();
     }
 
-    /// <summary>Revoca enlaces no consumidos y elimina secretos y reservas sin borrar el historial de emisión.</summary>
+    /// <summary>Revokes unconsumed links and removes secrets and leases without deleting issuance history.</summary>
     private async Task RevokePendingAsync(int gymId, string accountId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var ids = context.ActivationInvitations.Where(i => i.GymId == gymId && i.AccountId == accountId && i.ConsumedAt == null).Select(i => i.Id);
@@ -135,7 +135,7 @@ public sealed class ActivationRepository : IActivationRepository
                 .SetProperty(o => o.LeaseOwner, (Guid?)null).SetProperty(o => o.LeaseExpiresAt, (DateTime?)null), cancellationToken);
     }
 
-    /// <summary>Cancela de forma idempotente bajo el mismo bloqueo utilizado por activación y reenvío.</summary>
+    /// <summary>Cancels idempotently under the same lock used by activation and resend.</summary>
     public async Task<bool> CancelInvitationAsync(int gymId, string accountId, AccountRole role, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -148,7 +148,7 @@ public sealed class ActivationRepository : IActivationRepository
         return true;
     }
 
-    /// <summary>Reemplaza una invitación documentada bajo bloqueo del gimnasio y aplica el intervalo antes de escribir.</summary>
+    /// <summary>Replaces a documented invitation under the gym lock and enforces the interval before writing.</summary>
     public async Task<bool> ResendInvitationAsync(int gymId, string accountId, AccountRole role, string tokenHash, Guid invitationId,
         string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
     {
@@ -175,7 +175,7 @@ public sealed class ActivationRepository : IActivationRepository
         return true;
     }
 
-    /// <summary>Crea o reemite una invitación con auditoría de entrada y vínculo explícito, serializando los escritores del gimnasio.</summary>
+    /// <summary>Creates or reissues an invitation with request auditing and an explicit link while serializing gym writers.</summary>
     public async Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
     {
@@ -262,7 +262,7 @@ public sealed class ActivationRepository : IActivationRepository
         return new Account(account.Id, gymId, account.Email!, role);
     }
 
-    /// <summary>Crea gimnasio, administrador, invitación y envío pendiente en una transacción, o valida una solicitud previa con la misma clave.</summary>
+    /// <summary>Creates a gym, administrator, invitation and pending delivery in one transaction or validates a prior request with the same key.</summary>
     public async Task<int> ProvisionAsync(string key, string gymName, string email, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt,
         CancellationToken cancellationToken)
@@ -333,7 +333,7 @@ public sealed class ActivationRepository : IActivationRepository
         return gym.Id;
     }
 
-    /// <summary>Comprueba que la clave previa corresponda al nombre de gimnasio, correo normalizado y rol de administrador solicitados.</summary>
+    /// <summary>Checks that the prior key matches the requested gym name, normalized email and administrator role.</summary>
     private async Task<int> VerifyExistingAsync(GymProvisioningRecord existing, string gymName, string email,
         CancellationToken cancellationToken)
     {
@@ -346,7 +346,7 @@ public sealed class ActivationRepository : IActivationRepository
         return existing.GymId;
     }
 
-    /// <summary>Activa credenciales y admite la membresía pendiente explícita solo al confirmar la misma transacción.</summary>
+    /// <summary>Activates credentials and admits the explicit pending membership only when the same transaction commits.</summary>
     public async Task<Account?> ActivateAsync(string tokenHash, string password, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -398,7 +398,7 @@ public sealed class ActivationRepository : IActivationRepository
         return new Account(account.Id, gymId, account.Email!, membership.Role);
     }
 
-    /// <summary>Para un administrador pendiente del gimnasio indicado, revoca invitaciones previas y crea una nueva con su envío en una transacción.</summary>
+    /// <summary>Revokes prior invitations for a pending administrator in the specified gym and creates a replacement and delivery in one transaction.</summary>
     public Task<bool> ReissueAsync(int gymId, string accountId, string tokenHash, Guid invitationId,
         string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
         => ResendInvitationAsync(gymId, accountId, AccountRole.GymAdmin, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);

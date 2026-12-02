@@ -28,10 +28,10 @@ public sealed class ActivationController : ControllerBase
         try
         {
             var result = await activation.AcceptMembershipAsync(personId, stamp, request, cancellationToken);
-            return result is null ? BadRequest(new ProblemDetails { Status = 400, Title = "Invalid membership acceptance." }) : Ok(result);
+            return result is null ? BadRequest(new ProblemDetails { Status = 400, Title = "La aceptación de membresía no es válida." }) : Ok(result);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Membership acceptance is temporarily unavailable." }); }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La aceptación de membresía no está disponible temporalmente." }); }
     }
 
     private readonly IActivationService activation;
@@ -57,7 +57,7 @@ public sealed class ActivationController : ControllerBase
             return BadRequest(new ProblemDetails
             {
                 Status = 400,
-                Title = "Invalid activation request."
+                Title = "La solicitud de activación no es válida."
             });
 
         return Ok(response);

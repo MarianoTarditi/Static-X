@@ -36,11 +36,11 @@ public sealed class TrainersController : ControllerBase
         if (!TryGetActorGym(out var gymId)) return Forbid();
         try { return Ok(await accounts.ListTrainersAsync(gymId, AccountRole.GymAdmin, request, cancellationToken)); }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Invalid Trainer query."); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "La consulta de entrenadores no es válida."); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError("Trainer query failed.");
-            return Problem(statusCode: 500, title: "Trainer query failed.");
+            return Problem(statusCode: 500, title: "No se pudo consultar a los entrenadores.");
         }
     }
 
@@ -74,14 +74,14 @@ public sealed class TrainersController : ControllerBase
         try
         {
             return await accounts.SetTrainerEnabledAsync(gymId, AccountRole.GymAdmin, accountId, enabled, cancellationToken)
-                ? NoContent() : NotFound(new ProblemDetails { Status = 404, Title = "Trainer not found." });
+                ? NoContent() : NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al entrenador." });
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Invalid Trainer request."); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "La solicitud del entrenador no es válida."); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError("Trainer state change failed.");
-            return Problem(statusCode: 500, title: "Trainer state change failed.");
+            return Problem(statusCode: 500, title: "No se pudo cambiar el estado del entrenador.");
         }
     }
 

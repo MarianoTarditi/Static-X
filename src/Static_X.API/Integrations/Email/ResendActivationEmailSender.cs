@@ -10,8 +10,8 @@ public sealed class ResendActivationEmailSender(IResend resend) : IActivationEma
     {
         var response = await resend.EmailSendAsync(idempotencyKey, new EmailMessage
         {
-            From = from, To = to, Subject = "Activate your Static-X account",
-            TextBody = "Open this link to set your password: " + link
+            From = from, To = to, Subject = "Activar su cuenta de Static-X",
+            TextBody = "Abra este enlace para establecer su contraseña: " + link
         }, cancellationToken);
         return response.Success;
     }

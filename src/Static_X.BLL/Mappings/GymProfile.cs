@@ -4,10 +4,10 @@ using Entity;
 
 namespace BLL.Mappings;
 
-/// <summary>Define la conversión de gimnasios persistidos a sus respuestas de negocio.</summary>
+/// <summary>Defines mappings from persisted gyms to business responses.</summary>
 public sealed class GymProfile : Profile
 {
-    /// <summary>Configura los parámetros del constructor de la respuesta sin aplicar reglas de negocio.</summary>
+    /// <summary>Configures response constructor parameters without applying business rules.</summary>
     public GymProfile()
     {
         CreateMap<GymAdministratorProjection, GymAdministratorResponse>()

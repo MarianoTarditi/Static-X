@@ -413,7 +413,7 @@ public sealed partial class AccountHttpTests
         var text = await result.Content.ReadAsStringAsync();
         using var document = JsonDocument.Parse(text);
         Assert.Equal(400, document.RootElement.GetProperty("status").GetInt32());
-        Assert.Equal("Invalid activation request.", document.RootElement.GetProperty("title").GetString());
+        Assert.Equal("La solicitud de activación no es válida.", document.RootElement.GetProperty("title").GetString());
         Assert.False(document.RootElement.TryGetProperty("gymId", out _));
         Assert.DoesNotContain("admin@example.com", text);
         Assert.DoesNotContain(token, text);

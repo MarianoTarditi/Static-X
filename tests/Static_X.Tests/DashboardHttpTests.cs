@@ -204,7 +204,7 @@ public sealed class DashboardHttpTests
         Assert.True(response.Headers.CacheControl?.NoStore);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(500, body.GetProperty("status").GetInt32());
-        Assert.Equal("Dashboard query failed.", body.GetProperty("title").GetString());
+        Assert.Equal("No se pudo consultar el panel.", body.GetProperty("title").GetString());
         Assert.False(body.TryGetProperty("students", out _));
         Assert.DoesNotContain("private-database-detail", body.GetRawText());
     }

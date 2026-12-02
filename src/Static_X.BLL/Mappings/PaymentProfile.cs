@@ -4,10 +4,10 @@ using Entity;
 
 namespace BLL.Mappings;
 
-/// <summary>Convierte pagos y tarifas persistidos a respuestas sin credenciales ni auditoría interna.</summary>
+/// <summary>Maps persisted payments and prices to responses without credentials or internal audit data.</summary>
 public sealed class PaymentProfile : Profile
 {
-    /// <summary>Configura los parámetros explícitos de las respuestas de pagos y tarifas.</summary>
+    /// <summary>Configures explicit constructor parameters for payment and price responses.</summary>
     public PaymentProfile()
     {
         CreateMap<Payment, PaymentResponse>()

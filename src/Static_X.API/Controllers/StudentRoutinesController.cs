@@ -52,7 +52,7 @@ public sealed class StudentRoutinesController : ControllerBase
         }
         catch (RoutineRevisionConflictException)
         {
-            return Problem(statusCode: StatusCodes.Status409Conflict, title: "The routine has changed. Reload before publishing.");
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "La rutina cambió. Vuelva a cargarla antes de publicar.");
         }
         catch (UnauthorizedAccessException)
         {

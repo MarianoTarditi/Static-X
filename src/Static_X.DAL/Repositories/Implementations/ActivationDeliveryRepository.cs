@@ -4,18 +4,18 @@ using Entity;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Administra las reservas temporales, la vigencia y los reintentos de los envíos de activación pendientes.</summary>
+/// <summary>Manages temporary leases, eligibility and retries for pending activation deliveries.</summary>
 public sealed class ActivationDeliveryRepository : IActivationDeliveryRepository
 {
     private readonly StaticXDbContext context;
 
-    /// <summary>Recibe el contexto que conserva invitaciones y reservas de entrega.</summary>
+    /// <summary>Receives the context that stores invitations and delivery leases.</summary>
     public ActivationDeliveryRepository(StaticXDbContext context)
     {
         this.context = context;
     }
 
-    /// <summary>Selecciona invitaciones con rol y ámbito vigentes, exigiendo vínculo activo para cuentas Student.</summary>
+    /// <summary>Selects invitations with current role and scope while requiring an active link for Student accounts.</summary>
     private IQueryable<ActivationInvitation> EligibleInvitations(DateTime utc) => context.ActivationInvitations.Where(i =>
         i.ExpiresAt > utc && i.RevokedAt == null && i.ConsumedAt == null &&
         context.Gimnasios.Any(g => g.Id == i.GymId && (g.IsEnabled || i.ExpectedRole == AccountRole.GymAdmin &&
@@ -32,7 +32,7 @@ public sealed class ActivationDeliveryRepository : IActivationDeliveryRepository
                         context.Alumnos.Any(s => s.Id == r.StudentId && s.GymId == i.GymId && s.IsActive &&
                             (i.RequiresOwnershipAcceptance ? s.AccountId == null : s.AccountId == u.Id)))))));
 
-    /// <summary>Descarta tokens de invitaciones terminadas e intenta reservar durante cinco minutos un envío pendiente y vigente.</summary>
+    /// <summary>Discards tokens from finished invitations and attempts a five-minute lease on a pending eligible delivery.</summary>
     public async Task<ActivationDelivery?> LeaseDueAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var utc = now.UtcDateTime;
@@ -73,14 +73,14 @@ public sealed class ActivationDeliveryRepository : IActivationDeliveryRepository
         return null;
     }
 
-    /// <summary>Comprueba que la reserva siga vigente y que la invitación y la cuenta asociadas aún permitan el envío.</summary>
+    /// <summary>Checks that the lease is current and the associated invitation and account still permit delivery.</summary>
     public Task<bool> IsCurrentAsync(ActivationDelivery delivery, DateTimeOffset now, CancellationToken cancellationToken) =>
         context.ActivationOutbox.AsNoTracking().AnyAsync(o => o.Id == delivery.OutboxEntryId &&
             o.LeaseOwner == delivery.LeaseId && o.LeaseExpiresAt > now.UtcDateTime &&
             o.SentAt == null && o.ProtectedToken != string.Empty &&
             EligibleInvitations(now.UtcDateTime).Any(i => i.Id == o.InvitationId), cancellationToken);
 
-    /// <summary>Registra la aceptación del proveedor o programa un reintento si la invitación sigue vigente, y libera la reserva del intento.</summary>
+    /// <summary>Records provider acceptance or schedules a retry if the invitation remains eligible and releases the attempt's lease.</summary>
     public async Task CompleteAsync(ActivationDelivery delivery, DateTimeOffset now, bool accepted,
         CancellationToken cancellationToken)
     {
