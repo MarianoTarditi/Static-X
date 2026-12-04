@@ -55,11 +55,27 @@ public sealed class StudentsController : ControllerBase
     public async Task<ActionResult<StudentRosterResponse>> GetRoster([FromQuery] StudentRosterRequest request, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        ValidateRosterStateFilter("activo");
+        ValidateRosterStateFilter("paymentStatus");
+        ValidateRosterStateFilter("appAccessState");
+        if (!ModelState.IsValid)
+            return ValidationProblem(title: "La solicitud contiene datos no válidos.");
+
         if (User.IsInRole(nameof(AccountRole.GymAdmin)))
             return Ok(await students.ListRosterAsync(gymId, AccountRole.GymAdmin, request, cancellationToken));
         if (User.IsInRole(nameof(AccountRole.Trainer)))
             return Ok(await students.ListRosterAsync(gymId, AccountRole.Trainer, request, cancellationToken));
         return Forbid();
+    }
+
+    /// <summary>Rejects multiple raw values before a bound state can be used as a filter.</summary>
+    private void ValidateRosterStateFilter(string key)
+    {
+        if (Request.Query.TryGetValue(key, out var values) &&
+            (values.Count != 1 || values[0]?.Contains(',') == true))
+        {
+            ModelState.AddModelError(key, "El filtro admite un solo valor.");
+        }
     }
 
     /// <summary>Finds a student in the session gym; nonpositive identifiers return 400.</summary>

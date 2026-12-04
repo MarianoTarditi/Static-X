@@ -13,7 +13,10 @@ internal static class StudentRosterQueries
         if (criteria.Active is bool active)
             students = students.Where(s => s.IsActive == active);
         if (criteria.Name is string name)
-            students = students.Where(s => (s.FirstName + " " + s.LastName).ToUpper().Contains(name));
+        {
+            // Fold both operands in SQL so provider-specific casing cannot disagree with .NET casing.
+            students = students.Where(s => (s.FirstName + " " + s.LastName).ToUpper().Contains(EF.Parameter(name).ToUpper()));
+        }
 
         // Issuance history supplies the order only; sent, lease, token and retry state are irrelevant to admission.
         var issued = from invitation in context.ActivationInvitations

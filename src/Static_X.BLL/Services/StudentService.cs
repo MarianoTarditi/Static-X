@@ -131,7 +131,7 @@ public sealed class StudentService : IStudentService
         if (request.AppAccessState is StudentRosterAppAccessState appAccessState && !Enum.IsDefined(appAccessState))
             throw new ArgumentOutOfRangeException(nameof(request.AppAccessState));
 
-        var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim().ToUpperInvariant();
+        var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var now = time.GetUtcNow();
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, RosterBusinessZone).DateTime);
         // The last covered day is coverage end minus one. Up to five days remaining means an end before today plus seven.

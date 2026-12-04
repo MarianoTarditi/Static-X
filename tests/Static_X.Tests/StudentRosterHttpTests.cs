@@ -65,6 +65,51 @@ public sealed partial class StudentHttpTests
         Assert.Equal(4, (await ReadRosterAsync(client, "?pageSize=100")).GetProperty("totalCount").GetInt32());
     }
 
+    [Fact]
+    public async Task StudentRoster_SearchReturnsExactAccentedName()
+    {
+        await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
+        var gym = await app.GymAsync();
+        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var expected = RosterFicha(db, gym, "José", "Pérez");
+        RosterFicha(db, gym, "José María", "Pérez");
+        RosterFicha(db, await app.GymAsync(), "José", "Pérez");
+        await db.SaveChangesAsync();
+
+        var roster = await ReadRosterAsync(client, "?search=" + Uri.EscapeDataString("José Pérez"));
+        Assert.Equal(1, roster.GetProperty("totalCount").GetInt32());
+        Assert.Equal(expected.Id, Assert.Single(roster.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("appAccessState=PendingInvitation%2CActive")]
+    [InlineData("appAccessState=PendingInvitation&appAccessState=Active")]
+    [InlineData("paymentStatus=Expired%2CExpiringSoon")]
+    [InlineData("paymentStatus=Expired&paymentStatus=ExpiringSoon")]
+    [InlineData("activo=true&activo=false")]
+    public async Task StudentRoster_RejectsMultipleValuesForOneStateFilter(string query)
+    {
+        await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
+        var gym = await app.GymAsync();
+        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var ficha = RosterFicha(db, gym, "Ana", "Pérez");
+        await db.SaveChangesAsync();
+
+        using var response = await client.GetAsync($"{RosterPath}?{query}");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(400, problem.GetProperty("status").GetInt32());
+        Assert.Equal("La solicitud contiene datos no válidos.", problem.GetProperty("title").GetString());
+        var roster = await ReadRosterAsync(client, "?activo=true&paymentStatus=NoPayments&appAccessState=NoAccount");
+        Assert.Equal(1, roster.GetProperty("totalCount").GetInt32());
+        Assert.Equal(ficha.Id, Assert.Single(roster.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
+    }
+
     [Theory]
     [InlineData("page=0")]
     [InlineData("pageSize=0")]
@@ -164,6 +209,32 @@ public sealed partial class StudentHttpTests
             var expiringInactive = await ReadRosterAsync(client, "?paymentStatus=ExpiringSoon&activo=false");
             Assert.Equal(endsInSix.Id, Assert.Single(expiringInactive.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
         }
+    }
+
+    [Fact]
+    public async Task StudentRoster_ProjectsAllCoverageFieldsFromHighestValidSequence()
+    {
+        await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
+        var gym = await app.GymAsync();
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var ficha = RosterFicha(db, gym, "Ana", "Pérez");
+        var price = new GymPassPrice { GymId = gym, AmountCents = 1000, EffectiveFrom = RosterToday.AddDays(-100), CreatedAt = RosterNow, CreatedBy = "actor" };
+        db.GymPassPrices.Add(price);
+        await db.SaveChangesAsync();
+        AddRosterPayment(db, ficha, price.Id, RosterToday.AddDays(10), method: PaymentMethod.Card);
+        AddRosterPayment(db, ficha, price.Id, RosterToday.AddDays(3), sequence: 2, method: PaymentMethod.Cash);
+        await db.SaveChangesAsync();
+
+        var roster = await ReadRosterAsync(client);
+        Assert.Equal(1, roster.GetProperty("totalCount").GetInt32());
+        var row = Assert.Single(roster.GetProperty("items").EnumerateArray());
+        Assert.Equal(ficha.Id, row.GetProperty("id").GetInt32());
+        Assert.Equal("ExpiringSoon", row.GetProperty("paymentStatus").GetString());
+        Assert.Equal("2026-11-17", row.GetProperty("paidThrough").GetString());
+        Assert.Equal("2026-10-19", row.GetProperty("lastPaidOn").GetString());
+        Assert.Equal("Cash", row.GetProperty("lastPaymentMethod").GetString());
     }
 
     [Fact]
@@ -302,11 +373,11 @@ public sealed partial class StudentHttpTests
         return student;
     }
 
-    private static void AddRosterPayment(StaticXDbContext db, Student ficha, long price, DateOnly end, long sequence = 1, bool isVoid = false)
+    private static void AddRosterPayment(StaticXDbContext db, Student ficha, long price, DateOnly end, long sequence = 1, bool isVoid = false, PaymentMethod? method = null)
     {
         var start = end.AddDays(-30);
         db.Payments.Add(new Payment { GymId = ficha.GymId, StudentId = ficha.Id, Sequence = sequence, PriceId = price, AmountCents = 1000,
-            PaidOn = start, Method = isVoid ? PaymentMethod.Card : PaymentMethod.Transfer,
+            PaidOn = start, Method = method ?? (isVoid ? PaymentMethod.Card : PaymentMethod.Transfer),
             CoverageStart = start, ExtensionStart = start, CoverageEndExclusive = end, CreatedAt = RosterNow,
             ActorId = "actor", IdempotencyKey = Guid.NewGuid().ToString("N"), RequestFingerprint = "fixture",
             VoidedAt = isVoid ? RosterNow : null, VoidedBy = isVoid ? "actor" : null, VoidReason = isVoid ? "Canceled" : null });

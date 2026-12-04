@@ -59,12 +59,12 @@ The two sequential queries are not snapshot-consistent under concurrent writes: 
 | Parámetro | Comportamiento |
 | --- | --- |
 | `page`, `pageSize` | Por defecto 1 y 20. La página debe ser positiva, el tamaño debe estar entre 1 y 100 y el desplazamiento debe caber en un entero de 32 bits. |
-| `search` | Subcadena literal en el nombre completo (`nombre + " " + apellido`), nunca en el correo. Máximo 320 caracteres antes de recortar espacios; un valor en blanco no filtra. |
+| `search` | Subcadena literal en el nombre completo (`nombre + " " + apellido`), nunca en el correo. Máximo 320 caracteres antes de recortar espacios; un valor en blanco no filtra. La base aplica la misma conversión de mayúsculas al nombre y a la búsqueda; las equivalencias Unicode dependen del proveedor. |
 | `activo` | Booleano opcional. Si se omite, incluye fichas activas e inactivas. |
 | `paymentStatus` | `NoPayments`, `Current`, `ExpiringSoon` o `Expired`. |
 | `appAccessState` | `NoAccount`, `PendingInvitation`, `Active` o `Unavailable`. |
 
-Los filtros se combinan entre sí con **Y** antes de contar y paginar. Los valores inválidos devuelven 400. Una página fuera de rango devuelve `items` vacío y conserva el total filtrado.
+Los filtros se combinan entre sí con **Y** antes de contar y paginar. Cada filtro de estado admite un solo valor. Repetirlo o enviar varios valores separados por comas devuelve 400, al igual que un valor inválido. Una página fuera de rango devuelve `items` vacío y conserva el total filtrado.
 
 Cada fila devuelve `id`, `nombre`, `apellido`, `email` de contacto, `activo`, `paymentStatus`, `paidThrough`, `lastPaidOn`, `lastPaymentMethod` y `appAccessState`. La cobertura usa el último pago no anulado por secuencia, no el último movimiento ni la fecha de registro. `paidThrough` es el último día cubierto inclusive; el estado es `ExpiringSoon` cuando quedan hasta cinco días después de la fecha de referencia, o `Expired` a partir del primer día sin cobertura. Sin un pago válido, los tres campos de fecha y método son nulos. El orden es por vencimiento ascendente, con las fichas sin pago válido al final y desempate ascendente por `id`.
 
