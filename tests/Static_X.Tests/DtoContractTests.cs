@@ -174,7 +174,10 @@ public sealed class DtoContractTests
             .UseSetting("Activation:KeyRingPath", ""));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(55, actions.Length);
+        Assert.Equal(56, actions.Length);
+        var profileAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
+            action.ActionName == nameof(StudentsController.GetStudentProfile));
+        Assert.Equal("api/students/{id:int}/profile", profileAction.AttributeRouteInfo?.Template);
         var rosterAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.GetRoster));
         Assert.Equal("api/students/roster", rosterAction.AttributeRouteInfo?.Template);
