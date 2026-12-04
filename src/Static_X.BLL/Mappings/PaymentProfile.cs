@@ -7,11 +7,12 @@ namespace BLL.Mappings;
 /// <summary>Maps persisted payments and prices to responses without credentials or internal audit data.</summary>
 public sealed class PaymentProfile : Profile
 {
-    /// <summary>Configures explicit constructor parameters for payment and price responses.</summary>
+    /// <summary>Configures payment, transaction and price response constructors.</summary>
     public PaymentProfile()
     {
         CreateMap<Payment, PaymentResponse>()
             .ForMember(p => p.Audit, o => o.Ignore())
+            .ForMember(p => p.RegisteredAt, o => o.Ignore())
             .ForCtorParam("id", o => o.MapFrom(p => p.Id))
             .ForCtorParam("sequence", o => o.MapFrom(p => p.Sequence))
             .ForCtorParam("priceId", o => o.MapFrom(p => p.PriceId))
@@ -22,6 +23,15 @@ public sealed class PaymentProfile : Profile
             .ForCtorParam("coverageStart", o => o.MapFrom(p => p.CoverageStart))
             .ForCtorParam("coverageEndExclusive", o => o.MapFrom(p => p.CoverageEndExclusive))
             .ForCtorParam("isVoid", o => o.MapFrom(p => p.VoidedAt != null));
+        CreateMap<PaymentTransactionProjection, PaymentTransactionResponse>()
+            .ForCtorParam("id", o => o.MapFrom(p => p.Id))
+            .ForCtorParam("studentId", o => o.MapFrom(p => p.StudentId))
+            .ForCtorParam("studentName", o => o.MapFrom(p => p.StudentName))
+            .ForCtorParam("paidOn", o => o.MapFrom(p => p.PaidOn))
+            .ForCtorParam("registeredAt", o => o.MapFrom(p => p.RegisteredAt.ToUniversalTime()))
+            .ForCtorParam("method", o => o.MapFrom(p => p.Method))
+            .ForCtorParam("amountCents", o => o.MapFrom(p => p.AmountCents))
+            .ForCtorParam("isVoid", o => o.MapFrom(p => p.IsVoid));
         CreateMap<GymPassPrice, PassPriceResponse>()
             .ForCtorParam("id", o => o.MapFrom(p => p.Id))
             .ForCtorParam("amountCents", o => o.MapFrom(p => p.AmountCents))

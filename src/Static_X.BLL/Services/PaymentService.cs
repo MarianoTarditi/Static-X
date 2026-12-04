@@ -61,6 +61,36 @@ public sealed class PaymentService : IPaymentService
         return new PaymentCollectionResponse(today, request.From.Value, request.To.Value, methods);
     }
 
+    /// <summary>Requires a selected gym administrator and validates the transaction query independently of HTTP.</summary>
+    public async Task<PaymentTransactionPageResponse> TransactionsAsync(int gymId, AccountRole role, PaymentTransactionRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || role != AccountRole.GymAdmin) throw new UnauthorizedAccessException();
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.From is not { } from || request.To is not { } to || from == default || to == default ||
+            to < from || to.DayNumber - from.DayNumber >= 366)
+            throw new ArgumentException("Provide an inclusive paid-on range of 1..366 days.", nameof(request));
+
+        if (request.Page < 1 || request.PageSize is < 1 or > 100 || (long)(request.Page - 1) * request.PageSize > int.MaxValue ||
+            request.StudentName?.Length > 320 || request.PaymentId is <= 0 ||
+            (request.Method is { } method && !Enum.IsDefined(method)))
+            throw new ArgumentException("Invalid payment transaction query.", nameof(request));
+
+        bool? isVoid = request.VoidState switch
+        {
+            "all" => null,
+            "valid" => false,
+            "voided" => true,
+            _ => throw new ArgumentException("Invalid payment void state.", nameof(request))
+        };
+        var studentName = string.IsNullOrWhiteSpace(request.StudentName) ? null : request.StudentName.Trim();
+        var offset = (request.Page - 1) * request.PageSize;
+        var result = await repository.TransactionsAsync(gymId, from, to, request.Method, isVoid, studentName,
+            request.PaymentId, offset, request.PageSize, cancellationToken);
+        return new PaymentTransactionPageResponse(mapper.Map<PaymentTransactionResponse[]>(result.Items),
+            request.Page, request.PageSize, result.TotalCount);
+    }
+
     /// <summary>Requires staff authority and a valid trusted gym.</summary>
     private static void Staff(int gymId, AccountRole role)
     {
@@ -146,7 +176,7 @@ public sealed class PaymentService : IPaymentService
             catch (CryptographicException) { throw new InvalidOperationException("Invalid preview. Request a new preview."); }
             if (confirmation != Confirmation(payment, actorId, snapshot.Student.PaymentRevision)) throw new InvalidOperationException("Stale preview. Request a new preview.");
             payment.ActorId = actorId; payment.IdempotencyKey = request.IdempotencyKey; payment.RequestFingerprint = fingerprint; payment.CreatedAt = time.GetUtcNow();
-            return mapper.Map<PaymentResponse>(await repository.RegisterAsync(payment, snapshot.Student.PaymentRevision, Today(), cancellationToken));
+            return ConfirmationResponse(await repository.RegisterAsync(payment, snapshot.Student.PaymentRevision, Today(), cancellationToken));
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
@@ -163,7 +193,15 @@ public sealed class PaymentService : IPaymentService
         var replay = await repository.FindReplayAsync(gymId, key, cancellationToken);
         if (replay is null) return null;
         if (replay.ActorId != actorId || replay.RequestFingerprint != fingerprint) throw new InvalidOperationException("Idempotency key already used with different confirmation.");
-        return mapper.Map<PaymentResponse>(replay);
+        return ConfirmationResponse(replay);
+    }
+
+    /// <summary>Adds the persisted UTC registration timestamp only to the staff confirmation response.</summary>
+    private PaymentResponse ConfirmationResponse(Payment payment)
+    {
+        var response = mapper.Map<PaymentResponse>(payment);
+        response.RegisteredAt = payment.CreatedAt.ToUniversalTime();
+        return response;
     }
 
     /// <summary>Allows an administrator to set the initial price or schedule a new price for tomorrow.</summary>

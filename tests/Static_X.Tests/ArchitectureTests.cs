@@ -454,8 +454,8 @@ public class ArchitectureTests
         Assert.Same(configuration, second.ServiceProvider.GetRequiredService<IMapper>().ConfigurationProvider);
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
-        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "PaymentProfile", "PaymentProfile",
-                "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "VideoProfile" },
+        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile",
+                "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "VideoProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
         Assert.Equal((73, "DI name", "DI surname", "DI@EXAMPLE.COM"),

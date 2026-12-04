@@ -350,6 +350,9 @@ internal sealed class ReplayMissOnceRepository : IPaymentRepository
 {
     public Task<PaymentSummary> SummaryAsync(int gymId, DateOnly today, DateOnly soonEnd, DateOnly nextMonth, CancellationToken cancellationToken) => inner.SummaryAsync(gymId, today, soonEnd, nextMonth, cancellationToken);
     public Task<IReadOnlyList<PaymentCollection>> CollectionsAsync(int gymId, DateOnly from, DateOnly to, CancellationToken cancellationToken) => inner.CollectionsAsync(gymId, from, to, cancellationToken);
+    public Task<PaymentTransactionPage> TransactionsAsync(int gymId, DateOnly from, DateOnly to, PaymentMethod? method, bool? isVoid,
+        string? studentName, long? paymentId, int skip, int take, CancellationToken cancellationToken) =>
+        inner.TransactionsAsync(gymId, from, to, method, isVoid, studentName, paymentId, skip, take, cancellationToken);
     private readonly IPaymentRepository inner;
     private bool missed;
     public ReplayMissOnceRepository(IPaymentRepository inner) { this.inner = inner; }

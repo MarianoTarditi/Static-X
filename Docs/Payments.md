@@ -28,9 +28,10 @@ All routes require the validated application cookie. All unsafe methods require 
 | GET `/api/payments/prices` | Same-gym staff tariff history, including pending tomorrow. |
 | GET `/api/payments/summary` | GymAdmin/Trainer; active same-gym ficha coverage counts and estimated remaining-month renewals. |
 | GET `/api/payments/collections?from=2026-11-01&to=2026-11-30` | GymAdmin only; inclusive paid-on collections and separate void totals, split by method. |
+| GET `/api/payments/transactions?from=2026-11-01&to=2026-11-30` | Selected GymAdmin only; filtered, paged transaction history for the selected gym. |
 | POST `/api/payments/prices` | GymAdmin; initial `{ "amountCents":100099, "initialEffectiveFrom":"2026-11-01" }`; subsequent `{ "amountCents":120000 }`. |
 | POST `/api/payments/students/{studentId}/preview` | Same-gym staff; `{ "paidOn":"2026-11-15", "method":1 }`; trusted amount, extension/aggregate interval, revision and protected `previewToken`. No payment write. |
-| POST `/api/payments/students/{studentId}` | Same-gym staff; same date/method plus `previewToken` and a new opaque `idempotencyKey` (1..128 characters). Returns 201 and history Location. |
+| POST `/api/payments/students/{studentId}` | Same-gym staff; same date/method plus `previewToken` and a new opaque `idempotencyKey` (1..128 characters). Returns 201 with the confirmed payment (including `registeredAt`) and the history `Location`. |
 | GET `/api/payments/students/{studentId}?page=1&pageSize=20` | Same-gym staff full ledger, newest sequence first, including void entries and internal operator audit. |
 | POST `/api/payments/students/{studentId}/{paymentId}/void` | GymAdmin; `{ "reason":"Correction of accidental registration" }`, 1..500 characters; 204. |
 | GET `/api/student/me/profile` | Student's explicitly linked ficha, not identity `/api/account/me`. |
@@ -68,11 +69,26 @@ Both analytics routes use only the authenticated gym and independently enforced 
 
 DAL executes latest-nonvoid selection, conditional counts, tariff projection and amount grouping in SQL; it does not load a dashboard page or query each ficha. Summary uses two aggregate reads and, only when there are no projected renewals, one tariff-existence read. Collections uses one grouped read. The captured date does **not** establish cross-query snapshot consistency: concurrent payment, void, ficha or tariff changes can be observed between summary reads. SQLite execution and offline SQL Server query translation are verification, not production SQL Server execution-plan or concurrency guarantees.
 
+## Gym transaction history
+
+`GET /api/payments/transactions` is a read-only, no-store list for the selected GymAdmin. It is separate from the staff coverage table and the Trainer-accessible per-student history. Both `from` and `to` are required date-only bounds (`yyyy-MM-dd`), inclusive on `paidOn`, with a maximum of 366 inclusive days. Backdated entries appear in the period when they were paid, regardless of registration or void date.
+
+Optional filters are combined with AND:
+
+- `method`: Cash (1), Transfer (2), or Card (3).
+- `voidState`: `all` (default), `valid` (not voided), or `voided`.
+- `studentName`: a trimmed substring of the current full name, up to 320 characters before trimming; blank is ignored and matching follows the database provider.
+- `paymentId`: an exact positive payment ID. A missing or foreign match returns an empty page, not a lookup error.
+
+The response has `items`, `page` (default 1), `pageSize` (default 20, range 1–100), and `totalCount`. Offsets greater than the signed 32-bit maximum and invalid filters or dates return 400. Count and page use the same filters but are separate reads, not a transaction snapshot. Items are sorted by `paidOn` descending, then `id` descending. Inactive fichas and same-day payments remain in the ledger. Each item contains only `id`, `studentId`, current `studentName`, `paidOn`, `registeredAt` (persisted registration instant in UTC), `method`, `amountCents` (integer ARS cents), and `isVoid`. Audit actors, contact details, and confirmation secrets are never returned by this list.
+
 ## Confirmation, concurrency and corrections
 
 The preview token is protected with Data Protection purpose `Static-X.PaymentPreview.v1`. Preserve the existing durable shared Data Protection key ring/application name. The token binds gym, ficha, actor, business date, monotonic ficha revision and all calculated terms. It is not a client-editable price. Confirmation after a changed revision or business day returns 409 rather than silently accepting a new amount or interval. A void increments revision too, preventing an ABA reuse of an old preview.
 
 Registration is serialized with the existing transaction-owned gym-row mutex; final persistence checks gym, active ficha, applicable tariff, predecessor and revision. The ledger has a unique `(GymId, IdempotencyKey)` plus immutable actor/target/request fingerprint. Exact retries reproduce the original payment ID/terms and **current truthful void state**, even if the ficha is now inactive or the payment was voided; no second extension is made. Changing actor, target, date, method or token with that key returns 409. Retain the exact original confirmation request for retries; requesting a replacement token is not an identical retry.
+
+The staff confirmation body uses the existing `id` as the receipt reference and adds top-level `registeredAt`: the persisted registration instant (`Payment.CreatedAt`) as an ISO 8601 UTC timestamp, distinct from the business date `paidOn`. An exact retry returns the same `id` and `registeredAt`. No separate receipt number or operator identity is returned by confirmation. Preview, staff history (including its existing audit), the staff table, and Student responses are unchanged.
 
 Only the last nonvoid payment in monotonic sequence can be voided. Voiding retains original terms, actor and UTC audit; it reveals the preceding nonvoid snapshot instead of subtracting thirty days across a gap. All void means NoPayments. Voiding never deletes the ledger. Down migration is guarded against dropping nonempty tariff/payment tables; archival/destructive rollback requires separate authorization.
 

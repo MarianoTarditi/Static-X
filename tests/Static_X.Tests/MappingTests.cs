@@ -22,11 +22,11 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlySixteenExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlySeventeenExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(16, maps.Count);
+        Assert.Equal(17, maps.Count);
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRosterRow) && map.DestinationType == typeof(StudentRosterRowResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(GymAdministratorProjection) && map.DestinationType == typeof(GymAdministratorResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(GymSubscriptionEntry) && map.DestinationType == typeof(GymSubscriptionEntryResponse));
@@ -34,6 +34,9 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(LibraryVideo) && map.DestinationType == typeof(VideoResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(DashboardStudentCounts) && map.DestinationType == typeof(DashboardStudentsResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Payment) && map.DestinationType == typeof(PaymentResponse));
+        var transactionMap = Assert.Single(maps, map => map.DestinationType == typeof(PaymentTransactionResponse));
+        Assert.Equal(typeof(PaymentTransactionProjection), transactionMap.SourceType);
+        Assert.Equal(typeof(PaymentProfile).FullName, transactionMap.Profile.Name);
         Assert.Contains(maps, map => map.SourceType == typeof(GymPassPrice) && map.DestinationType == typeof(PassPriceResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(TrainerAccountProjection) && map.DestinationType == typeof(TrainerResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Student) && map.DestinationType == typeof(StudentResponse));

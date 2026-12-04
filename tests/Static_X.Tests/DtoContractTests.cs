@@ -42,6 +42,7 @@ public sealed class DtoContractTests
         typeof(PaymentListRequest), typeof(PaymentResponse), typeof(PassPriceResponse), typeof(PaymentPreviewResponse),
         typeof(PaymentStudentResponse), typeof(PaymentListResponse), typeof(PaymentAuditResponse),
         typeof(PaymentSummaryResponse), typeof(PaymentCollectionRequest), typeof(PaymentCollectionResponse), typeof(PaymentCollectionMethodResponse),
+        typeof(PaymentTransactionRequest), typeof(PaymentTransactionResponse), typeof(PaymentTransactionPageResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),
@@ -68,6 +69,8 @@ public sealed class DtoContractTests
         Assert.Equal("BLL.DTOs.Students", typeof(CreateStudentRequest).Namespace);
         Assert.All(new[] { typeof(LoginRequest), typeof(AccountResponse), typeof(CsrfResponse) },
             type => Assert.Equal("BLL.DTOs.Accounts", type.Namespace));
+        Assert.All(new[] { typeof(PaymentTransactionRequest), typeof(PaymentTransactionResponse), typeof(PaymentTransactionPageResponse) },
+            type => Assert.Equal("BLL.DTOs.Payments", type.Namespace));
         Assert.NotSame(assembly, typeof(Account).Assembly);
     }
 
@@ -174,7 +177,7 @@ public sealed class DtoContractTests
             .UseSetting("Activation:KeyRingPath", ""));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(56, actions.Length);
+        Assert.Equal(57, actions.Length);
         var profileAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.GetStudentProfile));
         Assert.Equal("api/students/{id:int}/profile", profileAction.AttributeRouteInfo?.Template);
@@ -186,6 +189,12 @@ public sealed class DtoContractTests
         Assert.All(actions, action => Assert.Equal(typeof(Program).Assembly, action.ControllerTypeInfo.Assembly));
         var dashboardAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(DashboardController));
         Assert.Equal(nameof(DashboardController.Get), dashboardAction.ActionName);
+        var transactionAction = Assert.Single(actions, action => action.AttributeRouteInfo?.Template == "api/payments/transactions");
+        Assert.Equal(typeof(PaymentsController), transactionAction.ControllerTypeInfo.AsType());
+        Assert.Equal(nameof(PaymentsController.Transactions), transactionAction.ActionName);
+        Assert.Equal(new[] { typeof(PaymentTransactionRequest), typeof(CancellationToken) },
+            transactionAction.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Query, transactionAction.Parameters[0].BindingInfo?.BindingSource);
         var trainerRoutineActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentRoutinesController)).ToArray();
         Assert.Equal(new[] { nameof(StudentRoutinesController.Publish), nameof(StudentRoutinesController.Read) },
             trainerRoutineActions.Select(action => action.ActionName).Order());
@@ -201,6 +210,10 @@ public sealed class DtoContractTests
         Assert.Contains(videoActions.Single(action => action.ActionName == nameof(VideoLibraryController.Upload)).Parameters,
             parameter => parameter.ParameterType == typeof(CreateVideoRequest));
         var provider = factory.Services.GetRequiredService<IModelMetadataProvider>();
+        var transactionMetadata = provider.GetMetadataForType(typeof(PaymentTransactionRequest));
+        Assert.Equal(new[] { nameof(PaymentTransactionRequest.From), nameof(PaymentTransactionRequest.To) },
+            transactionMetadata.Properties.Where(property => property.ValidatorMetadata.OfType<RequiredAttribute>().Any())
+                .Select(property => property.PropertyName).Order());
         foreach (var type in new[] { typeof(LoginRequest), typeof(ChangePasswordRequest), typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(InviteAccountRequest), typeof(GymSubscriptionRequest) })
         {
             Assert.Contains(actions.SelectMany(action => action.Parameters), parameter => parameter.ParameterType == type);
@@ -277,7 +290,9 @@ public sealed class DtoContractTests
             ["PendingAdministratorResponse"] = ["accountId", "email"],
             ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["TrainerResponse"] = ["accountId", "email", "emailConfirmed", "isEnabled"],
-            ["TrainerListResponse"] = ["items", "page", "pageSize", "totalCount"]
+            ["TrainerListResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["PaymentTransactionPageResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["PaymentTransactionResponse"] = ["amountCents", "id", "isVoid", "method", "paidOn", "registeredAt", "studentId", "studentName"]
         };
         foreach (var (name, fields) in expected)
         {
@@ -290,6 +305,19 @@ public sealed class DtoContractTests
             .GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order());
         Assert.Equal(new[] { "password", "token" }, schemas.GetProperty("ActivateAccountRequest")
             .GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order());
+        var transactionPath = document.RootElement.GetProperty("paths").GetProperty("/api/payments/transactions");
+        Assert.Equal(new[] { "get" }, transactionPath.EnumerateObject().Select(property => property.Name));
+        var transactions = transactionPath.GetProperty("get");
+        Assert.False(transactions.TryGetProperty("requestBody", out _));
+        var transactionParameters = transactions.GetProperty("parameters").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "From", "Method", "Page", "PageSize", "PaymentId", "StudentName", "To", "VoidState" },
+            transactionParameters.Select(parameter => parameter.GetProperty("name").GetString()).Order());
+        Assert.All(transactionParameters, parameter => Assert.Equal("query", parameter.GetProperty("in").GetString()));
+        Assert.Equal("#/components/schemas/PaymentTransactionPageResponse", transactions.GetProperty("responses")
+            .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal("#/components/schemas/PaymentTransactionResponse", schemas.GetProperty("PaymentTransactionPageResponse")
+            .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
+
         var listOperation = document.RootElement.GetProperty("paths").GetProperty("/api/students").GetProperty("get");
         foreach (var (path, responseType, parameters) in new[]
         {

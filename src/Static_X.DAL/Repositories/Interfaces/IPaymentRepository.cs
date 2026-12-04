@@ -7,6 +7,8 @@ public interface IPaymentRepository
 {
     Task<PaymentSummary> SummaryAsync(int gymId, DateOnly today, DateOnly soonEnd, DateOnly nextMonth, CancellationToken cancellationToken);
     Task<IReadOnlyList<PaymentCollection>> CollectionsAsync(int gymId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+    Task<PaymentTransactionPage> TransactionsAsync(int gymId, DateOnly from, DateOnly to, PaymentMethod? method, bool? isVoid,
+        string? studentName, long? paymentId, int skip, int take, CancellationToken cancellationToken);
     Task<PaymentSnapshot?> SnapshotAsync(int gymId, int studentId, DateOnly paidOn, CancellationToken cancellationToken);
     Task<Student?> FindOwnAsync(int gymId, string accountId, CancellationToken cancellationToken);
     Task<Payment?> FindReplayAsync(int gymId, string key, CancellationToken cancellationToken);

@@ -35,6 +35,13 @@ public sealed class PaymentsController : ControllerBase
     public async Task<IActionResult> Collections([FromQuery] PaymentCollectionRequest request, CancellationToken cancellationToken) =>
         Ok(await payments.CollectionsAsync(Gym, Role, request, cancellationToken));
 
+    /// <summary>Returns a filtered page of the selected gym's payment transactions.</summary>
+    [Authorize(Roles = "GymAdmin")]
+    [HttpGet("transactions")]
+    [ProducesResponseType<PaymentTransactionPageResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Transactions([FromQuery] PaymentTransactionRequest request, CancellationToken cancellationToken) =>
+        Ok(await payments.TransactionsAsync(Gym, Role, request, cancellationToken));
+
     /// <summary>Lists same-gym student coverage with bounded name and status filters.</summary>
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] PaymentListRequest request, CancellationToken cancellationToken) =>
