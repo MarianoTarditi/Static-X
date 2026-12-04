@@ -2,7 +2,7 @@ using Entity;
 
 namespace BLL.DTOs.Payments;
 
-/// <summary>Returns immutable recorded payment terms and its current void state without operator audit.</summary>
+/// <summary>Returns recorded payment terms and current void state with route-specific receipt or audit details.</summary>
 public sealed class PaymentResponse
 {
     public long Id { get; }
@@ -16,6 +16,8 @@ public sealed class PaymentResponse
     public DateOnly CoverageStart { get; }
     public DateOnly CoverageEndExclusive { get; }
     public bool IsVoid { get; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? RegisteredAt { get; internal set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PaymentAuditResponse? Audit { get; internal set; }
     public PaymentResponse(long id, long sequence, long priceId, long amountCents, DateOnly paidOn, PaymentMethod method,

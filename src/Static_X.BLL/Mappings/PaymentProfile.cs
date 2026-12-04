@@ -12,6 +12,7 @@ public sealed class PaymentProfile : Profile
     {
         CreateMap<Payment, PaymentResponse>()
             .ForMember(p => p.Audit, o => o.Ignore())
+            .ForMember(p => p.RegisteredAt, o => o.Ignore())
             .ForCtorParam("id", o => o.MapFrom(p => p.Id))
             .ForCtorParam("sequence", o => o.MapFrom(p => p.Sequence))
             .ForCtorParam("priceId", o => o.MapFrom(p => p.PriceId))

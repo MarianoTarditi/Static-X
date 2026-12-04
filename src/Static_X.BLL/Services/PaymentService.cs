@@ -146,7 +146,7 @@ public sealed class PaymentService : IPaymentService
             catch (CryptographicException) { throw new InvalidOperationException("Invalid preview. Request a new preview."); }
             if (confirmation != Confirmation(payment, actorId, snapshot.Student.PaymentRevision)) throw new InvalidOperationException("Stale preview. Request a new preview.");
             payment.ActorId = actorId; payment.IdempotencyKey = request.IdempotencyKey; payment.RequestFingerprint = fingerprint; payment.CreatedAt = time.GetUtcNow();
-            return mapper.Map<PaymentResponse>(await repository.RegisterAsync(payment, snapshot.Student.PaymentRevision, Today(), cancellationToken));
+            return ConfirmationResponse(await repository.RegisterAsync(payment, snapshot.Student.PaymentRevision, Today(), cancellationToken));
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
@@ -163,7 +163,15 @@ public sealed class PaymentService : IPaymentService
         var replay = await repository.FindReplayAsync(gymId, key, cancellationToken);
         if (replay is null) return null;
         if (replay.ActorId != actorId || replay.RequestFingerprint != fingerprint) throw new InvalidOperationException("Idempotency key already used with different confirmation.");
-        return mapper.Map<PaymentResponse>(replay);
+        return ConfirmationResponse(replay);
+    }
+
+    /// <summary>Adds the persisted UTC registration timestamp only to the staff confirmation response.</summary>
+    private PaymentResponse ConfirmationResponse(Payment payment)
+    {
+        var response = mapper.Map<PaymentResponse>(payment);
+        response.RegisteredAt = payment.CreatedAt.ToUniversalTime();
+        return response;
     }
 
     /// <summary>Allows an administrator to set the initial price or schedule a new price for tomorrow.</summary>

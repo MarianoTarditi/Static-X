@@ -186,6 +186,72 @@ public sealed class PaymentHttpTests
             (await app.PostAsync(staff, "/api/payments/prices", new { amountCents = 200000 })).StatusCode);
     }
 
+    [Fact]
+    public async Task StaffConfirmation_ReturnsPersistedUtcReceiptTimestampOnRegistrationAndExactReplayOnly()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        const string historyPath = "/api/payments/students/1";
+        var registeredAt = new DateTimeOffset(2026, 11, 16, 14, 23, 45, TimeSpan.Zero);
+        app.Clock.Now = registeredAt;
+        var paidOn = new DateOnly(2026, 11, 15);
+        using var previewResponse = await app.PostAsync(staff, historyPath + "/preview", new { paidOn, method = PaymentMethod.Cash });
+        Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
+        var preview = await previewResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(preview.TryGetProperty("registeredAt", out _));
+        var request = new RegisterPaymentRequest
+        {
+            PaidOn = paidOn,
+            Method = PaymentMethod.Cash,
+            PreviewToken = preview.GetProperty("previewToken").GetString()!,
+            IdempotencyKey = Guid.NewGuid().ToString("N")
+        };
+
+        using var registered = await app.PostAsync(staff, historyPath, request);
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+        Assert.Equal(new Uri(staff.BaseAddress!, historyPath), registered.Headers.Location);
+        var receipt = await registered.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(receipt.TryGetProperty("registeredAt", out var timestamp), "Confirmation must include registeredAt.");
+        Assert.Equal(registeredAt, timestamp.GetDateTimeOffset());
+        Assert.Equal(TimeSpan.Zero, timestamp.GetDateTimeOffset().Offset);
+        Assert.Equal("2026-11-15", receipt.GetProperty("paidOn").GetString());
+        Assert.Equal(
+            new[] { "amountCents", "coverageEndExclusive", "coverageStart", "currency", "extensionStart", "id", "isVoid", "method", "paidOn", "priceId", "registeredAt", "sequence" },
+            receipt.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        var paymentId = receipt.GetProperty("id").GetInt64();
+        Assert.True(paymentId > 0);
+
+        app.Clock.Now = registeredAt.AddDays(1);
+        using var replayed = await app.PostAsync(staff, historyPath, request);
+        Assert.Equal(HttpStatusCode.Created, replayed.StatusCode);
+        Assert.Equal(registered.Headers.Location, replayed.Headers.Location);
+        var replay = await replayed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(JsonElement.DeepEquals(receipt, replay), "An exact replay must return the original receipt.");
+
+        var history = await staff.GetFromJsonAsync<JsonElement>(historyPath);
+        var row = Assert.Single(history.EnumerateArray());
+        Assert.Equal(paymentId, row.GetProperty("id").GetInt64());
+        Assert.False(row.TryGetProperty("registeredAt", out _));
+        var audit = row.GetProperty("audit");
+        Assert.Equal("Trainer", audit.GetProperty("actorId").GetString());
+        Assert.Equal(registeredAt, audit.GetProperty("createdAt").GetDateTimeOffset());
+
+        var table = await staff.GetFromJsonAsync<JsonElement>("/api/payments");
+        var tablePayment = Assert.Single(table.GetProperty("items").EnumerateArray()).GetProperty("lastPayment");
+        Assert.Equal(paymentId, tablePayment.GetProperty("id").GetInt64());
+        Assert.False(tablePayment.TryGetProperty("registeredAt", out _));
+        var ownHistory = await student.GetFromJsonAsync<JsonElement>("/api/student/me/payments");
+        var ownPayment = Assert.Single(ownHistory.EnumerateArray());
+        Assert.Equal(paymentId, ownPayment.GetProperty("id").GetInt64());
+        Assert.False(ownPayment.TryGetProperty("registeredAt", out _));
+        Assert.False(ownPayment.TryGetProperty("audit", out _));
+        var coverage = await student.GetFromJsonAsync<JsonElement>("/api/student/me/coverage");
+        var coveragePayment = coverage.GetProperty("lastPayment");
+        Assert.Equal(paymentId, coveragePayment.GetProperty("id").GetInt64());
+        Assert.False(coveragePayment.TryGetProperty("registeredAt", out _));
+    }
+
     [Theory]
     [InlineData(AccountRole.Student)]
     [InlineData(AccountRole.SuperAdmin)]
