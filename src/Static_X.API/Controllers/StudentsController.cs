@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using BLL.DTOs.Students;
 using BLL.Services.Interfaces;
+using Entity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -40,6 +41,25 @@ public sealed class StudentsController : ControllerBase
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
         var result = await students.ListAsync(gymId, request, cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>Returns a filtered student roster with coverage and account admission.</summary>
+    [HttpGet("roster")]
+    [EndpointSummary("Listado de alumnos del gimnasio seleccionado")]
+    [EndpointDescription("Incluye los datos de la ficha, la cobertura y el estado de admisión a la aplicación. La búsqueda solo consulta el nombre completo.")]
+    [ProducesResponseType<StudentRosterResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<StudentRosterResponse>> GetRoster([FromQuery] StudentRosterRequest request, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        if (User.IsInRole(nameof(AccountRole.GymAdmin)))
+            return Ok(await students.ListRosterAsync(gymId, AccountRole.GymAdmin, request, cancellationToken));
+        if (User.IsInRole(nameof(AccountRole.Trainer)))
+            return Ok(await students.ListRosterAsync(gymId, AccountRole.Trainer, request, cancellationToken));
+        return Forbid();
     }
 
     /// <summary>Finds a student in the session gym; nonpositive identifiers return 400.</summary>

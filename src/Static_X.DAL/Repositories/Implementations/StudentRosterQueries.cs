@@ -1,0 +1,75 @@
+using Entity;
+using Microsoft.EntityFrameworkCore;
+
+namespace DAL.Repositories.Implementation;
+
+/// <summary>Composes the tenant-scoped read model using only scalar and existence subqueries.</summary>
+internal static class StudentRosterQueries
+{
+    /// <summary>Applies all roster filters to the source shared by the count and page.</summary>
+    internal static IQueryable<StudentRosterRow> Filtered(StaticXDbContext context, int gymId, StudentRosterQuery criteria)
+    {
+        var students = context.Alumnos.AsNoTracking().Where(s => s.GymId == gymId);
+        if (criteria.Active is bool active)
+            students = students.Where(s => s.IsActive == active);
+        if (criteria.Name is string name)
+            students = students.Where(s => (s.FirstName + " " + s.LastName).ToUpper().Contains(name));
+
+        // Issuance history supplies the order only; sent, lease, token and retry state are irrelevant to admission.
+        var issued = from invitation in context.ActivationInvitations
+                     join issuance in context.ActivationOutbox on invitation.Id equals issuance.InvitationId
+                     where invitation.GymId == gymId && invitation.ExpectedRole == AccountRole.Student
+                     select new { Invitation = invitation, IssuanceId = issuance.Id, issuance.CreatedAt };
+        var today = criteria.BusinessDate;
+        var expiringBefore = criteria.ExpiringBefore;
+        var now = criteria.UtcNow;
+        var payments = context.Payments.Where(p => p.GymId == gymId && p.VoidedAt == null).OrderByDescending(p => p.Sequence);
+        var rows = from s in students
+                   let end = payments.Where(p => p.StudentId == s.Id).Select(p => (DateOnly?)p.CoverageEndExclusive).FirstOrDefault()
+                   let liveFicha = s.IsActive && context.Gimnasios.Any(g => g.Id == gymId && g.IsEnabled)
+                   let admitted = liveFicha && s.AccountId != null && context.GymMemberships.Any(m =>
+                       m.GymId == gymId && m.AccountId == s.AccountId && m.Role == AccountRole.Student &&
+                       m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended &&
+                       context.Users.Any(u => u.Id == m.AccountId && u.IsEnabled && u.EmailConfirmed))
+                   let pending = liveFicha && (from request in context.TenantInvitationRequests
+                                               join u in context.Users on request.AccountId equals u.Id
+                                               where request.GymId == gymId && request.StudentId == s.Id && request.Role == AccountRole.Student &&
+                                                   request.NormalizedEmail == u.NormalizedEmail && u.IsEnabled &&
+                                                   context.GymMemberships.Any(m => m.GymId == gymId && m.AccountId == u.Id &&
+                                                       m.Role == AccountRole.Student && !m.IsAccepted && !m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended)
+                                               select u).Any(u => issued.Any(current => current.Invitation.AccountId == u.Id &&
+                       // Pick the latest issuance first, including terminal entries that supersede older invitations.
+                       current.IssuanceId == issued.Where(entry => entry.Invitation.AccountId == u.Id)
+                           .OrderByDescending(entry => entry.CreatedAt).ThenByDescending(entry => entry.IssuanceId)
+                           .Select(entry => entry.IssuanceId).FirstOrDefault() &&
+                       current.Invitation.ConsumedAt == null && current.Invitation.RevokedAt == null && current.Invitation.ExpiresAt > now &&
+                       (current.Invitation.RequiresOwnershipAcceptance
+                           ? s.AccountId == null && u.EmailConfirmed && u.PasswordHash != null
+                           : s.AccountId == u.Id && !u.EmailConfirmed && u.PasswordHash == null)))
+                   select new StudentRosterRow
+                   {
+                       Id = s.Id,
+                       FirstName = s.FirstName,
+                       LastName = s.LastName,
+                       Email = s.Email,
+                       IsActive = s.IsActive,
+                       CoverageEndExclusive = end,
+                       LastPaidOn = payments.Where(p => p.StudentId == s.Id).Select(p => (DateOnly?)p.PaidOn).FirstOrDefault(),
+                       LastPaymentMethod = payments.Where(p => p.StudentId == s.Id).Select(p => (PaymentMethod?)p.Method).FirstOrDefault(),
+                       PaymentStatus = end == null ? PaymentStatus.NoPayments : end <= today ? PaymentStatus.Expired :
+                           end < expiringBefore ? PaymentStatus.ExpiringSoon : PaymentStatus.Current,
+                       AppAccessState = admitted ? StudentRosterAppAccessState.Active : pending ? StudentRosterAppAccessState.PendingInvitation :
+                           s.AccountId == null ? StudentRosterAppAccessState.NoAccount : StudentRosterAppAccessState.Unavailable
+                   };
+        if (criteria.PaymentStatus is PaymentStatus paymentStatus)
+            rows = rows.Where(row => row.PaymentStatus == paymentStatus);
+        if (criteria.AppAccessState is StudentRosterAppAccessState appAccessState)
+            rows = rows.Where(row => row.AppAccessState == appAccessState);
+        return rows;
+    }
+
+    /// <summary>Orders covered records by expiry, then uncovered records, with stable ficha ID ties.</summary>
+    internal static IQueryable<StudentRosterRow> Page(IQueryable<StudentRosterRow> rows, int offset, int pageSize) =>
+        rows.OrderBy(row => row.CoverageEndExclusive == null).ThenBy(row => row.CoverageEndExclusive)
+            .ThenBy(row => row.Id).Skip(offset).Take(pageSize);
+}

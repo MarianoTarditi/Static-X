@@ -106,6 +106,15 @@ public sealed class StudentRepository : IStudentRepository
         return new StudentPage(items, totalCount);
     }
 
+    /// <summary>Counts the roster matches and reads the bounded page using the same SQL criteria.</summary>
+    public async Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken)
+    {
+        var filtered = StudentRosterQueries.Filtered(context, gymId, query).TagWith("StudentRoster");
+        var count = await filtered.CountAsync(cancellationToken);
+        var items = await StudentRosterQueries.Page(filtered, query.Offset, query.PageSize).ToListAsync(cancellationToken);
+        return new StudentRosterPage(items, count);
+    }
+
     /// <summary>Synchronizes the student record and explicit Student membership suspension without changing person credentials.</summary>
     public async Task<Student?> SetActiveAsync(int gymId, int studentId, bool active, CancellationToken cancellationToken)
     {

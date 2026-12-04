@@ -23,6 +23,25 @@ namespace Static_X.Tests;
 
 public sealed class StudentLayerTests
 {
+    [Fact]
+    public async Task StudentRoster_ServiceRejectsInvalidScopeAndQueryBeforeAccessingRepository()
+    {
+        var repository = new StubRepository();
+        var service = new StudentService(repository, TestMapper.Instance);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ListRosterAsync(0, AccountRole.Trainer, new()));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.Student, new()));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.SuperAdmin, new()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.ListRosterAsync(7, AccountRole.GymAdmin, null!));
+        foreach (var request in new StudentRosterRequest[]
+        {
+            new() { Page = 0 }, new() { PageSize = 0 }, new() { PageSize = 101 },
+            new() { Page = int.MaxValue, PageSize = 2 }, new() { Search = new string(' ', 321) },
+            new() { PaymentStatus = (PaymentStatus)100 }, new() { AppAccessState = (StudentRosterAppAccessState)100 }
+        })
+            await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.Trainer, request));
+        Assert.Equal(0, repository.Calls);
+    }
+
     [Theory]
     [InlineData(0, 20, false)]
     [InlineData(-1, 20, false)]
@@ -720,6 +739,8 @@ public sealed class StudentLayerTests
 
     private sealed class StubRepository : IStudentRepository
     {
+        public Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
         public int? TotalCount { get; init; }
         public string? Search { get; private set; }
         public int Offset { get; private set; }

@@ -52,6 +52,26 @@ DAL awaits `CountAsync`, then `AsNoTracking().OrderBy(Id).Skip(offset).Take(page
 
 The two sequential queries are not snapshot-consistent under concurrent writes: totals and items may reflect different instants, and offset pages can shift between requests. No expensive read transaction is added. Uppercasing columns and unanchored substring searches can inhibit ordinary text-index seeks; deep offsets and exact counts also have costs. No performance improvement or deployed query plan is claimed, and this feature adds no schema/index/migration. SQLite execution tests and intercepted SQL Server commands verify SQL filtering, count, ordering, and bounds without connecting to SQL Server.
 
+## Listado de alumnos con cobertura y admisión
+
+`GET /api/students/roster` es una consulta adicional para GymAdmin y Trainer con un gimnasio seleccionado y validado. No cambia `GET /api/students`, que conserva la búsqueda por correo electrónico. La respuesta utiliza `Cache-Control: no-store` y contiene `items`, `page`, `pageSize`, `totalCount` y `businessDate` (fecha de Buenos Aires en formato ISO).
+
+| Parámetro | Comportamiento |
+| --- | --- |
+| `page`, `pageSize` | Por defecto 1 y 20. La página debe ser positiva, el tamaño debe estar entre 1 y 100 y el desplazamiento debe caber en un entero de 32 bits. |
+| `search` | Subcadena literal en el nombre completo (`nombre + " " + apellido`), nunca en el correo. Máximo 320 caracteres antes de recortar espacios; un valor en blanco no filtra. |
+| `activo` | Booleano opcional. Si se omite, incluye fichas activas e inactivas. |
+| `paymentStatus` | `NoPayments`, `Current`, `ExpiringSoon` o `Expired`. |
+| `appAccessState` | `NoAccount`, `PendingInvitation`, `Active` o `Unavailable`. |
+
+Los filtros se combinan entre sí con **Y** antes de contar y paginar. Los valores inválidos devuelven 400. Una página fuera de rango devuelve `items` vacío y conserva el total filtrado.
+
+Cada fila devuelve `id`, `nombre`, `apellido`, `email` de contacto, `activo`, `paymentStatus`, `paidThrough`, `lastPaidOn`, `lastPaymentMethod` y `appAccessState`. La cobertura usa el último pago no anulado por secuencia, no el último movimiento ni la fecha de registro. `paidThrough` es el último día cubierto inclusive; el estado es `ExpiringSoon` cuando quedan hasta cinco días después de la fecha de referencia, o `Expired` a partir del primer día sin cobertura. Sin un pago válido, los tres campos de fecha y método son nulos. El orden es por vencimiento ascendente, con las fichas sin pago válido al final y desempate ascendente por `id`.
+
+`Active` indica admisión de una ficha activa con un vínculo explícito a una membresía Student vigente en ese gimnasio. `PendingInvitation` requiere una invitación vigente, no revocada ni consumida, vinculada explícitamente con esa ficha y una membresía pendiente elegible. En una invitación a una persona existente, la ficha puede seguir sin vincular hasta la aceptación. Una emisión más reciente revocada, vencida o consumida no deja que una anterior vuelva a figurar como pendiente. Para los demás casos, `NoAccount` indica que no hay vínculo explícito y `Unavailable`, que sí lo hay pero no reúne las condiciones. No se infieren vínculos por correo, no se garantiza la entrega de una invitación y el estado de admisión no indica si la cobertura permite el acceso en ese momento.
+
+La consulta hace un conteo y una lectura paginada del mismo conjunto filtrado en la base de datos. No carga cuentas, invitaciones ni historiales por fila, ni expone datos de entrega. El conteo y la página no tienen garantía de instantánea ante escrituras concurrentes. No se agrega ningún cambio de esquema.
+
 ## Session security
 
 - All operations require login (401) and GymAdmin or Trainer (Student receives 403).

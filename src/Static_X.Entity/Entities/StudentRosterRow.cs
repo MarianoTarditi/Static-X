@@ -1,0 +1,18 @@
+namespace Entity;
+
+/// <summary>A read-only ficha projection without account, invitation or ledger identifiers.</summary>
+public sealed class StudentRosterRow
+{
+    public StudentRosterRow() { }
+
+    public int Id { get; init; }
+    public string FirstName { get; init; } = string.Empty;
+    public string LastName { get; init; } = string.Empty;
+    public string Email { get; init; } = string.Empty;
+    public bool IsActive { get; init; }
+    public PaymentStatus PaymentStatus { get; init; }
+    public DateOnly? CoverageEndExclusive { get; init; }
+    public DateOnly? LastPaidOn { get; init; }
+    public PaymentMethod? LastPaymentMethod { get; init; }
+    public StudentRosterAppAccessState AppAccessState { get; init; }
+}

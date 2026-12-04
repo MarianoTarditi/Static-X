@@ -16,5 +16,18 @@ public sealed class StudentProfile : Profile
             .ForCtorParam("apellido", options => options.MapFrom(source => source.LastName))
             .ForCtorParam("email", options => options.MapFrom(source => source.Email))
             .ForCtorParam("activo", options => options.MapFrom(source => source.IsActive));
+
+        CreateMap<StudentRosterRow, StudentRosterRowResponse>()
+            .ForCtorParam("id", options => options.MapFrom(source => source.Id))
+            .ForCtorParam("nombre", options => options.MapFrom(source => source.FirstName))
+            .ForCtorParam("apellido", options => options.MapFrom(source => source.LastName))
+            .ForCtorParam("email", options => options.MapFrom(source => source.Email))
+            .ForCtorParam("activo", options => options.MapFrom(source => source.IsActive))
+            .ForCtorParam("paymentStatus", options => options.MapFrom(source => source.PaymentStatus))
+            .ForCtorParam("paidThrough", options => options.MapFrom(source => source.CoverageEndExclusive.HasValue
+                ? source.CoverageEndExclusive.Value.AddDays(-1) : (DateOnly?)null))
+            .ForCtorParam("lastPaidOn", options => options.MapFrom(source => source.LastPaidOn))
+            .ForCtorParam("lastPaymentMethod", options => options.MapFrom(source => source.LastPaymentMethod))
+            .ForCtorParam("appAccessState", options => options.MapFrom(source => source.AppAccessState));
     }
 }

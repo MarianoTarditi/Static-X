@@ -15,12 +15,15 @@ public sealed class StudentService : IStudentService
 {
     private readonly IStudentRepository repository;
     private readonly IMapper mapper;
+    private readonly TimeProvider time;
+    private static readonly TimeZoneInfo RosterBusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
-    /// <summary>Receives the student repository and public response mapper.</summary>
-    public StudentService(IStudentRepository repository, IMapper mapper)
+    /// <summary>Receives student persistence, response mapping and the roster clock.</summary>
+    public StudentService(IStudentRepository repository, IMapper mapper, TimeProvider? time = null)
     {
         this.repository = repository;
         this.mapper = mapper;
+        this.time = time ?? TimeProvider.System;
     }
 
     // Validate the gym and required fields, uppercase the email and request student persistence.
@@ -105,6 +108,38 @@ public sealed class StudentService : IStudentService
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim().ToUpperInvariant();
         var result = await repository.ListAsync(gymId, request.Activo, search, (int)offset, request.PageSize, cancellationToken);
         return new StudentListResponse(mapper.Map<StudentResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
+    }
+
+    /// <summary>Validates trusted scope and roster criteria, then maps the filtered page for one business date.</summary>
+    public async Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
+        if (role is not (AccountRole.GymAdmin or AccountRole.Trainer))
+            throw new ArgumentException("The roster requires a tenant staff role.", nameof(role));
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.Page);
+        if (request.PageSize is < 1 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(request.PageSize));
+        var offset = ((long)request.Page - 1) * request.PageSize;
+        if (offset > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(request.Page));
+        if (request.Search?.Length > 320)
+            throw new ArgumentException("Search must contain at most 320 characters.", nameof(request.Search));
+        if (request.PaymentStatus is PaymentStatus paymentStatus && !Enum.IsDefined(paymentStatus))
+            throw new ArgumentOutOfRangeException(nameof(request.PaymentStatus));
+        if (request.AppAccessState is StudentRosterAppAccessState appAccessState && !Enum.IsDefined(appAccessState))
+            throw new ArgumentOutOfRangeException(nameof(request.AppAccessState));
+
+        var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim().ToUpperInvariant();
+        var now = time.GetUtcNow();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, RosterBusinessZone).DateTime);
+        // The last covered day is coverage end minus one. Up to five days remaining means an end before today plus seven.
+        var query = new StudentRosterQuery(request.Activo, search, request.PaymentStatus, request.AppAccessState,
+            now.UtcDateTime, today, today.AddDays(7), (int)offset, request.PageSize);
+        var result = await repository.ListRosterAsync(gymId, query, cancellationToken);
+        return new StudentRosterResponse(mapper.Map<StudentRosterRowResponse[]>(result.Items), request.Page, request.PageSize,
+            result.TotalCount, today);
     }
 
     /// <summary>Deactivates the student record and suspends access for its explicitly linked Student account.</summary>

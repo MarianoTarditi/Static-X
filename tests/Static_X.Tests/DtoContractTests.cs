@@ -30,6 +30,7 @@ public sealed class DtoContractTests
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentResponse),
         typeof(CreateAccountRequest), typeof(ProvisionGymRequest), typeof(CreateGymRequest), typeof(GymResponse),
         typeof(StudentListRequest), typeof(StudentListResponse), typeof(ActivationResponse),
+        typeof(StudentRosterRequest), typeof(StudentRosterResponse), typeof(StudentRosterRowResponse),
         typeof(DashboardResponse), typeof(DashboardStudentsResponse),
         typeof(GymListRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
         typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),
@@ -108,6 +109,9 @@ public sealed class DtoContractTests
                 "{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false}"),
             (new StudentListResponse(new[] { new StudentResponse(23, "Ana", "Smith", "ana@example.com", false) }, 2, 1, 42),
                 "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false}],\"page\":2,\"pageSize\":1,\"totalCount\":42}"),
+            (new StudentRosterResponse([new StudentRosterRowResponse(23, "Ana", "Smith", "ana@example.com", false,
+                PaymentStatus.NoPayments, null, null, null, StudentRosterAppAccessState.Unavailable)], 1, 20, 1, new DateOnly(2026, 11, 15)),
+                "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false,\"paymentStatus\":\"NoPayments\",\"paidThrough\":null,\"lastPaidOn\":null,\"lastPaymentMethod\":null,\"appAccessState\":\"Unavailable\"}],\"page\":1,\"pageSize\":20,\"totalCount\":1,\"businessDate\":\"2026-11-15\"}"),
             (new GymListRequest(), "{\"page\":1,\"pageSize\":20}"),
             (new GymListResponse([new GymResponse(2, "Example gym")], 1, 20, 1),
                 "{\"items\":[{\"id\":2,\"nombre\":\"Example gym\",\"isEnabled\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1}"),
@@ -170,7 +174,12 @@ public sealed class DtoContractTests
             .UseSetting("Activation:KeyRingPath", ""));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(54, actions.Length);
+        Assert.Equal(55, actions.Length);
+        var rosterAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
+            action.ActionName == nameof(StudentsController.GetRoster));
+        Assert.Equal("api/students/roster", rosterAction.AttributeRouteInfo?.Template);
+        var rosterParameter = Assert.Single(rosterAction.Parameters, parameter => parameter.ParameterType == typeof(StudentRosterRequest));
+        Assert.Equal(BindingSource.Query, rosterParameter.BindingInfo?.BindingSource);
         Assert.All(actions, action => Assert.Equal(typeof(Program).Assembly, action.ControllerTypeInfo.Assembly));
         var dashboardAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(DashboardController));
         Assert.Equal(nameof(DashboardController.Get), dashboardAction.ActionName);
@@ -256,6 +265,8 @@ public sealed class DtoContractTests
             ["UpdateStudentRequest"] = ["apellido", "email", "nombre"],
             ["StudentResponse"] = ["activo", "apellido", "email", "id", "nombre"],
             ["StudentListResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["StudentRosterResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
+            ["StudentRosterRowResponse"] = ["activo", "apellido", "appAccessState", "email", "id", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus"],
             ["DashboardResponse"] = ["students"],
             ["DashboardStudentsResponse"] = ["active", "activeWithoutAccount", "inactive", "total"],
             ["GymResponse"] = ["id", "isEnabled", "nombre"],
@@ -280,6 +291,7 @@ public sealed class DtoContractTests
         foreach (var (path, responseType, parameters) in new[]
         {
             ("/api/gyms", "GymListResponse", new[] { "Page", "PageSize" }),
+            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Page", "PageSize", "PaymentStatus", "Search" }),
             ("/api/gyms/{gymId}/administrators/pending", "PendingAdministratorListResponse", new[] { "Page", "PageSize", "gymId" })
         })
         {
@@ -291,6 +303,8 @@ public sealed class DtoContractTests
             foreach (var status in new[] { "400", "401", "403", "500" })
                 Assert.True(operation.GetProperty("responses").TryGetProperty(status, out _));
         }
+        Assert.EndsWith("/StudentRosterRowResponse", schemas.GetProperty("StudentRosterResponse").GetProperty("properties")
+            .GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
         var activationResponses = document.RootElement.GetProperty("paths").GetProperty("/api/account/activation")
             .GetProperty("post").GetProperty("responses");
         Assert.False(activationResponses.TryGetProperty("204", out _));

@@ -248,6 +248,8 @@ public class ArchitectureTests
         AssertSignature<IStudentService>("AddAsync", typeof(Task<StudentResponse>), typeof(int), typeof(CreateStudentRequest), typeof(CancellationToken));
         AssertSignature<IStudentService>("UpdateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(UpdateStudentRequest), typeof(CancellationToken));
         AssertSignature<IStudentService>("FindAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken));
+        AssertSignature<IStudentService>("ListRosterAsync", typeof(Task<StudentRosterResponse>), typeof(int), typeof(AccountRole), typeof(StudentRosterRequest), typeof(CancellationToken));
+        AssertSignature<IStudentRepository>("ListRosterAsync", typeof(Task<StudentRosterPage>), typeof(int), typeof(StudentRosterQuery), typeof(CancellationToken));
         AssertSignature<IStudentService>("ListAsync", typeof(Task<StudentListResponse>), typeof(int), typeof(StudentListRequest), typeof(CancellationToken));
         AssertSignature<IStudentService>("DeactivateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken));
         AssertSignature<IStudentService>("ReactivateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken));
@@ -453,7 +455,7 @@ public class ArchitectureTests
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
         Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "PaymentProfile", "PaymentProfile",
-                "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "VideoProfile" },
+                "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "VideoProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
         Assert.Equal((73, "DI name", "DI surname", "DI@EXAMPLE.COM"),

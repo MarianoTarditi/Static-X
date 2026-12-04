@@ -23,7 +23,7 @@ using Xunit;
 
 namespace Static_X.Tests;
 
-public sealed class StudentHttpTests
+public sealed partial class StudentHttpTests
 {
     [Theory]
     [InlineData(AccountRole.GymAdmin)]
@@ -751,6 +751,8 @@ public sealed class StudentHttpTests
 
     private sealed class FailingStudents : IStudentService
     {
+        public Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Simulated repository failure.");
         public Task<StudentResponse?> DeactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> ReactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> UpdateAsync(int gimnasioId, int studentId, UpdateStudentRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
@@ -772,7 +774,7 @@ public sealed class StudentHttpTests
             Factory = factory;
         }
 
-        public static async Task<TestApp> CreateAsync(bool failingStudents = false)
+        public static async Task<TestApp> CreateAsync(bool failingStudents = false, TimeProvider? rosterClock = null)
         {
             var keys = Path.Combine(Path.GetTempPath(), "static-x-student-http", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(keys);
@@ -790,6 +792,13 @@ public sealed class StudentHttpTests
                     services.RemoveAll<DbContextOptions<StaticXDbContext>>();
                     services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
                     services.AddDbContext<StaticXDbContext>(options => options.UseSqlite(connection));
+                    if (rosterClock is not null)
+                    {
+                        services.RemoveAll<TimeProvider>();
+                        services.AddSingleton(rosterClock);
+                        foreach (var worker in services.Where(d => d.ImplementationType == typeof(Static_X.API.Integrations.ActivationOutboxWorker)).ToArray())
+                            services.Remove(worker);
+                    }
                     if (failingStudents)
                     {
                         services.RemoveAll<IStudentService>();
