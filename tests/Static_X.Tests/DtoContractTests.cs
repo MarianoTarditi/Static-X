@@ -30,7 +30,7 @@ public sealed class DtoContractTests
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentResponse),
         typeof(CreateAccountRequest), typeof(ProvisionGymRequest), typeof(CreateGymRequest), typeof(GymResponse),
         typeof(StudentListRequest), typeof(StudentListResponse), typeof(ActivationResponse),
-        typeof(StudentRosterRequest), typeof(StudentRosterResponse), typeof(StudentRosterRowResponse),
+        typeof(StudentRosterRequest), typeof(StudentRosterResponse), typeof(StudentRosterRowResponse), typeof(StudentProfileResponse),
         typeof(DashboardResponse), typeof(DashboardStudentsResponse),
         typeof(GymListRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
         typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),

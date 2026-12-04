@@ -72,6 +72,12 @@ Cada fila devuelve `id`, `nombre`, `apellido`, `email` de contacto, `activo`, `p
 
 La consulta hace un conteo y una lectura paginada del mismo conjunto filtrado en la base de datos. No carga cuentas, invitaciones ni historiales por fila, ni expone datos de entrega. El conteo y la página no tienen garantía de instantánea ante escrituras concurrentes. No se agrega ningún cambio de esquema.
 
+## Perfil de un alumno
+
+`GET /api/students/{id:int}/profile` devuelve `{ student, businessDate }` a GymAdmin y Trainer con un gimnasio seleccionado y validado. `student` tiene exactamente los campos y las reglas de cobertura y admisión de una fila del listado; `businessDate` es la fecha de Buenos Aires en formato ISO. Se consulta el identificador exacto dentro del gimnasio de la sesión, incluso si la ficha está inactiva. No se aplican filtros del listado ni se acepta un gimnasio indicado por el cliente.
+
+La respuesta usa `Cache-Control: no-store`. Un identificador no positivo devuelve 400; un identificador inexistente o de otro gimnasio devuelve el mismo 404. El perfil no incluye el historial: se sigue consultando por separado con `GET /api/payments/students/{studentId}` y su paginación existente. No cambia el contrato de la ficha básica (`GET /api/students/{id}`).
+
 ## Session security
 
 - All operations require login (401) and GymAdmin or Trainer (Student receives 403).

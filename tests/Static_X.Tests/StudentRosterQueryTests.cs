@@ -75,6 +75,23 @@ public sealed class StudentRosterQueryTests
         Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
     }
 
+    [Fact]
+    public void StudentProfile_TranslatesExactTenantAndStudentPredicatesForSqlServerOffline()
+    {
+        using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
+        var builders = typeof(StudentRepository).Assembly.GetType("DAL.Repositories.Implementation.StudentRosterQueries", throwOnError: true)!;
+        var exact = builders.GetMethod("Exact", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var rows = (IQueryable<StudentRosterRow>)exact.Invoke(null, [db, 7, 23, Now, Today, Today.AddDays(7)])!;
+        var sql = rows.Take(2).ToQueryString();
+        Assert.Matches(@"WHERE \[\w+\]\.\[GimnasioId\] = @\w+ AND \[\w+\]\.\[Id\] = @\w+", sql);
+        Assert.Contains("TOP(", sql);
+        Assert.Contains("[VoidedAt] IS NULL", sql);
+        Assert.Contains("[RevokedAt] IS NULL", sql);
+        Assert.DoesNotContain("OFFSET", sql);
+        Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
+    }
+
     private static StudentRosterQuery Criteria() => new(true, "NA%_ SMI", PaymentStatus.NoPayments, StudentRosterAppAccessState.NoAccount,
         Now, Today, Today.AddDays(7), offset: 1, pageSize: 2);
 

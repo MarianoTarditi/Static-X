@@ -93,6 +93,12 @@ public sealed class StudentRepository : IStudentRepository
         context.Alumnos.AsNoTracking()
             .SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
 
+    /// <summary>Reads one roster projection by exact ficha identifier and owning gym.</summary>
+    public Task<StudentRosterRow?> FindRosterRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
+        DateOnly expiringBefore, CancellationToken cancellationToken) =>
+        StudentRosterQueries.Exact(context, gymId, studentId, utcNow, businessDate, expiringBefore)
+            .SingleOrDefaultAsync(cancellationToken);
+
     /// <summary>Counts gym matches and retrieves an ordered untracked page using sequential queries.</summary>
     public async Task<StudentPage> ListAsync(int gymId, bool? active, string? search, int offset, int pageSize, CancellationToken cancellationToken)
     {

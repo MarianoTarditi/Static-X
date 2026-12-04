@@ -93,6 +93,30 @@ public sealed class StudentsController : ControllerBase
             : Ok(student);
     }
 
+    /// <summary>Returns the roster projection for one exact ficha in the session gym.</summary>
+    [HttpGet("{id:int}/profile")]
+    [EndpointSummary("Perfil de un alumno del gimnasio seleccionado")]
+    [EndpointDescription("Incluye la ficha, la cobertura y el estado de admisión, sin el historial de pagos.")]
+    [ProducesResponseType<StudentProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<StudentProfileResponse>> GetStudentProfile(int id, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        AccountRole? role = User.IsInRole(nameof(AccountRole.GymAdmin)) ? AccountRole.GymAdmin
+            : User.IsInRole(nameof(AccountRole.Trainer)) ? AccountRole.Trainer : null;
+        if (role is null) return Forbid();
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
+
+        var profile = await students.FindProfileAsync(gymId, role.Value, id, cancellationToken);
+        return profile is null
+            ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
+            : Ok(profile);
+    }
+
     /// <summary>Updates only the ficha fields of an existing student in the session gym.</summary>
     [HttpPut("{id:int}")]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]

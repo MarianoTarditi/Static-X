@@ -751,6 +751,8 @@ public sealed partial class StudentHttpTests
 
     private sealed class FailingStudents : IStudentService
     {
+        public Task<StudentProfileResponse?> FindProfileAsync(int gymId, AccountRole role, int studentId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Simulated repository failure.");
         public Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Simulated repository failure.");
         public Task<StudentResponse?> DeactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");

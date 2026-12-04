@@ -92,6 +92,21 @@ public sealed class StudentService : IStudentService
         return student is null ? null : mapper.Map<StudentResponse>(student);
     }
 
+    /// <summary>Validates the staff scope and returns the exact ficha projection for one business date.</summary>
+    public async Task<StudentProfileResponse?> FindProfileAsync(int gymId, AccountRole role, int studentId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(studentId);
+        if (role is not (AccountRole.GymAdmin or AccountRole.Trainer))
+            throw new ArgumentException("The student profile requires a tenant staff role.", nameof(role));
+
+        var now = time.GetUtcNow();
+        var today = GetBusinessDate(now);
+        var row = await repository.FindRosterRowAsync(gymId, studentId, now.UtcDateTime, today, today.AddDays(7), cancellationToken);
+        return row is null ? null : new StudentProfileResponse(mapper.Map<StudentRosterRowResponse>(row), today);
+    }
+
     /// <summary>Validates and normalizes filters and page bounds and maps persisted student records to public responses.</summary>
     public async Task<StudentListResponse> ListAsync(int gymId, StudentListRequest request, CancellationToken cancellationToken = default)
     {
@@ -133,7 +148,7 @@ public sealed class StudentService : IStudentService
 
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var now = time.GetUtcNow();
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, RosterBusinessZone).DateTime);
+        var today = GetBusinessDate(now);
         // The last covered day is coverage end minus one. Up to five days remaining means an end before today plus seven.
         var query = new StudentRosterQuery(request.Activo, search, request.PaymentStatus, request.AppAccessState,
             now.UtcDateTime, today, today.AddDays(7), (int)offset, request.PageSize);
@@ -141,6 +156,10 @@ public sealed class StudentService : IStudentService
         return new StudentRosterResponse(mapper.Map<StudentRosterRowResponse[]>(result.Items), request.Page, request.PageSize,
             result.TotalCount, today);
     }
+
+    /// <summary>Converts the request instant to the Buenos Aires business date.</summary>
+    private static DateOnly GetBusinessDate(DateTimeOffset now) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, RosterBusinessZone).DateTime);
 
     /// <summary>Deactivates the student record and suspends access for its explicitly linked Student account.</summary>
     public Task<StudentResponse?> DeactivateAsync(int gymId, int studentId, CancellationToken cancellationToken = default) =>

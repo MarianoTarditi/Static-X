@@ -739,6 +739,8 @@ public sealed class StudentLayerTests
 
     private sealed class StubRepository : IStudentRepository
     {
+        public Task<StudentRosterRow?> FindRosterRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
+            DateOnly expiringBefore, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
         public int? TotalCount { get; init; }
