@@ -24,6 +24,232 @@ namespace Static_X.Tests;
 
 public sealed class PaymentHttpTests
 {
+    private const string Transactions = "/api/payments/transactions";
+    private const string TransactionPeriod = "?from=2026-11-13&to=2026-11-15";
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData(AccountRole.GymAdmin, HttpStatusCode.OK)]
+    [InlineData(AccountRole.Trainer, HttpStatusCode.Forbidden)]
+    [InlineData(AccountRole.Student, HttpStatusCode.Forbidden)]
+    [InlineData(AccountRole.SuperAdmin, HttpStatusCode.Forbidden)]
+    public async Task Transactions_RequireSelectedGymAdmin(AccountRole? role, HttpStatusCode expected)
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var client = role is { } value ? await app.LoginAsync(value) :
+            app.Factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        using var response = await client.GetAsync(Transactions + TransactionPeriod + "&gymId=1&role=GymAdmin");
+        Assert.Equal(expected, response.StatusCode);
+        if (expected == HttpStatusCode.OK)
+        {
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.Empty(TransactionRows(await response.Content.ReadFromJsonAsync<JsonElement>(), 0));
+        }
+        else
+        {
+            // Authorization short-circuits before payment middleware and returns no transaction body.
+            Assert.Empty(await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Transactions_OrderFilterAndPageOnlyTheSelectedGymsHistory()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        var registeredAt = app.Clock.Now;
+        var outside = await RecordTransactionAsync(app, admin, 1, "2026-11-12", PaymentMethod.Cash, "outside");
+        var backdated = await RecordTransactionAsync(app, admin, 1, "2026-11-13", PaymentMethod.Cash, "backdated");
+        var first = await RecordTransactionAsync(app, admin, 1, "2026-11-15", PaymentMethod.Cash, "first");
+        var voided = await RecordTransactionAsync(app, admin, 1, "2026-11-15", PaymentMethod.Cash, "voided");
+        using var correction = await app.PostAsync(admin, $"/api/payments/students/1/{voided}/void", new { reason = "Internal correction" });
+        Assert.Equal(HttpStatusCode.NoContent, correction.StatusCode);
+
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.GymMemberships.Add(new GymMembership { AccountId = "GymAdmin", GymId = 2, Role = AccountRole.GymAdmin, IsAccepted = true, IsEnabled = true });
+            db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Other", Email = "BEA@EXAMPLE.INVALID" });
+            await db.SaveChangesAsync();
+        }
+        var laterIdEarlierDate = await RecordTransactionAsync(app, admin, 3, "2026-11-14", PaymentMethod.Card, "earlier");
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            await db.Alumnos.Where(s => s.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(x => x.FirstName, "Anabel").SetProperty(x => x.IsActive, false));
+            var storedRegistration = registeredAt.ToOffset(TimeSpan.FromHours(-3));
+            await db.Payments.Where(p => p.Id == voided).ExecuteUpdateAsync(p => p.SetProperty(x => x.CreatedAt, storedRegistration));
+        }
+        using var unselected = await app.LoginAsync(AccountRole.GymAdmin);
+        using var requiresSelection = await unselected.GetAsync(Transactions + TransactionPeriod + "&gymId=1");
+        using var selectOther = await app.PostAsync(admin, "/api/account/memberships/select", new { gymId = 2 });
+        Assert.Equal(HttpStatusCode.OK, selectOther.StatusCode);
+        using var price = await app.PostAsync(admin, "/api/payments/prices", new { amountCents = 999, initialEffectiveFrom = "2026-11-01" });
+        Assert.Equal(HttpStatusCode.OK, price.StatusCode);
+        var foreign = await RecordTransactionAsync(app, admin, 2, "2026-11-15", PaymentMethod.Cash, "foreign");
+        using var selectFirst = await app.PostAsync(admin, "/api/account/memberships/select", new { gymId = 1 });
+        Assert.Equal(HttpStatusCode.OK, selectFirst.StatusCode);
+
+        var path = Transactions + TransactionPeriod;
+        app.Fault.Commands.Clear();
+        using var response = await admin.GetAsync(path + "&pageSize=2&gymId=2");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var page = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(new[] { "items", "page", "pageSize", "totalCount" }, page.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(1, page.GetProperty("page").GetInt32());
+        Assert.Equal(2, page.GetProperty("pageSize").GetInt32());
+        var rows = TransactionRows(page, 4, voided, first);
+        var row = rows[0];
+        Assert.Equal(new[] { "amountCents", "id", "isVoid", "method", "paidOn", "registeredAt", "studentId", "studentName" },
+            row.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(1, row.GetProperty("studentId").GetInt32());
+        Assert.Equal("Anabel Own", row.GetProperty("studentName").GetString());
+        Assert.Equal("2026-11-15", row.GetProperty("paidOn").GetString());
+        Assert.Equal(registeredAt, row.GetProperty("registeredAt").GetDateTimeOffset());
+        Assert.Equal(TimeSpan.Zero, row.GetProperty("registeredAt").GetDateTimeOffset().Offset);
+        Assert.Equal((int)PaymentMethod.Cash, row.GetProperty("method").GetInt32());
+        Assert.Equal(100099, row.GetProperty("amountCents").GetInt64());
+        Assert.True(row.GetProperty("isVoid").GetBoolean());
+        Assert.False(rows[1].GetProperty("isVoid").GetBoolean());
+
+        var next = await GetTransactionsAsync(admin, path + "&page=2&pageSize=2");
+        Assert.Equal(2, next.GetProperty("page").GetInt32());
+        var nextRows = TransactionRows(next, 4, laterIdEarlierDate, backdated);
+        Assert.Equal("2026-11-13", nextRows[1].GetProperty("paidOn").GetString());
+        Assert.Equal(registeredAt, nextRows[1].GetProperty("registeredAt").GetDateTimeOffset());
+        Assert.Equal(4, app.Fault.Commands.Count(command => command.Contains("\"Payments\"", StringComparison.Ordinal)));
+        Assert.Empty(TransactionRows(await GetTransactionsAsync(admin, path + "&page=3&pageSize=2"), 4));
+        app.Fault.Commands.Clear();
+        TransactionRows(await GetTransactionsAsync(admin, path + "&voidState=all"), 4, voided, first, laterIdEarlierDate, backdated);
+        Assert.Equal(2, app.Fault.Commands.Count(command => command.Contains("\"Payments\"", StringComparison.Ordinal)));
+        TransactionRows(await GetTransactionsAsync(admin, path + "&voidState=valid"), 3, first, laterIdEarlierDate, backdated);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&voidState=voided"), 1, voided);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&method=Card"), 1, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&studentName=%20nabel%20O%20"), 3, voided, first, backdated);
+        TransactionRows(await GetTransactionsAsync(admin, path + $"&paymentId={first}"), 1, first);
+        var combined = await GetTransactionsAsync(admin, path + $"&method=1&voidState=valid&studentName=nabel&paymentId={backdated}");
+        Assert.Equal(20, combined.GetProperty("pageSize").GetInt32());
+        TransactionRows(combined, 1, backdated);
+        TransactionRows(await GetTransactionsAsync(admin, path + $"&method=1&voidState=valid&studentName=nabel&paymentId={voided}"), 0);
+        TransactionRows(await GetTransactionsAsync(admin, path + $"&paymentId={outside}"), 0);
+        TransactionRows(await GetTransactionsAsync(admin, path + $"&paymentId={foreign}&gymId=2"), 0);
+        using var switchAgain = await app.PostAsync(admin, "/api/account/memberships/select", new { gymId = 2 });
+        Assert.Equal(HttpStatusCode.OK, switchAgain.StatusCode);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&gymId=1"), 1, foreign);
+        Assert.Equal(HttpStatusCode.Forbidden, requiresSelection.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("?from=2026-11-15", true)]
+    [InlineData("?to=2026-11-15", true)]
+    [InlineData("?from=invalid&to=2026-11-15", true)]
+    [InlineData("?from=0001-01-01&to=0001-01-01", false)]
+    [InlineData("?from=2026-11-16&to=2026-11-15", false)]
+    [InlineData("?from=9998-12-30&to=9999-12-31", false)]
+    [InlineData(TransactionPeriod + "&method=0", true)]
+    [InlineData(TransactionPeriod + "&method=unknown", true)]
+    [InlineData(TransactionPeriod + "&voidState=unknown", false)]
+    [InlineData(TransactionPeriod + "&voidState=", false)]
+    [InlineData(TransactionPeriod + "&paymentId=0", false)]
+    [InlineData(TransactionPeriod + "&paymentId=-1", false)]
+    [InlineData(TransactionPeriod + "&paymentId=9223372036854775808", true)]
+    [InlineData(TransactionPeriod + "&page=0", false)]
+    [InlineData(TransactionPeriod + "&pageSize=0", false)]
+    [InlineData(TransactionPeriod + "&pageSize=101", false)]
+    [InlineData(TransactionPeriod + "&page=2147483647&pageSize=2", false)]
+    public async Task Transactions_InvalidQueriesReturnSafeBadRequestWithoutChangingHistoryOrRevision(string query, bool bindingError)
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        const string history = "/api/payments/students/1";
+        var paymentId = await RecordTransactionAsync(app, admin, 1, "2026-11-15", PaymentMethod.Cash, "unchanged");
+        var before = await admin.GetFromJsonAsync<JsonElement>(history);
+        var revisionBefore = await TransactionRevisionAsync(app, admin);
+
+        using var response = await admin.GetAsync(Transactions + query);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(400, error.GetProperty("status").GetInt32());
+        Assert.Equal(bindingError ? "La solicitud contiene datos no válidos." : "La solicitud de pago no es válida.", error.GetProperty("title").GetString());
+        Assert.False(error.TryGetProperty("detail", out _));
+        if (bindingError)
+            Assert.All(error.GetProperty("errors").EnumerateObject(), entry =>
+                Assert.All(entry.Value.EnumerateArray(), message => Assert.Equal("El valor proporcionado no es válido.", message.GetString())));
+        var after = await admin.GetFromJsonAsync<JsonElement>(history);
+        Assert.Equal(paymentId, Assert.Single(after.EnumerateArray()).GetProperty("id").GetInt64());
+        Assert.True(JsonElement.DeepEquals(before, after));
+        Assert.Equal(revisionBefore, await TransactionRevisionAsync(app, admin));
+    }
+
+    [Fact]
+    public async Task Transactions_AcceptDateAndPageBoundsAndRejectOverlongName()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        TransactionRows(await GetTransactionsAsync(admin, Transactions + "?from=9998-12-31&to=9999-12-31&pageSize=100"), 0);
+        TransactionRows(await GetTransactionsAsync(admin, Transactions + "?from=9999-12-31&to=9999-12-31&page=2147483647&pageSize=1"), 0);
+        TransactionRows(await GetTransactionsAsync(admin, Transactions + TransactionPeriod + "&studentName=" + new string('a', 320)), 0);
+        using var rejected = await admin.GetAsync(Transactions + TransactionPeriod + "&studentName=" + new string('a', 321));
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.True(rejected.Headers.CacheControl?.NoStore);
+        var problem = await rejected.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("La solicitud de pago no es válida.", problem.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Transactions_ServiceIndependentlyRejectsUntrustedScopeAndInvalidEnum()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var scope = app.Factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IPaymentService>();
+        var request = new PaymentTransactionRequest { From = new DateOnly(2026, 11, 15), To = new DateOnly(2026, 11, 15) };
+        app.Fault.Commands.Clear();
+        foreach (var role in new[] { AccountRole.Trainer, AccountRole.Student, AccountRole.SuperAdmin })
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.TransactionsAsync(1, role, request, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.TransactionsAsync(0, AccountRole.GymAdmin, request, default));
+        request.Method = (PaymentMethod)0;
+        await Assert.ThrowsAsync<ArgumentException>(() => service.TransactionsAsync(1, AccountRole.GymAdmin, request, default));
+        Assert.Empty(app.Fault.Commands);
+    }
+
+    private static async Task<long> RecordTransactionAsync(PaymentHttpApp app, HttpClient staff, int studentId, string paidOn, PaymentMethod method, string key)
+    {
+        var path = $"/api/payments/students/{studentId}";
+        using var preview = await app.PostAsync(staff, path + "/preview", new { paidOn, method });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var terms = await preview.Content.ReadFromJsonAsync<JsonElement>();
+        using var saved = await app.PostAsync(staff, path, new { paidOn, method, previewToken = terms.GetProperty("previewToken").GetString(), idempotencyKey = key });
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        return (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+    }
+
+    private static async Task<JsonElement> GetTransactionsAsync(HttpClient client, string path)
+    {
+        using var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static JsonElement[] TransactionRows(JsonElement page, int count, params long[] ids)
+    {
+        Assert.Equal(count, page.GetProperty("totalCount").GetInt32());
+        var rows = page.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(ids, rows.Select(r => r.GetProperty("id").GetInt64()));
+        return rows;
+    }
+
+    private static async Task<long> TransactionRevisionAsync(PaymentHttpApp app, HttpClient staff)
+    {
+        using var preview = await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-15", method = PaymentMethod.Cash });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        return (await preview.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetInt64();
+    }
+
     [Theory]
     [InlineData(AccountRole.GymAdmin, HttpStatusCode.OK, HttpStatusCode.OK)]
     [InlineData(AccountRole.Trainer, HttpStatusCode.OK, HttpStatusCode.Forbidden)]

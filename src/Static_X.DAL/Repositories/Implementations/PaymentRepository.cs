@@ -79,6 +79,30 @@ public sealed class PaymentRepository : IPaymentRepository
     public async Task<IReadOnlyList<PaymentCollection>> CollectionsAsync(int gymId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         await CollectionsQuery(gymId, from, to).ToArrayAsync(cancellationToken);
 
+    /// <summary>Counts and pages the same filtered gym ledger joined to current names, including inactive records.</summary>
+    public async Task<PaymentTransactionPage> TransactionsAsync(int gymId, DateOnly from, DateOnly to, PaymentMethod? method,
+        bool? isVoid, string? studentName, long? paymentId, int skip, int take, CancellationToken cancellationToken)
+    {
+        var entries = context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.PaidOn >= from && p.PaidOn <= to);
+        if (method is { } selectedMethod) entries = entries.Where(p => p.Method == selectedMethod);
+        if (isVoid is { } selectedVoidState) entries = entries.Where(p => (p.VoidedAt != null) == selectedVoidState);
+        if (paymentId is { } selectedId) entries = entries.Where(p => p.Id == selectedId);
+
+        var rows = from payment in entries
+                   join student in context.Alumnos.AsNoTracking()
+                       on new { payment.GymId, payment.StudentId } equals new { student.GymId, StudentId = student.Id }
+                   select new { Payment = payment, StudentName = student.FirstName + " " + student.LastName };
+        if (studentName is not null) rows = rows.Where(r => r.StudentName.Contains(studentName));
+
+        var count = await rows.CountAsync(cancellationToken);
+        var page = await rows.OrderByDescending(r => r.Payment.PaidOn).ThenByDescending(r => r.Payment.Id)
+            .Skip(skip).Take(take)
+            .Select(r => new PaymentTransactionProjection(r.Payment.Id, r.Payment.StudentId, r.StudentName, r.Payment.PaidOn,
+                r.Payment.CreatedAt, r.Payment.Method, r.Payment.AmountCents, r.Payment.VoidedAt != null))
+            .ToArrayAsync(cancellationToken);
+        return new PaymentTransactionPage(page, count);
+    }
+
     /// <summary>Gets the student record, latest valid payment and price applicable on the requested date.</summary>
     public async Task<PaymentSnapshot?> SnapshotAsync(int gymId, int studentId, DateOnly paidOn, CancellationToken cancellationToken)
     {

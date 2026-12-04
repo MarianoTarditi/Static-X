@@ -28,6 +28,7 @@ All routes require the validated application cookie. All unsafe methods require 
 | GET `/api/payments/prices` | Same-gym staff tariff history, including pending tomorrow. |
 | GET `/api/payments/summary` | GymAdmin/Trainer; active same-gym ficha coverage counts and estimated remaining-month renewals. |
 | GET `/api/payments/collections?from=2026-11-01&to=2026-11-30` | GymAdmin only; inclusive paid-on collections and separate void totals, split by method. |
+| GET `/api/payments/transactions?from=2026-11-01&to=2026-11-30` | Selected GymAdmin only; filtered, paged transaction history for the selected gym. |
 | POST `/api/payments/prices` | GymAdmin; initial `{ "amountCents":100099, "initialEffectiveFrom":"2026-11-01" }`; subsequent `{ "amountCents":120000 }`. |
 | POST `/api/payments/students/{studentId}/preview` | Same-gym staff; `{ "paidOn":"2026-11-15", "method":1 }`; trusted amount, extension/aggregate interval, revision and protected `previewToken`. No payment write. |
 | POST `/api/payments/students/{studentId}` | Same-gym staff; same date/method plus `previewToken` and a new opaque `idempotencyKey` (1..128 characters). Returns 201 with the confirmed payment (including `registeredAt`) and the history `Location`. |
@@ -67,6 +68,19 @@ Both analytics routes use only the authenticated gym and independently enforced 
 `validCount`/`validCents` include nonvoid entries; `voidCount`/`voidCents` separately show the original amounts of void entries, never negative refunds. `methods` always contains Cash=1, Transfer=2 and Card=3, each with those four fields, including zeros for absent methods. An empty period has zero totals. Inactive fichas remain included in historical collections. Both bounds filter **`PaidOn`**, not creation or void audit timestamps: backdated entries appear in their paid-on period, and a later void changes that same original period's valid/void split rather than creating a refund in the void date's period.
 
 DAL executes latest-nonvoid selection, conditional counts, tariff projection and amount grouping in SQL; it does not load a dashboard page or query each ficha. Summary uses two aggregate reads and, only when there are no projected renewals, one tariff-existence read. Collections uses one grouped read. The captured date does **not** establish cross-query snapshot consistency: concurrent payment, void, ficha or tariff changes can be observed between summary reads. SQLite execution and offline SQL Server query translation are verification, not production SQL Server execution-plan or concurrency guarantees.
+
+## Gym transaction history
+
+`GET /api/payments/transactions` is a read-only, no-store list for the selected GymAdmin. It is separate from the staff coverage table and the Trainer-accessible per-student history. Both `from` and `to` are required date-only bounds (`yyyy-MM-dd`), inclusive on `paidOn`, with a maximum of 366 inclusive days. Backdated entries appear in the period when they were paid, regardless of registration or void date.
+
+Optional filters are combined with AND:
+
+- `method`: Cash (1), Transfer (2), or Card (3).
+- `voidState`: `all` (default), `valid` (not voided), or `voided`.
+- `studentName`: a trimmed substring of the current full name, up to 320 characters before trimming; blank is ignored and matching follows the database provider.
+- `paymentId`: an exact positive payment ID. A missing or foreign match returns an empty page, not a lookup error.
+
+The response has `items`, `page` (default 1), `pageSize` (default 20, range 1–100), and `totalCount`. Offsets greater than the signed 32-bit maximum and invalid filters or dates return 400. Count and page use the same filters but are separate reads, not a transaction snapshot. Items are sorted by `paidOn` descending, then `id` descending. Inactive fichas and same-day payments remain in the ledger. Each item contains only `id`, `studentId`, current `studentName`, `paidOn`, `registeredAt` (persisted registration instant in UTC), `method`, `amountCents` (integer ARS cents), and `isVoid`. Audit actors, contact details, and confirmation secrets are never returned by this list.
 
 ## Confirmation, concurrency and corrections
 

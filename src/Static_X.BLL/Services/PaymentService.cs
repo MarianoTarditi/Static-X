@@ -61,6 +61,36 @@ public sealed class PaymentService : IPaymentService
         return new PaymentCollectionResponse(today, request.From.Value, request.To.Value, methods);
     }
 
+    /// <summary>Requires a selected gym administrator and validates the transaction query independently of HTTP.</summary>
+    public async Task<PaymentTransactionPageResponse> TransactionsAsync(int gymId, AccountRole role, PaymentTransactionRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || role != AccountRole.GymAdmin) throw new UnauthorizedAccessException();
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.From is not { } from || request.To is not { } to || from == default || to == default ||
+            to < from || to.DayNumber - from.DayNumber >= 366)
+            throw new ArgumentException("Provide an inclusive paid-on range of 1..366 days.", nameof(request));
+
+        if (request.Page < 1 || request.PageSize is < 1 or > 100 || (long)(request.Page - 1) * request.PageSize > int.MaxValue ||
+            request.StudentName?.Length > 320 || request.PaymentId is <= 0 ||
+            (request.Method is { } method && !Enum.IsDefined(method)))
+            throw new ArgumentException("Invalid payment transaction query.", nameof(request));
+
+        bool? isVoid = request.VoidState switch
+        {
+            "all" => null,
+            "valid" => false,
+            "voided" => true,
+            _ => throw new ArgumentException("Invalid payment void state.", nameof(request))
+        };
+        var studentName = string.IsNullOrWhiteSpace(request.StudentName) ? null : request.StudentName.Trim();
+        var offset = (request.Page - 1) * request.PageSize;
+        var result = await repository.TransactionsAsync(gymId, from, to, request.Method, isVoid, studentName,
+            request.PaymentId, offset, request.PageSize, cancellationToken);
+        return new PaymentTransactionPageResponse(mapper.Map<PaymentTransactionResponse[]>(result.Items),
+            request.Page, request.PageSize, result.TotalCount);
+    }
+
     /// <summary>Requires staff authority and a valid trusted gym.</summary>
     private static void Staff(int gymId, AccountRole role)
     {
