@@ -18,13 +18,19 @@ public partial class AddGymProfileSettings : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""
-            IF EXISTS (SELECT 1 FROM [Gimnasios] WITH (TABLOCKX, HOLDLOCK)
-                       WHERE [Address] IS NOT NULL OR [ContactEmail] IS NOT NULL OR [DisplayName] IS NOT NULL OR [Phone] IS NOT NULL)
+            IF XACT_STATE() <> 1
+            BEGIN
+                THROW 51006, 'Gym profile rollback requires an active, committable transaction.', 1;
+            END
+            ELSE IF EXISTS (SELECT 1 FROM [Gimnasios] WITH (TABLOCKX, HOLDLOCK)
+                            WHERE [Address] IS NOT NULL OR [ContactEmail] IS NOT NULL OR [DisplayName] IS NOT NULL OR [Phone] IS NOT NULL)
+            BEGIN
                 THROW 51005, 'Configured gym profiles require separately authorized preservation before rollback.', 1;
+            END
+            ELSE
+            BEGIN
+                ALTER TABLE [Gimnasios] DROP COLUMN [Address], [ContactEmail], [DisplayName], [Phone];
+            END;
             """);
-        migrationBuilder.DropColumn(name: "Address", table: "Gimnasios");
-        migrationBuilder.DropColumn(name: "ContactEmail", table: "Gimnasios");
-        migrationBuilder.DropColumn(name: "DisplayName", table: "Gimnasios");
-        migrationBuilder.DropColumn(name: "Phone", table: "Gimnasios");
     }
 }
