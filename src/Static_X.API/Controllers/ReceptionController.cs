@@ -20,6 +20,37 @@ public sealed class ReceptionController : ControllerBase
         this.reception = reception;
     }
 
+    [HttpGet("attempts")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [EndpointSummary("Historial de intentos de ingreso del día")]
+    [EndpointDescription("Lista los intentos registrados en el gimnasio seleccionado durante la fecha actual de Buenos Aires.")]
+    [ProducesResponseType<ReceptionHistoryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<ReceptionHistoryResponse>> History([FromQuery] ReceptionHistoryRequest request, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole(nameof(AccountRole.GymAdmin)) ||
+            !AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
+            return Forbid();
+
+        try
+        {
+            return Ok(await reception.GetHistoryAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, request, cancellationToken));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (ArgumentException)
+        {
+            return Problem(statusCode: 400, title: "La paginación del historial de recepción no es válida.");
+        }
+    }
+
     [HttpPost("students/{studentId:int}/attempts")]
     [EndpointSummary("Registro manual de un intento de ingreso")]
     [EndpointDescription("Evalúa la ficha y la cobertura vigente del alumno y registra el resultado del intento.")]

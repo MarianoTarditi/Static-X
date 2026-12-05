@@ -4,6 +4,9 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IReceptionRepository
 {
+    Task<ReceptionHistoryPage> GetHistoryAsync(int gymId, string actorId, Guid membershipRevision, DateOnly businessDate,
+        int skip, int take, CancellationToken cancellationToken);
+
     Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
         Func<bool, DateOnly?, DateOnly?, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)> decide,
         CancellationToken cancellationToken);

@@ -46,7 +46,7 @@ public sealed class DtoContractTests
         typeof(PaymentStudentResponse), typeof(PaymentListResponse), typeof(PaymentAuditResponse),
         typeof(PaymentSummaryResponse), typeof(PaymentCollectionRequest), typeof(PaymentCollectionResponse), typeof(PaymentCollectionMethodResponse),
         typeof(PaymentTransactionRequest), typeof(PaymentTransactionResponse), typeof(PaymentTransactionPageResponse),
-        typeof(ReceptionReceiptResponse),
+        typeof(ReceptionReceiptResponse), typeof(ReceptionHistoryRequest), typeof(ReceptionHistoryResponse), typeof(ReceptionHistoryItemResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),
@@ -182,10 +182,14 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(58, actions.Length);
-        var receptionAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController));
-        Assert.Equal("api/reception/students/{studentId:int}/attempts", receptionAction.AttributeRouteInfo?.Template);
+        Assert.Equal(59, actions.Length);
+        var receptionActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController)).ToArray();
+        Assert.Equal(2, receptionActions.Length);
+        var receptionAction = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/students/{studentId:int}/attempts");
         Assert.Equal(new[] { typeof(int), typeof(CancellationToken) }, receptionAction.Parameters.Select(parameter => parameter.ParameterType));
+        var receptionHistory = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/attempts");
+        Assert.Equal(new[] { typeof(ReceptionHistoryRequest), typeof(CancellationToken) }, receptionHistory.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Query, receptionHistory.Parameters[0].BindingInfo?.BindingSource);
         var profileAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.GetStudentProfile));
         Assert.Equal("api/students/{id:int}/profile", profileAction.AttributeRouteInfo?.Template);
@@ -301,6 +305,8 @@ public sealed class DtoContractTests
             ["TrainerResponse"] = ["accountId", "email", "emailConfirmed", "isEnabled"],
             ["TrainerListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["ReceptionReceiptResponse"] = ["actorId", "admitted", "businessDate", "gymId", "id", "occurredAt", "reason", "studentId"],
+            ["ReceptionHistoryResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
+            ["ReceptionHistoryItemResponse"] = ["actorId", "admitted", "occurredAt", "reason", "studentId", "studentName"],
             ["PaymentTransactionPageResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["PaymentTransactionResponse"] = ["amountCents", "id", "isVoid", "method", "paidOn", "registeredAt", "studentId", "studentName"]
         };
@@ -321,6 +327,19 @@ public sealed class DtoContractTests
         Assert.False(reception.Value.TryGetProperty("requestBody", out _));
         Assert.Equal(new[] { "200", "400", "401", "403", "404", "500" }, reception.Value.GetProperty("responses")
             .EnumerateObject().Select(property => property.Name).Order());
+        var historyPath = document.RootElement.GetProperty("paths").GetProperty("/api/reception/attempts");
+        var history = Assert.Single(historyPath.EnumerateObject());
+        Assert.Equal("get", history.Name);
+        Assert.False(history.Value.TryGetProperty("requestBody", out _));
+        Assert.Equal(new[] { "200", "400", "401", "403", "500" }, history.Value.GetProperty("responses")
+            .EnumerateObject().Select(property => property.Name).Order());
+        var historyParameters = history.Value.GetProperty("parameters").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Page", "PageSize" }, historyParameters.Select(parameter => parameter.GetProperty("name").GetString()).Order());
+        Assert.All(historyParameters, parameter => Assert.Equal("query", parameter.GetProperty("in").GetString()));
+        Assert.Equal("#/components/schemas/ReceptionHistoryResponse", history.Value.GetProperty("responses")
+            .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal("#/components/schemas/ReceptionHistoryItemResponse", schemas.GetProperty("ReceptionHistoryResponse")
+            .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
         var transactionPath = document.RootElement.GetProperty("paths").GetProperty("/api/payments/transactions");
         Assert.Equal(new[] { "get" }, transactionPath.EnumerateObject().Select(property => property.Name));
         var transactions = transactionPath.GetProperty("get");

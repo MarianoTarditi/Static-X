@@ -255,6 +255,12 @@ public class ArchitectureTests
         AssertSignature<IDashboardService>("GetAsync", typeof(Task<DashboardResponse>), typeof(int), typeof(AccountRole), typeof(CancellationToken));
         AssertSignature<IReceptionService>("RecordAsync", typeof(Task<BLL.DTOs.Reception.ReceptionReceiptResponse>), typeof(int),
             typeof(AccountRole), typeof(string), typeof(Guid), typeof(int), typeof(CancellationToken));
+        AssertSignature<IReceptionService>("GetHistoryAsync", typeof(Task<BLL.DTOs.Reception.ReceptionHistoryResponse>), typeof(int),
+            typeof(AccountRole), typeof(string), typeof(Guid), typeof(BLL.DTOs.Reception.ReceptionHistoryRequest), typeof(CancellationToken));
+        AssertSignature<IReceptionRepository>("GetHistoryAsync", typeof(Task<ReceptionHistoryPage>), typeof(int),
+            typeof(string), typeof(Guid), typeof(DateOnly), typeof(int), typeof(int), typeof(CancellationToken));
+        Assert.Same(typeof(Account).Assembly, typeof(ReceptionHistoryProjection).Assembly);
+        Assert.Same(typeof(Account).Assembly, typeof(ReceptionHistoryPage).Assembly);
         AssertSignature<IDashboardRepository>("GetStudentCountsAsync", typeof(Task<global::DAL.Repositories.Models.DashboardStudentCounts>), typeof(int), typeof(CancellationToken));
         AssertSignature<IStudentService>("AddAsync", typeof(Task<StudentResponse>), typeof(int), typeof(CreateStudentRequest), typeof(CancellationToken));
         AssertSignature<IStudentService>("UpdateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(UpdateStudentRequest), typeof(CancellationToken));

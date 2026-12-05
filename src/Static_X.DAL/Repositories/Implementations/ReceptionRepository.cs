@@ -16,6 +16,36 @@ public sealed class ReceptionRepository : IReceptionRepository
         this.context = context;
     }
 
+    /// <summary>Reads a bounded page of the selected gym's daily facts for a live administrator membership.</summary>
+    public async Task<ReceptionHistoryPage> GetHistoryAsync(int gymId, string actorId, Guid membershipRevision, DateOnly businessDate,
+        int skip, int take, CancellationToken cancellationToken)
+    {
+        var authorized = await (
+            from membership in context.GymMemberships
+            join gym in context.Gimnasios on membership.GymId equals gym.Id
+            where gym.Id == gymId && gym.IsEnabled && membership.AccountId == actorId &&
+                membership.Role == AccountRole.GymAdmin && membership.Revision == membershipRevision &&
+                membership.IsAccepted && membership.IsEnabled && !membership.IsBlocked && !membership.StudentAccessSuspended
+            select membership).AnyAsync(cancellationToken);
+        if (!authorized) throw new UnauthorizedAccessException();
+
+        var attempts = context.ReceptionAttempts.AsNoTracking()
+            .Where(attempt => attempt.GymId == gymId && attempt.BusinessDate == businessDate);
+        var count = await attempts.CountAsync(cancellationToken);
+        var rows = from attempt in attempts
+                   join student in context.Alumnos.AsNoTracking()
+                       on new { attempt.GymId, attempt.StudentId } equals new { student.GymId, StudentId = student.Id }
+                   select new { Attempt = attempt, StudentName = student.FirstName + " " + student.LastName };
+        // SQLite cannot order DateTimeOffset directly; persisted UTC values sort identically in its ISO text representation.
+        var ordered = context.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
+            ? rows.OrderByDescending(row => row.Attempt.OccurredAt.ToString())
+            : rows.OrderByDescending(row => row.Attempt.OccurredAt);
+        var page = await ordered.ThenByDescending(row => row.Attempt.Id).Skip(skip).Take(take)
+            .Select(row => new ReceptionHistoryProjection(row.Attempt.StudentId, row.StudentName, row.Attempt.OccurredAt,
+                row.Attempt.ActorId, row.Attempt.Reason)).ToArrayAsync(cancellationToken);
+        return new ReceptionHistoryPage(page, count);
+    }
+
     /// <summary>Serializes the decision with gym, payment and direct ficha state writers before committing the fact.</summary>
     public async Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
         Func<bool, DateOnly?, DateOnly?, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)> decide,
