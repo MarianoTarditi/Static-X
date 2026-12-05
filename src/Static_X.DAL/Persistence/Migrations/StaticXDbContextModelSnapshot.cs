@@ -404,6 +404,29 @@ namespace DAL.Migrations
                     b.ToTable("Gimnasios", (string)null);
                 });
 
+            modelBuilder.Entity("Entity.GymLogo", b =>
+                {
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .IsUnicode(false)
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.HasKey("GymId");
+
+                    b.ToTable("GymLogos", t =>
+                        {
+                            t.HasCheckConstraint("CK_GymLogos_ContentSize", "DATALENGTH([Content]) BETWEEN 1 AND 1048576");
+                        });
+                });
+
             modelBuilder.Entity("Entity.GymMembership", b =>
                 {
                     b.Property<string>("AccountId")
@@ -1080,6 +1103,15 @@ namespace DAL.Migrations
                     b.HasOne("Entity.Gym", null)
                         .WithMany()
                         .HasForeignKey("GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.GymLogo", b =>
+                {
+                    b.HasOne("Entity.Gym", null)
+                        .WithOne()
+                        .HasForeignKey("Entity.GymLogo", "GymId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

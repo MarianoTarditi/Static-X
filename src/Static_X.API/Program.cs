@@ -17,6 +17,9 @@ using Microsoft.AspNetCore.DataProtection;
 using Resend;
 using System.Threading.RateLimiting;
 using System.Globalization;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.OpenApi;
+using Static_X.API.Controllers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -169,7 +172,36 @@ builder.Services.AddControllersWithViews(options => options.Filters.Add(new Auto
             if (options.ClientErrorMapping.TryGetValue(status, out var error)) error.Title = title;
     });
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddOperationTransformer((operation, context, _) =>
+{
+    if (context.Description.ActionDescriptor is not ControllerActionDescriptor action ||
+        action.ControllerTypeInfo.AsType() != typeof(GymLogoController))
+        return Task.CompletedTask;
+
+    // The actions use the raw stream, so MVC cannot infer the binary OpenAPI shapes.
+    static OpenApiMediaType Binary() => new() { Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary" } };
+    if (action.ActionName == nameof(GymLogoController.Put))
+        operation.RequestBody = new OpenApiRequestBody
+        {
+            Required = true,
+            Content = new Dictionary<string, OpenApiMediaType>
+            {
+                ["application/octet-stream"] = Binary(),
+                ["image/png"] = Binary(),
+                ["image/jpeg"] = Binary(),
+                ["image/webp"] = Binary()
+            }
+        };
+    else if (action.ActionName == nameof(GymLogoController.Get) &&
+        operation.Responses?["200"] is OpenApiResponse response)
+        response.Content = new Dictionary<string, OpenApiMediaType>
+        {
+            ["image/png"] = Binary(),
+            ["image/jpeg"] = Binary(),
+            ["image/webp"] = Binary()
+        };
+    return Task.CompletedTask;
+}));
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("password-recovery", context => RateLimitPartition.GetFixedWindowLimiter(
@@ -212,6 +244,8 @@ app.Use(async (context, next) =>
 {
     if (context.GetEndpoint()?.Metadata.GetMetadata<Static_X.API.Filters.AdministrativeQueryResponseAttribute>() is not null)
         context.Response.Headers.CacheControl = "no-store";
+    if (context.GetEndpoint()?.Metadata.GetMetadata<GymLogoResponseHeadersAttribute>() is not null)
+        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     await next(context);
 });
 

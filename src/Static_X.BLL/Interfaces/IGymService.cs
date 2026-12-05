@@ -4,6 +4,9 @@ namespace BLL.Services.Interfaces;
 
 public interface IGymService
 {
+    Task<GymLogoResponse?> GetLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken);
+    Task ReplaceLogoAsync(int gymId, string actorId, Guid revision, GymLogoUpload upload, CancellationToken cancellationToken);
+    Task DeleteLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken);
     Task<GymProfileSettingsResponse> GetProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken);
     Task<GymProfileSettingsResponse> UpdateProfileAsync(int gymId, string actorId, Guid revision, GymProfileSettingsRequest request, CancellationToken cancellationToken);
     Task<GymAdministratorListResponse?> ListAdministratorsAsync(int gymId, string actorId, bool isPlatformAdministrator,

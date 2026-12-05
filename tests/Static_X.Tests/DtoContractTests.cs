@@ -38,7 +38,7 @@ public sealed class DtoContractTests
         typeof(GymListRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
         typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),
         typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
-        typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse),
+        typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse), typeof(GymLogoUpload), typeof(GymLogoResponse),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
         typeof(InvitationListRequest), typeof(InvitationListResponse), typeof(InvitationLifecycleResponse),
         typeof(TrainerListRequest), typeof(TrainerListResponse), typeof(TrainerResponse),
@@ -183,7 +183,14 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(61, actions.Length);
+        Assert.Equal(64, actions.Length);
+        var logoActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(GymLogoController)).ToArray();
+        Assert.Equal(new[] { "Delete", "Get", "Put" }, logoActions.Select(action => action.ActionName).Order());
+        Assert.All(logoActions, action =>
+        {
+            Assert.Equal("api/gym/settings/profile/logo", action.AttributeRouteInfo?.Template);
+            Assert.Equal(typeof(CancellationToken), Assert.Single(action.Parameters).ParameterType);
+        });
         var settingsActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(GymSettingsController)).ToArray();
         Assert.Equal(2, settingsActions.Length);
         Assert.All(settingsActions, action => Assert.Equal("api/gym/settings/profile", action.AttributeRouteInfo?.Template));
@@ -348,6 +355,39 @@ public sealed class DtoContractTests
             }
             Assert.Equal("#/components/schemas/GymProfileSettingsResponse", operation.GetProperty("responses")
                 .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        }
+        var logoPath = document.RootElement.GetProperty("paths").GetProperty("/api/gym/settings/profile/logo");
+        Assert.Equal(new[] { "delete", "get", "put" }, logoPath.EnumerateObject().Select(operation => operation.Name).Order());
+        foreach (var method in new[] { "delete", "get", "put" })
+        {
+            var operation = logoPath.GetProperty(method);
+            Assert.False(operation.TryGetProperty("parameters", out _));
+            Assert.Equal(method == "put", operation.TryGetProperty("requestBody", out var request));
+            var responses = operation.GetProperty("responses");
+            var expectedStatuses = method switch
+            {
+                "get" => new[] { "200", "401", "403", "404", "500" },
+                "put" => new[] { "204", "400", "401", "403", "413", "500" },
+                _ => new[] { "204", "400", "401", "403", "500" }
+            };
+            Assert.Equal(expectedStatuses, responses.EnumerateObject().Select(property => property.Name).Order());
+            if (method == "get")
+            {
+                var binary = responses.GetProperty("200").GetProperty("content");
+                Assert.Equal(new[] { "image/jpeg", "image/png", "image/webp" }, binary.EnumerateObject().Select(media => media.Name).Order());
+                Assert.All(binary.EnumerateObject(), media => Assert.Equal("binary", media.Value.GetProperty("schema").GetProperty("format").GetString()));
+            }
+            else
+            {
+                Assert.Contains("X-CSRF-TOKEN", operation.GetProperty("description").GetString());
+                Assert.False(responses.GetProperty("204").TryGetProperty("content", out _));
+                if (method == "put")
+                {
+                    Assert.True(request.GetProperty("required").GetBoolean());
+                    Assert.Equal("binary", request.GetProperty("content").GetProperty("application/octet-stream")
+                        .GetProperty("schema").GetProperty("format").GetString());
+                }
+            }
         }
         var receptionPath = document.RootElement.GetProperty("paths").GetProperty("/api/reception/students/{studentId}/attempts");
         var reception = Assert.Single(receptionPath.EnumerateObject());

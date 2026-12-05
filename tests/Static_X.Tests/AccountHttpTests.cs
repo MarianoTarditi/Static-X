@@ -1058,6 +1058,8 @@ public sealed partial class AccountHttpTests
 
         private sealed class FaultingGymRepository : IGymRepository
         {
+            public Task<GymLogo?> ReadLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
+            public Task WriteLogoAsync(int gymId, string actorId, Guid revision, GymLogo? replacement, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<Gym> WriteProfileAsync(int gymId, string actorId, Guid revision, Gym settings, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<global::DAL.Repositories.Models.GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken ct) => throw new NotSupportedException();

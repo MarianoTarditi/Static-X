@@ -50,6 +50,7 @@ namespace DAL
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            GymLogoConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             PaymentConfiguration.Configure(modelBuilder);
             ReceptionConfiguration.Configure(modelBuilder);
             GymSubscriptionConfiguration.Configure(modelBuilder);

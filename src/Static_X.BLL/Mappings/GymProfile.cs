@@ -18,6 +18,9 @@ public sealed class GymProfile : Profile
             .ForCtorParam("isAccepted", options => options.MapFrom(source => source.IsAccepted))
             .ForCtorParam("isEnabled", options => options.MapFrom(source => source.IsEnabled))
             .ForCtorParam("isBlocked", options => options.MapFrom(source => source.IsBlocked));
+        CreateMap<GymLogo, GymLogoResponse>()
+            .ForCtorParam("content", options => options.MapFrom(source => source.Content))
+            .ForCtorParam("mediaType", options => options.MapFrom(source => source.MediaType));
         CreateMap<Gym, GymProfileSettingsResponse>()
             .ForCtorParam("displayName", options => options.MapFrom(source => source.DisplayName))
             .ForCtorParam("effectiveDisplayName", options => options.MapFrom(source => source.DisplayName ?? source.Name))

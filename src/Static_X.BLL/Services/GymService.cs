@@ -37,6 +37,34 @@ public sealed class GymService : IGymService
         this.clock = clock ?? TimeProvider.System;
     }
 
+    /// <summary>Returns the private binary logo for the live selected administrator.</summary>
+    public async Task<GymLogoResponse?> GetLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
+    {
+        ValidateProfileScope(gymId, actorId, revision);
+        var stored = await repository.ReadLogoAsync(gymId, actorId, revision, cancellationToken);
+        return stored is null ? null : mapper.Map<GymLogoResponse>(stored);
+    }
+
+    /// <summary>Validates a bounded image before attempting the atomic replacement.</summary>
+    public Task ReplaceLogoAsync(int gymId, string actorId, Guid revision, GymLogoUpload upload, CancellationToken cancellationToken)
+    {
+        ValidateProfileScope(gymId, actorId, revision);
+        ArgumentNullException.ThrowIfNull(upload);
+        if (upload.Content.Length is 0 or > GymLogoUpload.MaxBytes ||
+            GymLogoImage.DetectMediaType(upload.Content) is not { } mediaType)
+            throw new ArgumentException("Invalid logo image.", nameof(upload));
+
+        return repository.WriteLogoAsync(gymId, actorId, revision,
+            new GymLogo { GymId = gymId, MediaType = mediaType, Content = upload.Content }, cancellationToken);
+    }
+
+    /// <summary>Deletes the current logo without changing profile or membership data.</summary>
+    public Task DeleteLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
+    {
+        ValidateProfileScope(gymId, actorId, revision);
+        return repository.WriteLogoAsync(gymId, actorId, revision, null, cancellationToken);
+    }
+
     /// <summary>Reads the profile for a live selected administrator.</summary>
     public async Task<GymProfileSettingsResponse> GetProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
     {

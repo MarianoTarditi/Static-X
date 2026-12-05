@@ -22,11 +22,13 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlyEighteenExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlyNineteenExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(18, maps.Count);
+        Assert.Equal(19, maps.Count);
+        Assert.Contains(maps, map => map.SourceType == typeof(GymLogo) && map.DestinationType == typeof(GymLogoResponse) &&
+            map.Profile.Name == typeof(GymProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(Gym) && map.DestinationType == typeof(GymProfileSettingsResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRosterRow) && map.DestinationType == typeof(StudentRosterRowResponse));
@@ -92,6 +94,17 @@ public sealed class MappingTests
         Assert.Equal((61, " Persisted gym "), (result.Id, result.Nombre));
         Assert.True(result.IsEnabled);
         Assert.All(typeof(GymResponse).GetProperties(), property => Assert.Null(property.SetMethod));
+    }
+
+    [Fact]
+    public void GymProfile_MapsOnlyPersistedLogoContentAndMediaType()
+    {
+        byte[] content = [0, 1, 255];
+        var result = TestMapper.Instance.Map<GymLogoResponse>(new GymLogo { GymId = 61, Content = content, MediaType = "image/png" });
+
+        Assert.Equal(content, result.Content);
+        Assert.Equal("image/png", result.MediaType);
+        Assert.Equal(new[] { "Content", "MediaType" }, typeof(GymLogoResponse).GetProperties().Select(property => property.Name).Order());
     }
 
     [Fact]

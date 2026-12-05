@@ -23,7 +23,7 @@ public sealed class GymProfileSettingsMigrationTests
             ["Address"] = 240, ["ContactEmail"] = 254, ["DisplayName"] = 120, ["Phone"] = 40
         };
         var assembly = db.GetService<IMigrationsAssembly>();
-        Assert.Equal(new[] { current }, assembly.Migrations.Keys.SkipWhile(id => id != previous).Skip(1));
+        Assert.Equal(current, assembly.Migrations.Keys.SkipWhile(id => id != previous).Skip(1).First());
         var migration = assembly.CreateMigration(assembly.Migrations[current], db.Database.ProviderName!);
         var additions = migration.UpOperations.Select(Assert.IsType<AddColumnOperation>).ToArray();
         Assert.Equal(fields.Keys.Order(), additions.Select(column => column.Name).Order());

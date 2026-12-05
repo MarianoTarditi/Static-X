@@ -169,7 +169,12 @@ public class ArchitectureTests
         var settingsChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(receptionDraft.GetRelationalModel(), settingsDraft.GetRelationalModel());
         Assert.Equal(new[] { "Address", "ContactEmail", "DisplayName", "Phone" }, settingsChanges
             .Select(operation => Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>(operation).Name).Order());
-        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(settingsDraft.GetRelationalModel(),
+        var logo = assembly.CreateMigration(assembly.Migrations["20261201000000_AddGymLogos"], context.Database.ProviderName!);
+        var logoDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(logo.TargetModel, designTime: true);
+        var logoChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(settingsDraft.GetRelationalModel(), logoDraft.GetRelationalModel());
+        Assert.Equal("GymLogos", Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>(Assert.Single(logoChanges)).Name);
+        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(logoDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -484,7 +489,7 @@ public class ArchitectureTests
         Assert.Same(configuration, second.ServiceProvider.GetRequiredService<IMapper>().ConfigurationProvider);
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
-        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
+        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
                 "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "VideoProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
@@ -666,7 +671,7 @@ public class ArchitectureTests
             "20261119013122_AddStudentRoutines", "20261123000000_AddRoutineMetadata",
             "20261123010000_AddExerciseDuration", "20261125013528_AddVideoLibrary",
             "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception",
-            "20261130000000_AddGymProfileSettings"
+            "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();
