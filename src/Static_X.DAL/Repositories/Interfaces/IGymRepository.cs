@@ -5,6 +5,8 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IGymRepository
 {
+    Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken);
+    Task<Gym> WriteProfileAsync(int gymId, string actorId, Guid revision, Gym settings, CancellationToken cancellationToken);
     Task<GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken);
     Task<GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken);
     Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey,

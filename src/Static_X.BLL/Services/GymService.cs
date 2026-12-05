@@ -37,6 +37,57 @@ public sealed class GymService : IGymService
         this.clock = clock ?? TimeProvider.System;
     }
 
+    /// <summary>Reads the profile for a live selected administrator.</summary>
+    public async Task<GymProfileSettingsResponse> GetProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
+    {
+        ValidateProfileScope(gymId, actorId, revision);
+        return mapper.Map<GymProfileSettingsResponse>(await repository.ReadProfileAsync(gymId, actorId, revision, cancellationToken));
+    }
+
+    /// <summary>Normalizes and validates the four profile values before persisting them together.</summary>
+    public async Task<GymProfileSettingsResponse> UpdateProfileAsync(int gymId, string actorId, Guid revision,
+        GymProfileSettingsRequest request, CancellationToken cancellationToken)
+    {
+        ValidateProfileScope(gymId, actorId, revision);
+        ArgumentNullException.ThrowIfNull(request);
+        var settings = new Gym
+        {
+            DisplayName = NormalizeProfileField(request.DisplayName, 120),
+            Address = NormalizeProfileField(request.Address, 240),
+            Phone = NormalizeProfileField(request.Phone, 40),
+            ContactEmail = NormalizeProfileField(request.ContactEmail, 254)
+        };
+        if (settings.Phone is { } phone &&
+            (phone.Count(char.IsAsciiDigit) is < 7 or > 15 ||
+             phone.TrimStart('+').Any(c => !char.IsAsciiDigit(c) && c is not (' ' or '(' or ')' or '-' or '.')) ||
+             phone.Count(c => c == '+') > 1))
+            throw new ArgumentException("Invalid contact phone.");
+        if (settings.ContactEmail is { } email &&
+            (!System.Net.Mail.MailAddress.TryCreate(email, out var address) ||
+             !string.Equals(email, address.Address, StringComparison.Ordinal) || !address.Host.Contains('.') ||
+             email.Any(char.IsWhiteSpace)))
+            throw new ArgumentException("Invalid contact email.");
+
+        return mapper.Map<GymProfileSettingsResponse>(await repository.WriteProfileAsync(gymId, actorId, revision, settings, cancellationToken));
+    }
+
+    /// <summary>Rejects incomplete trusted session context before accessing storage.</summary>
+    private static void ValidateProfileScope(int gymId, string actorId, Guid revision)
+    {
+        if (gymId <= 0 || revision == Guid.Empty || string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450 ||
+            actorId.Any(char.IsControl)) throw new UnauthorizedAccessException();
+    }
+
+    /// <summary>Clears blank fields and bounds the normalized value before storage.</summary>
+    private static string? NormalizeProfileField(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        if (trimmed.Length > maxLength || trimmed.Any(char.IsControl))
+            throw new ArgumentException("Invalid profile field.");
+        return trimmed;
+    }
+
     /// <summary>Validates the operator and derives current debt without automatic collection or suspension.</summary>
     public async Task<GymSubscriptionResponse?> GetSubscriptionAsync(int gymId, string actorId, bool isPlatformAdministrator,
         GymListRequest request, CancellationToken cancellationToken = default)

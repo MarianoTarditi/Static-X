@@ -265,6 +265,8 @@ public sealed class GymAdministrativeQueryTests
 
     private sealed class QueryRepository : IGymRepository
     {
+        public Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Gym> WriteProfileAsync(int gymId, string actorId, Guid revision, Gym settings, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken ct) => throw new NotSupportedException();
         public Task<GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken ct) => throw new NotSupportedException();
         public Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey, Func<GymSubscriptionSnapshot, GymSubscriptionCommit> calculate, CancellationToken ct) => throw new NotSupportedException();

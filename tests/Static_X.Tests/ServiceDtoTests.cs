@@ -220,6 +220,8 @@ public sealed class ServiceDtoTests
 
     private sealed class Gyms : IGymRepository
     {
+        public Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Gym> WriteProfileAsync(int gymId, string actorId, Guid revision, Gym settings, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken ct) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken ct) => throw new NotSupportedException();
         public Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey, Func<global::DAL.Repositories.Models.GymSubscriptionSnapshot, global::DAL.Repositories.Models.GymSubscriptionCommit> calculate, CancellationToken ct) => throw new NotSupportedException();

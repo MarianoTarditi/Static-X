@@ -18,6 +18,12 @@ public sealed class GymProfile : Profile
             .ForCtorParam("isAccepted", options => options.MapFrom(source => source.IsAccepted))
             .ForCtorParam("isEnabled", options => options.MapFrom(source => source.IsEnabled))
             .ForCtorParam("isBlocked", options => options.MapFrom(source => source.IsBlocked));
+        CreateMap<Gym, GymProfileSettingsResponse>()
+            .ForCtorParam("displayName", options => options.MapFrom(source => source.DisplayName))
+            .ForCtorParam("effectiveDisplayName", options => options.MapFrom(source => source.DisplayName ?? source.Name))
+            .ForCtorParam("address", options => options.MapFrom(source => source.Address))
+            .ForCtorParam("phone", options => options.MapFrom(source => source.Phone))
+            .ForCtorParam("contactEmail", options => options.MapFrom(source => source.ContactEmail));
         CreateMap<Gym, GymResponse>()
             .ForCtorParam("id", options => options.MapFrom(source => source.Id))
             .ForCtorParam("nombre", options => options.MapFrom(source => source.Name))

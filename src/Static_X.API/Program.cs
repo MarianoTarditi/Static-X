@@ -207,7 +207,7 @@ app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/students") 
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/accounts/invitations"), branch =>
     branch.UseMiddleware<Static_X.API.Middleware.InvitationApiErrorsMiddleware>());
 
-// Apply only to the new administrative GET endpoints, including authorization short circuits.
+// Prevent caching for marked administrative actions, including authorization short circuits.
 app.Use(async (context, next) =>
 {
     if (context.GetEndpoint()?.Metadata.GetMetadata<Static_X.API.Filters.AdministrativeQueryResponseAttribute>() is not null)

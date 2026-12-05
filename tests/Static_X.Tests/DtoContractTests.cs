@@ -38,6 +38,7 @@ public sealed class DtoContractTests
         typeof(GymListRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
         typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),
         typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
+        typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
         typeof(InvitationListRequest), typeof(InvitationListResponse), typeof(InvitationLifecycleResponse),
         typeof(TrainerListRequest), typeof(TrainerListResponse), typeof(TrainerResponse),
@@ -182,7 +183,16 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(59, actions.Length);
+        Assert.Equal(61, actions.Length);
+        var settingsActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(GymSettingsController)).ToArray();
+        Assert.Equal(2, settingsActions.Length);
+        Assert.All(settingsActions, action => Assert.Equal("api/gym/settings/profile", action.AttributeRouteInfo?.Template));
+        var settingsRead = Assert.Single(settingsActions, action => action.ActionName == nameof(GymSettingsController.Get));
+        Assert.Equal(typeof(CancellationToken), Assert.Single(settingsRead.Parameters).ParameterType);
+        var settingsWrite = Assert.Single(settingsActions, action => action.ActionName == nameof(GymSettingsController.Update));
+        Assert.Equal(new[] { typeof(GymProfileSettingsRequest), typeof(CancellationToken) },
+            settingsWrite.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Body, settingsWrite.Parameters[0].BindingInfo?.BindingSource);
         var receptionActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController)).ToArray();
         Assert.Equal(2, receptionActions.Length);
         var receptionAction = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/students/{studentId:int}/attempts");
@@ -299,6 +309,8 @@ public sealed class DtoContractTests
             ["DashboardResponse"] = ["students"],
             ["DashboardStudentsResponse"] = ["active", "activeWithoutAccount", "inactive", "total"],
             ["GymResponse"] = ["id", "isEnabled", "nombre"],
+            ["GymProfileSettingsRequest"] = ["address", "contactEmail", "displayName", "phone"],
+            ["GymProfileSettingsResponse"] = ["address", "contactEmail", "displayName", "effectiveDisplayName", "phone"],
             ["GymListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["PendingAdministratorResponse"] = ["accountId", "email"],
             ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],
@@ -321,6 +333,22 @@ public sealed class DtoContractTests
             .GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order());
         Assert.Equal(new[] { "password", "token" }, schemas.GetProperty("ActivateAccountRequest")
             .GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order());
+        var gymProfilePath = document.RootElement.GetProperty("paths").GetProperty("/api/gym/settings/profile");
+        Assert.Equal(new[] { "get", "put" }, gymProfilePath.EnumerateObject().Select(operation => operation.Name).Order());
+        foreach (var method in new[] { "get", "put" })
+        {
+            var operation = gymProfilePath.GetProperty(method);
+            Assert.False(operation.TryGetProperty("parameters", out _));
+            Assert.Equal(method == "put", operation.TryGetProperty("requestBody", out var request));
+            if (method == "put")
+            {
+                Assert.Contains("X-CSRF-TOKEN", operation.GetProperty("description").GetString());
+                Assert.Equal("#/components/schemas/GymProfileSettingsRequest", request.GetProperty("content")
+                    .GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+            }
+            Assert.Equal("#/components/schemas/GymProfileSettingsResponse", operation.GetProperty("responses")
+                .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        }
         var receptionPath = document.RootElement.GetProperty("paths").GetProperty("/api/reception/students/{studentId}/attempts");
         var reception = Assert.Single(receptionPath.EnumerateObject());
         Assert.Equal("post", reception.Name);

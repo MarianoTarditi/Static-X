@@ -4,6 +4,8 @@ namespace BLL.Services.Interfaces;
 
 public interface IGymService
 {
+    Task<GymProfileSettingsResponse> GetProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken);
+    Task<GymProfileSettingsResponse> UpdateProfileAsync(int gymId, string actorId, Guid revision, GymProfileSettingsRequest request, CancellationToken cancellationToken);
     Task<GymAdministratorListResponse?> ListAdministratorsAsync(int gymId, string actorId, bool isPlatformAdministrator,
         GymListRequest request, CancellationToken cancellationToken = default);
     Task<GymSubscriptionResponse?> GetSubscriptionAsync(int gymId, string actorId, bool isPlatformAdministrator,

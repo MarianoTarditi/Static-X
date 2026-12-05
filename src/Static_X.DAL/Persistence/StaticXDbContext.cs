@@ -71,6 +71,10 @@ namespace DAL
                 gym.ToTable("Gimnasios");
                 gym.Property(g => g.Name).HasColumnName("Nombre").HasMaxLength(200).IsRequired();
                 gym.Property(g => g.IsEnabled).HasDefaultValue(true);
+                gym.Property(g => g.DisplayName).HasMaxLength(120);
+                gym.Property(g => g.Address).HasMaxLength(240);
+                gym.Property(g => g.Phone).HasMaxLength(40);
+                gym.Property(g => g.ContactEmail).HasMaxLength(254);
             });
 
             modelBuilder.Entity<GymMembership>(membership =>
