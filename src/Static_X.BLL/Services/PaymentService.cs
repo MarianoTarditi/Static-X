@@ -19,7 +19,6 @@ public sealed class PaymentService : IPaymentService
     private readonly TimeProvider time;
     private readonly IMapper mapper;
     private readonly IDataProtector protector;
-    private static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
     /// <summary>Receives persistence, clock, mapping and durable confirmation protection.</summary>
     public PaymentService(IPaymentRepository repository, TimeProvider time, IMapper mapper, IDataProtectionProvider protection)
@@ -29,7 +28,7 @@ public sealed class PaymentService : IPaymentService
     }
 
     /// <summary>Gets the business date independently of the server time zone.</summary>
-    private DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), BusinessZone).DateTime);
+    private DateOnly Today() => PaymentCoveragePolicy.BusinessDate(time.GetUtcNow());
 
     /// <summary>Summarizes active records and estimated renewals using a single reference business date.</summary>
     public async Task<PaymentSummaryResponse> SummaryAsync(int gymId, AccountRole role, CancellationToken cancellationToken)
@@ -232,8 +231,7 @@ public sealed class PaymentService : IPaymentService
     private PaymentStudentResponse Summary(PaymentSnapshot snapshot, DateOnly today)
     {
         var last = snapshot.LastPayment; var through = last?.CoverageEndExclusive.AddDays(-1);
-        var status = last is null ? PaymentStatus.NoPayments : today >= last.CoverageEndExclusive ? PaymentStatus.Expired :
-            through!.Value.DayNumber - today.DayNumber <= 5 ? PaymentStatus.ExpiringSoon : PaymentStatus.Current;
+        var status = PaymentCoveragePolicy.Status(last?.CoverageEndExclusive, today);
         return new PaymentStudentResponse(snapshot.Student.Id, snapshot.Student.FirstName + " " + snapshot.Student.LastName, snapshot.Student.IsActive, snapshot.Price?.AmountCents,
             last is null ? null : mapper.Map<PaymentResponse>(last), today, through, last?.CoverageEndExclusive, status);
     }
@@ -293,6 +291,7 @@ public sealed class PaymentService : IPaymentService
     public async Task<bool> HasCoverageAsync(int gymId, string accountId, CancellationToken cancellationToken)
     {
         var summary = await OwnCoverageAsync(gymId, AccountRole.Student, accountId, cancellationToken);
-        return summary is { Active: true, Status: PaymentStatus.Current or PaymentStatus.ExpiringSoon } && summary.LastPayment!.CoverageStart <= Today();
+        return summary is { Active: true } && PaymentCoveragePolicy.IsCurrent(summary.Status) &&
+            PaymentCoveragePolicy.HasStarted(summary.LastPayment!.CoverageStart, Today());
     }
 }

@@ -21,33 +21,37 @@ namespace DAL
         public DbSet<PasswordRecoveryOutbox> PasswordRecoveryOutbox => Set<PasswordRecoveryOutbox>();
         public DbSet<TenantInvitationRequest> TenantInvitationRequests => Set<TenantInvitationRequest>();
         public DbSet<Payment> Payments => Set<Payment>();
+        public DbSet<ReceptionAttempt> ReceptionAttempts => Set<ReceptionAttempt>();
         public DbSet<GymPassPrice> GymPassPrices => Set<GymPassPrice>();
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
         public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
-            ValidateSubscriptionHistory();
+            ValidateAppendOnlyHistory();
             return base.SaveChanges(acceptAllChangesOnSuccess);
         }
 
         public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
         {
-            ValidateSubscriptionHistory();
+            ValidateAppendOnlyHistory();
             return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         }
 
-        private void ValidateSubscriptionHistory()
+        private void ValidateAppendOnlyHistory()
         {
             ChangeTracker.DetectChanges();
             if (ChangeTracker.Entries<GymSubscriptionEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Subscription history is immutable.");
+            if (ChangeTracker.Entries<ReceptionAttempt>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Reception history is immutable.");
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
             PaymentConfiguration.Configure(modelBuilder);
+            ReceptionConfiguration.Configure(modelBuilder);
             GymSubscriptionConfiguration.Configure(modelBuilder);
             StudentRoutineConfiguration.Configure(modelBuilder);
             VideoLibraryConfiguration.Configure(modelBuilder);

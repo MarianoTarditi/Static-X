@@ -725,6 +725,46 @@ namespace DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entity.ReceptionAttempt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GymId", "StudentId");
+
+                    b.ToTable("ReceptionAttempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReceptionAttempts_Reason", "[Reason] IN ('InactiveStudent', 'NoPayment', 'CoverageNotStarted', 'CoverageExpired', 'PaidCoverage')");
+                        });
+                });
+
             modelBuilder.Entity("Entity.Student", b =>
                 {
                     b.Property<int>("Id")
@@ -1112,6 +1152,16 @@ namespace DAL.Migrations
                         .HasForeignKey("GymId", "StudentId", "PreviousPaymentId")
                         .HasPrincipalKey("GymId", "StudentId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Entity.ReceptionAttempt", b =>
+                {
+                    b.HasOne("Entity.Student", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "StudentId")
+                        .HasPrincipalKey("GymId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Entity.Student", b =>

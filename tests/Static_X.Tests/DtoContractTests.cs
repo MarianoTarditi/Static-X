@@ -8,6 +8,7 @@ using BLL.DTOs.Activations;
 using BLL.DTOs.Gyms;
 using BLL.DTOs.Students;
 using BLL.DTOs.Payments;
+using BLL.DTOs.Reception;
 using Entity;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -15,6 +16,8 @@ using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Static_X.API.Controllers;
 using Xunit;
 
@@ -43,6 +46,7 @@ public sealed class DtoContractTests
         typeof(PaymentStudentResponse), typeof(PaymentListResponse), typeof(PaymentAuditResponse),
         typeof(PaymentSummaryResponse), typeof(PaymentCollectionRequest), typeof(PaymentCollectionResponse), typeof(PaymentCollectionMethodResponse),
         typeof(PaymentTransactionRequest), typeof(PaymentTransactionResponse), typeof(PaymentTransactionPageResponse),
+        typeof(ReceptionReceiptResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),
@@ -174,10 +178,14 @@ public sealed class DtoContractTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:Static-X", "Server=unused;Database=unused;Integrated Security=true")
-            .UseSetting("Activation:KeyRingPath", ""));
+            .UseSetting("Activation:KeyRingPath", "")
+            .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(57, actions.Length);
+        Assert.Equal(58, actions.Length);
+        var receptionAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController));
+        Assert.Equal("api/reception/students/{studentId:int}/attempts", receptionAction.AttributeRouteInfo?.Template);
+        Assert.Equal(new[] { typeof(int), typeof(CancellationToken) }, receptionAction.Parameters.Select(parameter => parameter.ParameterType));
         var profileAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.GetStudentProfile));
         Assert.Equal("api/students/{id:int}/profile", profileAction.AttributeRouteInfo?.Template);
@@ -229,7 +237,8 @@ public sealed class DtoContractTests
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Development")
             .UseSetting("ConnectionStrings:Static-X", "Server=unused;Database=unused;Integrated Security=true")
-            .UseSetting("Activation:KeyRingPath", ""));
+            .UseSetting("Activation:KeyRingPath", "")
+            .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         using var response = await client.GetAsync("/openapi/v1.json");
         response.EnsureSuccessStatusCode();
@@ -291,6 +300,7 @@ public sealed class DtoContractTests
             ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["TrainerResponse"] = ["accountId", "email", "emailConfirmed", "isEnabled"],
             ["TrainerListResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["ReceptionReceiptResponse"] = ["actorId", "admitted", "businessDate", "gymId", "id", "occurredAt", "reason", "studentId"],
             ["PaymentTransactionPageResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["PaymentTransactionResponse"] = ["amountCents", "id", "isVoid", "method", "paidOn", "registeredAt", "studentId", "studentName"]
         };
@@ -305,6 +315,12 @@ public sealed class DtoContractTests
             .GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order());
         Assert.Equal(new[] { "password", "token" }, schemas.GetProperty("ActivateAccountRequest")
             .GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order());
+        var receptionPath = document.RootElement.GetProperty("paths").GetProperty("/api/reception/students/{studentId}/attempts");
+        var reception = Assert.Single(receptionPath.EnumerateObject());
+        Assert.Equal("post", reception.Name);
+        Assert.False(reception.Value.TryGetProperty("requestBody", out _));
+        Assert.Equal(new[] { "200", "400", "401", "403", "404", "500" }, reception.Value.GetProperty("responses")
+            .EnumerateObject().Select(property => property.Name).Order());
         var transactionPath = document.RootElement.GetProperty("paths").GetProperty("/api/payments/transactions");
         Assert.Equal(new[] { "get" }, transactionPath.EnumerateObject().Select(property => property.Name));
         var transactions = transactionPath.GetProperty("get");

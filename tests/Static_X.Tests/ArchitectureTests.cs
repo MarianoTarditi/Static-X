@@ -16,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using System.Reflection;
@@ -155,7 +156,14 @@ public class ArchitectureTests
         Assert.Equal(6, subscriptionChanges.Count);
         Assert.Equal(new[] { "GymSubscriptionEntries", "GymSubscriptions" }, subscriptionChanges
             .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>().Select(t => t.Name).Order());
-        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(draft.GetRelationalModel(),
+        var reception = assembly.CreateMigration(assembly.Migrations["20261129000000_AddManualReception"], context.Database.ProviderName!);
+        var receptionDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(reception.TargetModel, designTime: true);
+        var receptionChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(draft.GetRelationalModel(), receptionDraft.GetRelationalModel());
+        Assert.Equal(2, receptionChanges.Count);
+        Assert.Equal("ReceptionAttempts", Assert.Single(receptionChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>(receptionChanges[1]);
+        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(receptionDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -170,6 +178,7 @@ public class ArchitectureTests
         (typeof(IStudentService), typeof(StudentService)),
         (typeof(IDashboardService), typeof(DashboardService)),
         (typeof(IPaymentService), typeof(PaymentService)),
+        (typeof(IReceptionService), typeof(ReceptionService)),
         (typeof(IRoutineService), typeof(RoutineService)),
         (typeof(IVideoLibraryService), typeof(VideoLibraryService))
     ];
@@ -219,7 +228,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(13, contracts.Length);
+        Assert.Equal(14, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
                 .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore) })
                 .OrderBy(type => type.FullName),
@@ -244,6 +253,8 @@ public class ArchitectureTests
     public void BusinessServiceContracts_GroupFieldsInDtos_AndKeepTrustedContextSeparate()
     {
         AssertSignature<IDashboardService>("GetAsync", typeof(Task<DashboardResponse>), typeof(int), typeof(AccountRole), typeof(CancellationToken));
+        AssertSignature<IReceptionService>("RecordAsync", typeof(Task<BLL.DTOs.Reception.ReceptionReceiptResponse>), typeof(int),
+            typeof(AccountRole), typeof(string), typeof(Guid), typeof(int), typeof(CancellationToken));
         AssertSignature<IDashboardRepository>("GetStudentCountsAsync", typeof(Task<global::DAL.Repositories.Models.DashboardStudentCounts>), typeof(int), typeof(CancellationToken));
         AssertSignature<IStudentService>("AddAsync", typeof(Task<StudentResponse>), typeof(int), typeof(CreateStudentRequest), typeof(CancellationToken));
         AssertSignature<IStudentService>("UpdateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(UpdateStudentRequest), typeof(CancellationToken));
@@ -413,7 +424,13 @@ public class ArchitectureTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:Static-X", "Server=unused;Database=unused;Integrated Security=true")
-            .UseSetting("Activation:KeyRingPath", ""));
+            .UseSetting("Activation:KeyRingPath", "")
+            .ConfigureServices(services =>
+            {
+                services.RemoveAll<DbContextOptions<StaticXDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
+                services.AddDbContext<StaticXDbContext>(options => options.UseSqlite("Data Source=:memory:"));
+            }));
         using var first = factory.Services.CreateScope();
         using var second = factory.Services.CreateScope();
         Assert.Single(factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(),
@@ -432,6 +449,7 @@ public class ArchitectureTests
         Assert.Same(repository, first.ServiceProvider.GetRequiredService<IAccountRepository>());
         Assert.NotSame(repository, second.ServiceProvider.GetRequiredService<IAccountRepository>());
         Assert.IsType<VideoLibraryRepository>(Assert.Single(first.ServiceProvider.GetServices<IVideoLibraryRepository>()));
+        Assert.IsType<ReceptionRepository>(Assert.Single(first.ServiceProvider.GetServices<IReceptionRepository>()));
         var store = Assert.IsType<Static_X.API.Integrations.Storage.S3VideoObjectStore>(Assert.Single(first.ServiceProvider.GetServices<IVideoObjectStore>()));
         Assert.Same(store, first.ServiceProvider.GetRequiredService<IVideoObjectStore>());
         Assert.NotSame(store, second.ServiceProvider.GetRequiredService<IVideoObjectStore>());
@@ -503,7 +521,7 @@ public class ArchitectureTests
         Assert.Equal(typeof(IReadOnlyList<Account>), typeof(global::DAL.Repositories.Models.PendingAdministratorPage).GetProperty("Items")!.PropertyType);
         var ports = new[] { typeof(IAccountRepository), typeof(IGymRepository),
             typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository),
-            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository) };
+            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository) };
         Assert.All(ports, port => Assert.Equal("DAL.Repositories.Interfaces", port.Namespace));
         Assert.Equal("BLL.Interfaces", typeof(IActivationEmailSender).Namespace);
         Assert.Equal("BLL.Interfaces", typeof(BLL.Interfaces.IPasswordRecoveryEmailSender).Namespace);
@@ -535,7 +553,7 @@ public class ArchitectureTests
                 .Any(parameter => parameter.ParameterType.Namespace?.StartsWith("BLL", StringComparison.Ordinal) == true));
         Assert.Equal("DAL.Repositories.Interfaces", typeof(ActivationDelivery).Namespace);
         var repositories = new[] { typeof(AccountRepository), typeof(GymRepository), typeof(StudentRepository), typeof(DashboardRepository),
-            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository) };
+            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository) };
         Assert.All(repositories, repository => Assert.Equal("DAL.Repositories.Implementation", repository.Namespace));
         Assert.All(repositories.Concat(ports), type => Assert.Same(dataAssembly, type.Assembly));
         Assert.All(DeclaredServices, pair =>
@@ -635,7 +653,7 @@ public class ArchitectureTests
             "20261111012132_AddTenantAccountInvitations", "20261116000000_AddPayments",
             "20261119013122_AddStudentRoutines", "20261123000000_AddRoutineMetadata",
             "20261123010000_AddExerciseDuration", "20261125013528_AddVideoLibrary",
-            "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions"
+            "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();
