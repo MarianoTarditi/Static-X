@@ -21,6 +21,13 @@ public interface IClassScheduleService
     Task<(ClassWaitlistStatus Status, ClassWaitlistPositionResponse? Position)> ReadWaitlistPositionAsync(
         int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
 
+    Task<(ClassDetailReadStatus Status, ClassWaitlistAdminPageResponse? Page)> ReadAdminWaitlistAsync(
+        int gymId, string actorId, Guid membershipRevision, Guid classId, ClassWaitlistAdminPageRequest request,
+        CancellationToken cancellationToken);
+
+    Task<ClassWaitlistAssignmentStatus> AssignWaitlistAsync(int gymId, string actorId, Guid membershipRevision,
+        Guid classId, ClassWaitlistAssignmentRequest request, CancellationToken cancellationToken);
+
     Task<ClassWaitlistStatus> JoinWaitlistAsync(int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
 
     Task<ClassWaitlistStatus> LeaveWaitlistAsync(int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);

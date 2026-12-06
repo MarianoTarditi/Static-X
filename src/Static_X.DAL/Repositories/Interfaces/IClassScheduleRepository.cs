@@ -26,6 +26,13 @@ public interface IClassScheduleRepository
     Task<(ClassWaitlistStatus Status, ClassWaitlistPositionProjection? Position)> ReadWaitlistPositionAsync(
         int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
 
+    Task<(ClassDetailReadStatus Status, IReadOnlyList<ClassWaitlistAdminEntryProjection> Items, Guid? NextEligibleEntryId)>
+        ReadAdminWaitlistAsync(int gymId, string actorId, Guid membershipRevision, Guid classId, int skip, int take,
+            Func<DateTimeOffset, DateOnly> businessDate, CancellationToken cancellationToken);
+
+    Task<ClassWaitlistAssignmentStatus> AssignWaitlistAsync(int gymId, string actorId, Guid membershipRevision,
+        Guid classId, Guid expectedEntryId, Func<DateTimeOffset, DateOnly> businessDate, CancellationToken cancellationToken);
+
     Task<ClassWaitlistStatus> WriteWaitlistAsync(int gymId, string actorId, Guid membershipRevision, Guid classId,
         bool leave, Func<DateTimeOffset, DateOnly> businessDate, CancellationToken cancellationToken);
 

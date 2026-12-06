@@ -58,4 +58,17 @@ When checking priority for a free seat, the gym-locked transaction skips entries
 - `409`: attempting to join a started or cancelled class, leave after the start, join with an existing reservation, or join a class with seats open for direct booking.
 - `500` / `503`: unexpected failure, or a temporarily unavailable initial coverage lookup on join. Error messages are in Spanish and do not expose provider details.
 
-Administrator queue reads and manual first-eligible assignment remain in T5; this is not a deployable feature yet. There is no automatic promotion, confirmation deadline or notification.
+## Administrator waitlist
+
+Both endpoints require a live selected `GymAdmin` membership in the class's gym. They return `Cache-Control: no-store`. Unknown and cross-gym classes both return `404`; Trainer and platform privileges do not grant access.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/classes/{id}/waitlist` | `200` with `items`, `page`, `pageSize`, `hasMore` and nullable `nextEligibleEntryId`. Page range: 1–100,000 (default 1); page size: 1–100 (default 50). Each active FIFO entry exposes only `entryId`, `firstName` and `lastName`. |
+| `POST /api/classes/{id}/waitlist/assign` | Send `X-CSRF-TOKEN` and JSON `{"expectedEntryId":"<entry UUID>"}`. Returns `204` after reserving the seat and closing exactly that entry in one transaction. |
+
+The advisory ID can be on a later page and can be present even when the class is full. It is null where there is no eligible entry or assignment is closed. A cancelled class has an empty queue. Neither endpoint exposes ficha or account identifiers, coverage details, or payment data. GET never reserves a seat.
+
+Assignment uses the current administrator membership and revision, class state, capacity, and first eligible entry under the gym mutex. It requires a strictly future start and an active same-gym ficha and Student membership with current Buenos Aires business-date coverage and no existing active seat. An ineligible entry stays in the queue. A stale ID, including a retry of an earlier success, returns `409` even if seats remain, rather than assigning someone else. A closed or full class also returns `409`. The queue and booking are unchanged on rejection.
+
+There is no automatic promotion, confirmation deadline or notification. The schema draft remains unapplied; completing these endpoints does not authorize deployment.

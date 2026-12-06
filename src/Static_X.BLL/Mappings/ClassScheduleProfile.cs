@@ -28,6 +28,10 @@ public sealed class ClassScheduleProfile : Profile
             .ForCtorParam("room", o => o.MapFrom(s => s.Room))
             .ForCtorParam("isCancelled", o => o.MapFrom(s => s.IsCancelled))
             .ForCtorParam("revision", o => o.MapFrom(s => s.Revision));
+        CreateMap<ClassWaitlistAdminEntryProjection, ClassWaitlistAdminEntryResponse>()
+            .ForCtorParam("entryId", o => o.MapFrom(s => s.EntryId))
+            .ForCtorParam("firstName", o => o.MapFrom(s => s.FirstName))
+            .ForCtorParam("lastName", o => o.MapFrom(s => s.LastName));
         CreateMap<ClassWaitlistPositionProjection, ClassWaitlistPositionResponse>()
             .ForCtorParam("position", o => o.MapFrom(s => s.Position));
         CreateMap<ClassBookingProjection, ClassBookingItemResponse>()

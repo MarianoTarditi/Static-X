@@ -54,6 +54,7 @@ public sealed class DtoContractTests
         typeof(ClassScheduleRequest), typeof(ClassScheduleResponse), typeof(ClassAgendaRequest), typeof(ClassAgendaResponse),
         typeof(StudentClassAgendaItemResponse), typeof(StudentClassAgendaResponse),
         typeof(ClassBookingListRequest), typeof(ClassBookingListResponse), typeof(ClassBookingItemResponse), typeof(ClassWaitlistPositionResponse),
+        typeof(ClassWaitlistAdminPageRequest), typeof(ClassWaitlistAdminPageResponse), typeof(ClassWaitlistAdminEntryResponse), typeof(ClassWaitlistAssignmentRequest),
         typeof(ClassOccupancyResponse), typeof(ClassEnrolleePageRequest), typeof(ClassEnrolleePageResponse), typeof(ClassEnrolleeResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
@@ -190,7 +191,16 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(79, actions.Length);
+        Assert.Equal(81, actions.Length);
+        var adminWaitlist = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassWaitlistController)).ToArray();
+        Assert.Equal(new[] { "Assign", "Read" }, adminWaitlist.Select(action => action.ActionName).Order());
+        foreach (var action in adminWaitlist)
+        {
+            var bodies = action.Parameters.Where(parameter => parameter.BindingInfo?.BindingSource == BindingSource.Body);
+            if (action.ActionName == nameof(ClassWaitlistController.Assign))
+                Assert.Equal(typeof(ClassWaitlistAssignmentRequest), Assert.Single(bodies).ParameterType);
+            else Assert.Empty(bodies);
+        }
         var classes = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassScheduleController)).ToArray();
         Assert.Equal(new[] { "Cancel", "Read", "Reschedule", "Schedule" }, classes.Select(action => action.ActionName).Order());
         foreach (var action in classes)
@@ -392,6 +402,9 @@ public sealed class DtoContractTests
             ["ClassBookingListResponse"] = ["hasMore", "items", "page", "pageSize"],
             ["ClassBookingItemResponse"] = ["classId", "endsAt", "name", "room", "startsAt"],
             ["ClassWaitlistPositionResponse"] = ["position"],
+            ["ClassWaitlistAdminEntryResponse"] = ["entryId", "firstName", "lastName"],
+            ["ClassWaitlistAdminPageResponse"] = ["hasMore", "items", "nextEligibleEntryId", "page", "pageSize"],
+            ["ClassWaitlistAssignmentRequest"] = ["expectedEntryId"],
             ["ClassOccupancyResponse"] = ["activeReservationCount", "availableSeats", "capacity", "isCancelled"],
             ["ClassEnrolleeResponse"] = ["firstName", "lastName"],
             ["ClassEnrolleePageResponse"] = ["hasMore", "items", "page", "pageSize"],
@@ -465,7 +478,27 @@ public sealed class DtoContractTests
         }
         Assert.Equal("#/components/schemas/ClassEnrolleeResponse", schemas.GetProperty("ClassEnrolleePageResponse")
             .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
-        var bookingPath = document.RootElement.GetProperty("paths").GetProperty("/api/student/me/classes/bookings");
+        var paths = document.RootElement.GetProperty("paths");
+        var queueRead = Assert.Single(paths.GetProperty("/api/classes/{id}/waitlist").EnumerateObject());
+        Assert.Equal("get", queueRead.Name);
+        Assert.False(queueRead.Value.TryGetProperty("requestBody", out _));
+        Assert.Equal(new[] { "id", "page", "pageSize" }, queueRead.Value.GetProperty("parameters").EnumerateArray()
+            .Select(p => p.GetProperty("name").GetString()).Order());
+        var queueResponses = queueRead.Value.GetProperty("responses");
+        Assert.Equal(new[] { "200", "400", "401", "403", "404", "500" }, queueResponses.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal("#/components/schemas/ClassWaitlistAdminPageResponse", queueResponses.GetProperty("200")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal("#/components/schemas/ClassWaitlistAdminEntryResponse", schemas.GetProperty("ClassWaitlistAdminPageResponse")
+            .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
+
+        var assignment = Assert.Single(paths.GetProperty("/api/classes/{id}/waitlist/assign").EnumerateObject());
+        Assert.Equal("post", assignment.Name);
+        Assert.Contains("X-CSRF-TOKEN", assignment.Value.GetProperty("description").GetString());
+        Assert.Equal("#/components/schemas/ClassWaitlistAssignmentRequest", assignment.Value.GetProperty("requestBody")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal(new[] { "204", "400", "401", "403", "404", "409", "500" },
+            assignment.Value.GetProperty("responses").EnumerateObject().Select(p => p.Name).Order());
+        var bookingPath = paths.GetProperty("/api/student/me/classes/bookings");
         var ownBookings = Assert.Single(bookingPath.EnumerateObject());
         Assert.Equal("get", ownBookings.Name);
         Assert.False(ownBookings.Value.TryGetProperty("requestBody", out _));

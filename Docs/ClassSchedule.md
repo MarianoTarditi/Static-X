@@ -1,6 +1,6 @@
 # Class schedule API
 
-The backend manages single class occurrences and [Student bookings](ClassBookings.md). Students can [join and manage their own waitlist entry](ClassBookings.md#student-waitlist). There are no room records or attendance. The configured capacity is not an occupancy or availability count.
+The backend manages single class occurrences and [Student bookings](ClassBookings.md). Students can [join and manage their own waitlist entry](ClassBookings.md#student-waitlist). Selected gym administrators can [read the queue and assign a seat manually](ClassBookings.md#administrator-waitlist). There are no room records or attendance. The configured capacity is not an occupancy or availability count.
 
 ## Read the agenda
 

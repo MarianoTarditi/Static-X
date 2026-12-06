@@ -66,15 +66,19 @@ public sealed partial class ClassScheduleRepository
             if (await FirstEligibleWaiterAsync(gymId, classId, businessDate(now), cancellationToken) is not null)
                 return ClassBookingWriteStatus.WaitlistPriority;
 
-            context.ClassBookings.Add(new ClassBooking
-            {
-                Id = Guid.NewGuid(), GymId = gymId, ClassId = classId, StudentId = student.Id, ReservedAt = now
-            });
+            StageBooking(gymId, classId, student.Id, now);
             await context.SaveChangesAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
         return status;
     }
+
+    /// <summary>Stages a seat for the caller's locked transaction without saving or committing it.</summary>
+    private void StageBooking(int gymId, Guid classId, int studentId, DateTimeOffset reservedAt) =>
+        context.ClassBookings.Add(new ClassBooking
+        {
+            Id = Guid.NewGuid(), GymId = gymId, ClassId = classId, StudentId = studentId, ReservedAt = reservedAt
+        });
 
     /// <summary>Scopes active seat queries to exactly one occurrence in the selected gym.</summary>
     private IQueryable<ClassBooking> ActiveBookings(int gymId, Guid classId) =>
