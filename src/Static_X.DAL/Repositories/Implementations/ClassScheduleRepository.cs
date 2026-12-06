@@ -1,0 +1,103 @@
+using System.Data;
+using DAL.Repositories.Interfaces;
+using Entity;
+using Microsoft.EntityFrameworkCore;
+
+namespace DAL.Repositories.Implementation;
+
+/// <summary>Serializes class writes with live tenant authority, trainer eligibility and overlap checks.</summary>
+public sealed class ClassScheduleRepository : IClassScheduleRepository
+{
+    private readonly StaticXDbContext context;
+
+    /// <summary>Receives the scoped persistence context.</summary>
+    public ClassScheduleRepository(StaticXDbContext context)
+    {
+        this.context = context;
+    }
+
+    /// <summary>Applies a new schedule, a revision-bound replacement, or a revision-bound cancellation.</summary>
+    public async Task<(ClassScheduleWriteStatus Status, GymClassSession? Session)> WriteAsync(int gymId, string actorId,
+        Guid membershipRevision, Guid? id, Guid? expectedRevision, GymClassSession? changes, CancellationToken cancellationToken)
+    {
+        // The existing gym mutex orders cooperative writers without cross-gym serializable range locks.
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1 ||
+            !await context.Gimnasios.AnyAsync(g => g.Id == gymId && g.IsEnabled, cancellationToken) ||
+            !await EligibleMembership(gymId, actorId, AccountRole.GymAdmin).AnyAsync(m => m.Revision == membershipRevision, cancellationToken))
+            return (ClassScheduleWriteStatus.Forbidden, null);
+
+        var sessions = context.GymClassSessions.Where(s => s.GymId == gymId);
+        var current = id is { } target
+            ? await sessions.SingleOrDefaultAsync(s => s.Id == target, cancellationToken)
+            : null;
+        if (id.HasValue && current is null) return (ClassScheduleWriteStatus.NotFound, null);
+        if (current is not null && (current.Revision != expectedRevision || (current.IsCancelled && changes is not null)))
+            return (ClassScheduleWriteStatus.Conflict, null);
+
+        if (changes is not null)
+        {
+            var trainerId = await EligibleMembership(gymId, changes.TrainerAccountId, AccountRole.Trainer)
+                .Select(m => m.AccountId).SingleOrDefaultAsync(cancellationToken);
+            if (trainerId is null) return (ClassScheduleWriteStatus.TrainerUnavailable, null);
+
+            var active = sessions.Where(s => s.TrainerAccountId == trainerId && !s.IsCancelled);
+            if (id is { } excluded) active = active.Where(s => s.Id != excluded);
+            if (await active.AnyAsync(s => s.StartsAt < changes.EndsAt && s.EndsAt > changes.StartsAt, cancellationToken))
+                return (ClassScheduleWriteStatus.Overlap, null);
+
+            changes.TrainerAccountId = trainerId;
+            if (current is null)
+            {
+                current = changes;
+                current.Id = Guid.NewGuid();
+                current.GymId = gymId;
+                current.IsCancelled = false;
+                current.Revision = Guid.NewGuid();
+                context.GymClassSessions.Add(current);
+            }
+            else
+            {
+                ApplySettings(current, changes);
+            }
+        }
+        else if (current is { IsCancelled: false })
+        {
+            current.IsCancelled = true;
+            current.Revision = Guid.NewGuid();
+        }
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return (ClassScheduleWriteStatus.Saved, current);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return (ClassScheduleWriteStatus.Conflict, null);
+        }
+    }
+
+    /// <summary>Finds a live membership of the required role in the selected gym.</summary>
+    private IQueryable<GymMembership> EligibleMembership(int gymId, string accountId, AccountRole role) =>
+        context.GymMemberships.Where(m => m.GymId == gymId && m.AccountId == accountId && m.Role == role &&
+            m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended);
+
+    /// <summary>Replaces class settings and rotates the revision only for an actual change.</summary>
+    private static void ApplySettings(GymClassSession current, GymClassSession changes)
+    {
+        if (current.Name == changes.Name && current.TrainerAccountId == changes.TrainerAccountId &&
+            current.StartsAt == changes.StartsAt && current.EndsAt == changes.EndsAt &&
+            current.Capacity == changes.Capacity && current.Room == changes.Room)
+            return;
+
+        current.Name = changes.Name;
+        current.TrainerAccountId = changes.TrainerAccountId;
+        current.StartsAt = changes.StartsAt;
+        current.EndsAt = changes.EndsAt;
+        current.Capacity = changes.Capacity;
+        current.Room = changes.Room;
+        current.Revision = Guid.NewGuid();
+    }
+}

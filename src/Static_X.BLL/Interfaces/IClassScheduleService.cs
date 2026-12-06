@@ -1,0 +1,16 @@
+using BLL.DTOs.Classes;
+using Entity;
+
+namespace BLL.Services.Interfaces;
+
+public interface IClassScheduleService
+{
+    Task<(ClassScheduleWriteStatus Status, ClassScheduleResponse? Session)> ScheduleAsync(int gymId, string actorId,
+        Guid membershipRevision, ClassScheduleRequest request, CancellationToken cancellationToken);
+
+    Task<(ClassScheduleWriteStatus Status, ClassScheduleResponse? Session)> RescheduleAsync(int gymId, string actorId,
+        Guid membershipRevision, Guid id, Guid expectedRevision, ClassScheduleRequest request, CancellationToken cancellationToken);
+
+    Task<(ClassScheduleWriteStatus Status, ClassScheduleResponse? Session)> CancelAsync(int gymId, string actorId,
+        Guid membershipRevision, Guid id, Guid expectedRevision, CancellationToken cancellationToken);
+}

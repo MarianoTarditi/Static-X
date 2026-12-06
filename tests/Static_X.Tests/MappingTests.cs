@@ -2,6 +2,7 @@ using AutoMapper;
 using AutoMapper.Internal;
 using BLL;
 using BLL.DTOs.Accounts;
+using BLL.DTOs.Classes;
 using BLL.DTOs.Gyms;
 using BLL.DTOs.Students;
 using BLL.DTOs.Payments;
@@ -22,11 +23,13 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlyNineteenExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlyTwentyExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(19, maps.Count);
+        Assert.Equal(20, maps.Count);
+        Assert.Contains(maps, map => map.SourceType == typeof(GymClassSession) && map.DestinationType == typeof(ClassScheduleResponse) &&
+            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(GymLogo) && map.DestinationType == typeof(GymLogoResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(Gym) && map.DestinationType == typeof(GymProfileSettingsResponse) &&
@@ -50,7 +53,7 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutine) && map.DestinationType == typeof(RoutineResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutineDay) && map.DestinationType == typeof(RoutineDayResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutineExercise) && map.DestinationType == typeof(RoutineExerciseResponse));
-        Assert.All(new[] { typeof(StudentProfile), typeof(AccountProfile), typeof(GymProfile), typeof(PaymentProfile), typeof(RoutineProfile), typeof(DashboardProfile), typeof(VideoProfile) }, profile =>
+        Assert.All(new[] { typeof(StudentProfile), typeof(AccountProfile), typeof(GymProfile), typeof(PaymentProfile), typeof(RoutineProfile), typeof(DashboardProfile), typeof(VideoProfile), typeof(ClassScheduleProfile) }, profile =>
         {
             Assert.Same(typeof(StudentService).Assembly, profile.Assembly);
             Assert.Equal("BLL.Mappings", profile.Namespace);

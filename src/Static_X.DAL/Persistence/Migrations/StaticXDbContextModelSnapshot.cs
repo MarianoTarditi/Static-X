@@ -404,6 +404,58 @@ namespace DAL.Migrations
                     b.ToTable("Gimnasios", (string)null);
                 });
 
+            modelBuilder.Entity("Entity.GymClassSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("int");
+
+                    b.Property<long>("EndsAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Room")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<long>("StartsAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TrainerAccountId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TrainerAccountId", "GymId", "IsCancelled", "StartsAt");
+
+                    b.ToTable("GymClassSessions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GymClassSessions_Capacity", "[Capacity] BETWEEN 1 AND 10000");
+
+                            t.HasCheckConstraint("CK_GymClassSessions_Interval", "[StartsAt] >= 0 AND [EndsAt] <= 3155378975999999999 AND [StartsAt] < [EndsAt]");
+
+                            t.HasCheckConstraint("CK_GymClassSessions_Revision", "[Revision] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
             modelBuilder.Entity("Entity.GymLogo", b =>
                 {
                     b.Property<int>("GymId")
@@ -1110,6 +1162,15 @@ namespace DAL.Migrations
                     b.HasOne("Entity.Gym", null)
                         .WithMany()
                         .HasForeignKey("GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.GymClassSession", b =>
+                {
+                    b.HasOne("Entity.GymMembership", null)
+                        .WithMany()
+                        .HasForeignKey("TrainerAccountId", "GymId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

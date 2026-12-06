@@ -125,6 +125,8 @@ builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IReceptionRepository, ReceptionRepository>();
 builder.Services.AddScoped<IReceptionService, ReceptionService>();
+builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
+builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();
@@ -236,7 +238,8 @@ app.UseHttpsRedirection();
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/students") ||
     context.Request.Path.StartsWithSegments("/api/student/me/routine") ||
     context.Request.Path.StartsWithSegments("/api/student/me/reception") ||
-    context.Request.Path.StartsWithSegments("/api/reception"), branch =>
+    context.Request.Path.StartsWithSegments("/api/reception") ||
+    context.Request.Path.StartsWithSegments("/api/classes"), branch =>
     branch.UseMiddleware<Static_X.API.Middleware.StudentApiErrorsMiddleware>());
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/accounts/invitations"), branch =>
     branch.UseMiddleware<Static_X.API.Middleware.InvitationApiErrorsMiddleware>());

@@ -190,7 +190,13 @@ public class ArchitectureTests
                 Assert.Equal(("ReceptionAttempts", "PassId", true, "[PassId] IS NOT NULL"),
                     (index.Table, Assert.Single(index.Columns), index.IsUnique, index.Filter));
             });
-        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(qrDraft.GetRelationalModel(),
+        var classes = assembly.CreateMigration(assembly.Migrations["20261203000000_AddClassSchedule"], context.Database.ProviderName!);
+        var classDraft = context.GetService<IModelRuntimeInitializer>().Initialize(classes.TargetModel, designTime: true);
+        var classChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(qrDraft.GetRelationalModel(), classDraft.GetRelationalModel());
+        Assert.Equal(2, classChanges.Count);
+        Assert.Equal("GymClassSessions", Assert.Single(classChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal("GymClassSessions", Assert.Single(classChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>()).Table);
+        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(classDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -206,6 +212,7 @@ public class ArchitectureTests
         (typeof(IDashboardService), typeof(DashboardService)),
         (typeof(IPaymentService), typeof(PaymentService)),
         (typeof(IReceptionService), typeof(ReceptionService)),
+        (typeof(IClassScheduleService), typeof(ClassScheduleService)),
         (typeof(IRoutineService), typeof(RoutineService)),
         (typeof(IVideoLibraryService), typeof(VideoLibraryService))
     ];
@@ -255,7 +262,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(15, contracts.Length);
+        Assert.Equal(16, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
                 .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector) })
                 .OrderBy(type => type.FullName),
@@ -483,6 +490,9 @@ public class ArchitectureTests
         Assert.NotSame(repository, second.ServiceProvider.GetRequiredService<IAccountRepository>());
         Assert.IsType<VideoLibraryRepository>(Assert.Single(first.ServiceProvider.GetServices<IVideoLibraryRepository>()));
         Assert.IsType<ReceptionRepository>(Assert.Single(first.ServiceProvider.GetServices<IReceptionRepository>()));
+        var classes = Assert.IsType<ClassScheduleRepository>(Assert.Single(first.ServiceProvider.GetServices<IClassScheduleRepository>()));
+        Assert.Same(classes, first.ServiceProvider.GetRequiredService<IClassScheduleRepository>());
+        Assert.NotSame(classes, second.ServiceProvider.GetRequiredService<IClassScheduleRepository>());
         var store = Assert.IsType<Static_X.API.Integrations.Storage.S3VideoObjectStore>(Assert.Single(first.ServiceProvider.GetServices<IVideoObjectStore>()));
         Assert.Same(store, first.ServiceProvider.GetRequiredService<IVideoObjectStore>());
         Assert.NotSame(store, second.ServiceProvider.GetRequiredService<IVideoObjectStore>());
@@ -505,7 +515,7 @@ public class ArchitectureTests
         Assert.Same(configuration, second.ServiceProvider.GetRequiredService<IMapper>().ConfigurationProvider);
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
-        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
+        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "ClassScheduleProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
                 "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "VideoProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
@@ -521,7 +531,7 @@ public class ArchitectureTests
         foreach (var service in new[] { typeof(ActivationService), typeof(ActivationDispatcher) })
             Assert.DoesNotContain(service.GetConstructors().SelectMany(constructor => constructor.GetParameters()),
                 parameter => parameter.ParameterType == typeof(IMapper));
-        foreach (var service in new[] { typeof(StudentService), typeof(AccountService), typeof(GymService), typeof(DashboardService), typeof(VideoLibraryService) })
+        foreach (var service in new[] { typeof(StudentService), typeof(AccountService), typeof(GymService), typeof(DashboardService), typeof(VideoLibraryService), typeof(ClassScheduleService) })
             Assert.Single(service.GetConstructors().Single().GetParameters(), parameter => parameter.ParameterType == typeof(IMapper));
     }
 
@@ -554,7 +564,7 @@ public class ArchitectureTests
         Assert.Equal(typeof(IReadOnlyList<Account>), typeof(global::DAL.Repositories.Models.PendingAdministratorPage).GetProperty("Items")!.PropertyType);
         var ports = new[] { typeof(IAccountRepository), typeof(IGymRepository),
             typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository),
-            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository) };
+            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository), typeof(IClassScheduleRepository) };
         Assert.All(ports, port => Assert.Equal("DAL.Repositories.Interfaces", port.Namespace));
         Assert.Equal("BLL.Interfaces", typeof(IActivationEmailSender).Namespace);
         Assert.Equal("BLL.Interfaces", typeof(BLL.Interfaces.IPasswordRecoveryEmailSender).Namespace);
@@ -586,7 +596,7 @@ public class ArchitectureTests
                 .Any(parameter => parameter.ParameterType.Namespace?.StartsWith("BLL", StringComparison.Ordinal) == true));
         Assert.Equal("DAL.Repositories.Interfaces", typeof(ActivationDelivery).Namespace);
         var repositories = new[] { typeof(AccountRepository), typeof(GymRepository), typeof(StudentRepository), typeof(DashboardRepository),
-            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository) };
+            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository), typeof(ClassScheduleRepository) };
         Assert.All(repositories, repository => Assert.Equal("DAL.Repositories.Implementation", repository.Namespace));
         Assert.All(repositories.Concat(ports), type => Assert.Same(dataAssembly, type.Assembly));
         Assert.All(DeclaredServices, pair =>
@@ -687,7 +697,8 @@ public class ArchitectureTests
             "20261119013122_AddStudentRoutines", "20261123000000_AddRoutineMetadata",
             "20261123010000_AddExerciseDuration", "20261125013528_AddVideoLibrary",
             "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception",
-            "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr"
+            "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr",
+            "20261203000000_AddClassSchedule"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

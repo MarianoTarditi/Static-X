@@ -22,6 +22,7 @@ namespace DAL
         public DbSet<TenantInvitationRequest> TenantInvitationRequests => Set<TenantInvitationRequest>();
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<ReceptionAttempt> ReceptionAttempts => Set<ReceptionAttempt>();
+        public DbSet<GymClassSession> GymClassSessions => Set<GymClassSession>();
         public DbSet<GymPassPrice> GymPassPrices => Set<GymPassPrice>();
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
         public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
@@ -53,6 +54,7 @@ namespace DAL
             GymLogoConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             PaymentConfiguration.Configure(modelBuilder);
             ReceptionConfiguration.Configure(modelBuilder);
+            GymClassSessionConfiguration.Configure(modelBuilder);
             GymSubscriptionConfiguration.Configure(modelBuilder);
             StudentRoutineConfiguration.Configure(modelBuilder);
             VideoLibraryConfiguration.Configure(modelBuilder);

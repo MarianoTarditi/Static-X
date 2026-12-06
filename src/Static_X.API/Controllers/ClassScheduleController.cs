@@ -1,0 +1,103 @@
+using System.Security.Claims;
+using BLL.DTOs.Classes;
+using BLL.Services.Interfaces;
+using Entity;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Static_X.API.Auth;
+
+namespace Static_X.API.Controllers;
+
+[ApiController]
+[Route("api/classes")]
+[Authorize(Roles = nameof(AccountRole.GymAdmin))]
+[RequestSizeLimit(8192)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status403Forbidden)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+public sealed class ClassScheduleController : ControllerBase
+{
+    private const string RevisionHeader = "X-Class-Revision";
+    private const string Invalid = "Los datos de la clase no son válidos.";
+    private readonly IClassScheduleService schedule;
+
+    public ClassScheduleController(IClassScheduleService schedule)
+    {
+        this.schedule = schedule;
+    }
+
+    [HttpPost]
+    [EndpointSummary("Programar una clase")]
+    [EndpointDescription("Programa una clase en el gimnasio seleccionado. Requiere X-CSRF-TOKEN.")]
+    [ProducesResponseType<ClassScheduleResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<ClassScheduleResponse>> Schedule([FromBody] ClassScheduleRequest request, CancellationToken cancellationToken) =>
+        WriteAsync((gymId, actorId, membershipRevision) => schedule.ScheduleAsync(gymId, actorId, membershipRevision,
+            request, cancellationToken), StatusCodes.Status201Created);
+
+    [HttpPut("{id:guid}")]
+    [EndpointSummary("Reprogramar una clase")]
+    [EndpointDescription("Reemplaza los datos de una clase vigente. Requiere X-CSRF-TOKEN y X-Class-Revision.")]
+    [ProducesResponseType<ClassScheduleResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<ClassScheduleResponse>> Reschedule([FromRoute] Guid id, [FromHeader(Name = RevisionHeader)] string? revision,
+        [FromBody] ClassScheduleRequest request, CancellationToken cancellationToken) =>
+        ChangeAsync(revision, (gymId, actorId, membershipRevision, expected) =>
+            schedule.RescheduleAsync(gymId, actorId, membershipRevision, id, expected, request, cancellationToken));
+
+    [HttpPost("{id:guid}/cancel")]
+    [EndpointSummary("Cancelar una clase")]
+    [EndpointDescription("Cancela una clase sin borrar su historial. No envíe un cuerpo. Requiere X-CSRF-TOKEN y X-Class-Revision.")]
+    [ProducesResponseType<ClassScheduleResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<ClassScheduleResponse>> Cancel([FromRoute] Guid id, [FromHeader(Name = RevisionHeader)] string? revision,
+        CancellationToken cancellationToken) =>
+        ChangeAsync(revision, (gymId, actorId, membershipRevision, expected) =>
+            schedule.CancelAsync(gymId, actorId, membershipRevision, id, expected, cancellationToken));
+
+    private Task<ActionResult<ClassScheduleResponse>> ChangeAsync(string? revision,
+        Func<int, string, Guid, Guid, Task<(ClassScheduleWriteStatus Status, ClassScheduleResponse? Session)>> write) =>
+        WriteAsync((gymId, actorId, membershipRevision) =>
+        {
+            if (Request.Headers[RevisionHeader].Count != 1 || revision is not { Length: 32 } ||
+                !Guid.TryParseExact(revision, "N", out var expected) || expected == Guid.Empty)
+                throw new ArgumentException("A single non-empty class revision is required.", nameof(revision));
+            return write(gymId, actorId, membershipRevision, expected);
+        }, StatusCodes.Status200OK);
+
+    private async Task<ActionResult<ClassScheduleResponse>> WriteAsync(
+        Func<int, string, Guid, Task<(ClassScheduleWriteStatus Status, ClassScheduleResponse? Session)>> write, int successStatus)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var membershipRevision))
+            return Forbid();
+
+        try
+        {
+            var (status, session) = await write(gymId.Value, actorId, membershipRevision);
+            if (status == ClassScheduleWriteStatus.Saved && session is not null)
+            {
+                Response.Headers[RevisionHeader] = session.Revision.ToString("N");
+                return StatusCode(successStatus, session);
+            }
+
+            return status switch
+            {
+                ClassScheduleWriteStatus.Forbidden => Forbid(),
+                ClassScheduleWriteStatus.NotFound => Problem(statusCode: 404, title: "No se encontró la clase."),
+                ClassScheduleWriteStatus.TrainerUnavailable => Problem(statusCode: 400, title: "El entrenador no está disponible en este gimnasio."),
+                ClassScheduleWriteStatus.Overlap => Problem(statusCode: 409, title: "El entrenador ya tiene una clase programada en ese horario."),
+                ClassScheduleWriteStatus.Conflict => Problem(statusCode: 409, title: "La clase cambió o ya fue cancelada."),
+                _ => throw new InvalidOperationException("The class schedule write result is invalid.")
+            };
+        }
+        catch (ArgumentException)
+        {
+            return Problem(statusCode: 400, title: Invalid);
+        }
+    }
+}
