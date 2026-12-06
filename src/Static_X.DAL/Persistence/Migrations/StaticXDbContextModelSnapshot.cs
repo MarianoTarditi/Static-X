@@ -786,6 +786,9 @@ namespace DAL.Migrations
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("PassId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -795,6 +798,10 @@ namespace DAL.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PassId")
+                        .IsUnique()
+                        .HasFilter("[PassId] IS NOT NULL");
 
                     b.HasIndex("GymId", "StudentId");
 

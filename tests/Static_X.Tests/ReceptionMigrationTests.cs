@@ -9,6 +9,58 @@ namespace Static_X.Tests;
 
 public sealed class ReceptionMigrationTests
 {
+    private const string BeforeQr = "20261201000000_AddGymLogos";
+    private const string Qr = "20261202000000_AddReceptionQr";
+
+    [Fact]
+    public void QrMigration_AddsOnlyNullablePassIdentityAndUniqueFilter()
+    {
+        using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
+        var assembly = db.GetService<IMigrationsAssembly>();
+        var migration = assembly.CreateMigration(assembly.Migrations[Qr], db.Database.ProviderName!);
+        Assert.Collection(migration.UpOperations,
+            operation =>
+            {
+                var column = Assert.IsType<AddColumnOperation>(operation);
+                Assert.Equal(("ReceptionAttempts", "PassId", "uniqueidentifier", true),
+                    (column.Table, column.Name, column.ColumnType, column.IsNullable));
+                Assert.Null(column.DefaultValue);
+                Assert.Null(column.DefaultValueSql);
+            },
+            operation =>
+            {
+                var index = Assert.IsType<CreateIndexOperation>(operation);
+                Assert.Equal("ReceptionAttempts", index.Table);
+                Assert.Equal("PassId", Assert.Single(index.Columns));
+                Assert.True(index.IsUnique);
+                Assert.Equal("[PassId] IS NOT NULL", index.Filter);
+            });
+        var up = db.GetService<IMigrator>().GenerateScript(BeforeQr, Qr);
+        Assert.Contains("ALTER TABLE [ReceptionAttempts] ADD [PassId] uniqueidentifier NULL", up);
+        Assert.Contains("CREATE UNIQUE INDEX [IX_ReceptionAttempts_PassId]", up);
+        Assert.Contains("WHERE [PassId] IS NOT NULL", up);
+        Assert.DoesNotContain("UPDATE [ReceptionAttempts]", up);
+        Assert.DoesNotContain("DROP TABLE", up);
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Theory]
+    [InlineData(MigrationsSqlGenerationOptions.Default)]
+    [InlineData(MigrationsSqlGenerationOptions.NoTransactions)]
+    [InlineData(MigrationsSqlGenerationOptions.Idempotent | MigrationsSqlGenerationOptions.NoTransactions)]
+    public void QrMigration_RejectsDowngradeBeforeReturningAnySql(MigrationsSqlGenerationOptions options)
+    {
+        using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
+        const string message = "The AddReceptionQr migration is forward-only.";
+        var migrator = db.GetService<IMigrator>();
+        Assert.Equal(message, Assert.Throws<NotSupportedException>(() => migrator.GenerateScript(Qr, BeforeQr, options)).Message);
+        var assembly = db.GetService<IMigrationsAssembly>();
+        var migration = assembly.CreateMigration(assembly.Migrations[Qr], db.Database.ProviderName!);
+        Assert.Equal(message, Assert.Throws<NotSupportedException>(() => migration.DownOperations).Message);
+    }
+
     [Fact]
     public void Migration_OnlyAddsReceptionAuditWithTenantForeignKey_AndGeneratesSqlOffline()
     {

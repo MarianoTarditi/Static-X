@@ -1,4 +1,4 @@
-# Recepción manual
+# Recepción
 
 El personal del gimnasio seleccionado puede buscar al alumno mediante `GET /api/students/roster` y consultar la ficha exacta mediante `GET /api/students/{id}/profile`. Esas consultas no registran intentos ni sustituyen la decisión del servidor.
 
@@ -60,4 +60,16 @@ Los únicos parámetros son `page` (desde 1; predeterminado: 1) y `pageSize` (de
 
 Los intentos se ordenan por hora registrada en UTC, del más reciente al más antiguo; a igual hora, figura primero el último registrado. La respuesta muestra el nombre actual de la ficha del mismo gimnasio y la decisión histórica, sin reevaluar la cobertura ni exponer el identificador global de auditoría. `totalCount` corresponde únicamente a la paginación del día y el gimnasio seleccionados.
 
-Quedan fuera de este alcance los códigos QR, el PIN, las excepciones manuales, las clases, la automatización, las notificaciones, los informes y la interfaz web.
+## Pase QR de un solo uso
+
+El alumno con una membresía seleccionada y vigente envía `POST /api/student/me/reception/pass` sin cuerpo. La API verifica que su ficha esté vinculada de forma explícita, activa y con cobertura vigente. Devuelve `200` con `pass` (cadena opaca) y `expiresAt` (instante UTC); el pase vence exactamente 30 segundos después de emitirse. Sin ficha activa y cubierta, devuelve `403` sin emitir el pase. El cliente no puede elegir el gimnasio ni la ficha.
+
+Un administrador del gimnasio o un entrenador con membresía seleccionada envía `POST /api/reception/qr/attempts` con JSON `{"pass":"<pase opaco>"}`. Ambas operaciones requieren la cookie de sesión y el encabezado `X-CSRF-TOKEN` y devuelven `Cache-Control: no-store`. Sin sesión válida devuelven `401`; sin el rol seleccionado requerido, `403`; y sin CSRF, `400`. La autoridad de plataforma sola no concede acceso. El pase no sustituye la sesión ni se debe enviar como parámetro de URL.
+
+Al canjear, el servidor verifica el gimnasio, la vigencia de la membresía del alumno y el vínculo con la ficha. Reevalúa la ficha y la cobertura del momento con las mismas reglas que el ingreso manual. Si el vínculo o la membresía ya no son válidos, rechaza el pase sin registrar un intento. Si el pase sigue siendo válido, el canje devuelve `200` con el mismo comprobante que el ingreso manual, tanto para una admisión como para una denegación (por ejemplo, si se anuló el pago después de emitirlo). Ambas decisiones consumen el pase. No hay límite adicional por alumno o por día.
+
+Los pases inválidos, de otro gimnasio, vencidos o ya utilizados devuelven `400` («El pase de ingreso no es válido, venció o ya fue utilizado.») sin agregar registros. El servidor vuelve a comprobar el vencimiento después de adquirir el bloqueo del gimnasio. El identificador del pase se guarda junto con la decisión en la misma transacción y no aparece en el comprobante ni en el historial. No se guardan cadenas de pase ni se modifican los contratos del ingreso manual y del historial.
+
+La migración añade un identificador anulable con un índice único filtrado, sin completar datos históricos. La migración no admite reversión: se rechaza la operación antes de generar SQL, incluso si aún no se registraron intentos QR. No se aplicó la migración. La simulación de solicitudes solapadas con SQLite y la generación de SQL sin conexión no prueban el bloqueo concurrente en SQL Server.
+
+Quedan fuera de este alcance el PIN, las excepciones manuales, las clases, la automatización, las notificaciones, los informes y la interfaz web.

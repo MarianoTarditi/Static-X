@@ -48,6 +48,7 @@ public sealed class DtoContractTests
         typeof(PaymentSummaryResponse), typeof(PaymentCollectionRequest), typeof(PaymentCollectionResponse), typeof(PaymentCollectionMethodResponse),
         typeof(PaymentTransactionRequest), typeof(PaymentTransactionResponse), typeof(PaymentTransactionPageResponse),
         typeof(ReceptionReceiptResponse), typeof(ReceptionHistoryRequest), typeof(ReceptionHistoryResponse), typeof(ReceptionHistoryItemResponse),
+        typeof(ReceptionPassRequest), typeof(ReceptionPassResponse), typeof(ReceptionPassPayload),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),
@@ -183,7 +184,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(64, actions.Length);
+        Assert.Equal(66, actions.Length);
         var logoActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(GymLogoController)).ToArray();
         Assert.Equal(new[] { "Delete", "Get", "Put" }, logoActions.Select(action => action.ActionName).Order());
         Assert.All(logoActions, action =>
@@ -201,7 +202,13 @@ public sealed class DtoContractTests
             settingsWrite.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Body, settingsWrite.Parameters[0].BindingInfo?.BindingSource);
         var receptionActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController)).ToArray();
-        Assert.Equal(2, receptionActions.Length);
+        Assert.Equal(3, receptionActions.Length);
+        var scan = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/qr/attempts");
+        Assert.Equal(new[] { typeof(ReceptionPassRequest), typeof(CancellationToken) }, scan.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Body, scan.Parameters[0].BindingInfo?.BindingSource);
+        var issue = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentReceptionController));
+        Assert.Equal("api/student/me/reception/pass", issue.AttributeRouteInfo?.Template);
+        Assert.Equal(typeof(CancellationToken), Assert.Single(issue.Parameters).ParameterType);
         var receptionAction = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/students/{studentId:int}/attempts");
         Assert.Equal(new[] { typeof(int), typeof(CancellationToken) }, receptionAction.Parameters.Select(parameter => parameter.ParameterType));
         var receptionHistory = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/attempts");
@@ -323,6 +330,8 @@ public sealed class DtoContractTests
             ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["TrainerResponse"] = ["accountId", "email", "emailConfirmed", "isEnabled"],
             ["TrainerListResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["ReceptionPassRequest"] = ["pass"],
+            ["ReceptionPassResponse"] = ["expiresAt", "pass"],
             ["ReceptionReceiptResponse"] = ["actorId", "admitted", "businessDate", "gymId", "id", "occurredAt", "reason", "studentId"],
             ["ReceptionHistoryResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
             ["ReceptionHistoryItemResponse"] = ["actorId", "admitted", "occurredAt", "reason", "studentId", "studentName"],

@@ -46,40 +46,81 @@ public sealed class ReceptionRepository : IReceptionRepository
         return new ReceptionHistoryPage(page, count);
     }
 
-    /// <summary>Serializes the decision with gym, payment and direct ficha state writers before committing the fact.</summary>
+    /// <summary>Reads the live selected Student's explicitly linked ficha and coverage under the tenant mutex.</summary>
+    public async Task<(int StudentId, bool Active, DateOnly? Start, DateOnly? End)?> ReadOwnCoverageAsync(int gymId, string actorId,
+        Guid membershipRevision, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await LockAndAuthorizeAsync(gymId, AccountRole.Student, actorId, membershipRevision, cancellationToken);
+        var student = await context.Alumnos.Where(s => s.GymId == gymId && s.AccountId == actorId)
+            .Select(s => new { s.Id, s.IsActive }).SingleOrDefaultAsync(cancellationToken);
+        if (student is null) return null;
+
+        var coverage = await ReadLatestCoverageAsync(gymId, student.Id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return (student.Id, student.IsActive, coverage.Start, coverage.End);
+    }
+
+    /// <summary>Serializes the admission decision and consumes a QR pass in the same append, when provided.</summary>
     public async Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
-        Func<bool, DateOnly?, DateOnly?, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)> decide,
-        CancellationToken cancellationToken)
+        Func<bool, DateOnly?, DateOnly?, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
+        CancellationToken cancellationToken, ReceptionPassBinding? pass = null)
     {
         // The gym lock orders cooperative writers; serializable protects the ficha from direct unlinked updates.
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1 ||
-            !await context.Gimnasios.AnyAsync(g => g.Id == gymId && g.IsEnabled, cancellationToken) ||
-            !await context.GymMemberships.AnyAsync(m => m.GymId == gymId && m.AccountId == actorId &&
-                m.Role == role && m.Revision == membershipRevision && m.IsAccepted && m.IsEnabled &&
-                !m.IsBlocked && !m.StudentAccessSuspended, cancellationToken))
-            throw new UnauthorizedAccessException();
+        await LockAndAuthorizeAsync(gymId, role, actorId, membershipRevision, cancellationToken);
+
+        if (pass is not null && (pass.GymId != gymId || pass.StudentId != studentId ||
+            !await HasLiveMembershipAsync(gymId, AccountRole.Student, pass.AccountId, pass.MembershipRevision, cancellationToken) ||
+            await context.ReceptionAttempts.AnyAsync(attempt => attempt.PassId == pass.Id, cancellationToken)))
+            return null;
 
         var student = await context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId)
-            .Select(s => new { s.IsActive }).SingleOrDefaultAsync(cancellationToken);
-        if (student is null) return null;
+            .Select(s => new { s.IsActive, s.AccountId }).SingleOrDefaultAsync(cancellationToken);
+        if (student is null || (pass is not null && student.AccountId != pass.AccountId)) return null;
 
-        var payment = await context.Payments.Where(p => p.GymId == gymId && p.StudentId == studentId && p.VoidedAt == null)
-            .OrderByDescending(p => p.Sequence).Select(p => new { p.CoverageStart, p.CoverageEndExclusive })
-            .FirstOrDefaultAsync(cancellationToken);
-        var (reason, occurredAt, businessDate) = decide(student.IsActive, payment?.CoverageStart, payment?.CoverageEndExclusive);
+        var coverage = await ReadLatestCoverageAsync(gymId, studentId, cancellationToken);
+        if (decide(student.IsActive, coverage.Start, coverage.End) is not { } decision) return null;
         var attempt = new ReceptionAttempt
         {
             GymId = gymId,
             StudentId = studentId,
             ActorId = actorId,
-            OccurredAt = occurredAt,
-            BusinessDate = businessDate,
-            Reason = reason
+            OccurredAt = decision.OccurredAt,
+            BusinessDate = decision.BusinessDate,
+            Reason = decision.Reason,
+            PassId = pass?.Id
         };
         context.ReceptionAttempts.Add(attempt);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return attempt;
+    }
+
+    /// <summary>Acquires the transaction-owned tenant lock and checks live selected authority.</summary>
+    private async Task LockAndAuthorizeAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
+        CancellationToken cancellationToken)
+    {
+        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1 ||
+            !await context.Gimnasios.AnyAsync(g => g.Id == gymId && g.IsEnabled, cancellationToken) ||
+            !await HasLiveMembershipAsync(gymId, role, actorId, membershipRevision, cancellationToken))
+            throw new UnauthorizedAccessException();
+    }
+
+    /// <summary>Checks the selected membership's current role, admission, state and revision.</summary>
+    private Task<bool> HasLiveMembershipAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
+        CancellationToken cancellationToken) =>
+        context.GymMemberships.AnyAsync(m => m.GymId == gymId && m.AccountId == actorId &&
+            m.Role == role && m.Revision == membershipRevision && m.IsAccepted && m.IsEnabled &&
+            !m.IsBlocked && !m.StudentAccessSuspended, cancellationToken);
+
+    /// <summary>Reads the coverage interval of the most recent non-void payment for this same-gym ficha.</summary>
+    private async Task<(DateOnly? Start, DateOnly? End)> ReadLatestCoverageAsync(int gymId, int studentId,
+        CancellationToken cancellationToken)
+    {
+        var payment = await context.Payments.Where(p => p.GymId == gymId && p.StudentId == studentId && p.VoidedAt == null)
+            .OrderByDescending(p => p.Sequence).Select(p => new { p.CoverageStart, p.CoverageEndExclusive })
+            .FirstOrDefaultAsync(cancellationToken);
+        return (payment?.CoverageStart, payment?.CoverageEndExclusive);
     }
 }

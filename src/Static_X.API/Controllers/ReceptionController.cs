@@ -51,6 +51,36 @@ public sealed class ReceptionController : ControllerBase
         }
     }
 
+    [HttpPost("qr/attempts")]
+    [EndpointSummary("Registro de un intento de ingreso por QR")]
+    [EndpointDescription("Canjea un pase del gimnasio seleccionado una sola vez y vuelve a evaluar el ingreso. Requiere X-CSRF-TOKEN.")]
+    [ProducesResponseType<ReceptionReceiptResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<ReceptionReceiptResponse>> Scan([FromBody] ReceptionPassRequest request, CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
+            return Forbid();
+
+        AccountRole? role = User.IsInRole(nameof(AccountRole.GymAdmin)) ? AccountRole.GymAdmin
+            : User.IsInRole(nameof(AccountRole.Trainer)) ? AccountRole.Trainer : null;
+        if (role is null) return Forbid();
+
+        try
+        {
+            var receipt = await reception.RedeemPassAsync(gymId.Value, role.Value, actorId, revision, request, cancellationToken);
+            return receipt is null ? Problem(statusCode: 400, title: "El pase de ingreso no es válido, venció o ya fue utilizado.") : Ok(receipt);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+    }
+
     [HttpPost("students/{studentId:int}/attempts")]
     [EndpointSummary("Registro manual de un intento de ingreso")]
     [EndpointDescription("Evalúa la ficha y la cobertura vigente del alumno y registra el resultado del intento.")]

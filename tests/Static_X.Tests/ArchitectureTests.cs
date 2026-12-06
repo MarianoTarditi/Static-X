@@ -174,7 +174,23 @@ public class ArchitectureTests
             .Initialize(logo.TargetModel, designTime: true);
         var logoChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(settingsDraft.GetRelationalModel(), logoDraft.GetRelationalModel());
         Assert.Equal("GymLogos", Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>(Assert.Single(logoChanges)).Name);
-        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(logoDraft.GetRelationalModel(),
+        var qr = assembly.CreateMigration(assembly.Migrations["20261202000000_AddReceptionQr"], context.Database.ProviderName!);
+        var qrDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(qr.TargetModel, designTime: true);
+        var qrChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(logoDraft.GetRelationalModel(), qrDraft.GetRelationalModel());
+        Assert.Collection(qrChanges,
+            operation =>
+            {
+                var column = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>(operation);
+                Assert.Equal(("ReceptionAttempts", "PassId", true), (column.Table, column.Name, column.IsNullable));
+            },
+            operation =>
+            {
+                var index = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>(operation);
+                Assert.Equal(("ReceptionAttempts", "PassId", true, "[PassId] IS NOT NULL"),
+                    (index.Table, Assert.Single(index.Columns), index.IsUnique, index.Filter));
+            });
+        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(qrDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -239,9 +255,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(14, contracts.Length);
+        Assert.Equal(15, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -671,7 +687,7 @@ public class ArchitectureTests
             "20261119013122_AddStudentRoutines", "20261123000000_AddRoutineMetadata",
             "20261123010000_AddExerciseDuration", "20261125013528_AddVideoLibrary",
             "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception",
-            "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos"
+            "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();
