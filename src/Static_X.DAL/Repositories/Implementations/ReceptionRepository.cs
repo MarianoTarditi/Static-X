@@ -72,7 +72,7 @@ public sealed class ReceptionRepository : IReceptionRepository
 
         if (pass is not null && (pass.GymId != gymId || pass.StudentId != studentId ||
             !await HasLiveMembershipAsync(gymId, AccountRole.Student, pass.AccountId, pass.MembershipRevision, cancellationToken) ||
-            await context.ReceptionAttempts.AnyAsync(attempt => attempt.PassId == pass.Id, cancellationToken)))
+            await ConsumedPassQuery(pass.Id).AnyAsync(cancellationToken)))
             return null;
 
         var student = await context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId)
@@ -96,6 +96,13 @@ public sealed class ReceptionRepository : IReceptionRepository
         await transaction.CommitAsync(cancellationToken);
         return attempt;
     }
+
+    /// <summary>Looks up replay under the tenant mutex without retaining a serializable range lock on the global pass index.</summary>
+    private IQueryable<int> ConsumedPassQuery(Guid passId) =>
+        context.Database.IsSqlServer()
+            ? context.Database.SqlQuery<int>(
+                $"SELECT 1 AS [Value] FROM [ReceptionAttempts] WITH (READCOMMITTEDLOCK) WHERE [PassId] = {passId}")
+            : context.ReceptionAttempts.Where(attempt => attempt.PassId == passId).Select(_ => 1);
 
     /// <summary>Acquires the transaction-owned tenant lock and checks live selected authority.</summary>
     private async Task LockAndAuthorizeAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
