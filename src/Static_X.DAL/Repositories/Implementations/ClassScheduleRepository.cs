@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Serializes class writes with live tenant authority, trainer eligibility and overlap checks.</summary>
+/// <summary>Reads scoped agenda pages and serializes class writes with live authority and overlap checks.</summary>
 public sealed class ClassScheduleRepository : IClassScheduleRepository
 {
     private readonly StaticXDbContext context;
@@ -14,6 +14,20 @@ public sealed class ClassScheduleRepository : IClassScheduleRepository
     public ClassScheduleRepository(StaticXDbContext context)
     {
         this.context = context;
+    }
+
+    /// <summary>Counts and pages same-gym occurrences intersecting the half-open UTC window.</summary>
+    public async Task<(IReadOnlyList<GymClassSession> Items, int TotalCount)> ReadAgendaAsync(int gymId, DateTimeOffset fromUtc, DateTimeOffset toUtc,
+        int skip, int take, bool includeCancelled, CancellationToken cancellationToken)
+    {
+        var matches = context.GymClassSessions.AsNoTracking()
+            .Where(s => s.GymId == gymId && s.StartsAt < toUtc && s.EndsAt > fromUtc);
+        if (!includeCancelled) matches = matches.Where(s => !s.IsCancelled);
+
+        var totalCount = await matches.CountAsync(cancellationToken);
+        var items = await matches.OrderBy(s => s.StartsAt).ThenBy(s => s.Id)
+            .Skip(skip).Take(take).ToListAsync(cancellationToken);
+        return (items, totalCount);
     }
 
     /// <summary>Applies a new schedule, a revision-bound replacement, or a revision-bound cancellation.</summary>

@@ -20,11 +20,30 @@ public sealed class ClassScheduleController : ControllerBase
 {
     private const string RevisionHeader = "X-Class-Revision";
     private const string Invalid = "Los datos de la clase no son válidos.";
+    internal const string InvalidAgenda = "El intervalo o la paginación de la agenda no son válidos.";
     private readonly IClassScheduleService schedule;
 
     public ClassScheduleController(IClassScheduleService schedule)
     {
         this.schedule = schedule;
+    }
+
+    [HttpGet]
+    [EndpointSummary("Consultar la agenda de clases del gimnasio")]
+    [EndpointDescription("Incluye las clases canceladas y sus revisiones. Indique un intervalo de hasta 31 días con desfase horario explícito.")]
+    [ProducesResponseType<ClassAgendaResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassAgendaResponse>> Read([FromQuery] ClassAgendaRequest request, CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null) return Forbid();
+
+        try
+        {
+            return Ok(await schedule.ReadForStaffAsync(gymId.Value, request, cancellationToken));
+        }
+        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
+        {
+            return Problem(statusCode: 400, title: InvalidAgenda);
+        }
     }
 
     [HttpPost]

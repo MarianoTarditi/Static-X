@@ -5,6 +5,10 @@ namespace BLL.Services.Interfaces;
 
 public interface IClassScheduleService
 {
+    Task<ClassAgendaResponse> ReadForStaffAsync(int gymId, ClassAgendaRequest request, CancellationToken cancellationToken);
+
+    Task<StudentClassAgendaResponse> ReadForStudentAsync(int gymId, ClassAgendaRequest request, CancellationToken cancellationToken);
+
     Task<(ClassScheduleWriteStatus Status, ClassScheduleResponse? Session)> ScheduleAsync(int gymId, string actorId,
         Guid membershipRevision, ClassScheduleRequest request, CancellationToken cancellationToken);
 

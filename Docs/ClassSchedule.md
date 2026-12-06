@@ -1,6 +1,23 @@
-# Class schedule — write API
+# Class schedule API
 
-T1 ships only writes for single class occurrences. There are no agenda endpoints, room records, bookings, waitlists or attendance in this unit. The configured capacity is not an occupancy or availability count.
+The backend manages single class occurrences. There are no room records, bookings, waitlists or attendance. The configured capacity is not an occupancy or availability count.
+
+## Read the agenda
+
+| Method and path | Required session | Success |
+| --- | --- | --- |
+| `GET /api/classes` | Selected, live GymAdmin | `200` with active and cancelled occurrences, including their revisions |
+| `GET /api/student/me/classes` | Selected, live Student with current payment coverage | `200` with only non-cancelled occurrences |
+
+These reads require no CSRF token. Only the selected membership supplies the gym; neither endpoint accepts a gym, role, or visibility selector. Trainer, platform-only, and unselected sessions cannot read either agenda.
+
+- Supply `from` and `to` as ISO timestamps with seconds, an explicit `Z` or numeric offset (`±HH:mm`), and up to seven fractional digits. Encode a positive offset's `+` as `%2B`. For example: `?from=2026-12-04T09:00:00-03:00&to=2026-12-11T09:00:00-03:00`.
+- After conversion to UTC, the window must be strictly positive and at most 31 elapsed days. An occurrence matches when `startsAt < to` and `endsAt > from`: overlapping occurrences are included, but one that only touches a boundary is not.
+- `page` defaults to 1 (range: 1–100,000); `pageSize` defaults to 50 (range: 1–100). Order is ascending by start instant, then by occurrence ID to break ties. Each request reads current data, not a snapshot carried across pages.
+- The no-store response fields are `items`, `page`, `pageSize`, and `totalCount`. The count is taken after gym, window, and visibility filtering and before paging. An empty page returns `items: []`. Both item types contain `id`, `name`, UTC `startsAt` and `endsAt`, `capacity`, and nullable `room`. Staff items also include `trainerAccountId`, `isCancelled`, and `revision`. To edit or cancel an occurrence, send that item's revision without hyphens in `X-Class-Revision`.
+- Invalid intervals or pagination return `400` with a Spanish problem response. No valid session returns `401`; a valid but unauthorized session or missing Student coverage returns `403`. An unavailable Student coverage lookup returns `503`.
+
+## Write occurrences
 
 | Method and path | Request | Success |
 | --- | --- | --- |

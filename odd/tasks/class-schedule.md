@@ -11,8 +11,8 @@ First backend-only class delivery on `feat/backend-operations`, off `4cd7d07`. D
 
 ## Tasks
 
-- T1 — S1–S4 — schedule, reschedule and cancel as selected GymAdmin; trainer eligibility, overlap and draft persistence; focused write and offline migration checks — in progress — commit pending.
-- T2 — S1–S4 — bounded staff and Student agenda reads, tenant isolation and public contract documentation; focused read and preservation checks — pending T1 — commit pending.
+- T1 — S1–S4 — schedule, reschedule and cancel as selected GymAdmin; trainer eligibility, overlap and draft persistence; focused write and offline migration checks — implemented `ede0cd3`, natively approved, independent execution unavailable.
+- T2 — S1–S4 — bounded staff and Student agenda reads, tenant isolation and public contract documentation; focused read and preservation checks — in progress — commit pending.
 
 ## Design
 
@@ -30,3 +30,7 @@ L2 — User selected “Nombre de sala opcional (recomendado)” and “Rechazar
 L3 — User selected “Confirmar y empezar a programar” on the written design.
 
 L4 — T1 worker observed 21 public HTTP RED failures on the missing routes, then 21 GREEN passes. An architecture regression first found an out-of-date action inventory (66 vs. 69); the final 62 focused tests passed after correction. T1 spans the coupled protected writes and their persistence and tests: 1,005 authored changed lines and 1,415 generated EF lines, excluding tracking updates. Migration `20261203000000_AddClassSchedule` is additive, unapplied and forward-only. No live SQL Server exercise or deployment.
+
+L5 — Parent reran the 21 write HTTP tests successfully. Commit `ede0cd3` above `4cd7d07` is the T1-only review range. Independent structural readback found no confirmed blockers; executable independent verification remains unavailable (known linked-worktree preparation refusal, zero tests, no retry). Native review `review-3b22d78820187875` approved and was acknowledged. Candidate-view cleanup deferred. Avisories: revision header OpenAPI requiredness, successful trainer reassignment coverage, real SQL Server serialization proof, and recovery after a lost create receipt. They do not reopen T1.
+
+L6 — T2 adds admin `GET /api/classes` and Student `GET /api/student/me/classes` with bounded date ranges and stable ordering. Five public HTTP tests observed expected missing-route failures before implementation (staff 405, Student 404), then five passed. The focused regression set passed 67 tests, including the T1 write flows. No new migration. T2 is a separate candidate above `ede0cd3`.
