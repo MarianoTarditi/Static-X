@@ -23,11 +23,15 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlyTwentyTwoExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlyTwentyFourExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(22, maps.Count);
+        Assert.Equal(24, maps.Count);
+        Assert.Contains(maps, map => map.SourceType == typeof(ClassOccupancyProjection) && map.DestinationType == typeof(ClassOccupancyResponse) &&
+            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
+        Assert.Contains(maps, map => map.SourceType == typeof(ClassEnrolleeProjection) && map.DestinationType == typeof(ClassEnrolleeResponse) &&
+            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
         var bookingMap = Assert.Single(maps, map => map.DestinationType == typeof(ClassBookingItemResponse));
         Assert.Equal(typeof(ClassBookingProjection), bookingMap.SourceType);
         Assert.Equal(typeof(ClassScheduleProfile).FullName, bookingMap.Profile.Name);

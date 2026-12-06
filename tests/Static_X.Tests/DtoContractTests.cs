@@ -54,6 +54,7 @@ public sealed class DtoContractTests
         typeof(ClassScheduleRequest), typeof(ClassScheduleResponse), typeof(ClassAgendaRequest), typeof(ClassAgendaResponse),
         typeof(StudentClassAgendaItemResponse), typeof(StudentClassAgendaResponse),
         typeof(ClassBookingListRequest), typeof(ClassBookingListResponse), typeof(ClassBookingItemResponse),
+        typeof(ClassOccupancyResponse), typeof(ClassEnrolleePageRequest), typeof(ClassEnrolleePageResponse), typeof(ClassEnrolleeResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),
@@ -189,7 +190,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(74, actions.Length);
+        Assert.Equal(76, actions.Length);
         var classes = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassScheduleController)).ToArray();
         Assert.Equal(new[] { "Cancel", "Read", "Reschedule", "Schedule" }, classes.Select(action => action.ActionName).Order());
         foreach (var action in classes)
@@ -380,6 +381,9 @@ public sealed class DtoContractTests
             ["StudentClassAgendaItemResponse"] = ["availableSeats", "capacity", "endsAt", "id", "name", "room", "startsAt"],
             ["ClassBookingListResponse"] = ["hasMore", "items", "page", "pageSize"],
             ["ClassBookingItemResponse"] = ["classId", "endsAt", "name", "room", "startsAt"],
+            ["ClassOccupancyResponse"] = ["activeReservationCount", "availableSeats", "capacity", "isCancelled"],
+            ["ClassEnrolleeResponse"] = ["firstName", "lastName"],
+            ["ClassEnrolleePageResponse"] = ["hasMore", "items", "page", "pageSize"],
             ["ReceptionPassRequest"] = ["pass"],
             ["ReceptionPassResponse"] = ["expiresAt", "pass"],
             ["ReceptionReceiptResponse"] = ["actorId", "admitted", "businessDate", "gymId", "id", "occurredAt", "reason", "studentId"],
@@ -437,6 +441,19 @@ public sealed class DtoContractTests
             Assert.Equal("#/components/schemas/" + itemType, schemas.GetProperty(responseType)
                 .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
         }
+        foreach (var (detail, responseType) in new[] { ("occupancy", "ClassOccupancyResponse"), ("enrollees", "ClassEnrolleePageResponse") })
+        {
+            var path = document.RootElement.GetProperty("paths").GetProperty("/api/classes/{id}/" + detail);
+            var read = Assert.Single(path.EnumerateObject());
+            Assert.Equal("get", read.Name);
+            Assert.False(read.Value.TryGetProperty("requestBody", out _));
+            var responses = read.Value.GetProperty("responses");
+            Assert.Equal(new[] { "200", "400", "401", "403", "404", "500" }, responses.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal("#/components/schemas/" + responseType, responses.GetProperty("200")
+                .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        }
+        Assert.Equal("#/components/schemas/ClassEnrolleeResponse", schemas.GetProperty("ClassEnrolleePageResponse")
+            .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
         var bookingPath = document.RootElement.GetProperty("paths").GetProperty("/api/student/me/classes/bookings");
         var ownBookings = Assert.Single(bookingPath.EnumerateObject());
         Assert.Equal("get", ownBookings.Name);

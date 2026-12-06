@@ -9,6 +9,12 @@ public interface IClassScheduleService
 
     Task<StudentClassAgendaResponse> ReadForStudentAsync(int gymId, ClassAgendaRequest request, CancellationToken cancellationToken);
 
+    Task<(ClassDetailReadStatus Status, ClassOccupancyResponse? Detail)> ReadOccupancyAsync(int gymId, AccountRole role,
+        string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
+
+    Task<(ClassDetailReadStatus Status, ClassEnrolleePageResponse? Detail)> ReadEnrolleesAsync(int gymId, AccountRole role,
+        string actorId, Guid membershipRevision, Guid classId, ClassEnrolleePageRequest request, CancellationToken cancellationToken);
+
     Task<ClassBookingListResponse?> ReadBookingsAsync(int gymId, string actorId, Guid membershipRevision,
         ClassBookingListRequest request, CancellationToken cancellationToken);
 

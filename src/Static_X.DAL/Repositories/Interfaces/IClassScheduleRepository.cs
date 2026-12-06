@@ -10,6 +10,12 @@ public interface IClassScheduleRepository
     Task<(IReadOnlyList<StudentClassAgendaProjection> Items, int TotalCount)> ReadStudentAgendaAsync(int gymId,
         DateTimeOffset fromUtc, DateTimeOffset toUtc, int skip, int take, CancellationToken cancellationToken);
 
+    Task<(ClassDetailReadStatus Status, ClassOccupancyProjection? Detail)> ReadOccupancyAsync(int gymId, AccountRole role,
+        string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
+
+    Task<(ClassDetailReadStatus Status, IReadOnlyList<ClassEnrolleeProjection> Items)> ReadEnrolleesAsync(int gymId,
+        string actorId, Guid membershipRevision, Guid classId, int skip, int take, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ClassBookingProjection>> ReadBookingsAsync(int gymId, string actorId, Guid membershipRevision,
         int skip, int take, CancellationToken cancellationToken);
 

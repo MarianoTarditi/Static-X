@@ -4,12 +4,20 @@ using Entity;
 
 namespace BLL.Mappings;
 
-/// <summary>Maps persisted class occurrences without exposing tenant data.</summary>
+/// <summary>Maps class schedule, booking and detail projections to their response contracts.</summary>
 public sealed class ClassScheduleProfile : Profile
 {
-    /// <summary>Configures agenda and booking response constructors from persisted values.</summary>
+    /// <summary>Configures class response constructors from persisted values.</summary>
     public ClassScheduleProfile()
     {
+        CreateMap<ClassOccupancyProjection, ClassOccupancyResponse>()
+            .ForCtorParam("capacity", o => o.MapFrom(s => s.Capacity))
+            .ForCtorParam("activeReservationCount", o => o.MapFrom(s => s.ActiveReservationCount))
+            .ForCtorParam("availableSeats", o => o.MapFrom(s => Math.Max(0, s.Capacity - s.ActiveReservationCount)))
+            .ForCtorParam("isCancelled", o => o.MapFrom(s => s.IsCancelled));
+        CreateMap<ClassEnrolleeProjection, ClassEnrolleeResponse>()
+            .ForCtorParam("firstName", o => o.MapFrom(s => s.FirstName))
+            .ForCtorParam("lastName", o => o.MapFrom(s => s.LastName));
         CreateMap<GymClassSession, ClassScheduleResponse>()
             .ForCtorParam("id", o => o.MapFrom(s => s.Id))
             .ForCtorParam("name", o => o.MapFrom(s => s.Name))

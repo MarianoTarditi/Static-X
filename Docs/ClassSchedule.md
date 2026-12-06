@@ -17,6 +17,19 @@ These reads require no CSRF token. Only the selected membership supplies the gym
 - The no-store response fields are `items`, `page`, `pageSize`, and `totalCount`. The count is taken after gym, window, and visibility filtering and before paging. An empty page returns `items: []`. Both item types contain `id`, `name`, UTC `startsAt` and `endsAt`, `capacity`, and nullable `room`. Student items also include `availableSeats`: capacity minus unreleased bookings for that occurrence in the selected gym, floored at zero. It is calculated when the page is read and does not mean booking is open or guarantee a seat. Student agenda items include no booking identities or payment details. Staff items instead include `trainerAccountId`, `isCancelled`, and `revision`. To edit or cancel an occurrence, send that item's revision without hyphens in `X-Class-Revision`.
 - Invalid intervals or pagination return `400` with a Spanish problem response. No valid session returns `401`; a valid but unauthorized session or missing Student coverage returns `403`. An unavailable Student coverage lookup returns `503`.
 
+## Read personnel details
+
+| Method and path | Required session | Success |
+| --- | --- | --- |
+| `GET /api/classes/{id}/occupancy` | Selected, live GymAdmin or Trainer (the existing reception roles) | `200` with `capacity`, `activeReservationCount`, `availableSeats`, and `isCancelled` |
+| `GET /api/classes/{id}/enrollees` | Selected, live GymAdmin only | `200` with `items`, `page`, `pageSize`, and `hasMore`; each item contains only `firstName` and `lastName` |
+
+These GETs use the class UUID and the live selected gym membership, with no CSRF token, body, gym selector, or platform bypass. They return `Cache-Control: no-store` and do not widen access to the agenda or to class writes. Trainers cannot request names and their occupancy read does not query attendee identities.
+
+- Occupancy counts only unreleased bookings for the class in the selected gym. Available seats are capacity minus that count, floored at zero; they do not indicate whether booking is open. A cancelled class still shows its configured capacity, with zero active reservations, `isCancelled: true`, and an empty roster.
+- Roster pagination uses `page` (default 1; range 1–100,000) and `pageSize` (default 50; range 1–100). Items are ordered by ficha ID for stable paging, without returning that ID. An empty page has `items: []` and `hasMore: false`. Reads are live and later pages may change as reservations change. The roster exposes no identifiers, contact details, credentials, or payment data.
+- Invalid UUIDs or pagination return a Spanish `400` problem response. Missing or stale authentication returns `401`; insufficient selected authority returns `403`. Missing and foreign classes return the same Spanish `404` problem response. Unexpected errors use a generic Spanish `500` problem response.
+
 ## Write occurrences
 
 | Method and path | Request | Success |
