@@ -102,7 +102,7 @@ public sealed class ClassWaitlistMigrationTests
     [InlineData(0, false, null)]
     [InlineData(1, false, 1)]
     [InlineData(1, true, null)]
-    [InlineData(1, true, 4)]
+    [InlineData(1, true, 7)]
     public void RelationalStorage_RejectsInvalidSequenceOrClosureState(int sequence, bool closed, int? reason)
     {
         using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
@@ -112,7 +112,7 @@ public sealed class ClassWaitlistMigrationTests
         Assert.Empty(db.Database.SqlQuery<long>($"SELECT Sequence AS Value FROM ClassWaitlistEntries"));
     }
 
-    private static StaticXDbContext CreateFixture(SqliteConnection connection, out Guid localClass, out Guid foreignClass)
+    internal static StaticXDbContext CreateFixture(SqliteConnection connection, out Guid localClass, out Guid foreignClass)
     {
         connection.Open();
         var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connection).Options);

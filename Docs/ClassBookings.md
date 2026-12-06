@@ -71,4 +71,12 @@ The advisory ID can be on a later page and can be present even when the class is
 
 Assignment uses the current administrator membership and revision, class state, capacity, and first eligible entry under the gym mutex. It requires a strictly future start and an active same-gym ficha and Student membership with current Buenos Aires business-date coverage and no existing active seat. An ineligible entry stays in the queue. A stale ID, including a retry of an earlier success, returns `409` even if seats remain, rather than assigning someone else. A closed or full class also returns `409`. The queue and booking are unchanged on rejection.
 
-There is no automatic promotion, confirmation deadline or notification. The schema draft remains unapplied; completing these endpoints does not authorize deployment.
+There is no automatic promotion, confirmation deadline or notification in the current endpoints. The schema drafts remain unapplied; completing these endpoints does not authorize deployment.
+
+## Waitlist offer storage draft (T1)
+
+`20261206000000_AddClassWaitlistHolds` is additive, forward-only and unapplied. It creates empty hold storage without altering existing queue rows or backfilling offers. Each hold has an opaque ID and links to the exact FIFO entry, with the same gym, class and ficha enforced by a restrictive composite foreign key. Existing restrictive class and ficha links still apply through that entry.
+
+A hold records UTC issue and expiry times with a positive duration. Closing it retains the row and requires both a closure time (not before issue) and a reason: confirmed, declined, expired or class cancelled. Queue history also accepts offer confirmation, decline and expiry, without changing the existing reasons or FIFO sequence. Filtered unique indexes allow only one unresolved hold for an entry or for a gym/class/ficha. Deadline and exact-entry history indexes support bounded lookups.
+
+This draft does not issue, resolve or count holds as seats. The runtime deadline (the earlier of 30 minutes after issue and class start), capacity protection, and student actions belong to later work. SQL Server scripts are checked offline; isolated SQLite tests validate relational constraints, not SQL Server concurrency.

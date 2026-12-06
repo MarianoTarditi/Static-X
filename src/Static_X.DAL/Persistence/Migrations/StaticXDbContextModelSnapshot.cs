@@ -463,6 +463,8 @@ namespace DAL.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("GymId", "ClassId", "StudentId", "Id");
+
                     b.HasIndex("GymId", "StudentId");
 
                     b.HasIndex("GymId", "ClassId", "Sequence")
@@ -476,9 +478,61 @@ namespace DAL.Migrations
 
                     b.ToTable("ClassWaitlistEntries", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ClassWaitlistEntries_Closure", "([ClosedAt] IS NULL AND [ClosureReason] IS NULL) OR ([ClosedAt] IS NOT NULL AND [ClosureReason] IS NOT NULL AND [ClosureReason] IN (1, 2, 3))");
+                            t.HasCheckConstraint("CK_ClassWaitlistEntries_Closure", "([ClosedAt] IS NULL AND [ClosureReason] IS NULL) OR ([ClosedAt] IS NOT NULL AND [ClosureReason] IS NOT NULL AND [ClosureReason] IN (1, 2, 3, 4, 5, 6))");
 
                             t.HasCheckConstraint("CK_ClassWaitlistEntries_Sequence", "[Sequence] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Entity.ClassWaitlistHold", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("ClosureReason")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntryId")
+                        .IsUnique()
+                        .HasFilter("[ClosedAt] IS NULL");
+
+                    b.HasIndex("GymId", "ExpiresAt", "Id")
+                        .HasFilter("[ClosedAt] IS NULL");
+
+                    b.HasIndex("GymId", "ClassId", "StudentId")
+                        .IsUnique()
+                        .HasFilter("[ClosedAt] IS NULL");
+
+                    b.HasIndex("GymId", "ClassId", "StudentId", "EntryId");
+
+                    b.ToTable("ClassWaitlistHolds", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ClassWaitlistHolds_Closure", "([ClosedAt] IS NULL AND [ClosureReason] IS NULL) OR ([ClosedAt] IS NOT NULL AND [ClosedAt] >= [IssuedAt] AND [ClosureReason] IS NOT NULL AND [ClosureReason] IN (1, 2, 3, 4))");
+
+                            t.HasCheckConstraint("CK_ClassWaitlistHolds_Duration", "[ExpiresAt] > [IssuedAt]");
                         });
                 });
 
@@ -1276,6 +1330,16 @@ namespace DAL.Migrations
                         .WithMany()
                         .HasForeignKey("GymId", "StudentId")
                         .HasPrincipalKey("GymId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.ClassWaitlistHold", b =>
+                {
+                    b.HasOne("Entity.ClassWaitlistEntry", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "ClassId", "StudentId", "EntryId")
+                        .HasPrincipalKey("GymId", "ClassId", "StudentId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

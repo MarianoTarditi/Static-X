@@ -13,7 +13,7 @@ internal static class ClassWaitlistEntryConfiguration
             {
                 table.HasCheckConstraint("CK_ClassWaitlistEntries_Sequence", "[Sequence] > 0");
                 table.HasCheckConstraint("CK_ClassWaitlistEntries_Closure",
-                    "([ClosedAt] IS NULL AND [ClosureReason] IS NULL) OR ([ClosedAt] IS NOT NULL AND [ClosureReason] IS NOT NULL AND [ClosureReason] IN (1, 2, 3))");
+                    "([ClosedAt] IS NULL AND [ClosureReason] IS NULL) OR ([ClosedAt] IS NOT NULL AND [ClosureReason] IS NOT NULL AND [ClosureReason] IN (1, 2, 3, 4, 5, 6))");
             });
             entry.HasKey(e => e.Id);
             entry.Property(e => e.Id).ValueGeneratedNever();
