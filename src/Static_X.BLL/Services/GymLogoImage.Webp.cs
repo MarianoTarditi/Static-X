@@ -45,8 +45,8 @@ internal static partial class GymLogoImage
             else
             {
                 var feature = type.SequenceEqual("ICCP"u8) && !frame && !alphaChunk ? 0x20 :
-                    type.SequenceEqual("EXIF"u8) && frame ? 8 :
-                    type.SequenceEqual("XMP "u8) && frame ? 4 : 0;
+                    type.SequenceEqual("EXIF"u8) ? 8 :
+                    type.SequenceEqual("XMP "u8) ? 4 : 0;
                 if (feature == 0 || (features & feature) != 0 || body.IsEmpty) return false;
                 features |= feature;
             }

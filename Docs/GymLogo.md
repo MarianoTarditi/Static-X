@@ -24,6 +24,6 @@ Es una validación de envoltura y encabezados. **No** decodifica todos los píxe
 
 Hay como máximo un registro por gimnasio en `GymLogos`, separado del perfil y las demás consultas. El reemplazo no comienza hasta validar la imagen. Los cambios comprueban de nuevo el gimnasio y la membresía dentro del bloqueo transaccional; si se rechaza la imagen o falla la transacción, se conserva el logo anterior.
 
-La migración aditiva `20261201000000_AddGymLogos` queda sin aplicar. Su reversión solo permite eliminar la tabla vacía, bajo bloqueo exclusivo y dentro de una transacción activa y confirmable. Si existen logos, una reversión requiere preservar esos datos por separado antes de proceder.
+La migración aditiva `20261201000000_AddGymLogos` queda sin aplicar y solo admite avanzar. EF rechaza cualquier intento de generar SQL de reversión, incluso sin transacciones. Una futura retirada de la tabla requeriría una nueva migración autorizada que preserve los datos.
 
 No se publica la imagen en la aplicación de alumnos, no hay enlaces públicos y no interviene ningún servicio externo.

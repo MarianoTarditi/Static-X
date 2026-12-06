@@ -20,6 +20,9 @@ public sealed class GymLogoHttpTests
     private const string Password = "CorrectPassword1!";
     private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=");
     private static readonly byte[] Webp = Convert.FromBase64String("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==");
+    // The same 1 × 1 VP8L frame in RIFF with VP8X, orientation EXIF, and XMP before VP8L.
+    private static readonly byte[] WebpWithLeadingMetadata = Convert.FromBase64String(
+        "UklGRvYAAABXRUJQVlA4WAoAAAAcAAAAAAAAAAAARVhJRiAAAABFeGlmAABJSSoACAAAAAEAEgEDAAEAAAABAAAAAAAAAFhNUCCaAAAAPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyI+PHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj48cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIi8+PC9yZGY6UkRGPjwveDp4bXBtZXRhPlZQOEwNAAAALwAAABAHEBERiIj+BwA=");
 
     [Fact]
     public async Task Logo_ValidatesRealFormats_AndSupportsPrivateLifecycle()
@@ -31,7 +34,11 @@ public sealed class GymLogoHttpTests
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, Admin, Password)).StatusCode);
         await AssertErrorAsync(await client.GetAsync(Route), HttpStatusCode.NotFound, "El gimnasio no tiene un logo configurado.");
 
-        foreach (var (bytes, mime) in new[] { (Png, "image/png"), (CreateJpeg(), "image/jpeg"), (Webp, "image/webp") })
+        foreach (var (bytes, mime) in new[]
+        {
+            (Png, "image/png"), (CreateJpeg(), "image/jpeg"), (CreateProgressiveJpeg(), "image/jpeg"),
+            (Webp, "image/webp"), (WebpWithLeadingMetadata, "image/webp")
+        })
         {
             await AssertEmptyAsync(await SendAsync(client, HttpMethod.Put, bytes), HttpStatusCode.NoContent);
             await AssertLogoAsync(client, bytes, mime);
@@ -71,6 +78,25 @@ public sealed class GymLogoHttpTests
                 HttpStatusCode.RequestEntityTooLarge, "El logo no puede superar 1 MiB.");
             await AssertLogoAsync(client, Png, "image/png");
         }
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 0x10)]
+    [InlineData(0, 0x01)]
+    public async Task Logo_RejectsUndefinedJpegTableReferencesAndPreservesPreviousBytes(byte quantization, byte selectors)
+    {
+        await using var app = await AccountHttpTests.TestApp.CreateAsync();
+        var gym = await app.CreateGymAsync();
+        await app.CreateAccountAsync(gym, Admin, Password, true, AccountRole.GymAdmin);
+        using var client = app.Client();
+        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, Admin, Password)).StatusCode);
+        var jpeg = CreateJpeg();
+        await AssertEmptyAsync(await SendAsync(client, HttpMethod.Put, jpeg), HttpStatusCode.NoContent);
+
+        await AssertErrorAsync(await SendAsync(client, HttpMethod.Put, CreateJpeg(quantization: quantization, selectors: selectors)),
+            HttpStatusCode.BadRequest, "El logo debe ser una imagen PNG, JPEG o WebP válida de hasta 1024 × 1024 píxeles.");
+        await AssertLogoAsync(client, jpeg, "image/jpeg");
     }
 
     [Theory]
@@ -257,12 +283,24 @@ public sealed class GymLogoHttpTests
     }
 
     // Baseline grayscale JPEG: a minimal quantization table and two one-symbol Huffman tables.
-    private static byte[] CreateJpeg(int width = 1, int height = 1) =>
+    private static byte[] CreateJpeg(int width = 1, int height = 1, byte quantization = 0, byte selectors = 0) =>
     [
         0xff, 0xd8, 0xff, 0xdb, 0, 67, 0, .. Enumerable.Repeat((byte)1, 64),
-        0xff, 0xc0, 0, 11, 8, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 1, 1, 0x11, 0,
+        0xff, 0xc0, 0, 11, 8, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 1, 1, 0x11, quantization,
         0xff, 0xc4, 0, 38, 0, 1, .. new byte[16], 0x10, 1, .. new byte[16],
-        0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x3f, 0xff, 0xd9
+        0xff, 0xda, 0, 8, 1, 1, selectors, 0, 63, 0, 0x3f, 0xff, 0xd9
+    ];
+
+    // Grayscale progressive JPEG: separate DC first, DC refinement, and AC first scans with Huffman ID 1 only.
+    private static byte[] CreateProgressiveJpeg() =>
+    [
+        0xff, 0xd8, 0xff, 0xc2, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0,
+        0xff, 0xdb, 0, 67, 0, .. Enumerable.Repeat((byte)1, 64),
+        0xff, 0xc4, 0, 20, 0x01, 1, .. new byte[16],
+        0xff, 0xda, 0, 8, 1, 1, 0x10, 0, 0, 1, 0x7f,
+        0xff, 0xda, 0, 8, 1, 1, 0, 0, 0, 0x10, 0x7f,
+        0xff, 0xc4, 0, 20, 0x11, 1, .. new byte[16],
+        0xff, 0xda, 0, 8, 1, 1, 1, 1, 63, 0, 0x7f, 0xff, 0xd9
     ];
 
     private static byte[] WebpWithWidth(int width)

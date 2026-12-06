@@ -26,21 +26,6 @@ public partial class AddGymLogos : Migration
     }
 
     /// <inheritdoc />
-    protected override void Down(MigrationBuilder migrationBuilder)
-    {
-        migrationBuilder.Sql("""
-            IF XACT_STATE() <> 1
-            BEGIN
-                THROW 51008, 'Gym logo rollback requires an active, committable transaction.', 1;
-            END
-            ELSE IF EXISTS (SELECT 1 FROM [GymLogos] WITH (TABLOCKX, HOLDLOCK))
-            BEGIN
-                THROW 51007, 'Stored gym logos require separately authorized preservation before rollback.', 1;
-            END
-            ELSE
-            BEGIN
-                DROP TABLE [GymLogos];
-            END;
-            """);
-    }
+    protected override void Down(MigrationBuilder migrationBuilder) =>
+        throw new NotSupportedException("The AddGymLogos migration is forward-only.");
 }

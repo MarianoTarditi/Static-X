@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using DAL;
 using Entity;
 using Microsoft.EntityFrameworkCore;
@@ -43,42 +42,19 @@ public sealed class GymLogoMigrationTests
         Assert.DoesNotContain("ALTER TABLE [Gimnasios]", sql);
     }
 
-    [Fact]
-    public void Migration_EmptyTableGuardAndDropShareOneCommittableTransactionBatch()
+    [Theory]
+    [InlineData(MigrationsSqlGenerationOptions.Default)]
+    [InlineData(MigrationsSqlGenerationOptions.NoTransactions)]
+    [InlineData(MigrationsSqlGenerationOptions.Idempotent | MigrationsSqlGenerationOptions.NoTransactions)]
+    public void Migration_RejectsDowngradeBeforeReturningAnySql(MigrationsSqlGenerationOptions options)
     {
         using var db = CreateSqlServerModel();
         var assembly = db.GetService<IMigrationsAssembly>();
         var migration = assembly.CreateMigration(assembly.Migrations[Current], db.Database.ProviderName!);
-        var operation = Assert.IsType<SqlOperation>(Assert.Single(migration.DownOperations));
-        Assert.False(operation.SuppressTransaction);
-
-        const string expected = """
-            IF XACT_STATE() <> 1
-            BEGIN
-                THROW 51008, 'Gym logo rollback requires an active, committable transaction.', 1;
-            END
-            ELSE IF EXISTS (SELECT 1 FROM [GymLogos] WITH (TABLOCKX, HOLDLOCK))
-            BEGIN
-                THROW 51007, 'Stored gym logos require separately authorized preservation before rollback.', 1;
-            END
-            ELSE
-            BEGIN
-                DROP TABLE [GymLogos];
-            END;
-            """;
-        Assert.Equal(expected.ReplaceLineEndings(), operation.Sql.ReplaceLineEndings());
+        const string message = "The AddGymLogos migration is forward-only.";
+        Assert.Equal(message, Assert.Throws<NotSupportedException>(() => migration.DownOperations).Message);
         var migrator = db.GetService<IMigrator>();
-        var unwrapped = migrator.GenerateScript(Current, Previous, MigrationsSqlGenerationOptions.NoTransactions);
-        var batches = Regex.Split(unwrapped, @"^[ \t]*GO[ \t]*\r?$", RegexOptions.Multiline);
-        var batch = Assert.Single(batches, sql => sql.Contains("THROW 5100") || sql.Contains("DROP TABLE"));
-        Assert.Equal(expected.ReplaceLineEndings(), batch.Trim().ReplaceLineEndings());
-
-        var down = migrator.GenerateScript(Current, Previous).ReplaceLineEndings();
-        var begin = down.IndexOf("BEGIN TRANSACTION;", StringComparison.Ordinal);
-        var guarded = down.IndexOf(expected.ReplaceLineEndings(), StringComparison.Ordinal);
-        var commit = down.IndexOf("COMMIT;", StringComparison.Ordinal);
-        Assert.True(begin >= 0 && begin < guarded && guarded < commit);
-        Assert.DoesNotContain("DROP TABLE", down.Remove(guarded, expected.ReplaceLineEndings().Length));
+        Assert.Equal(message, Assert.Throws<NotSupportedException>(() => migrator.GenerateScript(Current, Previous, options)).Message);
     }
 
     private static StaticXDbContext CreateSqlServerModel() =>
