@@ -23,20 +23,22 @@ public sealed partial class ClassScheduleService : IClassScheduleService
     /// <summary>Returns the administrator agenda including cancelled occurrences and their revisions.</summary>
     public async Task<ClassAgendaResponse> ReadForStaffAsync(int gymId, ClassAgendaRequest request, CancellationToken cancellationToken)
     {
-        var (items, totalCount) = await ReadAgendaAsync(gymId, request, includeCancelled: true, cancellationToken);
+        var (fromUtc, toUtc, skip) = ValidateAgenda(gymId, request);
+        var (items, totalCount) = await repository.ReadAgendaAsync(gymId, fromUtc, toUtc, skip, request.PageSize,
+            includeCancelled: true, cancellationToken);
         return new ClassAgendaResponse(mapper.Map<ClassScheduleResponse[]>(items), request.Page, request.PageSize, totalCount);
     }
 
-    /// <summary>Returns only current occurrences with the Student agenda fields.</summary>
+    /// <summary>Returns non-cancelled occurrences with their current Student-facing availability.</summary>
     public async Task<StudentClassAgendaResponse> ReadForStudentAsync(int gymId, ClassAgendaRequest request, CancellationToken cancellationToken)
     {
-        var (items, totalCount) = await ReadAgendaAsync(gymId, request, includeCancelled: false, cancellationToken);
+        var (fromUtc, toUtc, skip) = ValidateAgenda(gymId, request);
+        var (items, totalCount) = await repository.ReadStudentAgendaAsync(gymId, fromUtc, toUtc, skip, request.PageSize, cancellationToken);
         return new StudentClassAgendaResponse(mapper.Map<StudentClassAgendaItemResponse[]>(items), request.Page, request.PageSize, totalCount);
     }
 
-    /// <summary>Validates the agenda window and paging before reading the selected gym's occurrences.</summary>
-    private Task<(IReadOnlyList<GymClassSession> Items, int TotalCount)> ReadAgendaAsync(int gymId, ClassAgendaRequest request,
-        bool includeCancelled, CancellationToken cancellationToken)
+    /// <summary>Validates the agenda arguments and computes the UTC window and page offset.</summary>
+    private static (DateTimeOffset FromUtc, DateTimeOffset ToUtc, int Skip) ValidateAgenda(int gymId, ClassAgendaRequest request)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         ArgumentNullException.ThrowIfNull(request);
@@ -45,8 +47,7 @@ public sealed partial class ClassScheduleService : IClassScheduleService
             to <= from || to - from > TimeSpan.FromDays(31))
             throw new ArgumentException("The class agenda query is invalid.", nameof(request));
 
-        return repository.ReadAgendaAsync(gymId, from.ToUniversalTime(), to.ToUniversalTime(),
-            (request.Page - 1) * request.PageSize, request.PageSize, includeCancelled, cancellationToken);
+        return (from.ToUniversalTime(), to.ToUniversalTime(), (request.Page - 1) * request.PageSize);
     }
 
     /// <summary>Schedules one occurrence from validated class settings.</summary>

@@ -33,7 +33,7 @@ public sealed class MappingTests
         Assert.Equal(typeof(ClassScheduleProfile).FullName, bookingMap.Profile.Name);
         Assert.Contains(maps, map => map.SourceType == typeof(GymClassSession) && map.DestinationType == typeof(ClassScheduleResponse) &&
             map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(GymClassSession) && map.DestinationType == typeof(StudentClassAgendaItemResponse) &&
+        Assert.Contains(maps, map => map.SourceType == typeof(StudentClassAgendaProjection) && map.DestinationType == typeof(StudentClassAgendaItemResponse) &&
             map.Profile.Name == typeof(ClassScheduleProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(GymLogo) && map.DestinationType == typeof(GymLogoResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);

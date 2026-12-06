@@ -377,7 +377,7 @@ public sealed class DtoContractTests
             ["ClassScheduleResponse"] = ["capacity", "endsAt", "id", "isCancelled", "name", "revision", "room", "startsAt", "trainerAccountId"],
             ["ClassAgendaResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["StudentClassAgendaResponse"] = ["items", "page", "pageSize", "totalCount"],
-            ["StudentClassAgendaItemResponse"] = ["capacity", "endsAt", "id", "name", "room", "startsAt"],
+            ["StudentClassAgendaItemResponse"] = ["availableSeats", "capacity", "endsAt", "id", "name", "room", "startsAt"],
             ["ClassBookingListResponse"] = ["hasMore", "items", "page", "pageSize"],
             ["ClassBookingItemResponse"] = ["classId", "endsAt", "name", "room", "startsAt"],
             ["ReceptionPassRequest"] = ["pass"],

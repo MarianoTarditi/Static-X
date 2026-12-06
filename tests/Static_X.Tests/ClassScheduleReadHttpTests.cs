@@ -69,6 +69,57 @@ public sealed class ClassScheduleReadHttpTests
         Assert.Single(await ItemsAsync(admin, Staff + Window));
     }
 
+    [Theory]
+    [InlineData(0, false, 1)]
+    [InlineData(1, false, 0)]
+    [InlineData(1, true, 1)]
+    [InlineData(2, false, 0)]
+    public async Task StudentAgenda_ReportsNonnegativeAvailabilityFromUnreleasedBookings(int occupied, bool release, int expected)
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        await PayAsync(app, admin);
+        var occurrence = await SaveAsync(app, admin, "Fuerza", "12:00", "13:00", capacity: 1);
+        var otherOccurrence = await SaveAsync(app, admin, "Movilidad", "13:00", "14:00", capacity: 2);
+        var booking = $"{Student}/{Id(occurrence)}/booking";
+        using (var other = await app.PostAsync(student, $"{Student}/{Id(otherOccurrence)}/booking", null))
+            Assert.Equal(HttpStatusCode.NoContent, other.StatusCode);
+        if (occupied > 0)
+        {
+            using var reserved = await app.PostAsync(student, booking, null);
+            Assert.Equal(HttpStatusCode.NoContent, reserved.StatusCode);
+        }
+        if (release)
+        {
+            var csrf = await student.GetFromJsonAsync<JsonElement>("/api/account/csrf");
+            using var request = new HttpRequestMessage(HttpMethod.Delete, booking);
+            request.Headers.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
+            using var released = await student.SendAsync(request);
+            Assert.Equal(HttpStatusCode.NoContent, released.StatusCode);
+        }
+        if (occupied == 2)
+        {
+            // Seed an over-capacity snapshot that normal booking writes would reject.
+            using var scope = app.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Otra", LastName = "Persona", Email = "other@example.invalid" });
+            db.ClassBookings.Add(new ClassBooking
+            {
+                Id = Guid.NewGuid(), GymId = 1, ClassId = Id(occurrence), StudentId = 3, ReservedAt = app.Clock.Now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var item = Assert.Single(await ItemsAsync(student, Student + Window, 1, 1, 2));
+        Assert.Equal(Id(occurrence), Id(item));
+        Assert.Equal(1, item.GetProperty("capacity").GetInt32());
+        Assert.Equal(expected, item.GetProperty("availableSeats").GetInt32());
+        var otherItem = Assert.Single(await ItemsAsync(student, Student + Window, 2, 1, 2));
+        Assert.Equal(Id(otherOccurrence), Id(otherItem));
+        Assert.Equal(1, otherItem.GetProperty("availableSeats").GetInt32());
+    }
+
     [Fact]
     public async Task Agendas_IsolateGymsAndOnlyStaffSeeCancelledHistoryAndAdministrativeFields()
     {
@@ -86,14 +137,27 @@ public sealed class ClassScheduleReadHttpTests
         using var selected = await app.PostAsync(foreign, "/api/account/memberships/select", new { gymId = 2 });
         Assert.Equal(HttpStatusCode.OK, selected.StatusCode);
         var foreignClass = await SaveAsync(app, foreign, "Otra sede", "12:00", "13:00");
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.ClassBookings.Add(new ClassBooking
+            {
+                Id = Guid.NewGuid(), GymId = 2, ClassId = Id(foreignClass), StudentId = 2, ReservedAt = app.Clock.Now
+            });
+            await db.SaveChangesAsync();
+        }
 
         var staff = await ItemsAsync(admin, Staff + Window + "&gymId=2&isCancelled=false");
         Assert.Equal(new[] { original.GetRawText(), cancelled.GetRawText() }, staff.Select(item => item.GetRawText()));
+        Assert.All(staff, item => Assert.Equal(
+            new[] { "capacity", "endsAt", "id", "isCancelled", "name", "revision", "room", "startsAt", "trainerAccountId" },
+            item.EnumerateObject().Select(p => p.Name).Order()));
         Assert.True(staff[1].GetProperty("isCancelled").GetBoolean());
         Assert.NotEqual(removed.GetProperty("revision").GetGuid(), staff[1].GetProperty("revision").GetGuid());
         Assert.Equal(Id(foreignClass), Id(Assert.Single(await ItemsAsync(foreign, Staff + Window + "&gymId=1"))));
         var item = Assert.Single(await ItemsAsync(student, Student + Window + "&gymId=2&includeCancelled=true&role=GymAdmin"));
-        Assert.Equal(new[] { "capacity", "endsAt", "id", "name", "room", "startsAt" }, item.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "availableSeats", "capacity", "endsAt", "id", "name", "room", "startsAt" }, item.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(12, item.GetProperty("availableSeats").GetInt32());
         Assert.Equal(Id(original), Id(item));
         Assert.Equal("Fuerza", item.GetProperty("name").GetString());
         Assert.Equal("Sala 2", item.GetProperty("room").GetString());
@@ -185,14 +249,14 @@ public sealed class ClassScheduleReadHttpTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
-    private static object Settings(string name, string start, string end, string? room = null) => new
+    private static object Settings(string name, string start, string end, string? room = null, int capacity = 12) => new
     {
-        name, startsAt = $"2026-12-04T{start}:00Z", endsAt = $"2026-12-04T{end}:00Z", trainerAccountId = "Trainer", capacity = 12, room
+        name, startsAt = $"2026-12-04T{start}:00Z", endsAt = $"2026-12-04T{end}:00Z", trainerAccountId = "Trainer", capacity, room
     };
 
-    private static async Task<JsonElement> SaveAsync(PaymentHttpApp app, HttpClient admin, string name, string start, string end, string? room = null)
+    private static async Task<JsonElement> SaveAsync(PaymentHttpApp app, HttpClient admin, string name, string start, string end, string? room = null, int capacity = 12)
     {
-        using var response = await app.PostAsync(admin, Staff, Settings(name, start, end, room));
+        using var response = await app.PostAsync(admin, Staff, Settings(name, start, end, room, capacity));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }

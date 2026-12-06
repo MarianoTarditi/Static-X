@@ -26,12 +26,13 @@ public sealed class ClassScheduleProfile : Profile
             .ForCtorParam("startsAt", o => o.MapFrom(s => s.StartsAt))
             .ForCtorParam("endsAt", o => o.MapFrom(s => s.EndsAt))
             .ForCtorParam("room", o => o.MapFrom(s => s.Room));
-        CreateMap<GymClassSession, StudentClassAgendaItemResponse>()
+        CreateMap<StudentClassAgendaProjection, StudentClassAgendaItemResponse>()
             .ForCtorParam("id", o => o.MapFrom(s => s.Id))
             .ForCtorParam("name", o => o.MapFrom(s => s.Name))
             .ForCtorParam("startsAt", o => o.MapFrom(s => s.StartsAt))
             .ForCtorParam("endsAt", o => o.MapFrom(s => s.EndsAt))
             .ForCtorParam("capacity", o => o.MapFrom(s => s.Capacity))
-            .ForCtorParam("room", o => o.MapFrom(s => s.Room));
+            .ForCtorParam("room", o => o.MapFrom(s => s.Room))
+            .ForCtorParam("availableSeats", o => o.MapFrom(s => s.AvailableSeats));
     }
 }

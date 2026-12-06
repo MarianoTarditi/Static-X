@@ -22,15 +22,35 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
     public async Task<(IReadOnlyList<GymClassSession> Items, int TotalCount)> ReadAgendaAsync(int gymId, DateTimeOffset fromUtc, DateTimeOffset toUtc,
         int skip, int take, bool includeCancelled, CancellationToken cancellationToken)
     {
-        var matches = context.GymClassSessions.AsNoTracking()
-            .Where(s => s.GymId == gymId && s.StartsAt < toUtc && s.EndsAt > fromUtc);
+        var matches = MatchingOccurrences(gymId, fromUtc, toUtc);
         if (!includeCancelled) matches = matches.Where(s => !s.IsCancelled);
 
         var totalCount = await matches.CountAsync(cancellationToken);
-        var items = await matches.OrderBy(s => s.StartsAt).ThenBy(s => s.Id)
-            .Skip(skip).Take(take).ToListAsync(cancellationToken);
+        var items = await PageOccurrences(matches, skip, take).ToListAsync(cancellationToken);
         return (items, totalCount);
     }
+
+    /// <summary>Projects bounded non-cancelled agenda rows and their remaining seats without loading booking records.</summary>
+    public async Task<(IReadOnlyList<StudentClassAgendaProjection> Items, int TotalCount)> ReadStudentAgendaAsync(int gymId,
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, int skip, int take, CancellationToken cancellationToken)
+    {
+        var matches = MatchingOccurrences(gymId, fromUtc, toUtc).Where(s => !s.IsCancelled);
+        var activeBookings = context.ClassBookings.Where(b => b.GymId == gymId && b.ReleasedAt == null);
+        var totalCount = await matches.CountAsync(cancellationToken);
+        var page = from session in PageOccurrences(matches, skip, take)
+                   let remaining = session.Capacity - activeBookings.Count(b => b.ClassId == session.Id)
+                   select new StudentClassAgendaProjection(session.Id, session.Name, session.StartsAt, session.EndsAt,
+                       session.Capacity, session.Room, remaining < 0 ? 0 : remaining);
+        return (await page.ToListAsync(cancellationToken), totalCount);
+    }
+
+    /// <summary>Scopes read-only occurrences to the selected gym and half-open UTC window.</summary>
+    private IQueryable<GymClassSession> MatchingOccurrences(int gymId, DateTimeOffset fromUtc, DateTimeOffset toUtc) =>
+        context.GymClassSessions.AsNoTracking().Where(s => s.GymId == gymId && s.StartsAt < toUtc && s.EndsAt > fromUtc);
+
+    /// <summary>Bounds a page by the stable agenda order.</summary>
+    private static IQueryable<GymClassSession> PageOccurrences(IQueryable<GymClassSession> matches, int skip, int take) =>
+        matches.OrderBy(s => s.StartsAt).ThenBy(s => s.Id).Skip(skip).Take(take);
 
     /// <summary>Applies a new schedule, a revision-bound replacement, or a revision-bound cancellation.</summary>
     public async Task<(ClassScheduleWriteStatus Status, GymClassSession? Session)> WriteAsync(int gymId, string actorId,
