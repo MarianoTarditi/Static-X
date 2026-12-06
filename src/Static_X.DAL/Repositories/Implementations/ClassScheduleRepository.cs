@@ -6,14 +6,16 @@ using Microsoft.EntityFrameworkCore;
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Reads scoped agenda pages and serializes class writes with live authority and overlap checks.</summary>
-public sealed class ClassScheduleRepository : IClassScheduleRepository
+public sealed partial class ClassScheduleRepository : IClassScheduleRepository
 {
     private readonly StaticXDbContext context;
+    private readonly TimeProvider clock;
 
-    /// <summary>Receives the scoped persistence context.</summary>
-    public ClassScheduleRepository(StaticXDbContext context)
+    /// <summary>Receives the scoped persistence context and write clock.</summary>
+    public ClassScheduleRepository(StaticXDbContext context, TimeProvider clock)
     {
         this.context = context;
+        this.clock = clock;
     }
 
     /// <summary>Counts and pages same-gym occurrences intersecting the half-open UTC window.</summary>
@@ -36,9 +38,7 @@ public sealed class ClassScheduleRepository : IClassScheduleRepository
     {
         // The existing gym mutex orders cooperative writers without cross-gym serializable range locks.
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1 ||
-            !await context.Gimnasios.AnyAsync(g => g.Id == gymId && g.IsEnabled, cancellationToken) ||
-            !await EligibleMembership(gymId, actorId, AccountRole.GymAdmin).AnyAsync(m => m.Revision == membershipRevision, cancellationToken))
+        if (!await LockAndAuthorizeAsync(gymId, actorId, membershipRevision, AccountRole.GymAdmin, cancellationToken))
             return (ClassScheduleWriteStatus.Forbidden, null);
 
         var sessions = context.GymClassSessions.Where(s => s.GymId == gymId);
@@ -72,6 +72,13 @@ public sealed class ClassScheduleRepository : IClassScheduleRepository
             }
             else
             {
+                var moves = current.StartsAt != changes.StartsAt || current.EndsAt != changes.EndsAt;
+                if (moves || changes.Capacity < current.Capacity)
+                {
+                    var occupied = await ActiveBookings(gymId, current.Id).CountAsync(cancellationToken);
+                    if ((moves && occupied > 0) || changes.Capacity < occupied)
+                        return (ClassScheduleWriteStatus.ActiveBookings, null);
+                }
                 ApplySettings(current, changes);
             }
         }
@@ -79,6 +86,9 @@ public sealed class ClassScheduleRepository : IClassScheduleRepository
         {
             current.IsCancelled = true;
             current.Revision = Guid.NewGuid();
+            var releasedAt = clock.GetUtcNow().ToUniversalTime();
+            await ActiveBookings(gymId, current.Id).ExecuteUpdateAsync(
+                update => update.SetProperty(booking => booking.ReleasedAt, releasedAt), cancellationToken);
         }
 
         try
@@ -92,6 +102,13 @@ public sealed class ClassScheduleRepository : IClassScheduleRepository
             return (ClassScheduleWriteStatus.Conflict, null);
         }
     }
+
+    /// <summary>Acquires the transaction-owned tenant mutex before rechecking live selected authority.</summary>
+    private async Task<bool> LockAndAuthorizeAsync(int gymId, string actorId, Guid revision, AccountRole role,
+        CancellationToken cancellationToken) =>
+        await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) == 1 &&
+        await context.Gimnasios.AnyAsync(g => g.Id == gymId && g.IsEnabled, cancellationToken) &&
+        await EligibleMembership(gymId, actorId, role).AnyAsync(m => m.Revision == revision, cancellationToken);
 
     /// <summary>Finds a live membership of the required role in the selected gym.</summary>
     private IQueryable<GymMembership> EligibleMembership(int gymId, string accountId, AccountRole role) =>

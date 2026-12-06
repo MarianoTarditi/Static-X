@@ -196,7 +196,14 @@ public class ArchitectureTests
         Assert.Equal(2, classChanges.Count);
         Assert.Equal("GymClassSessions", Assert.Single(classChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
         Assert.Equal("GymClassSessions", Assert.Single(classChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>()).Table);
-        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(classDraft.GetRelationalModel(),
+        var bookings = assembly.CreateMigration(assembly.Migrations["20261204000000_AddClassBookings"], context.Database.ProviderName!);
+        var bookingDraft = context.GetService<IModelRuntimeInitializer>().Initialize(bookings.TargetModel, designTime: true);
+        var bookingChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(classDraft.GetRelationalModel(), bookingDraft.GetRelationalModel());
+        Assert.Equal(4, bookingChanges.Count);
+        Assert.Equal("GymClassSessions", Assert.Single(bookingChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddUniqueConstraintOperation>()).Table);
+        Assert.Equal("ClassBookings", Assert.Single(bookingChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal(2, bookingChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
+        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(bookingDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -698,7 +705,7 @@ public class ArchitectureTests
             "20261123010000_AddExerciseDuration", "20261125013528_AddVideoLibrary",
             "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception",
             "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr",
-            "20261203000000_AddClassSchedule"
+            "20261203000000_AddClassSchedule", "20261204000000_AddClassBookings"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

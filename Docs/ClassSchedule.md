@@ -1,6 +1,6 @@
 # Class schedule API
 
-The backend manages single class occurrences. There are no room records, bookings, waitlists or attendance. The configured capacity is not an occupancy or availability count.
+The backend manages single class occurrences and [Student booking writes](ClassBookings.md). There are no room records, waitlists or attendance. The configured capacity is not an occupancy or availability count.
 
 ## Read the agenda
 
@@ -33,9 +33,9 @@ All writes require a selected live GymAdmin membership and `X-CSRF-TOKEN`. The s
 - `capacity`: integer from 1 through 10,000.
 - `room`: optional display text up to 120 characters, trimmed, with blank treated as null. For example, `Sala 2`. It does not block the room for other classes.
 
-The no-store receipt returns `id`, the six settings above, `isCancelled`, and an opaque `revision` UUID. Send the `X-Class-Revision` header returned by the previous successful write (a 32-digit hexadecimal UUID without hyphens) unchanged when editing or cancelling. A valid current revision on a no-op update or repeat cancellation is preserved; cancelled occurrences cannot be rescheduled. Cancellation preserves the settings and does not require the previously assigned trainer to remain eligible.
+The no-store receipt returns `id`, the six settings above, `isCancelled`, and an opaque `revision` UUID. Send the `X-Class-Revision` header returned by the previous successful write (a 32-digit hexadecimal UUID without hyphens) unchanged when editing or cancelling. A valid current revision on a no-op update or repeat cancellation is preserved; cancelled occurrences cannot be rescheduled. Active bookings prevent changing either scheduled instant or reducing capacity below the number of active seats. Cancellation preserves the settings, releases all active seats atomically, and does not require the previously assigned trainer to remain eligible.
 
-Invalid settings, revision headers, unavailable trainers, and failed CSRF checks return `400`. Authentication and role failures use `401` and `403`. Missing and foreign occurrences both return `404`. A stale revision, attempted reschedule of a cancelled class, or overlap returns `409`. Response errors do not expose provider details or foreign tenant data.
+Invalid settings, revision headers, unavailable trainers, and failed CSRF checks return `400`. Authentication and role failures use `401` and `403`. Missing and foreign occurrences both return `404`. A stale revision, attempted reschedule of a cancelled class, overlap, or change that conflicts with active bookings returns `409`. Response errors do not expose provider details or foreign tenant data.
 
 The DAL transaction takes the existing gym-row mutex before rechecking administrator membership/revision, gym enablement, trainer eligibility, expected occurrence revision, and competing occurrences. Overlap is tested only for the same trainer in the selected gym, treating intervals as half-open and ignoring cancelled occurrences. The class FK preserves membership provenance by linking `(TrainerAccountId, GymId)`. Instants are stored as UTC ticks so both SQL Server and the isolated SQLite test fixture compare them without dropping precision.
 

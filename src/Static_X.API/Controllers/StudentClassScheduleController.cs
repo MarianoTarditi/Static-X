@@ -10,7 +10,7 @@ namespace Static_X.API.Controllers;
 [ApiController]
 [Route("api/student/me/classes")]
 [Authorize(Roles = nameof(AccountRole.Student))]
-public sealed class StudentClassScheduleController : ControllerBase
+public sealed partial class StudentClassScheduleController : ControllerBase
 {
     private readonly IClassScheduleService schedule;
     private readonly ILogger<StudentClassScheduleController> logger;

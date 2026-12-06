@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Static_X.API.Auth;
 using Static_X.API.Controllers;
 using Xunit;
 
@@ -187,7 +188,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(71, actions.Length);
+        Assert.Equal(73, actions.Length);
         var classes = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassScheduleController)).ToArray();
         Assert.Equal(new[] { "Cancel", "Read", "Reschedule", "Schedule" }, classes.Select(action => action.ActionName).Order());
         foreach (var action in classes)
@@ -197,7 +198,20 @@ public sealed class DtoContractTests
             else Assert.Equal(typeof(ClassScheduleRequest), Assert.Single(body).ParameterType);
         }
         var staffAgenda = Assert.Single(classes, action => action.ActionName == nameof(ClassScheduleController.Read));
-        var studentAgenda = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentClassScheduleController));
+        var studentClasses = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentClassScheduleController)).ToArray();
+        Assert.Equal(new[] { "Read", "Release", "Reserve" }, studentClasses.Select(action => action.ActionName).Order());
+        var studentAgenda = Assert.Single(studentClasses, action => action.ActionName == nameof(StudentClassScheduleController.Read));
+        Assert.False(studentAgenda.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+        foreach (var booking in studentClasses.Where(action => action != studentAgenda))
+        {
+            var isRelease = booking.ActionName == nameof(StudentClassScheduleController.Release);
+            Assert.Equal(isRelease, booking.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.Equal(isRelease ? "DELETE" : "POST", Assert.Single(booking.ActionConstraints!
+                .OfType<Microsoft.AspNetCore.Mvc.ActionConstraints.HttpMethodActionConstraint>().Single().HttpMethods));
+            Assert.Equal("api/student/me/classes/{id:guid}/booking", booking.AttributeRouteInfo?.Template);
+            Assert.Equal(new[] { typeof(Guid), typeof(CancellationToken) }, booking.Parameters.Select(parameter => parameter.ParameterType));
+            Assert.Equal(BindingSource.Path, booking.Parameters[0].BindingInfo?.BindingSource);
+        }
         Assert.Equal("api/classes", staffAgenda.AttributeRouteInfo?.Template);
         Assert.Equal("api/student/me/classes", studentAgenda.AttributeRouteInfo?.Template);
         foreach (var agenda in new[] { staffAgenda, studentAgenda })

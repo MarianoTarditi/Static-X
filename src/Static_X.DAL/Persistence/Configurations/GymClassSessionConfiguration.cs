@@ -10,6 +10,7 @@ internal static class GymClassSessionConfiguration
         modelBuilder.Entity<GymClassSession>(session =>
         {
             session.HasKey(s => s.Id);
+            session.HasAlternateKey(s => new { s.GymId, s.Id });
             session.Property(s => s.Id).ValueGeneratedNever();
             session.Property(s => s.Revision).IsConcurrencyToken().ValueGeneratedNever();
             session.Property(s => s.Name).HasMaxLength(120).IsRequired();

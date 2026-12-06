@@ -404,6 +404,37 @@ namespace DAL.Migrations
                     b.ToTable("Gimnasios", (string)null);
                 });
 
+            modelBuilder.Entity("Entity.ClassBooking", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ReleasedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ReservedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GymId", "StudentId");
+
+                    b.HasIndex("GymId", "ClassId", "StudentId")
+                        .IsUnique()
+                        .HasFilter("[ReleasedAt] IS NULL");
+
+                    b.ToTable("ClassBookings", (string)null);
+                });
+
             modelBuilder.Entity("Entity.GymClassSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -443,6 +474,8 @@ namespace DAL.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("GymId", "Id");
 
                     b.HasIndex("TrainerAccountId", "GymId", "IsCancelled", "StartsAt");
 
@@ -1162,6 +1195,23 @@ namespace DAL.Migrations
                     b.HasOne("Entity.Gym", null)
                         .WithMany()
                         .HasForeignKey("GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.ClassBooking", b =>
+                {
+                    b.HasOne("Entity.GymClassSession", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "ClassId")
+                        .HasPrincipalKey("GymId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entity.Student", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "StudentId")
+                        .HasPrincipalKey("GymId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

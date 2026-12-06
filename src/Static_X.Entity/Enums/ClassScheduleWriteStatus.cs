@@ -7,5 +7,6 @@ public enum ClassScheduleWriteStatus
     NotFound,
     TrainerUnavailable,
     Overlap,
-    Conflict
+    Conflict,
+    ActiveBookings
 }

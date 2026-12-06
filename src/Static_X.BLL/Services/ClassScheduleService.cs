@@ -8,7 +8,7 @@ using Entity;
 namespace BLL;
 
 /// <summary>Validates class settings and agenda queries and maps persisted occurrences.</summary>
-public sealed class ClassScheduleService : IClassScheduleService
+public sealed partial class ClassScheduleService : IClassScheduleService
 {
     private readonly IClassScheduleRepository repository;
     private readonly IMapper mapper;
