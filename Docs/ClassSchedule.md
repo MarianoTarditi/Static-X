@@ -1,6 +1,6 @@
 # Class schedule API
 
-The backend manages single class occurrences and [Student booking writes](ClassBookings.md). There are no room records, waitlists or attendance. The configured capacity is not an occupancy or availability count.
+The backend manages single class occurrences and [Student bookings](ClassBookings.md). There are no room records, waitlists or attendance. The configured capacity is not an occupancy or availability count.
 
 ## Read the agenda
 
@@ -9,7 +9,7 @@ The backend manages single class occurrences and [Student booking writes](ClassB
 | `GET /api/classes` | Selected, live GymAdmin | `200` with active and cancelled occurrences, including their revisions |
 | `GET /api/student/me/classes` | Selected, live Student with current payment coverage | `200` with only non-cancelled occurrences |
 
-These reads require no CSRF token. Only the selected membership supplies the gym; neither endpoint accepts a gym, role, or visibility selector. Trainer, platform-only, and unselected sessions cannot read either agenda.
+These reads require no CSRF token. Only the selected membership supplies the gym; neither endpoint accepts a gym, role, or visibility selector. Trainer, platform-only, and unselected sessions cannot read either agenda. A Student with expired coverage can still [view their own upcoming bookings and cancel them](ClassBookings.md), but cannot use the general agenda or reserve new seats.
 
 - Supply `from` and `to` as ISO timestamps with seconds, an explicit `Z` or numeric offset (`±HH:mm`), and up to seven fractional digits. Encode a positive offset's `+` as `%2B`. For example: `?from=2026-12-04T09:00:00-03:00&to=2026-12-11T09:00:00-03:00`.
 - After conversion to UTC, the window must be strictly positive and at most 31 elapsed days. An occurrence matches when `startsAt < to` and `endsAt > from`: overlapping occurrences are included, but one that only touches a boundary is not.

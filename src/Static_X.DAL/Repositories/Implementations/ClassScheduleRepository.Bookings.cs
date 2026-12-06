@@ -4,9 +4,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Serializes Student seat changes with class, membership and payment writers in the selected gym.</summary>
+/// <summary>Reads scoped Student reservations and serializes seat changes with other selected-gym writers.</summary>
 public sealed partial class ClassScheduleRepository
 {
+    /// <summary>Projects only upcoming active seats of the live Student's explicitly linked ficha in the selected gym.</summary>
+    public async Task<IReadOnlyList<ClassBookingProjection>> ReadBookingsAsync(int gymId, string actorId, Guid membershipRevision,
+        int skip, int take, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow().ToUniversalTime();
+        var membership = EligibleMembership(gymId, actorId, AccountRole.Student).Where(m => m.Revision == membershipRevision);
+        var ficha = context.Alumnos.Where(s => s.GymId == gymId && s.AccountId == actorId && s.IsActive);
+        var query =
+            from booking in context.ClassBookings.AsNoTracking()
+            join session in context.GymClassSessions on new { booking.GymId, booking.ClassId }
+                equals new { session.GymId, ClassId = session.Id }
+            where booking.GymId == gymId && booking.ReleasedAt == null && !session.IsCancelled && session.StartsAt > now &&
+                ficha.Any(s => s.Id == booking.StudentId) && membership.Any() &&
+                context.Gimnasios.Any(g => g.Id == gymId && g.IsEnabled)
+            orderby session.StartsAt, session.Id
+            select new ClassBookingProjection(session.Id, session.Name, session.StartsAt, session.EndsAt, session.Room);
+        return await query.Skip(skip).Take(take).ToListAsync(cancellationToken);
+    }
+
     /// <summary>Loads locked booking facts for the business decision and commits only the caller's permitted seat change.</summary>
     public async Task<ClassBookingWriteStatus> WriteBookingAsync(int gymId, string actorId, Guid membershipRevision, Guid classId,
         bool release, Func<GymClassSession, bool, int, DateOnly?, DateOnly?, DateTimeOffset, ClassBookingWriteStatus> decide,

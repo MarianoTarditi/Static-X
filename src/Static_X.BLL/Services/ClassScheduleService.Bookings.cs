@@ -1,3 +1,4 @@
+using BLL.DTOs.Classes;
 using Entity;
 
 namespace BLL;
@@ -5,6 +6,22 @@ namespace BLL;
 /// <summary>Applies Student booking rules to live, locked schedule and coverage facts.</summary>
 public sealed partial class ClassScheduleService
 {
+    /// <summary>Validates selected Student scope and maps a bounded page of upcoming own reservations.</summary>
+    public async Task<ClassBookingListResponse?> ReadBookingsAsync(int gymId, string actorId, Guid membershipRevision,
+        ClassBookingListRequest request, CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450 || membershipRevision == Guid.Empty)
+            return null;
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Page is < 1 or > 100_000 || request.PageSize is < 1 or > 100)
+            throw new ArgumentException("The class booking pagination is invalid.", nameof(request));
+
+        var items = await repository.ReadBookingsAsync(gymId, actorId, membershipRevision,
+            (request.Page - 1) * request.PageSize, request.PageSize + 1, cancellationToken);
+        return new ClassBookingListResponse(mapper.Map<ClassBookingItemResponse[]>(items.Take(request.PageSize)),
+            request.Page, request.PageSize, items.Count > request.PageSize);
+    }
+
     /// <summary>Reserves one seat only with current coverage and before the class starts.</summary>
     public Task<ClassBookingWriteStatus> ReserveAsync(int gymId, string actorId, Guid membershipRevision, Guid classId,
         CancellationToken cancellationToken) =>

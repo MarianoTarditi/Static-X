@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BLL.DTOs.Classes;
 using Entity;
 using Microsoft.AspNetCore.Mvc;
 using Static_X.API.Auth;
@@ -8,6 +9,40 @@ namespace Static_X.API.Controllers;
 
 public sealed partial class StudentClassScheduleController
 {
+    [HttpGet("bookings")]
+    [AllowWithoutPayment]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar mis reservas vigentes")]
+    [EndpointDescription("Muestra solo las reservas propias de clases futuras del gimnasio seleccionado, aun con la cobertura vencida. Ordena por inicio e identificador de clase. Page admite de 1 a 100000 (valor predeterminado: 1) y PageSize de 1 a 100 (valor predeterminado: 50).")]
+    [ProducesResponseType<ClassBookingListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<ClassBookingListResponse>> ReadBookings(
+        [FromQuery] ClassBookingListRequest request, CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
+            return Forbid();
+
+        try
+        {
+            var bookings = await schedule.ReadBookingsAsync(gymId.Value, actorId, revision, request, cancellationToken);
+            return bookings is null ? Forbid() : Ok(bookings);
+        }
+        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
+        {
+            return Problem(statusCode: 400, title: "La paginación de reservas no es válida.");
+        }
+        catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            logger.LogError("Student class booking query failed. Trace identifier: {TraceIdentifier}", HttpContext.TraceIdentifier);
+            return Problem(statusCode: 500, title: "Se produjo un error inesperado.");
+        }
+    }
+
     [HttpPost("{id:guid}/booking")]
     [AdministrativeQueryResponse]
     [EndpointSummary("Reservar un lugar en una clase")]

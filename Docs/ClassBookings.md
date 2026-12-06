@@ -1,11 +1,22 @@
-# Class booking writes
+# Student class bookings
 
 | Method and path | Required session | Success |
 | --- | --- | --- |
+| `GET /api/student/me/classes/bookings` | Selected, live Student; current payment coverage is not required | `200`, a page of the caller's upcoming active bookings |
 | `POST /api/student/me/classes/{id}/booking` | Selected, live Student with current payment coverage | `204`, one active seat for the caller |
 | `DELETE /api/student/me/classes/{id}/booking` | Selected, live Student; current payment coverage is not required | `204`, the caller's seat is released |
 
-Use the class occurrence UUID from the [agenda](ClassSchedule.md) as `id`. Send `X-CSRF-TOKEN` with either write. No request body or gym, student, or role selection is needed. Both actions return `Cache-Control: no-store`. Only the selected Student membership and its explicitly linked same-gym ficha identify whose seat to change.
+## Read your bookings
+
+This separate GET requires no body, CSRF token, date window, or gym, role, or ficha selector. It returns only unreleased bookings for uncancelled classes that start strictly after the server's current UTC instant. The caller must still have a live selected Student session; only the active ficha explicitly linked to that account in the selected gym is considered. No linked active ficha or no matching bookings returns an empty page.
+
+- `page` defaults to 1 (range: 1–100,000); `pageSize` defaults to 50 (range: 1–100). Results are ordered by class start, then class ID. Each page reads live data; class starts and cancellations can affect later pages.
+- The no-store response contains `items`, `page`, `pageSize`, and `hasMore`. Each item contains `classId` (used for cancellation), `name`, UTC `startsAt` and `endsAt`, and nullable `room`. It exposes no account or ficha identifiers, seat counts, payment details, or class revisions. An empty page returns `items: []` and `hasMore: false`.
+- Invalid pagination returns `400` with a Spanish problem response. Missing or stale authentication returns `401`; a valid session without selected Student authority returns `403`. Unexpected failures return a generic Spanish `500` without provider details.
+
+## Reserve or cancel
+
+Use the class occurrence UUID from the [agenda](ClassSchedule.md) or the booking list above as `id`. Send `X-CSRF-TOKEN` with either write. No request body or gym, student, or role selection is needed. Both actions return `Cache-Control: no-store`. Only the selected Student membership and its explicitly linked same-gym ficha identify whose seat to change.
 
 The class must not have started. A reserve also requires an uncancelled occurrence, an active ficha, and coverage that has already begun and has not expired in the Buenos Aires business calendar. Repeating a valid reserve for the same class uses the existing seat, even at capacity. A successful cancellation frees the seat immediately without changing payment or membership state; the caller may book again if eligible and space remains. Cancellation does not require coverage, but the [general Student agenda](ClassSchedule.md) still does.
 
@@ -19,4 +30,4 @@ Administrator writes still use the existing class revision. While a class has ac
 
 Seat counts, decisions based on post-lock UTC time and current coverage, and writes are serialized under the existing gym mutex in a read-committed transaction. The booking draft binds both the class and the ficha to the booking gym and enforces a single active booking per gym, class and ficha with a filtered unique index. Released rows are retained as history.
 
-`20261204000000_AddClassBookings` is additive, forward-only, and unapplied. SQL Server scripts are checked offline; SQLite HTTP tests exercise the application decisions but do not establish SQL Server lock behavior. Deployment, a booking list, plan-based limits, waitlists, notifications, attendance, and QR integration are not part of this slice.
+`20261204000000_AddClassBookings` is additive, forward-only, and unapplied. SQL Server scripts are checked offline; SQLite HTTP tests exercise the application decisions but do not establish SQL Server lock behavior. Deployment, plan-based limits, waitlists, notifications, attendance, and QR integration are not part of this backend slice.
