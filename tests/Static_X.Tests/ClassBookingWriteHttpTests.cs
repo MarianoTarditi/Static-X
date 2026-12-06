@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Static_X.Tests;
 
-public sealed class ClassBookingWriteHttpTests
+public sealed partial class ClassBookingWriteHttpTests
 {
     private const string Classes = "/api/classes";
     private const string Start = "2026-12-04T12:00:00Z";
@@ -335,20 +335,21 @@ public sealed class ClassBookingWriteHttpTests
         return (session.GetProperty("id").GetGuid(), session.GetProperty("revision").GetGuid());
     }
 
-    private static async Task<HttpClient> CreateSecondStudentAsync(PaymentHttpApp app)
+    private static async Task<HttpClient> CreateSecondStudentAsync(PaymentHttpApp app, string accountId = "SecondStudent", int studentId = 3, DateOnly? coverageEnd = null)
     {
+        var email = $"{accountId.ToLowerInvariant()}@example.invalid";
         using (var scope = Scope(app, out var db))
         {
             var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>();
-            var person = new IdentityAccount { Id = "SecondStudent", UserName = "second@example.invalid", Email = "second@example.invalid", EmailConfirmed = true };
+            var person = new IdentityAccount { Id = accountId, UserName = email, Email = email, EmailConfirmed = true };
             Assert.True((await users.CreateAsync(person, "CorrectPassword1!")).Succeeded);
             db.GymMemberships.Add(new GymMembership { GymId = 1, AccountId = person.Id, Role = AccountRole.Student, IsEnabled = true, IsAccepted = true });
-            db.Alumnos.Add(new Student { GymId = 1, Id = 3, AccountId = person.Id, FirstName = "Second", LastName = "Student", Email = person.Email });
+            db.Alumnos.Add(new Student { GymId = 1, Id = studentId, AccountId = person.Id, FirstName = "Second", LastName = "Student", Email = person.Email });
             await db.SaveChangesAsync();
         }
-        await SeedCoverageAsync(app, 3);
+        await SeedCoverageAsync(app, studentId, coverageEnd);
         var client = Client(app.Factory);
-        using var login = await app.PostAsync(client, "/api/account/login", new { email = "second@example.invalid", password = "CorrectPassword1!" });
+        using var login = await app.PostAsync(client, "/api/account/login", new { email, password = "CorrectPassword1!" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         return client;
     }

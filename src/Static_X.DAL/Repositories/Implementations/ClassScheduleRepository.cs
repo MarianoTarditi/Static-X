@@ -109,6 +109,9 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
             var releasedAt = clock.GetUtcNow().ToUniversalTime();
             await ActiveBookings(gymId, current.Id).ExecuteUpdateAsync(
                 update => update.SetProperty(booking => booking.ReleasedAt, releasedAt), cancellationToken);
+            await ActiveWaitlist(gymId, current.Id).ExecuteUpdateAsync(update => update
+                .SetProperty(entry => entry.ClosedAt, releasedAt)
+                .SetProperty(entry => entry.ClosureReason, ClassWaitlistClosureReason.ClassCancelled), cancellationToken);
         }
 
         try
@@ -132,7 +135,11 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
 
     /// <summary>Finds a live membership of the required role in the selected gym.</summary>
     private IQueryable<GymMembership> EligibleMembership(int gymId, string accountId, AccountRole role) =>
-        context.GymMemberships.Where(m => m.GymId == gymId && m.AccountId == accountId && m.Role == role &&
+        EligibleMembership(gymId, role).Where(m => m.AccountId == accountId);
+
+    /// <summary>Scopes eligible membership candidates to one gym and role.</summary>
+    private IQueryable<GymMembership> EligibleMembership(int gymId, AccountRole role) =>
+        context.GymMemberships.Where(m => m.GymId == gymId && m.Role == role &&
             m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended);
 
     /// <summary>Replaces class settings and rotates the revision only for an actual change.</summary>

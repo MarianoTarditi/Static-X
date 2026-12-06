@@ -29,7 +29,7 @@ public sealed partial class ClassScheduleRepository
     /// <summary>Loads locked booking facts for the business decision and commits only the caller's permitted seat change.</summary>
     public async Task<ClassBookingWriteStatus> WriteBookingAsync(int gymId, string actorId, Guid membershipRevision, Guid classId,
         bool release, Func<GymClassSession, bool, int, DateOnly?, DateOnly?, DateTimeOffset, ClassBookingWriteStatus> decide,
-        CancellationToken cancellationToken)
+        Func<DateTimeOffset, DateOnly> businessDate, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         if (!await LockAndAuthorizeAsync(gymId, actorId, membershipRevision, AccountRole.Student, cancellationToken))
@@ -63,6 +63,9 @@ public sealed partial class ClassScheduleRepository
         }
         else if (!release && own is null)
         {
+            if (await FirstEligibleWaiterAsync(gymId, classId, businessDate(now), cancellationToken) is not null)
+                return ClassBookingWriteStatus.WaitlistPriority;
+
             context.ClassBookings.Add(new ClassBooking
             {
                 Id = Guid.NewGuid(), GymId = gymId, ClassId = classId, StudentId = student.Id, ReservedAt = now

@@ -1,6 +1,6 @@
 # Class schedule API
 
-The backend manages single class occurrences and [Student bookings](ClassBookings.md). There are no room records, waitlists or attendance. The configured capacity is not an occupancy or availability count.
+The backend manages single class occurrences and [Student bookings](ClassBookings.md). Students can [join and manage their own waitlist entry](ClassBookings.md#student-waitlist). There are no room records or attendance. The configured capacity is not an occupancy or availability count.
 
 ## Read the agenda
 
@@ -46,7 +46,7 @@ All writes require a selected live GymAdmin membership and `X-CSRF-TOKEN`. The s
 - `capacity`: integer from 1 through 10,000.
 - `room`: optional display text up to 120 characters, trimmed, with blank treated as null. For example, `Sala 2`. It does not block the room for other classes.
 
-The no-store receipt returns `id`, the six settings above, `isCancelled`, and an opaque `revision` UUID. Send the `X-Class-Revision` header returned by the previous successful write (a 32-digit hexadecimal UUID without hyphens) unchanged when editing or cancelling. A valid current revision on a no-op update or repeat cancellation is preserved; cancelled occurrences cannot be rescheduled. Active bookings prevent changing either scheduled instant or reducing capacity below the number of active seats. Cancellation preserves the settings, releases all active seats atomically, and does not require the previously assigned trainer to remain eligible.
+The no-store receipt returns `id`, the six settings above, `isCancelled`, and an opaque `revision` UUID. Send the `X-Class-Revision` header returned by the previous successful write (a 32-digit hexadecimal UUID without hyphens) unchanged when editing or cancelling. A valid current revision on a no-op update or repeat cancellation is preserved; cancelled occurrences cannot be rescheduled. Active bookings prevent changing either scheduled instant or reducing capacity below the number of active seats. Cancellation preserves the settings, releases all active seats and closes active waitlist entries atomically, and does not require the previously assigned trainer to remain eligible.
 
 Invalid settings, revision headers, unavailable trainers, and failed CSRF checks return `400`. Authentication and role failures use `401` and `403`. Missing and foreign occurrences both return `404`. A stale revision, attempted reschedule of a cancelled class, overlap, or change that conflicts with active bookings returns `409`. Response errors do not expose provider details or foreign tenant data.
 

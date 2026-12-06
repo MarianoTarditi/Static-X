@@ -40,7 +40,8 @@ public sealed partial class ClassScheduleService
         if (gymId <= 0 || string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450 || membershipRevision == Guid.Empty)
             return Task.FromResult(ClassBookingWriteStatus.Forbidden);
         if (classId == Guid.Empty) return Task.FromResult(ClassBookingWriteStatus.Invalid);
-        return repository.WriteBookingAsync(gymId, actorId, membershipRevision, classId, release, decide, cancellationToken);
+        return repository.WriteBookingAsync(gymId, actorId, membershipRevision, classId, release, decide,
+            PaymentCoveragePolicy.BusinessDate, cancellationToken);
     }
 
     /// <summary>Checks the current Buenos Aires coverage date, class start and available capacity for a reservation.</summary>

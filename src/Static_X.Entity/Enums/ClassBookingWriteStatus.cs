@@ -8,5 +8,6 @@ public enum ClassBookingWriteStatus
     CoverageRequired,
     NotFound,
     Closed,
-    Full
+    Full,
+    WaitlistPriority
 }

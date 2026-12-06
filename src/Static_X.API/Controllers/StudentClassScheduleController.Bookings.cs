@@ -46,7 +46,7 @@ public sealed partial class StudentClassScheduleController
     [HttpPost("{id:guid}/booking")]
     [AdministrativeQueryResponse]
     [EndpointSummary("Reservar un lugar en una clase")]
-    [EndpointDescription("Reserva un lugar para el alumno de la sesión seleccionada. No envíe un cuerpo. Requiere cobertura de pagos vigente y X-CSRF-TOKEN.")]
+    [EndpointDescription("Reserva un lugar para el alumno de la sesión seleccionada. No envíe un cuerpo. Requiere cobertura de pagos vigente y X-CSRF-TOKEN. Los cupos libres se reservan para la lista de espera cuando hay inscripciones elegibles.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -94,6 +94,7 @@ public sealed partial class StudentClassScheduleController
                 ClassBookingWriteStatus.NotFound => Problem(statusCode: 404, title: notFound),
                 ClassBookingWriteStatus.Closed => Problem(statusCode: 409, title: "Ya no se puede cambiar la reserva de esta clase."),
                 ClassBookingWriteStatus.Full => Problem(statusCode: 409, title: "La clase no tiene cupos disponibles."),
+                ClassBookingWriteStatus.WaitlistPriority => Problem(statusCode: 409, title: "La lista de espera tiene prioridad para los cupos disponibles."),
                 _ => throw new InvalidOperationException("The class booking write result is invalid.")
             };
         }

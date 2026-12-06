@@ -21,7 +21,13 @@ public interface IClassScheduleRepository
 
     Task<ClassBookingWriteStatus> WriteBookingAsync(int gymId, string actorId, Guid membershipRevision, Guid classId, bool release,
         Func<GymClassSession, bool, int, DateOnly?, DateOnly?, DateTimeOffset, ClassBookingWriteStatus> decide,
-        CancellationToken cancellationToken);
+        Func<DateTimeOffset, DateOnly> businessDate, CancellationToken cancellationToken);
+
+    Task<(ClassWaitlistStatus Status, ClassWaitlistPositionProjection? Position)> ReadWaitlistPositionAsync(
+        int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
+
+    Task<ClassWaitlistStatus> WriteWaitlistAsync(int gymId, string actorId, Guid membershipRevision, Guid classId,
+        bool leave, Func<DateTimeOffset, DateOnly> businessDate, CancellationToken cancellationToken);
 
     Task<(ClassScheduleWriteStatus Status, GymClassSession? Session)> WriteAsync(int gymId, string actorId,
         Guid membershipRevision, Guid? id, Guid? expectedRevision, GymClassSession? changes, CancellationToken cancellationToken);

@@ -18,6 +18,13 @@ public interface IClassScheduleService
     Task<ClassBookingListResponse?> ReadBookingsAsync(int gymId, string actorId, Guid membershipRevision,
         ClassBookingListRequest request, CancellationToken cancellationToken);
 
+    Task<(ClassWaitlistStatus Status, ClassWaitlistPositionResponse? Position)> ReadWaitlistPositionAsync(
+        int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
+
+    Task<ClassWaitlistStatus> JoinWaitlistAsync(int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
+
+    Task<ClassWaitlistStatus> LeaveWaitlistAsync(int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
+
     Task<ClassBookingWriteStatus> ReserveAsync(int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);
 
     Task<ClassBookingWriteStatus> ReleaseAsync(int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken);

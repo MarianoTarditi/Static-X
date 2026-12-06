@@ -23,11 +23,15 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlyTwentyFourExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlyTwentyFiveExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(24, maps.Count);
+        Assert.Equal(25, maps.Count);
+        var waitlistMap = Assert.Single(maps, map => map.DestinationType == typeof(ClassWaitlistPositionResponse));
+        Assert.Equal(typeof(ClassWaitlistPositionProjection), waitlistMap.SourceType);
+        Assert.Equal(typeof(ClassScheduleProfile).FullName, waitlistMap.Profile.Name);
+        Assert.Equal(3L, TestMapper.Configuration.CreateMapper().Map<ClassWaitlistPositionResponse>(new ClassWaitlistPositionProjection(3)).Position);
         Assert.Contains(maps, map => map.SourceType == typeof(ClassOccupancyProjection) && map.DestinationType == typeof(ClassOccupancyResponse) &&
             map.Profile.Name == typeof(ClassScheduleProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(ClassEnrolleeProjection) && map.DestinationType == typeof(ClassEnrolleeResponse) &&
