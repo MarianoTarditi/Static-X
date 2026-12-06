@@ -30,4 +30,12 @@ Administrator writes still use the existing class revision. While a class has ac
 
 Seat counts, decisions based on post-lock UTC time and current coverage, and writes are serialized under the existing gym mutex in a read-committed transaction. The booking draft binds both the class and the ficha to the booking gym and enforces a single active booking per gym, class and ficha with a filtered unique index. Released rows are retained as history. The separate [personnel class detail GETs](ClassSchedule.md#read-personnel-details) exclude released bookings; reception roles can read counts, but only the selected GymAdmin can read the paged names.
 
-`20261204000000_AddClassBookings` is additive, forward-only, and unapplied. SQL Server scripts are checked offline; SQLite HTTP tests exercise the application decisions but do not establish SQL Server lock behavior. Deployment, plan-based limits, waitlists, notifications, attendance, and QR integration are not part of this backend slice.
+`20261204000000_AddClassBookings` is additive, forward-only, and unapplied. SQL Server scripts are checked offline; SQLite HTTP tests exercise the application decisions but do not establish SQL Server lock behavior. Deployment, plan-based limits, waitlist operations, notifications, attendance, and QR integration are not part of the booking slice.
+
+## Waitlist storage draft (T3)
+
+`20261205000000_AddClassWaitlist` is additive, forward-only and unapplied. It creates empty storage with no backfill. Each entry binds the class and ficha to the same gym through restrictive composite foreign keys. A filtered unique index allows one active entry per gym, class and ficha. Closing an entry retains its enqueue time and sequence, and records both a closure time and a reason (voluntary leave, class cancellation or manual assignment).
+
+The positive FIFO sequence is unique within each class across both active and closed entries. Later writes must assign the next sequence under the existing gym mutex; closing or rejoining must not reuse an old position. Offline SQL Server checks and isolated SQLite fixtures validate the draft and relational constraints, not SQL Server concurrency.
+
+There are no waitlist endpoints, seat protection, promotion, confirmation deadlines or notifications in this slice. Student operations, enforcement against bypassing the queue, and manual first-eligible assignment remain in T4–T5; the waitlist is not a deployable feature yet.

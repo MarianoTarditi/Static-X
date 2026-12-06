@@ -24,6 +24,7 @@ namespace DAL
         public DbSet<ReceptionAttempt> ReceptionAttempts => Set<ReceptionAttempt>();
         public DbSet<GymClassSession> GymClassSessions => Set<GymClassSession>();
         public DbSet<ClassBooking> ClassBookings => Set<ClassBooking>();
+        public DbSet<ClassWaitlistEntry> ClassWaitlistEntries => Set<ClassWaitlistEntry>();
         public DbSet<GymPassPrice> GymPassPrices => Set<GymPassPrice>();
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
         public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
@@ -57,6 +58,7 @@ namespace DAL
             ReceptionConfiguration.Configure(modelBuilder);
             GymClassSessionConfiguration.Configure(modelBuilder);
             ClassBookingConfiguration.Configure(modelBuilder);
+            ClassWaitlistEntryConfiguration.Configure(modelBuilder);
             GymSubscriptionConfiguration.Configure(modelBuilder);
             StudentRoutineConfiguration.Configure(modelBuilder);
             VideoLibraryConfiguration.Configure(modelBuilder);
