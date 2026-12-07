@@ -230,7 +230,14 @@ public class ArchitectureTests
         Assert.Equal("ClassWaitlistHolds", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddUniqueConstraintOperation>()).Table);
         Assert.Equal("ClassWaitlistNotices", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
         Assert.Equal("ClassWaitlistNotices", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>()).Table);
-        Assert.Empty(differ.GetDifferences(noticesDraft.GetRelationalModel(),
+        var consent = assembly.CreateMigration(assembly.Migrations["20261207135119_AddWaitlistWhatsAppConsent"], context.Database.ProviderName!);
+        var consentDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(consent.TargetModel, designTime: true);
+        var consentChanges = differ.GetDifferences(noticesDraft.GetRelationalModel(), consentDraft.GetRelationalModel());
+        Assert.Equal(4, consentChanges.Count);
+        Assert.Equal("WaitlistWhatsAppConsents", Assert.Single(consentChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal(3, consentChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
+        Assert.Empty(differ.GetDifferences(consentDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -248,6 +255,7 @@ public class ArchitectureTests
         (typeof(IReceptionService), typeof(ReceptionService)),
         (typeof(IClassScheduleService), typeof(ClassScheduleService)),
         (typeof(IClassWaitlistReconciler), typeof(ClassWaitlistReconciler)),
+        (typeof(IWaitlistWhatsAppService), typeof(WaitlistWhatsAppService)),
         (typeof(IRoutineService), typeof(RoutineService)),
         (typeof(IVideoLibraryService), typeof(VideoLibraryService))
     ];
@@ -255,7 +263,8 @@ public class ArchitectureTests
     private static readonly (Type Contract, Type Implementation)[] DeclaredServices =
     [
         .. Services,
-        (typeof(IClassWaitlistNoticeProcessor), typeof(ClassWaitlistNoticeProcessor))
+        (typeof(IClassWaitlistNoticeProcessor), typeof(ClassWaitlistNoticeProcessor)),
+        (typeof(IWaitlistWhatsAppVerifier), typeof(WaitlistWhatsAppVerifier))
     ];
 
     [Fact]
@@ -298,7 +307,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(19, contracts.Length);
+        Assert.Equal(21, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
                 .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport) })
                 .OrderBy(type => type.FullName),
@@ -516,6 +525,7 @@ public class ArchitectureTests
         Assert.Empty(factory.Services.GetRequiredService<ClassWaitlistReconciliationSettings>().GymIds);
         Assert.Null(first.ServiceProvider.GetService<IClassWaitlistNoticeProcessor>());
         Assert.Null(first.ServiceProvider.GetService<IClassWaitlistNoticeTransport>());
+        Assert.Null(first.ServiceProvider.GetService<IWaitlistWhatsAppVerifier>());
         foreach (var (contract, implementation) in Services)
         {
             var service = first.ServiceProvider.GetRequiredService(contract);
@@ -605,7 +615,7 @@ public class ArchitectureTests
         Assert.Equal(typeof(IReadOnlyList<Account>), typeof(global::DAL.Repositories.Models.PendingAdministratorPage).GetProperty("Items")!.PropertyType);
         var ports = new[] { typeof(IAccountRepository), typeof(IGymRepository),
             typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository),
-            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository), typeof(IClassScheduleRepository) };
+            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository), typeof(IClassScheduleRepository), typeof(IWaitlistWhatsAppRepository) };
         Assert.All(ports, port => Assert.Equal("DAL.Repositories.Interfaces", port.Namespace));
         Assert.Equal("BLL.Interfaces", typeof(IActivationEmailSender).Namespace);
         Assert.Equal("BLL.Interfaces", typeof(BLL.Interfaces.IPasswordRecoveryEmailSender).Namespace);
@@ -637,7 +647,7 @@ public class ArchitectureTests
                 .Any(parameter => parameter.ParameterType.Namespace?.StartsWith("BLL", StringComparison.Ordinal) == true));
         Assert.Equal("DAL.Repositories.Interfaces", typeof(ActivationDelivery).Namespace);
         var repositories = new[] { typeof(AccountRepository), typeof(GymRepository), typeof(StudentRepository), typeof(DashboardRepository),
-            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository), typeof(ClassScheduleRepository) };
+            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository), typeof(ClassScheduleRepository), typeof(WaitlistWhatsAppRepository) };
         Assert.All(repositories, repository => Assert.Equal("DAL.Repositories.Implementation", repository.Namespace));
         Assert.All(repositories.Concat(ports), type => Assert.Same(dataAssembly, type.Assembly));
         Assert.All(DeclaredServices, pair =>
@@ -740,7 +750,7 @@ public class ArchitectureTests
             "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception",
             "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr",
             "20261203000000_AddClassSchedule", "20261204000000_AddClassBookings", "20261205000000_AddClassWaitlist",
-            "20261206000000_AddClassWaitlistHolds", "20261207121804_AddClassWaitlistNotices"
+            "20261206000000_AddClassWaitlistHolds", "20261207121804_AddClassWaitlistNotices", "20261207135119_AddWaitlistWhatsAppConsent"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

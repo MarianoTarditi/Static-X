@@ -1183,6 +1183,60 @@ namespace DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entity.WaitlistWhatsAppConsent", b =>
+                {
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ChallengeDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("MembershipRevision")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SenderDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength();
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("VerifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("GymId", "AccountId");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("GymId", "AccountId"), false);
+
+                    b.HasIndex("ChallengeDigest")
+                        .IsUnique()
+                        .HasFilter("[ChallengeDigest] IS NOT NULL");
+
+                    b.HasIndex("AccountId", "GymId");
+
+                    b.HasIndex("GymId", "StudentId");
+
+                    b.ToTable("WaitlistWhatsAppConsents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WaitlistWhatsAppConsents_Digests", "LEN([SenderDigest]) = 64 AND ([ChallengeDigest] IS NULL OR LEN([ChallengeDigest]) = 64)");
+
+                            t.HasCheckConstraint("CK_WaitlistWhatsAppConsents_Revision", "[MembershipRevision] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_WaitlistWhatsAppConsents_State", "([ChallengeDigest] IS NOT NULL AND [ExpiresAt] IS NOT NULL AND [VerifiedAt] IS NULL) OR ([ChallengeDigest] IS NULL AND [ExpiresAt] IS NULL AND [VerifiedAt] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
                 {
                     b.Property<int>("Id")
@@ -1545,6 +1599,22 @@ namespace DAL.Migrations
                         .WithMany("Exercises")
                         .HasForeignKey("StudentId", "DayPosition")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.WaitlistWhatsAppConsent", b =>
+                {
+                    b.HasOne("Entity.GymMembership", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId", "GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entity.Student", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "StudentId")
+                        .HasPrincipalKey("GymId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

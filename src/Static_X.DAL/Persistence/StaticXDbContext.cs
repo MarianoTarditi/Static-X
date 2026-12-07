@@ -27,6 +27,7 @@ namespace DAL
         public DbSet<ClassWaitlistEntry> ClassWaitlistEntries => Set<ClassWaitlistEntry>();
         public DbSet<ClassWaitlistHold> ClassWaitlistHolds => Set<ClassWaitlistHold>();
         public DbSet<ClassWaitlistNotice> ClassWaitlistNotices => Set<ClassWaitlistNotice>();
+        public DbSet<WaitlistWhatsAppConsent> WaitlistWhatsAppConsents => Set<WaitlistWhatsAppConsent>();
         public DbSet<GymPassPrice> GymPassPrices => Set<GymPassPrice>();
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
         public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
@@ -63,6 +64,7 @@ namespace DAL
             ClassWaitlistEntryConfiguration.Configure(modelBuilder);
             ClassWaitlistHoldConfiguration.Configure(modelBuilder);
             ClassWaitlistNoticeConfiguration.Configure(modelBuilder);
+            WaitlistWhatsAppConsentConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             GymSubscriptionConfiguration.Configure(modelBuilder);
             StudentRoutineConfiguration.Configure(modelBuilder);
             VideoLibraryConfiguration.Configure(modelBuilder);

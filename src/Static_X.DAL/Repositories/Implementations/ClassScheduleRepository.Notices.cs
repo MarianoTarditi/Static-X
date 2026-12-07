@@ -99,11 +99,16 @@ public sealed partial class ClassScheduleRepository
             ? notice : null;
     }
 
-    /// <summary>Checks the same-gym live offer lifecycle without selecting contact data.</summary>
+    /// <summary>Checks offer lifecycle and current verified same-gym ficha/account consent without selecting contact data.</summary>
     private Task<bool> NoticeOfferIsLiveAsync(int gymId, Guid offerId, DateTimeOffset now, CancellationToken cancellationToken) =>
         LiveHolds(gymId, now).AnyAsync(h => h.Id == offerId &&
             context.Gimnasios.Any(g => g.Id == gymId && g.IsEnabled) &&
             context.ClassWaitlistEntries.Any(e => e.GymId == gymId && e.Id == h.EntryId && e.ClosedAt == null) &&
+            context.WaitlistWhatsAppConsents.Any(c => c.GymId == gymId && c.StudentId == h.StudentId &&
+                c.VerifiedAt != null && c.ChallengeDigest == null &&
+                context.Alumnos.Any(s => s.GymId == gymId && s.Id == h.StudentId && s.IsActive && s.AccountId == c.AccountId) &&
+                context.GymMemberships.Any(m => m.GymId == gymId && m.AccountId == c.AccountId && m.Revision == c.MembershipRevision &&
+                    m.Role == AccountRole.Student && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended)) &&
             context.GymClassSessions.Any(s => s.GymId == gymId && s.Id == h.ClassId && !s.IsCancelled && s.StartsAt > now), cancellationToken);
 
     /// <summary>Closes a notice while removing every reclaimable lease field.</summary>

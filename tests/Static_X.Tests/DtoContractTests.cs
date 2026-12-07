@@ -54,6 +54,7 @@ public sealed class DtoContractTests
         typeof(ClassScheduleRequest), typeof(ClassScheduleResponse), typeof(ClassAgendaRequest), typeof(ClassAgendaResponse),
         typeof(StudentClassAgendaItemResponse), typeof(StudentClassAgendaResponse),
         typeof(ClassBookingListRequest), typeof(ClassBookingListResponse), typeof(ClassBookingItemResponse), typeof(ClassWaitlistPositionResponse), typeof(ClassWaitlistOfferResponse),
+        typeof(WaitlistWhatsAppStartRequest), typeof(WaitlistWhatsAppStatusResponse), typeof(WaitlistWhatsAppChallengeResponse), typeof(WaitlistWhatsAppInboundProof),
         typeof(ClassWaitlistAdminPageRequest), typeof(ClassWaitlistAdminPageResponse), typeof(ClassWaitlistAdminEntryResponse), typeof(ClassWaitlistAssignmentRequest),
         typeof(ClassOccupancyResponse), typeof(ClassEnrolleePageRequest), typeof(ClassEnrolleePageResponse), typeof(ClassEnrolleeResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
@@ -191,7 +192,20 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(84, actions.Length);
+        Assert.Equal(87, actions.Length);
+        var consent = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentWaitlistWhatsAppController)).ToArray();
+        Assert.Equal(new[] { "Read", "Revoke", "Start" }, consent.Select(action => action.ActionName).Order());
+        Assert.All(consent, action =>
+        {
+            Assert.Equal("api/student/me/waitlist-whatsapp", action.AttributeRouteInfo?.Template);
+            Assert.True(action.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.False(action.ControllerTypeInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.True(action.MethodInfo.IsDefined(typeof(Static_X.API.Filters.AdministrativeQueryResponseAttribute)));
+            var bodies = action.Parameters.Where(p => p.BindingInfo?.BindingSource == BindingSource.Body).ToArray();
+            if (action.ActionName == "Start") Assert.Equal(typeof(WaitlistWhatsAppStartRequest), Assert.Single(bodies).ParameterType);
+            else Assert.Empty(bodies);
+        });
+        Assert.DoesNotContain(actions.SelectMany(a => a.Parameters), p => p.ParameterType == typeof(WaitlistWhatsAppInboundProof));
         var adminWaitlist = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassWaitlistController)).ToArray();
         Assert.Equal(new[] { "Assign", "Read" }, adminWaitlist.Select(action => action.ActionName).Order());
         foreach (var action in adminWaitlist)

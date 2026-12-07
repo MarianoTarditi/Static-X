@@ -251,7 +251,7 @@ public sealed partial class ClassBookingWriteHttpTests
         Assert.Equal(1, await finalDb.ClassWaitlistNotices.CountAsync(n => n.State == ClassWaitlistNoticeState.Simulated));
     }
 
-    private static async Task<PaymentHttpApp> NoticeFixtureAsync()
+    private static async Task<PaymentHttpApp> NoticeFixtureAsync(bool grantConsent = true)
     {
         var app = await PaymentHttpApp.CreateAsync();
         using var student = await CreateSecondStudentAsync(app);
@@ -260,6 +260,7 @@ public sealed partial class ClassBookingWriteHttpTests
         app.Clock.Now = StartInstant.AddHours(-1);
         await SeedQueueAsync(app, session.Id, 3);
         Assert.Equal(1, await ReconcileAsync(app, session.Id));
+        if (grantConsent) await GrantWhatsAppAsync(app, "SecondStudent");
         return app;
     }
 
