@@ -71,7 +71,7 @@ The advisory ID can be on a later page and can be present even when the class is
 
 Assignment uses the current administrator membership and revision, class state, capacity, and first eligible entry under the gym mutex. It requires a strictly future start and an active same-gym ficha and Student membership with current Buenos Aires business-date coverage and no existing active seat. An ineligible entry stays in the queue. A stale ID, including a retry of an earlier success, returns `409` even if seats remain, rather than assigning someone else. A closed or full class also returns `409`. The queue and booking are unchanged on rejection.
 
-Manual assignment selects the first eligible **unoffered** entry, using only capacity not already reserved by a live offer. Offered entries remain visible in FIFO pages while live, but cannot be selected by `nextEligibleEntryId` or taken by manual assignment. An expired offered entry never regains its old priority, even before history reconciliation. Automatic offer issuance remains disabled by default. The schema drafts remain unapplied; completing these endpoints does not authorize deployment.
+Manual assignment selects the first eligible **unoffered** entry, using only capacity not already reserved by a live offer. Offered entries remain visible in FIFO pages while live, but cannot be selected by `nextEligibleEntryId` or taken by manual assignment. An expired offered entry never regains its old priority, even before history reconciliation. Automatic offer issuance remains disabled by default; T4 adds only the dormant simulated notice lifecycle below. The schema drafts remain unapplied; completing these endpoints does not authorize deployment.
 
 ## Waitlist offer storage draft (T1)
 
@@ -108,3 +108,29 @@ Each attempt acquires the existing transaction-owned gym mutex, independently re
 The worker visits one class per turn, rotating configured gyms after every attempt. Per-gym UUID keyset cursors advance before the write even for no-op or failing classes; reaching the end resets that gym's scan. New/existing future vacancies are included without relying on a cancellation event. Every attempt has a fresh async scope; failed contexts are disposed rather than retried. Normal turns wait one second, failures wait 30 seconds with sanitized logs, and host cancellation interrupts both work and delay. Fairness is eventual across finite candidate sets, not an offer-delivery latency guarantee; large allowlists/backlogs increase latency. Restart resets only advisory scan cursors: persisted holds, closures and the shared mutex provide duplicate/capacity safety. No messaging or external operations run.
 
 Offline SQL Server translation tests render candidate, bounded due-closure and FIFO queries without a connection. Isolated relational tests exercise transaction-boundary competing writes, post-lock clock freshness, rollback after persisted replacement changes, bounded batching and restart-safe replay. These checks do **not** establish live SQL Server lock contention, execution plans, or deployment readiness. No model/migration change or schema application is part of T3.
+
+## Durable simulated notices (T4, no runtime dispatch)
+
+T4 stages exactly one pending notice alongside each newly issued reconciliation hold, in the same existing gym-mutex transaction and save boundary. It does not change FIFO, offer deadlines, confirmation or opt-in. Existing holds are not backfilled. The queue stores only the gym/offer identity, UTC processing timestamps, bounded attempt count, state and lease fence; it neither stores nor queries phone numbers, email addresses or recipients.
+
+`20261207121804_AddClassWaitlistNotices` is additive, forward-only and **unapplied**. It adds an alternate gym/offer key to holds and empty notice storage with a restrictive tenant-bound FK, unique primary key `(GymId, OfferId)`, polling index and processing-state constraints. Prior migrations are unchanged. Snapshot/model parity and SQL generation are checked offline; relational fixtures use isolated SQLite `EnsureCreated`, not migration application.
+
+### Simulation lifecycle
+
+`ClassWaitlistNoticeProcessor.ProcessAsync` is an internal manually constructed entrypoint: one explicit positive gym ID, batch size 1–16. There is no DI registration, hosted dispatcher, production transport implementation, HTTP endpoint or UI. The only transport implementation lives in tests and receives opaque gym/offer IDs. Normal runtime can stage pending notices if reconciliation is separately enabled, but cannot mark them simulated/notified or send anything.
+
+| State | Behavior |
+| --- | --- |
+| Pending | Claim only when `NextAttemptAt <= now`, ordered by due time then offer ID. |
+| Processing | Increment the persisted attempt count and install a fresh opaque fence with a one-minute lease. An abandoned lease is recoverable at its exact deadline. |
+| Simulated | A successful fake invocation completed while its claim and offer were still live; this is **not** evidence of real delivery. |
+| Suppressed | The offer/entry is closed, expiry or class start has been reached, the class is cancelled, or the gym is disabled. No simulation is invoked after a failed pre-send recheck. |
+| Exhausted | Three failed/abandoned attempts have consumed the retry budget. No automatic reset or further attempt occurs. |
+
+Claim, pre-transport recheck and completion each use a separate transaction under the same gym mutex, with fresh post-lock UTC time. Polling materializes at most one candidate per iteration; suppressed/exhausted work also consumes the batch budget. Every pre-transport recheck requires the exact unexpired current fence, enabled gym, open same-gym offer and queue entry, uncancelled class and strict `now < expiresAt` / `now < startsAt`. Completion is fenced too and rechecks live state. Failure schedules a one-minute retry; cancellation or persistence failure leaves the durable lease available for bounded restart recovery. Simulation has a ten-second cancellation timeout. Terminal states clear the lease and retain history.
+
+### Boundary for any future real transport
+
+No write transaction or gym mutex is held during simulation. Consequently, there is an unavoidable **check-to-send gap**: a cooperative writer may close the offer or disable the gym after the final check. Completion can suppress state recording, but cannot undo an external side effect. A stalled/ignoring-cancellation transport could also outlive its lease; a crash after a provider accepts a request but before completion may lead to another attempt. Database uniqueness and fenced completion do **not** provide provider exactly-once delivery. Real integration needs separately approved recipient authorization, provider idempotency/reconciliation, timeout/cancellation guarantees and delivery semantics; do not attach a real adapter to this simulation seam.
+
+SQLite tests check persisted rollback, uniqueness/tenant FK, overlapping processing, bounded retry/restart, stale-worker fences and strict suppression. Offline SQL Server translation/schema checks are not live SQL Server contention, execution-plan or deployment proof. No external service, contact data, backfill, live activation or schema application is included.

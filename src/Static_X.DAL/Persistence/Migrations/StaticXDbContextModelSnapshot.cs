@@ -115,6 +115,49 @@ namespace DAL.Migrations
                     b.ToTable("ActivationOutbox");
                 });
 
+            modelBuilder.Entity("DAL.ClassWaitlistNotice", b =>
+                {
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.HasKey("GymId", "OfferId");
+
+                    b.HasIndex("GymId", "State", "NextAttemptAt", "OfferId");
+
+                    b.ToTable("ClassWaitlistNotices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ClassWaitlistNotices_Attempts", "[Attempts] >= 0 AND [Attempts] <= 3");
+
+                            t.HasCheckConstraint("CK_ClassWaitlistNotices_State", "([State] = 0 AND [CompletedAt] IS NULL AND [LeaseId] IS NULL AND [LeaseExpiresAt] IS NULL) OR ([State] = 1 AND [Attempts] > 0 AND [CompletedAt] IS NULL AND [LeaseId] IS NOT NULL AND [LeaseExpiresAt] IS NOT NULL AND [LeaseExpiresAt] > [CreatedAt]) OR ([State] IN (2, 3, 4) AND [CompletedAt] IS NOT NULL AND [CompletedAt] >= [CreatedAt] AND [LeaseId] IS NULL AND [LeaseExpiresAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_ClassWaitlistNotices_Time", "[NextAttemptAt] >= [CreatedAt]");
+                        });
+                });
+
             modelBuilder.Entity("DAL.GymProvisioningRecord", b =>
                 {
                     b.Property<string>("IdempotencyKey")
@@ -364,46 +407,6 @@ namespace DAL.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Entity.Gym", b =>
-                {
-                    b.Property<string>("Address")
-                        .HasMaxLength(240)
-                        .HasColumnType("nvarchar(240)");
-
-                    b.Property<string>("ContactEmail")
-                        .HasMaxLength(254)
-                        .HasColumnType("nvarchar(254)");
-
-                    b.Property<string>("DisplayName")
-                        .HasMaxLength(120)
-                        .HasColumnType("nvarchar(120)");
-
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<bool>("IsEnabled")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(true);
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)")
-                        .HasColumnName("Nombre");
-
-                    b.Property<string>("Phone")
-                        .HasMaxLength(40)
-                        .HasColumnType("nvarchar(40)");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Gimnasios", (string)null);
-                });
-
             modelBuilder.Entity("Entity.ClassBooking", b =>
                 {
                     b.Property<Guid>("Id")
@@ -463,8 +466,6 @@ namespace DAL.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("GymId", "ClassId", "StudentId", "Id");
-
                     b.HasIndex("GymId", "StudentId");
 
                     b.HasIndex("GymId", "ClassId", "Sequence")
@@ -519,11 +520,11 @@ namespace DAL.Migrations
                         .IsUnique()
                         .HasFilter("[ClosedAt] IS NULL");
 
-                    b.HasIndex("GymId", "ExpiresAt", "Id")
-                        .HasFilter("[ClosedAt] IS NULL");
-
                     b.HasIndex("GymId", "ClassId", "StudentId")
                         .IsUnique()
+                        .HasFilter("[ClosedAt] IS NULL");
+
+                    b.HasIndex("GymId", "ExpiresAt", "Id")
                         .HasFilter("[ClosedAt] IS NULL");
 
                     b.HasIndex("GymId", "ClassId", "StudentId", "EntryId");
@@ -534,6 +535,46 @@ namespace DAL.Migrations
 
                             t.HasCheckConstraint("CK_ClassWaitlistHolds_Duration", "[ExpiresAt] > [IssuedAt]");
                         });
+                });
+
+            modelBuilder.Entity("Entity.Gym", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("Nombre");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Gimnasios", (string)null);
                 });
 
             modelBuilder.Entity("Entity.GymClassSession", b =>
@@ -576,8 +617,6 @@ namespace DAL.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("GymId", "Id");
-
                     b.HasIndex("TrainerAccountId", "GymId", "IsCancelled", "StartsAt");
 
                     b.ToTable("GymClassSessions", null, t =>
@@ -601,13 +640,13 @@ namespace DAL.Migrations
 
                     b.Property<string>("MediaType")
                         .IsRequired()
-                        .IsUnicode(false)
                         .HasMaxLength(10)
+                        .IsUnicode(false)
                         .HasColumnType("varchar(10)");
 
                     b.HasKey("GymId");
 
-                    b.ToTable("GymLogos", t =>
+                    b.ToTable("GymLogos", null, t =>
                         {
                             t.HasCheckConstraint("CK_GymLogos_ContentSize", "DATALENGTH([Content]) BETWEEN 1 AND 1048576");
                         });
@@ -1230,6 +1269,16 @@ namespace DAL.Migrations
                     b.HasOne("DAL.ActivationInvitation", null)
                         .WithMany()
                         .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DAL.ClassWaitlistNotice", b =>
+                {
+                    b.HasOne("Entity.ClassWaitlistHold", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "OfferId")
+                        .HasPrincipalKey("GymId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

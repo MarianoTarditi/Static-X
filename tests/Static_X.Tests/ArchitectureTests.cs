@@ -223,7 +223,14 @@ public class ArchitectureTests
         Assert.Equal(4, holdChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
         Assert.All(holdChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>(),
             index => Assert.Equal("ClassWaitlistHolds", index.Table));
-        Assert.Empty(differ.GetDifferences(holdsDraft.GetRelationalModel(),
+        var notices = assembly.CreateMigration(assembly.Migrations["20261207121804_AddClassWaitlistNotices"], context.Database.ProviderName!);
+        var noticesDraft = context.GetService<IModelRuntimeInitializer>().Initialize(notices.TargetModel, designTime: true);
+        var noticeChanges = differ.GetDifferences(holdsDraft.GetRelationalModel(), noticesDraft.GetRelationalModel());
+        Assert.Equal(3, noticeChanges.Count);
+        Assert.Equal("ClassWaitlistHolds", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddUniqueConstraintOperation>()).Table);
+        Assert.Equal("ClassWaitlistNotices", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal("ClassWaitlistNotices", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>()).Table);
+        Assert.Empty(differ.GetDifferences(noticesDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -247,7 +254,8 @@ public class ArchitectureTests
 
     private static readonly (Type Contract, Type Implementation)[] DeclaredServices =
     [
-        .. Services
+        .. Services,
+        (typeof(IClassWaitlistNoticeProcessor), typeof(ClassWaitlistNoticeProcessor))
     ];
 
     [Fact]
@@ -290,9 +298,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(17, contracts.Length);
+        Assert.Equal(19, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -506,6 +514,8 @@ public class ArchitectureTests
         Assert.Single(factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(),
             service => service is Static_X.API.Integrations.ClassWaitlistWorker);
         Assert.Empty(factory.Services.GetRequiredService<ClassWaitlistReconciliationSettings>().GymIds);
+        Assert.Null(first.ServiceProvider.GetService<IClassWaitlistNoticeProcessor>());
+        Assert.Null(first.ServiceProvider.GetService<IClassWaitlistNoticeTransport>());
         foreach (var (contract, implementation) in Services)
         {
             var service = first.ServiceProvider.GetRequiredService(contract);
@@ -730,7 +740,7 @@ public class ArchitectureTests
             "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception",
             "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr",
             "20261203000000_AddClassSchedule", "20261204000000_AddClassBookings", "20261205000000_AddClassWaitlist",
-            "20261206000000_AddClassWaitlistHolds"
+            "20261206000000_AddClassWaitlistHolds", "20261207121804_AddClassWaitlistNotices"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

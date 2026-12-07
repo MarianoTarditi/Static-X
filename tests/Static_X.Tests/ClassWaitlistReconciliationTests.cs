@@ -225,12 +225,16 @@ public sealed partial class ClassBookingWriteHttpTests
         using (var scope = Scope(app, out var db))
         {
             Assert.Null((await db.ClassWaitlistHolds.SingleAsync()).ClosedAt);
+            Assert.Empty(await db.ClassWaitlistNotices.ToArrayAsync());
             Assert.All(await db.ClassWaitlistEntries.ToArrayAsync(), e => Assert.Null(e.ClosedAt));
             Assert.Empty(await db.ClassBookings.ToArrayAsync());
         }
         Assert.Equal(2, await ReconcileAsync(app, session.Id));
         Assert.Equal(0, await ReconcileAsync(app, session.Id));
         using var finalScope = Scope(app, out var finalDb);
+        var notice = await finalDb.ClassWaitlistNotices.SingleAsync();
+        Assert.Equal((await finalDb.ClassWaitlistHolds.SingleAsync(h => h.StudentId == 4)).Id, notice.OfferId);
+        Assert.Equal(ClassWaitlistNoticeState.Pending, notice.State);
     }
 
     [Fact]

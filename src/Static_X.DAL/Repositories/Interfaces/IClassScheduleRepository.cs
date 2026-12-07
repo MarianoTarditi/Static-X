@@ -4,6 +4,12 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IClassScheduleRepository
 {
+    Task<ClassWaitlistNoticeClaim?> ClaimWaitlistNoticeAsync(int gymId, CancellationToken cancellationToken);
+
+    Task<bool> RecheckWaitlistNoticeAsync(ClassWaitlistNoticeClaim claim, CancellationToken cancellationToken);
+
+    Task<bool> CompleteWaitlistNoticeAsync(ClassWaitlistNoticeClaim claim, bool simulated, CancellationToken cancellationToken);
+
     Task<Guid?> ReadNextReconciliationClassAsync(int gymId, Guid? afterClassId, CancellationToken cancellationToken);
 
     Task<int> ReconcileWaitlistAsync(int gymId, Guid classId, Func<DateTimeOffset, DateOnly> businessDate,

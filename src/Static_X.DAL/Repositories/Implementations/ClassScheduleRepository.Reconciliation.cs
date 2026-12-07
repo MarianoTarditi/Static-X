@@ -62,6 +62,8 @@ public sealed partial class ClassScheduleRepository
                     context.ClassWaitlistHolds.Add(new ClassWaitlistHold { Id = offerId, GymId = gymId, ClassId = classId,
                         EntryId = entry.Id, StudentId = entry.StudentId, IssuedAt = now,
                         ExpiresAt = deadline < session.StartsAt ? deadline : session.StartsAt });
+                    context.ClassWaitlistNotices.Add(new ClassWaitlistNotice { GymId = gymId, OfferId = offerId,
+                        CreatedAt = now, NextAttemptAt = now });
                 }
                 issued = candidates.Count;
                 if (issued > 0) await context.SaveChangesAsync(cancellationToken);
