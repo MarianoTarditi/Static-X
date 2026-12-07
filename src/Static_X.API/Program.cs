@@ -127,6 +127,12 @@ builder.Services.AddScoped<IReceptionRepository, ReceptionRepository>();
 builder.Services.AddScoped<IReceptionService, ReceptionService>();
 builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
 builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
+builder.Services.AddSingleton(new Entity.ClassWaitlistReconciliationSettings(
+    builder.Configuration.GetSection("ClassWaitlist:GymIds").GetChildren().Select(section =>
+        int.TryParse(section.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id : throw new InvalidOperationException("ClassWaitlist:GymIds requires positive gym identifiers."))));
+builder.Services.AddScoped<IClassWaitlistReconciler, ClassWaitlistReconciler>();
+builder.Services.AddHostedService<ClassWaitlistWorker>();
 builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();

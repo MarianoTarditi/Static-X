@@ -240,6 +240,7 @@ public class ArchitectureTests
         (typeof(IPaymentService), typeof(PaymentService)),
         (typeof(IReceptionService), typeof(ReceptionService)),
         (typeof(IClassScheduleService), typeof(ClassScheduleService)),
+        (typeof(IClassWaitlistReconciler), typeof(ClassWaitlistReconciler)),
         (typeof(IRoutineService), typeof(RoutineService)),
         (typeof(IVideoLibraryService), typeof(VideoLibraryService))
     ];
@@ -289,7 +290,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(16, contracts.Length);
+        Assert.Equal(17, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
                 .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector) })
                 .OrderBy(type => type.FullName),
@@ -502,6 +503,9 @@ public class ArchitectureTests
         using var second = factory.Services.CreateScope();
         Assert.Single(factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(),
             service => service is Static_X.API.Integrations.ActivationOutboxWorker);
+        Assert.Single(factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(),
+            service => service is Static_X.API.Integrations.ClassWaitlistWorker);
+        Assert.Empty(factory.Services.GetRequiredService<ClassWaitlistReconciliationSettings>().GymIds);
         foreach (var (contract, implementation) in Services)
         {
             var service = first.ServiceProvider.GetRequiredService(contract);
