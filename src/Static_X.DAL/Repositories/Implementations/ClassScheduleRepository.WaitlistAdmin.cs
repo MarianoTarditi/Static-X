@@ -20,7 +20,8 @@ public sealed partial class ClassScheduleRepository
         if (session is null) return (ClassDetailReadStatus.NotFound, [], null);
         if (session.IsCancelled) return (ClassDetailReadStatus.Found, [], null);
 
-        var names = from entry in ActiveWaitlist(gymId, classId)
+        var now = clock.GetUtcNow().ToUniversalTime();
+        var names = from entry in LiveWaitlist(gymId, classId, now)
                     join student in context.Alumnos on new { entry.GymId, Id = entry.StudentId }
                         equals new { student.GymId, student.Id }
                     orderby entry.Sequence
@@ -42,8 +43,9 @@ public sealed partial class ClassScheduleRepository
         if (session is null) return ClassWaitlistAssignmentStatus.NotFound;
         if (session.IsCancelled) return ClassWaitlistAssignmentStatus.Closed;
 
-        var occupied = await ActiveBookings(gymId, classId).CountAsync(cancellationToken);
         var (head, now) = await ReadWaitlistDecisionAsync(gymId, session, businessDate, cancellationToken);
+        var occupied = await ActiveBookings(gymId, classId).CountAsync(cancellationToken) +
+            await LiveHolds(gymId, now).CountAsync(h => h.ClassId == classId, cancellationToken);
         if (now >= session.StartsAt) return ClassWaitlistAssignmentStatus.Closed;
         if (head is null || head.Id != expectedEntryId) return ClassWaitlistAssignmentStatus.HeadChanged;
         if (occupied >= session.Capacity) return ClassWaitlistAssignmentStatus.Full;

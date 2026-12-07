@@ -12,7 +12,7 @@ public sealed partial class ClassScheduleRepository
         int gymId, string actorId, Guid membershipRevision, Guid classId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow().ToUniversalTime();
-        var active = ActiveWaitlist(gymId, classId);
+        var active = LiveWaitlist(gymId, classId, now);
         var ownPosition =
             from entry in active
             join student in context.Alumnos on new { entry.GymId, Id = entry.StudentId } equals new { student.GymId, student.Id }
@@ -51,12 +51,29 @@ public sealed partial class ClassScheduleRepository
         var entries = ActiveWaitlist(gymId, classId);
         var own = await entries.SingleOrDefaultAsync(e => e.StudentId == fichaId, cancellationToken);
         var now = clock.GetUtcNow().ToUniversalTime();
+        var hold = own is null ? null : await context.ClassWaitlistHolds.SingleOrDefaultAsync(h =>
+            h.GymId == gymId && h.EntryId == own.Id && h.ClosedAt == null, cancellationToken);
+        if (own is not null && hold is not null && now >= hold.ExpiresAt)
+        {
+            CloseOffer(hold, own, now, ClassWaitlistHoldClosureReason.Expired);
+            await context.SaveChangesAsync(cancellationToken);
+            own = null;
+            if (leave)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return ClassWaitlistStatus.EntryNotFound;
+            }
+        }
         if (leave)
         {
             if (own is null || session.IsCancelled) return ClassWaitlistStatus.EntryNotFound;
             if (now >= session.StartsAt) return ClassWaitlistStatus.Closed;
-            own.ClosedAt = now;
-            own.ClosureReason = ClassWaitlistClosureReason.VoluntaryLeave;
+            if (hold is not null) CloseOffer(hold, own, now, ClassWaitlistHoldClosureReason.Declined);
+            else
+            {
+                own.ClosedAt = now;
+                own.ClosureReason = ClassWaitlistClosureReason.VoluntaryLeave;
+            }
         }
         else
         {
@@ -68,7 +85,8 @@ public sealed partial class ClassScheduleRepository
             if (await bookings.AnyAsync(b => b.StudentId == fichaId, cancellationToken))
                 return ClassWaitlistStatus.AlreadyBooked;
             if (own is not null) return ClassWaitlistStatus.Saved;
-            if (await bookings.CountAsync(cancellationToken) < session.Capacity &&
+            if (await bookings.CountAsync(cancellationToken) +
+                await LiveHolds(gymId, now).CountAsync(h => h.ClassId == classId, cancellationToken) < session.Capacity &&
                 await FirstEligibleWaiterAsync(gymId, classId, today, cancellationToken) is null)
                 return ClassWaitlistStatus.SeatAvailable;
 
@@ -85,18 +103,22 @@ public sealed partial class ClassScheduleRepository
         return ClassWaitlistStatus.Saved;
     }
 
-    /// <summary>Finds the first eligible active entry under the caller's gym lock without consuming skipped entries.</summary>
+    /// <summary>Finds the first eligible never-offered entry under the gym lock without consuming ineligible entries.</summary>
     private Task<ClassWaitlistEntry?> FirstEligibleWaiterAsync(int gymId, Guid classId, DateOnly today,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => EligibleWaiters(gymId, classId, today).FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>Orders never-offered, covered, explicitly linked Student candidates without consuming ineligible entries.</summary>
+    private IQueryable<ClassWaitlistEntry> EligibleWaiters(int gymId, Guid classId, DateOnly today)
     {
         var memberships = EligibleMembership(gymId, AccountRole.Student);
         var bookings = ActiveBookings(gymId, classId);
         return (from entry in ActiveWaitlist(gymId, classId)
                 join student in CoveredStudents(gymId, today) on entry.StudentId equals student.Id
                 where memberships.Any(m => m.AccountId == student.AccountId) &&
-                    !bookings.Any(b => b.StudentId == entry.StudentId)
+                    !bookings.Any(b => b.StudentId == entry.StudentId) &&
+                    !context.ClassWaitlistHolds.Any(h => h.GymId == gymId && h.EntryId == entry.Id)
                 orderby entry.Sequence
-                select entry).FirstOrDefaultAsync(cancellationToken);
+                select entry);
     }
 
     /// <summary>Filters active same-gym fichas on the latest nonvoid payment's half-open coverage period.</summary>

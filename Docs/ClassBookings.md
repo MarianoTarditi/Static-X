@@ -26,7 +26,7 @@ The class must not have started. A reserve also requires an uncancelled occurren
 - `409`: full class, attempted reserve of a cancelled class, or attempted change at or after the start. A new direct reserve for a free seat returns `409` with the title `La lista de espera tiene prioridad para los cupos disponibles.` if any eligible waitlist entry is active. A valid repeat of an existing reservation still succeeds.
 - `500`: unexpected booking failure. `503`: the initial payment lookup for reserve is temporarily unavailable. Error responses do not expose provider details.
 
-Administrator writes still use the existing class revision. While a class has active bookings, its start and end instants cannot change, and its capacity cannot be reduced below the number of active seats. Cancelling the class releases every active seat and closes every active waitlist entry in the same transaction, retaining both histories.
+Administrator writes still use the existing class revision. While a class has active bookings or live offers, its start and end instants cannot change, and its capacity cannot be reduced below confirmed seats plus unexpired unresolved offers. Cancelling the class releases every active seat and closes every active waitlist entry and unresolved offer in the same transaction, retaining their histories.
 
 Seat counts, decisions based on post-lock UTC time and current coverage, and writes are serialized under the existing gym mutex in a read-committed transaction. The booking draft binds both the class and the ficha to the booking gym and enforces a single active booking per gym, class and ficha with a filtered unique index. Released rows are retained as history. The separate [personnel class detail GETs](ClassSchedule.md#read-personnel-details) exclude released bookings; reception roles can read counts, but only the selected GymAdmin can read the paged names.
 
@@ -71,7 +71,7 @@ The advisory ID can be on a later page and can be present even when the class is
 
 Assignment uses the current administrator membership and revision, class state, capacity, and first eligible entry under the gym mutex. It requires a strictly future start and an active same-gym ficha and Student membership with current Buenos Aires business-date coverage and no existing active seat. An ineligible entry stays in the queue. A stale ID, including a retry of an earlier success, returns `409` even if seats remain, rather than assigning someone else. A closed or full class also returns `409`. The queue and booking are unchanged on rejection.
 
-There is no automatic promotion, confirmation deadline or notification in the current endpoints. The schema drafts remain unapplied; completing these endpoints does not authorize deployment.
+Manual assignment selects the first eligible **unoffered** entry, using only capacity not already reserved by a live offer. Offered entries remain visible in FIFO pages while live, but cannot be selected by `nextEligibleEntryId` or taken by manual assignment. An expired offered entry never regains its old priority, even before history reconciliation. Automatic offer issuance remains disabled by default. The schema drafts remain unapplied; completing these endpoints does not authorize deployment.
 
 ## Waitlist offer storage draft (T1)
 
@@ -79,4 +79,22 @@ There is no automatic promotion, confirmation deadline or notification in the cu
 
 A hold records UTC issue and expiry times with a positive duration. Closing it retains the row and requires both a closure time (not before issue) and a reason: confirmed, declined, expired or class cancelled. Queue history also accepts offer confirmation, decline and expiry, without changing the existing reasons or FIFO sequence. Filtered unique indexes allow only one unresolved hold for an entry or for a gym/class/ficha. Deadline and exact-entry history indexes support bounded lookups.
 
-This draft does not issue, resolve or count holds as seats. The runtime deadline (the earlier of 30 minutes after issue and class start), capacity protection, and student actions belong to later work. SQL Server scripts are checked offline; isolated SQLite tests validate relational constraints, not SQL Server concurrency.
+T2 consumes this storage for the runtime below without changing or applying the draft. SQL Server scripts are checked offline; isolated SQLite tests validate relational constraints, not SQL Server concurrency.
+
+## Own waitlist offers (T2)
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/student/me/classes/{id}/waitlist/offer` | `200` with only `offerId` and UTC `expiresAt` for the caller's live offer. No coverage requirement. No live own offer returns `404`. |
+| `POST /api/student/me/classes/{id}/waitlist/offers/{offerId}/confirm` | Bodyless, CSRF-protected; requires live payment coverage. `204` converts the exact own hold into one confirmed booking and closes its linked FIFO entry atomically. |
+| `POST /api/student/me/classes/{id}/waitlist/offers/{offerId}/decline` | Bodyless, CSRF-protected; no coverage requirement. `204` closes the exact own offer and entry without creating a booking. |
+
+All actions require a live selected Student membership and its explicitly linked active same-gym ficha, and return no-store responses. There is no participant, gym or role selector. Wrong/foreign class or offer IDs and another Student's offer return `404`; confirmation's existing coverage gate can reject first with `403`. Empty UUIDs return `400`; unavailable/expired/resolved offers return `409`. Errors use safe Spanish problem titles. Coverage exemptions are action-only on own read and decline, not on confirmation or the controller.
+
+The deadline is exclusive: `now < min(issuedUtc + 30 minutes, class start)`, persisted as `expiresAt` by issuance. Confirmation uses the exact offer ID, not whichever entry the caller currently owns. Valid repeats of confirmation succeed only while its confirmed booking still exists and coverage remains current; they never recreate a released booking. Repeating a successful decline does not change history or a later entry. A decline cannot undo confirmation, nor can confirmation undo decline or expiry.
+
+Pending live offers consume availability but are never counted as enrollees or included in the roster. Agenda availability, occupancy availability, direct reservation, queue joining, manual assignment, capacity reduction and class moves all account for holds. An offer owner must confirm the exact offer rather than reserve an additional free seat through direct booking. Confirmation and all competing writes acquire the same transaction-owned gym mutex and use one injected UTC decision instant for expiry and coverage.
+
+Leaving an actively offered queue entry also declines the offer and closes both sides. Decline or expiry closes that entry permanently; a later eligible join appends a new sequence. Expired unresolved entries are excluded from positions, administrator pages and priority even before T3 reconciliation. An exact expired-offer action or own rejoin closes its expired history under the lock; GET does not mutate history. At expiry, own leave returns `404` after closing the expired entry. No rejection of a stale offer ID changes a newer entry.
+
+SQLite tests use bounded server-side hold predicates over canonical UTC text, retaining fractional ticks without unsupported DateTimeOffset LINQ comparisons. Production SQL Server uses the mapped DateTimeOffset predicate. T2 adds no worker, issuance, per-gym activation, messaging, migration edits or schema application. T3 owns bounded automatic issuance/expiry reconciliation and explicit opt-in; WhatsApp remains separately scoped.

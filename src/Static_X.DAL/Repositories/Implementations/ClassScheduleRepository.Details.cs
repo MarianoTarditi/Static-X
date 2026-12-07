@@ -12,6 +12,7 @@ public sealed partial class ClassScheduleRepository
     {
         if (role is not (AccountRole.GymAdmin or AccountRole.Trainer)) return (ClassDetailReadStatus.Forbidden, null);
         var active = ActiveBookings(gymId, classId);
+        var holds = LiveHolds(gymId, clock.GetUtcNow().ToUniversalTime()).Where(h => h.ClassId == classId);
         var query = from gym in AuthorizedDetailGyms(gymId, actorId, membershipRevision, role)
                     join target in TargetClass(gymId, classId) on gym.Id equals target.GymId into targets
                     from session in targets.DefaultIfEmpty()
@@ -20,14 +21,15 @@ public sealed partial class ClassScheduleRepository
                         ClassId = (Guid?)session.Id,
                         Capacity = (int?)session.Capacity,
                         IsCancelled = (bool?)session.IsCancelled,
-                        Count = session == null || session.IsCancelled ? 0 : active.Count()
+                        Count = session == null || session.IsCancelled ? 0 : active.Count(),
+                        Holds = session == null || session.IsCancelled ? 0 : holds.Count()
                     };
 
         var row = await query.SingleOrDefaultAsync(cancellationToken);
         if (row is null) return (ClassDetailReadStatus.Forbidden, null);
         if (row.ClassId is null) return (ClassDetailReadStatus.NotFound, null);
         return (ClassDetailReadStatus.Found, new ClassOccupancyProjection(
-            row.Capacity.GetValueOrDefault(), row.Count, row.IsCancelled.GetValueOrDefault()));
+            row.Capacity.GetValueOrDefault(), row.Count, row.IsCancelled.GetValueOrDefault(), row.Holds));
     }
 
     /// <summary>Reads a bounded name-only page through the same statement that checks administrator authority.</summary>

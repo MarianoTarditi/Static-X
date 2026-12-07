@@ -36,9 +36,10 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
     {
         var matches = MatchingOccurrences(gymId, fromUtc, toUtc).Where(s => !s.IsCancelled);
         var activeBookings = context.ClassBookings.Where(b => b.GymId == gymId && b.ReleasedAt == null);
+        var holds = LiveHolds(gymId, clock.GetUtcNow().ToUniversalTime());
         var totalCount = await matches.CountAsync(cancellationToken);
         var page = from session in PageOccurrences(matches, skip, take)
-                   let remaining = session.Capacity - activeBookings.Count(b => b.ClassId == session.Id)
+                   let remaining = session.Capacity - activeBookings.Count(b => b.ClassId == session.Id) - holds.Count(h => h.ClassId == session.Id)
                    select new StudentClassAgendaProjection(session.Id, session.Name, session.StartsAt, session.EndsAt,
                        session.Capacity, session.Room, remaining < 0 ? 0 : remaining);
         return (await page.ToListAsync(cancellationToken), totalCount);
@@ -95,7 +96,9 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
                 var moves = current.StartsAt != changes.StartsAt || current.EndsAt != changes.EndsAt;
                 if (moves || changes.Capacity < current.Capacity)
                 {
-                    var occupied = await ActiveBookings(gymId, current.Id).CountAsync(cancellationToken);
+                    var now = clock.GetUtcNow().ToUniversalTime();
+                    var occupied = await ActiveBookings(gymId, current.Id).CountAsync(cancellationToken) +
+                        await LiveHolds(gymId, now).CountAsync(h => h.ClassId == current.Id, cancellationToken);
                     if ((moves && occupied > 0) || changes.Capacity < occupied)
                         return (ClassScheduleWriteStatus.ActiveBookings, null);
                 }
@@ -112,6 +115,9 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
             await ActiveWaitlist(gymId, current.Id).ExecuteUpdateAsync(update => update
                 .SetProperty(entry => entry.ClosedAt, releasedAt)
                 .SetProperty(entry => entry.ClosureReason, ClassWaitlistClosureReason.ClassCancelled), cancellationToken);
+            await context.ClassWaitlistHolds.Where(h => h.GymId == gymId && h.ClassId == current.Id && h.ClosedAt == null)
+                .ExecuteUpdateAsync(update => update.SetProperty(h => h.ClosedAt, releasedAt)
+                    .SetProperty(h => h.ClosureReason, ClassWaitlistHoldClosureReason.ClassCancelled), cancellationToken);
         }
 
         try

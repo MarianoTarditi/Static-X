@@ -10,10 +10,13 @@ public sealed class ClassScheduleProfile : Profile
     /// <summary>Configures class response constructors from persisted values.</summary>
     public ClassScheduleProfile()
     {
+        CreateMap<ClassWaitlistOfferProjection, ClassWaitlistOfferResponse>()
+            .ForCtorParam("offerId", o => o.MapFrom(s => s.OfferId))
+            .ForCtorParam("expiresAt", o => o.MapFrom(s => s.ExpiresAt));
         CreateMap<ClassOccupancyProjection, ClassOccupancyResponse>()
             .ForCtorParam("capacity", o => o.MapFrom(s => s.Capacity))
             .ForCtorParam("activeReservationCount", o => o.MapFrom(s => s.ActiveReservationCount))
-            .ForCtorParam("availableSeats", o => o.MapFrom(s => Math.Max(0, s.Capacity - s.ActiveReservationCount)))
+            .ForCtorParam("availableSeats", o => o.MapFrom(s => Math.Max(0, s.Capacity - s.ActiveReservationCount - s.LiveOfferCount)))
             .ForCtorParam("isCancelled", o => o.MapFrom(s => s.IsCancelled));
         CreateMap<ClassEnrolleeProjection, ClassEnrolleeResponse>()
             .ForCtorParam("firstName", o => o.MapFrom(s => s.FirstName))

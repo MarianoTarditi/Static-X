@@ -23,11 +23,13 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlyTwentySixExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlyTwentySevenExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(26, maps.Count);
+        Assert.Equal(27, maps.Count);
+        Assert.Contains(maps, map => map.SourceType == typeof(ClassWaitlistOfferProjection) &&
+            map.DestinationType == typeof(ClassWaitlistOfferResponse) && map.Profile.Name == typeof(ClassScheduleProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(ClassWaitlistAdminEntryProjection) &&
             map.DestinationType == typeof(ClassWaitlistAdminEntryResponse) && map.Profile.Name == typeof(ClassScheduleProfile).FullName);
         var waitlistMap = Assert.Single(maps, map => map.DestinationType == typeof(ClassWaitlistPositionResponse));
@@ -74,6 +76,18 @@ public sealed class MappingTests
             Assert.Equal("BLL.Mappings", profile.Namespace);
             Assert.True(profile.IsSealed);
         });
+    }
+
+    [Fact]
+    public void ClassScheduleProfile_MapsOfferDeadlineAndHoldAwareAvailabilityWithoutCountingHoldsAsReservations()
+    {
+        var id = Guid.NewGuid();
+        var deadline = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero).AddTicks(1);
+        var offer = TestMapper.Instance.Map<ClassWaitlistOfferResponse>(new ClassWaitlistOfferProjection(id, deadline));
+        Assert.Equal((id, deadline), (offer.OfferId, offer.ExpiresAt));
+        var occupancy = TestMapper.Instance.Map<ClassOccupancyResponse>(new ClassOccupancyProjection(5, 2, false, 2));
+        Assert.Equal((5, 2, 1, false), (occupancy.Capacity, occupancy.ActiveReservationCount, occupancy.AvailableSeats, occupancy.IsCancelled));
+        Assert.Equal(0, TestMapper.Instance.Map<ClassOccupancyResponse>(new ClassOccupancyProjection(1, 1, false, 2)).AvailableSeats);
     }
 
     [Theory]

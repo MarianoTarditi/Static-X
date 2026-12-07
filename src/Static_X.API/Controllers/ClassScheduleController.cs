@@ -57,7 +57,7 @@ public sealed class ClassScheduleController : ControllerBase
 
     [HttpPut("{id:guid}")]
     [EndpointSummary("Reprogramar una clase")]
-    [EndpointDescription("Reemplaza los datos de una clase vigente. Con reservas vigentes, conserva el horario y un cupo suficiente. Requiere X-CSRF-TOKEN y X-Class-Revision.")]
+    [EndpointDescription("Reemplaza los datos de una clase vigente. Con reservas u ofertas vigentes, conserva el horario y un cupo suficiente. Requiere X-CSRF-TOKEN y X-Class-Revision.")]
     [ProducesResponseType<ClassScheduleResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -68,7 +68,7 @@ public sealed class ClassScheduleController : ControllerBase
 
     [HttpPost("{id:guid}/cancel")]
     [EndpointSummary("Cancelar una clase")]
-    [EndpointDescription("Cancela una clase y sus reservas vigentes sin borrar el historial. No envíe un cuerpo. Requiere X-CSRF-TOKEN y X-Class-Revision.")]
+    [EndpointDescription("Cancela una clase y sus reservas, ofertas e inscripciones vigentes sin borrar el historial. No envíe un cuerpo. Requiere X-CSRF-TOKEN y X-Class-Revision.")]
     [ProducesResponseType<ClassScheduleResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -111,7 +111,7 @@ public sealed class ClassScheduleController : ControllerBase
                 ClassScheduleWriteStatus.TrainerUnavailable => Problem(statusCode: 400, title: "El entrenador no está disponible en este gimnasio."),
                 ClassScheduleWriteStatus.Overlap => Problem(statusCode: 409, title: "El entrenador ya tiene una clase programada en ese horario."),
                 ClassScheduleWriteStatus.ActiveBookings => Problem(statusCode: 409,
-                    title: "No se puede cambiar el horario ni reducir el cupo por debajo de las reservas vigentes."),
+                    title: "No se puede cambiar el horario ni reducir el cupo por debajo de las reservas y ofertas vigentes."),
                 ClassScheduleWriteStatus.Conflict => Problem(statusCode: 409, title: "La clase cambió o ya fue cancelada."),
                 _ => throw new InvalidOperationException("The class schedule write result is invalid.")
             };

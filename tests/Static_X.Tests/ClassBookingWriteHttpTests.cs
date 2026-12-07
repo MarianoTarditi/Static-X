@@ -22,7 +22,7 @@ public sealed partial class ClassBookingWriteHttpTests
     private const string BookingMissing = "No se encontró una reserva vigente para esta clase.";
     private const string BookingClosed = "Ya no se puede cambiar la reserva de esta clase.";
     private const string Full = "La clase no tiene cupos disponibles.";
-    private const string ActiveBookings = "No se puede cambiar el horario ni reducir el cupo por debajo de las reservas vigentes.";
+    private const string ActiveBookings = "No se puede cambiar el horario ni reducir el cupo por debajo de las reservas y ofertas vigentes.";
     private static readonly DateTimeOffset StartInstant = new(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]

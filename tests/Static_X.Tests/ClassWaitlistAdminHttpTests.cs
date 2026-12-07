@@ -302,16 +302,17 @@ public sealed partial class ClassBookingWriteHttpTests
             }
         }
         finally { gate.Release.TrySetResult(); }
+        var result = await pending;
         using var currentAdmin = await app.LoginAsync(AccountRole.GymAdmin);
         if (change == "revision")
         {
-            await ExpectAsync(pending, HttpStatusCode.Forbidden);
+            await ExpectAsync(Task.FromResult(result), HttpStatusCode.Forbidden);
             await PositionAsync(waiter, QueuePath(session), 1);
             Assert.Equal(id, EntryId(await ReadAdminQueueAsync(currentAdmin, staff), 0));
         }
         else
         {
-            await ExpectAsync(pending, HttpStatusCode.Conflict, AssignmentClosed);
+            await ExpectAsync(Task.FromResult(result), HttpStatusCode.Conflict, AssignmentClosed);
             var closed = await ReadAdminQueueAsync(currentAdmin, staff);
             Assert.Empty(closed.GetProperty("items").EnumerateArray());
             Assert.Equal(JsonValueKind.Null, closed.GetProperty("nextEligibleEntryId").ValueKind);

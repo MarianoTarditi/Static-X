@@ -53,7 +53,7 @@ public sealed class DtoContractTests
         typeof(ReceptionPassRequest), typeof(ReceptionPassResponse), typeof(ReceptionPassPayload),
         typeof(ClassScheduleRequest), typeof(ClassScheduleResponse), typeof(ClassAgendaRequest), typeof(ClassAgendaResponse),
         typeof(StudentClassAgendaItemResponse), typeof(StudentClassAgendaResponse),
-        typeof(ClassBookingListRequest), typeof(ClassBookingListResponse), typeof(ClassBookingItemResponse), typeof(ClassWaitlistPositionResponse),
+        typeof(ClassBookingListRequest), typeof(ClassBookingListResponse), typeof(ClassBookingItemResponse), typeof(ClassWaitlistPositionResponse), typeof(ClassWaitlistOfferResponse),
         typeof(ClassWaitlistAdminPageRequest), typeof(ClassWaitlistAdminPageResponse), typeof(ClassWaitlistAdminEntryResponse), typeof(ClassWaitlistAssignmentRequest),
         typeof(ClassOccupancyResponse), typeof(ClassEnrolleePageRequest), typeof(ClassEnrolleePageResponse), typeof(ClassEnrolleeResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
@@ -191,7 +191,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(81, actions.Length);
+        Assert.Equal(84, actions.Length);
         var adminWaitlist = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassWaitlistController)).ToArray();
         Assert.Equal(new[] { "Assign", "Read" }, adminWaitlist.Select(action => action.ActionName).Order());
         foreach (var action in adminWaitlist)
@@ -211,7 +211,7 @@ public sealed class DtoContractTests
         }
         var staffAgenda = Assert.Single(classes, action => action.ActionName == nameof(ClassScheduleController.Read));
         var studentClasses = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentClassScheduleController)).ToArray();
-        Assert.Equal(new[] { "JoinWaitlist", "LeaveWaitlist", "Read", "ReadBookings", "ReadWaitlistPosition", "Release", "Reserve" }, studentClasses.Select(action => action.ActionName).Order());
+        Assert.Equal(new[] { "ConfirmWaitlistOffer", "DeclineWaitlistOffer", "JoinWaitlist", "LeaveWaitlist", "Read", "ReadBookings", "ReadWaitlistOffer", "ReadWaitlistPosition", "Release", "Reserve" }, studentClasses.Select(action => action.ActionName).Order());
         var studentAgenda = Assert.Single(studentClasses, action => action.ActionName == nameof(StudentClassScheduleController.Read));
         var bookingList = Assert.Single(studentClasses, action => action.ActionName == nameof(StudentClassScheduleController.ReadBookings));
         Assert.False(studentAgenda.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
@@ -243,6 +243,20 @@ public sealed class DtoContractTests
             Assert.Equal(BindingSource.Path, action.Parameters[0].BindingInfo?.BindingSource);
         }
         Assert.Equal("api/classes", staffAgenda.AttributeRouteInfo?.Template);
+        foreach (var name in new[] { "ReadWaitlistOffer", "ConfirmWaitlistOffer", "DeclineWaitlistOffer" })
+        {
+            var action = Assert.Single(studentClasses, action => action.ActionName == name);
+            var read = name == "ReadWaitlistOffer";
+            Assert.Equal(name != "ConfirmWaitlistOffer", action.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.Equal(read ? "GET" : "POST", Assert.Single(action.ActionConstraints!
+                .OfType<Microsoft.AspNetCore.Mvc.ActionConstraints.HttpMethodActionConstraint>().Single().HttpMethods));
+            Assert.Equal(read ? "api/student/me/classes/{id:guid}/waitlist/offer" :
+                $"api/student/me/classes/{{id:guid}}/waitlist/offers/{{offerId:guid}}/{(name == "ConfirmWaitlistOffer" ? "confirm" : "decline")}", action.AttributeRouteInfo?.Template);
+            Assert.Equal(read ? new[] { typeof(Guid), typeof(CancellationToken) } : new[] { typeof(Guid), typeof(Guid), typeof(CancellationToken) },
+                action.Parameters.Select(parameter => parameter.ParameterType));
+            Assert.All(action.Parameters.Where(p => p.ParameterType == typeof(Guid)), p => Assert.Equal(BindingSource.Path, p.BindingInfo?.BindingSource));
+            Assert.DoesNotContain(action.Parameters, p => p.BindingInfo?.BindingSource == BindingSource.Body);
+        }
         Assert.Equal("api/student/me/classes", studentAgenda.AttributeRouteInfo?.Template);
         foreach (var agenda in new[] { staffAgenda, studentAgenda })
         {
@@ -402,6 +416,7 @@ public sealed class DtoContractTests
             ["ClassBookingListResponse"] = ["hasMore", "items", "page", "pageSize"],
             ["ClassBookingItemResponse"] = ["classId", "endsAt", "name", "room", "startsAt"],
             ["ClassWaitlistPositionResponse"] = ["position"],
+            ["ClassWaitlistOfferResponse"] = ["expiresAt", "offerId"],
             ["ClassWaitlistAdminEntryResponse"] = ["entryId", "firstName", "lastName"],
             ["ClassWaitlistAdminPageResponse"] = ["hasMore", "items", "nextEligibleEntryId", "page", "pageSize"],
             ["ClassWaitlistAssignmentRequest"] = ["expectedEntryId"],

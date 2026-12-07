@@ -46,13 +46,14 @@ public sealed partial class ClassScheduleRepository
 
         var active = ActiveBookings(gymId, classId);
         var own = await active.SingleOrDefaultAsync(b => b.StudentId == student.Id, cancellationToken);
-        var occupied = !release && own is null ? await active.CountAsync(cancellationToken) : 0;
         var coverage = release ? null : await context.Payments
             .Where(p => p.GymId == gymId && p.StudentId == student.Id && p.VoidedAt == null)
             .OrderByDescending(p => p.Sequence).Select(p => new { p.CoverageStart, p.CoverageEndExclusive })
             .FirstOrDefaultAsync(cancellationToken);
 
         var now = clock.GetUtcNow().ToUniversalTime();
+        var occupied = !release && own is null ? await active.CountAsync(cancellationToken) +
+            await LiveHolds(gymId, now).CountAsync(h => h.ClassId == classId, cancellationToken) : 0;
         var status = decide(session, own is not null, occupied, coverage?.CoverageStart, coverage?.CoverageEndExclusive, now);
         if (status != ClassBookingWriteStatus.Saved) return status;
 
@@ -63,7 +64,8 @@ public sealed partial class ClassScheduleRepository
         }
         else if (!release && own is null)
         {
-            if (await FirstEligibleWaiterAsync(gymId, classId, businessDate(now), cancellationToken) is not null)
+            if (await LiveHolds(gymId, now).AnyAsync(h => h.ClassId == classId && h.StudentId == student.Id, cancellationToken) ||
+                await FirstEligibleWaiterAsync(gymId, classId, businessDate(now), cancellationToken) is not null)
                 return ClassBookingWriteStatus.WaitlistPriority;
 
             StageBooking(gymId, classId, student.Id, now);
