@@ -22,6 +22,9 @@ using Microsoft.OpenApi;
 using Static_X.API.Controllers;
 
 var builder = WebApplication.CreateBuilder(args);
+// Hosting request-start/finish diagnostics include full URLs, including the webhook subscription token.
+// Filtering happens before request middleware; retain warnings/errors without logging raw query strings.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
 // Add services to the container.
 
@@ -129,6 +132,8 @@ builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
 builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 builder.Services.AddScoped<IWaitlistWhatsAppRepository, WaitlistWhatsAppRepository>();
 builder.Services.AddScoped<IWaitlistWhatsAppService, WaitlistWhatsAppService>();
+builder.Services.AddScoped<IWaitlistWhatsAppVerifier, WaitlistWhatsAppVerifier>();
+builder.Services.AddSingleton<MetaWhatsAppWebhook>();
 builder.Services.AddSingleton(new Entity.ClassWaitlistReconciliationSettings(
     builder.Configuration.GetSection("ClassWaitlist:GymIds").GetChildren().Select(section =>
         int.TryParse(section.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0

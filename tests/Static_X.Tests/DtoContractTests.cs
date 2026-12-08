@@ -192,7 +192,17 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(87, actions.Length);
+        Assert.Equal(89, actions.Length);
+        var webhook = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(MetaWhatsAppWebhookController)).ToArray();
+        Assert.Equal(new[] { "Get", "Post" }, webhook.Select(action => action.ActionName).Order());
+        Assert.All(webhook, action =>
+        {
+            Assert.Equal("api/webhooks/meta/whatsapp", action.AttributeRouteInfo?.Template);
+            Assert.DoesNotContain(action.Parameters, p => p.BindingInfo?.BindingSource == BindingSource.Body);
+            Assert.True(action.ControllerTypeInfo.IsDefined(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute)));
+            Assert.False(action.ControllerTypeInfo.IsDefined(typeof(Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute)));
+            Assert.Equal(action.ActionName == "Post", action.MethodInfo.IsDefined(typeof(Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute)));
+        });
         var consent = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentWaitlistWhatsAppController)).ToArray();
         Assert.Equal(new[] { "Read", "Revoke", "Start" }, consent.Select(action => action.ActionName).Order());
         Assert.All(consent, action =>

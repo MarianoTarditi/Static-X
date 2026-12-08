@@ -134,3 +134,31 @@ Claim, pre-transport recheck and completion each use a separate transaction unde
 No write transaction or gym mutex is held during simulation. Consequently, there is an unavoidable **check-to-send gap**: a cooperative writer may close the offer or disable the gym after the final check. Completion can suppress state recording, but cannot undo an external side effect. A stalled/ignoring-cancellation transport could also outlive its lease; a crash after a provider accepts a request but before completion may lead to another attempt. Database uniqueness and fenced completion do **not** provide provider exactly-once delivery. Real integration needs separately approved recipient authorization, provider idempotency/reconciliation, timeout/cancellation guarantees and delivery semantics; do not attach a real adapter to this simulation seam.
 
 SQLite tests check persisted rollback, uniqueness/tenant FK, overlapping processing, bounded retry/restart, stale-worker fences and strict suppression. Offline SQL Server translation/schema checks are not live SQL Server contention, execution-plan or deployment proof. No external service, contact data, backfill, live activation or schema application is included.
+
+## Meta inbound consent verification (T6/S8, disabled by default)
+
+This inbound-only adapter reuses `IWaitlistWhatsAppVerifier` and the existing atomic one-use consent storage. It does not confirm a class offer, infer authorization from a ficha's phone, or grant consent to another gym. The Student first explicitly authorizes a number for the selected gym and obtains a ten-minute challenge through the existing own-consent actions. Only an authenticated incoming text containing that exact 64-character uppercase hexadecimal challenge can verify it. Meta's digits-only `messages[].from` becomes the canonical `+` sender; contacts, profile fields, query parameters and payload gym identifiers never establish authority.
+
+No shipped configuration enables ingress. External `MetaWhatsApp` configuration is snapshotted for the host lifetime; changes require a restart:
+
+| Key | Requirement |
+| --- | --- |
+| `Enabled` | Explicit `true`; absent/false leaves ingress disabled. |
+| `AppSecret` | Nonblank external Meta application secret, at most 1,024 characters; never commit or log it. |
+| `VerifyToken` | Separate nonblank external subscription token, at most 1,024 characters. |
+| `Recipients` | 1–256 entries, each with digits-only `WabaId` and `PhoneNumberId` (1–32 characters), and a positive integer `GymId`. Duplicate recipient pairs or any invalid entry disable the entire adapter. |
+
+The exact configured `(entry[].id, value.metadata.phone_number_id)` pair determines the trusted gym. An authentic event for an unknown pair is acknowledged without a consent lookup. Configuration alone never enables notices or transport. The existing transport and notice processor remain unregistered; no provider client, send, hosted dispatch, registration or migration is introduced.
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /api/webhooks/meta/whatsapp` | Require single `hub.mode=subscribe`, exact `hub.verify_token`, and a single digits-only `hub.challenge` of 1–256 characters. Compare token digests in fixed time; return only the unchanged challenge as plain text (`200`), otherwise `403`. |
+| `POST /api/webhooks/meta/whatsapp` | Require one `X-Hub-Signature-256: sha256=<64 hex digits>`. Verify HMAC-SHA256 over bounded **exact raw bytes before JSON parsing**, comparing digests in fixed time. Missing/invalid signatures return `401`. |
+
+Both actions return `Cache-Control: no-store`; disabled or invalid configuration returns a safe Spanish `503` without querying consent storage. Only the POST action bypasses global CSRF validation, using the provider signature instead of cookie authority. Sibling authentication and CSRF checks are unchanged.
+
+POST reads at most 65,537 bytes to enforce a 65,536-byte limit even without Content-Length (`413` on excess), with a ten-second cancellation budget for reading and verification. JSON depth is limited to 16, with at most 256 combined entries, changes and messages. Duplicate JSON properties, malformed JSON and invalid required envelope shapes return `400`. The full envelope is parsed and validated before any verification call, preventing malformed later items from consuming earlier challenges. Status notifications, other event types, nonchallenge texts and unknown configured recipients are acknowledged without opening a persistence scope. Ordinary authentic acknowledgments contain no body or verification result, including replay, sender mismatch and exact-deadline expiry.
+
+Each challenge consumption retains the existing repository transaction, gym mutex and strict expiry checks. A verifier/infrastructure failure or internal timeout returns a retryable `503`, not a false acknowledgment. A batch is not one cross-gym transaction: earlier successful consumptions can remain committed if a later verifier call fails; retry safely revisits them through the existing one-use check. Host/client cancellation propagates. No inbound payload, sender, challenge, signature, token, query or exception detail is included in adapter logs; failures use a fixed diagnostic message. The API filters `Microsoft.AspNetCore.Hosting.Diagnostics` below Warning because its request-start/finish events expose the full query **before** endpoint middleware can redact it; this also removes those routine URL logs for sibling endpoints, without changing their authentication. Before any separately authorized deployment, configure custom logging providers/proxy/access logging to exclude webhook query strings and request/response bodies, since the GET query carries the subscription token and POST carries personal data. Do not override this filter or enable verbose provider/body capture.
+
+Local synthetic HTTP fixtures exercise the production MVC pipeline and existing relational SQLite consent storage. They do not contact Meta, register a webhook, send messages, apply migrations, or establish live-provider/deployment readiness. Existing consent/revocation and notice-authorization tests remain applicable; revocation cannot undo an already-started future external invocation.

@@ -525,7 +525,7 @@ public class ArchitectureTests
         Assert.Empty(factory.Services.GetRequiredService<ClassWaitlistReconciliationSettings>().GymIds);
         Assert.Null(first.ServiceProvider.GetService<IClassWaitlistNoticeProcessor>());
         Assert.Null(first.ServiceProvider.GetService<IClassWaitlistNoticeTransport>());
-        Assert.Null(first.ServiceProvider.GetService<IWaitlistWhatsAppVerifier>());
+        Assert.IsType<WaitlistWhatsAppVerifier>(first.ServiceProvider.GetRequiredService<IWaitlistWhatsAppVerifier>());
         foreach (var (contract, implementation) in Services)
         {
             var service = first.ServiceProvider.GetRequiredService(contract);
