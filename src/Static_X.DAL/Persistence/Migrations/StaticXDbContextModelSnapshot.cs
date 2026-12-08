@@ -150,6 +150,13 @@ namespace DAL.Migrations
                     b.HasKey("GymId", "OfferId");
 
                     b.Property<string>("ProviderMessageId").HasMaxLength(512).HasColumnType("nvarchar(512)");
+                    b.Property<string>("DispatchWabaId").HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.Property<string>("DispatchPhoneNumberId").HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.Property<string>("StatusMessageId").HasMaxLength(512).HasColumnType("nvarchar(512)");
+                    b.Property<int>("DeliveryEvidence").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(0);
+                    b.Property<bool>("StatusConflict").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(false);
+                    b.HasIndex("LeaseId").IsUnique().HasFilter("[DispatchWabaId] IS NOT NULL");
+                    b.HasIndex("DispatchWabaId", "DispatchPhoneNumberId", "StatusMessageId").IsUnique().HasFilter("[StatusMessageId] IS NOT NULL");
 
                     b.HasIndex("GymId", "State", "NextAttemptAt", "OfferId");
 
@@ -162,6 +169,7 @@ namespace DAL.Migrations
                             t.HasCheckConstraint("CK_ClassWaitlistNotices_Dispatch", "([State] IN (0, 1, 2, 3, 4) AND [DispatchStartedAt] IS NULL AND [ProviderMessageId] IS NULL) OR ([State] IN (5, 6, 7, 8) AND [Attempts] = 1 AND [LeaseId] IS NOT NULL AND [LeaseExpiresAt] IS NULL AND [DispatchStartedAt] IS NOT NULL AND [DispatchStartedAt] >= [CreatedAt] AND (([State] = 5 AND [CompletedAt] IS NULL) OR ([State] IN (6, 7, 8) AND [CompletedAt] IS NOT NULL AND [CompletedAt] >= [DispatchStartedAt])) AND (([State] = 6 AND [ProviderMessageId] IS NOT NULL AND [ProviderMessageId] <> '') OR ([State] IN (5, 7, 8) AND [ProviderMessageId] IS NULL)))");
 
                             t.HasCheckConstraint("CK_ClassWaitlistNotices_Time", "[NextAttemptAt] >= [CreatedAt]");
+                            t.HasCheckConstraint("CK_ClassWaitlistNotices_Status", "([DispatchWabaId] IS NULL AND [DispatchPhoneNumberId] IS NULL AND [StatusMessageId] IS NULL AND [DeliveryEvidence] = 0 AND [StatusConflict] = 0) OR ([DispatchWabaId] IS NOT NULL AND [DispatchWabaId] <> '' AND [DispatchPhoneNumberId] IS NOT NULL AND [DispatchPhoneNumberId] <> '' AND [DispatchStartedAt] IS NOT NULL AND [LeaseId] IS NOT NULL AND [DeliveryEvidence] BETWEEN 0 AND 15 AND (([StatusMessageId] IS NULL AND [DeliveryEvidence] = 0) OR ([StatusMessageId] IS NOT NULL AND [StatusMessageId] <> '' AND [DeliveryEvidence] > 0)))");
                         });
                 });
 

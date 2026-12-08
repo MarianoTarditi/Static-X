@@ -18,6 +18,8 @@ Backend-only continuation of the manual waitlist on `feat/backend-operations` ab
 
 - S10 — “El próximo paso es integrar el procesamiento de la cola con pruebas simuladas: volver a comprobar el consentimiento y la vigencia de la oferta antes de cada intento, y gestionar los resultados inciertos sin reenviar a ciegas. La activación real queda aparte.” Keep runtime unwired and use synthetic recipients and provider responses only.
 
+- S11 — User approved with “continuemos con eso”: “La primera entrega sería **solo local, con eventos simulados**: comprobar que los eventos duplicados o fuera de orden no hagan retroceder el estado, y que un evento de otro gimnasio no pueda modificar el aviso. **Si no llega evidencia válida, el aviso sigue incierto:** la referencia permite identificar el intento, no autoriza reenviarlo.” Use the opaque Meta callback field without personal data; no live Meta, migration application, or activation.
+
 ## Tasks
 
 - T1 — S1–S4 — durable offer storage and waitlist history reasons implemented in `f7adba1`.
@@ -29,7 +31,8 @@ Backend-only continuation of the manual waitlist on `feat/backend-operations` ab
 
 - T6 — S8 — Meta inbound adapter and isolated HTTP tests; committed in `5b8147f`; native review `review-621c816b46d3634b` approved and acknowledged.
 - T7 — S9 — isolated Meta outbound adapter with simulated responses; committed as `354caa2`; native review `review-ae9b6a95e0bf9ddd` approved and acknowledged.
-- T8 — S10 — guarded queue dispatch and durable ambiguity handling; functional and independent checks passed. Included in the local commit titled `feat(classes): fence waitlist notice dispatch`; native review pending.
+- T8 — S10 — guarded queue dispatch and durable ambiguity handling; committed as `9838612`; native review `review-e26110e5ee77822f` approved and acknowledged. Five focused disposable LocalDB cases passed.
+- T9 — S11 — correlate authenticated delivery evidence to the exact attempt and preserve no-resend semantics; functional and independent checks passed. Included in the local commit titled `feat(classes): reconcile WhatsApp delivery status`; native review pending.
 
 ## Log
 
@@ -73,3 +76,5 @@ L18 — User: “sigamos con esto” (S8). Risk: item 2 (external webhook proves
 L20 — User: “vamos con el proximo paso” (S9). Risk: item 2 (outbound bearer credentials and recipient data). Clean build, 45 focused tests (repeated), 157 preservation tests, and 1,592 full-suite tests passed without failures or skips. Independent defensive inspection found no confirmed blocker; fake HTTP does not prove native redirect execution or provider delivery. No production registration, queue wiring, retries, external HTTP, migration, or commit. Native preflight requires explicit untracked-file selection; unrelated worktree changes remain outside T7 scope.
 
 L21 — User: “se interrumpio la tarea continua”. Recovered T8 without rewriting source. Risk: item 4 (durable pre-attempt fencing prevents automatic resend after uncertain execution). The implementation build reported zero warnings/errors and the full suite passed 1,657 tests, with zero failures/skips. An independent clean build and focused run passed all 65 dispatch and offline migration cases, with no confirmed blocker in the simulation scope. `20261208000000_AddClassWaitlistDispatch` was checked offline and not applied. The new processor remains unregistered; no external requests, migration application, staging, or commit. A crash can leave an unresolved attempt that requires separate reconciliation; live SQL Server and provider verification are pending. Native review is pending candidate isolation from unrelated worktree edits.
+
+L22 — User: “continuemos con eso”. Risk: item 2 (authenticated provider evidence must identify the exact gym, sender and attempt). T9 keeps authenticated delivery evidence separate from HTTP observations, rejects mismatched references and preserves conflicting evidence without requeueing. The first full run failed two contract inventory tests; both were updated to preserve exhaustive DTO and persisted-schema checks. Final build: zero warnings/errors. Full suite: 1,709 passed, zero failed/skipped. Independent run: 59 passed, zero failed/skipped (52 T9 and seven existing cases). The additive `20261208010000_AddClassWaitlistDispatchStatus` draft was checked offline and not applied. No provider calls, runtime registration for reconciliation, live activation, staging or commit. Native preflight requires explicit untracked selection; assessment with that selection still includes seven unrelated tracked task documents. Native review remains pending a T9-only candidate. Live provider behavior and simultaneous SQL Server callback/completion remain unverified.

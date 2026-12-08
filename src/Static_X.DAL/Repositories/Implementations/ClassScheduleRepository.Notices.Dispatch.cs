@@ -32,7 +32,7 @@ public sealed partial class ClassScheduleRepository
 
     /// <summary>Claims and durably marks a possible invocation only after fresh exact consent, offer and recipient checks.</summary>
     public async Task<Guid?> BeginWaitlistDispatchAsync(ClassWaitlistDispatchBinding binding, bool recipientMatches,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, ClassWaitlistDispatchIdentity? sendingIdentity = null)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, binding.GymId, cancellationToken) != 1) return null;
@@ -56,6 +56,8 @@ public sealed partial class ClassScheduleRepository
             notice.LeaseId = Guid.NewGuid();
             notice.LeaseExpiresAt = null;
             notice.DispatchStartedAt = now;
+            notice.DispatchWabaId = sendingIdentity?.WabaId;
+            notice.DispatchPhoneNumberId = sendingIdentity?.PhoneNumberId;
         }
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -79,6 +81,11 @@ public sealed partial class ClassScheduleRepository
             _ => ClassWaitlistNoticeState.DispatchAmbiguous
         };
         notice.ProviderMessageId = observation.MessageId;
+        // Callback and HTTP evidence have separate owners; neither can overwrite the other's identifier or facts.
+        if (notice.StatusMessageId is not null &&
+            (observation.Outcome == ClassWaitlistDispatchOutcome.Rejected ||
+             observation.MessageId is not null && !string.Equals(observation.MessageId, notice.StatusMessageId, StringComparison.Ordinal)))
+            notice.StatusConflict = true;
         notice.CompletedAt = clock.GetUtcNow().ToUniversalTime();
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

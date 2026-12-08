@@ -6,7 +6,10 @@ public interface IClassScheduleRepository
 {
     Task<ClassWaitlistDispatchBinding?> ReadWaitlistDispatchAsync(int gymId, CancellationToken cancellationToken);
 
-    Task<Guid?> BeginWaitlistDispatchAsync(ClassWaitlistDispatchBinding binding, bool recipientMatches, CancellationToken cancellationToken);
+    Task<Guid?> BeginWaitlistDispatchAsync(ClassWaitlistDispatchBinding binding, bool recipientMatches, CancellationToken cancellationToken,
+        ClassWaitlistDispatchIdentity? sendingIdentity = null);
+    Task<bool> RecordWaitlistDispatchStatusAsync(int gymId, Guid attemptId, ClassWaitlistDispatchIdentity sendingIdentity,
+        string messageId, ClassWaitlistDispatchEvidence evidence, CancellationToken cancellationToken);
 
     Task<bool> CompleteWaitlistDispatchAsync(int gymId, Guid offerId, Guid attemptId,
         ClassWaitlistDispatchResult observation, CancellationToken cancellationToken);

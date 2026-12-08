@@ -16,4 +16,9 @@ public sealed class ClassWaitlistNotice
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset? DispatchStartedAt { get; set; }
     public string? ProviderMessageId { get; set; }
+    public string? DispatchWabaId { get; set; }
+    public string? DispatchPhoneNumberId { get; set; }
+    public string? StatusMessageId { get; set; }
+    public ClassWaitlistDispatchEvidence DeliveryEvidence { get; set; }
+    public bool StatusConflict { get; set; }
 }

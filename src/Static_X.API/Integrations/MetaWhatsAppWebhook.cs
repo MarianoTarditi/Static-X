@@ -56,17 +56,28 @@ public sealed class MetaWhatsAppWebhook
     public async Task<bool> ProcessAsync(byte[] body, CancellationToken cancellationToken)
     {
         List<(int Gym, string Sender, string Challenge)> candidates;
-        try { candidates = Parse(body); }
+        var statuses = new List<(int Gym, ClassWaitlistDispatchStatusRequest Proof)>();
+        if (body.Length > MaximumBodyBytes) return false;
+        try { candidates = Parse(body, statuses); }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException) { return false; }
-        if (candidates.Count == 0) return true;
+        if (candidates.Count == 0 && statuses.Count == 0) return true;
         await using var scope = scopes.CreateAsyncScope();
-        var verifier = scope.ServiceProvider.GetRequiredService<IWaitlistWhatsAppVerifier>();
-        foreach (var candidate in candidates)
-            _ = await verifier.VerifyAsync(candidate.Gym, new WaitlistWhatsAppInboundProof(candidate.Sender, candidate.Challenge), cancellationToken);
+        if (candidates.Count != 0)
+        {
+            var verifier = scope.ServiceProvider.GetRequiredService<IWaitlistWhatsAppVerifier>();
+            foreach (var candidate in candidates)
+                _ = await verifier.VerifyAsync(candidate.Gym, new WaitlistWhatsAppInboundProof(candidate.Sender, candidate.Challenge), cancellationToken);
+        }
+        // No production status service registration: only explicit synthetic composition may consume this evidence.
+        var statusService = scope.ServiceProvider.GetService<IClassWaitlistDispatchStatusService>();
+        if (statusService is not null)
+            foreach (var status in statuses)
+                _ = await statusService.RecordAsync(status.Gym, status.Proof, cancellationToken);
         return true;
     }
 
-    private List<(int Gym, string Sender, string Challenge)> Parse(byte[] body)
+    private List<(int Gym, string Sender, string Challenge)> Parse(byte[] body,
+        List<(int Gym, ClassWaitlistDispatchStatusRequest Proof)> statuses)
     {
         using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 16 });
         RejectDuplicateProperties(document.RootElement);
@@ -92,7 +103,27 @@ public sealed class MetaWhatsAppWebhook
                 RequireObject(metadata);
                 var phone = Text(metadata, "phone_number_id");
                 if (!ProviderId(phone)) throw new JsonException();
-                if (!value.TryGetProperty("messages", out var messages)) continue; // Delivery/status notifications are irrelevant.
+                if (value.TryGetProperty("statuses", out var notifications))
+                {
+                    if (notifications.ValueKind != JsonValueKind.Array) throw new JsonException();
+                    foreach (var notification in notifications.EnumerateArray())
+                    {
+                        Spend(ref budget);
+                        RequireObject(notification);
+                        // Uncorrelated and unsupported status events are acknowledged but provide no delivery proof.
+                        if (!notification.TryGetProperty("biz_opaque_callback_data", out var reference)) continue;
+                        var opaque = reference.GetString();
+                        if (opaque is not { Length: 32 } || !Guid.TryParseExact(opaque, "N", out var attempt) ||
+                            attempt == Guid.Empty || opaque != attempt.ToString("N")) continue;
+                        var id = Text(notification, "id");
+                        var status = Text(notification, "status");
+                        if (id is not { Length: > 0 and <= 512 } || id.Any(c => c < '!' || c > '~') ||
+                            status is not ("sent" or "delivered" or "read" or "failed")) continue;
+                        if (recipients.TryGetValue((waba!, phone!), out var statusGym))
+                            statuses.Add((statusGym, new ClassWaitlistDispatchStatusRequest(attempt, waba!, phone!, id, status)));
+                    }
+                }
+                if (!value.TryGetProperty("messages", out var messages)) continue;
                 if (messages.ValueKind != JsonValueKind.Array) throw new JsonException();
                 foreach (var message in messages.EnumerateArray())
                 {

@@ -55,6 +55,7 @@ public sealed class DtoContractTests
         typeof(StudentClassAgendaItemResponse), typeof(StudentClassAgendaResponse),
         typeof(ClassBookingListRequest), typeof(ClassBookingListResponse), typeof(ClassBookingItemResponse), typeof(ClassWaitlistPositionResponse), typeof(ClassWaitlistOfferResponse),
         typeof(WaitlistWhatsAppStartRequest), typeof(WaitlistWhatsAppStatusResponse), typeof(WaitlistWhatsAppChallengeResponse), typeof(WaitlistWhatsAppInboundProof),
+        typeof(ClassWaitlistDispatchSendingIdentity), typeof(ClassWaitlistDispatchStatusRequest),
         typeof(ClassWaitlistAdminPageRequest), typeof(ClassWaitlistAdminPageResponse), typeof(ClassWaitlistAdminEntryResponse), typeof(ClassWaitlistAssignmentRequest),
         typeof(ClassOccupancyResponse), typeof(ClassEnrolleePageRequest), typeof(ClassEnrolleePageResponse), typeof(ClassEnrolleeResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),

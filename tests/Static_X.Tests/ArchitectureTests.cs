@@ -243,7 +243,16 @@ public class ArchitectureTests
         Assert.Equal(5, dispatchChanges.Count);
         Assert.Equal(new[] { "DispatchStartedAt", "ProviderMessageId" }, dispatchChanges
             .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>().Select(c => c.Name).Order());
-        Assert.Empty(differ.GetDifferences(dispatchDraft.GetRelationalModel(),
+        var status = assembly.CreateMigration(assembly.Migrations["20261208010000_AddClassWaitlistDispatchStatus"], context.Database.ProviderName!);
+        var statusDraft = context.GetService<IModelRuntimeInitializer>().Initialize(status.TargetModel, designTime: true);
+        var statusChanges = differ.GetDifferences(dispatchDraft.GetRelationalModel(), statusDraft.GetRelationalModel());
+        Assert.Equal(8, statusChanges.Count);
+        Assert.Equal(new[] { "DeliveryEvidence", "DispatchPhoneNumberId", "DispatchWabaId", "StatusConflict", "StatusMessageId" }, statusChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>().Select(c => c.Name).Order());
+        Assert.Equal(2, statusChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
+        Assert.Equal("CK_ClassWaitlistNotices_Status", Assert.Single(statusChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>()).Name);
+        Assert.Empty(differ.GetDifferences(statusDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -271,6 +280,7 @@ public class ArchitectureTests
         .. Services,
         (typeof(IClassWaitlistNoticeProcessor), typeof(ClassWaitlistNoticeProcessor)),
         (typeof(IClassWaitlistDispatchProcessor), typeof(ClassWaitlistDispatchProcessor)),
+        (typeof(IClassWaitlistDispatchStatusService), typeof(ClassWaitlistDispatchStatusService)),
         (typeof(IWaitlistWhatsAppVerifier), typeof(WaitlistWhatsAppVerifier))
     ];
 
@@ -314,9 +324,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(24, contracts.Length);
+        Assert.Equal(26, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -338,6 +348,8 @@ public class ArchitectureTests
     [Fact]
     public void BusinessServiceContracts_GroupFieldsInDtos_AndKeepTrustedContextSeparate()
     {
+        AssertSignature<IClassWaitlistDispatchStatusService>("RecordAsync", typeof(Task<bool>), typeof(int),
+            typeof(BLL.DTOs.Classes.ClassWaitlistDispatchStatusRequest), typeof(CancellationToken));
         AssertSignature<IDashboardService>("GetAsync", typeof(Task<DashboardResponse>), typeof(int), typeof(AccountRole), typeof(CancellationToken));
         AssertSignature<IReceptionService>("RecordAsync", typeof(Task<BLL.DTOs.Reception.ReceptionReceiptResponse>), typeof(int),
             typeof(AccountRole), typeof(string), typeof(Guid), typeof(int), typeof(CancellationToken));
@@ -758,7 +770,7 @@ public class ArchitectureTests
             "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr",
             "20261203000000_AddClassSchedule", "20261204000000_AddClassBookings", "20261205000000_AddClassWaitlist",
             "20261206000000_AddClassWaitlistHolds", "20261207121804_AddClassWaitlistNotices", "20261207135119_AddWaitlistWhatsAppConsent",
-            "20261208000000_AddClassWaitlistDispatch"
+            "20261208000000_AddClassWaitlistDispatch", "20261208010000_AddClassWaitlistDispatchStatus"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

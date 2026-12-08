@@ -34,7 +34,10 @@ public sealed class ClassWaitlistDispatchProcessor : IClassWaitlistDispatchProce
             var recipient = await resolver.ResolveAsync(binding.GymId, binding.OfferId, binding.SenderDigest, cancellationToken);
             var matches = WaitlistWhatsAppService.IsCanonicalPhone(recipient ?? string.Empty) &&
                 WaitlistWhatsAppService.Digest("sender:" + recipient) == binding.SenderDigest;
-            var attemptId = await repository.BeginWaitlistDispatchAsync(binding, matches, cancellationToken);
+            var correlated = transport as IClassWaitlistDispatchCorrelatedTransport;
+            var identity = correlated?.SendingIdentity;
+            var attemptId = await repository.BeginWaitlistDispatchAsync(binding, matches, cancellationToken,
+                identity is null ? null : new ClassWaitlistDispatchIdentity(identity.WabaId, identity.PhoneNumberId));
             processed++;
             if (attemptId is null) continue;
 
@@ -43,7 +46,8 @@ public sealed class ClassWaitlistDispatchProcessor : IClassWaitlistDispatchProce
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
-                var result = await transport.DispatchAsync(recipient!, timeout.Token).WaitAsync(timeout.Token);
+                var result = await (correlated is null ? transport.DispatchAsync(recipient!, timeout.Token) :
+                    correlated.DispatchAsync(recipient!, attemptId.Value, timeout.Token)).WaitAsync(timeout.Token);
                 observation = new ClassWaitlistDispatchResult(result.Outcome, result.MessageId);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -14,6 +14,7 @@ public sealed class MetaWhatsAppOutboundClient : IDisposable
     private readonly string templateName;
     private readonly string languageCode;
     private readonly TimeSpan timeout;
+    public string SenderId { get; }
 
     /// <summary>Owns a dedicated transport; callers must not reuse or mutate it after ownership transfer.</summary>
     /// <remarks>Use a fresh HttpClientHandler. Subclasses are only for nonforwarding local fakes, never custom network transports.</remarks>
@@ -39,12 +40,25 @@ public sealed class MetaWhatsAppOutboundClient : IDisposable
         this.endpoint = new Uri($"https://graph.facebook.com/{version}/{senderId}/messages");
         this.templateName = templateName;
         this.languageCode = languageCode;
+        SenderId = senderId;
     }
 
     /// <summary>Attempts one static approved Spanish template request; credentials and recipient exist only in this invocation.</summary>
     /// <remarks>Caller cancellation propagates and does not prove rejection after sending. No outcome proves delivery or permits blind retry.</remarks>
-    public async Task<MetaWhatsAppOutboundResult> SendAsync(string accessToken, string recipient,
-        CancellationToken cancellationToken = default)
+    public Task<MetaWhatsAppOutboundResult> SendAsync(string accessToken, string recipient,
+        CancellationToken cancellationToken = default) => SendCoreAsync(accessToken, recipient, null, cancellationToken);
+
+    /// <summary>Sends only the opaque precommitted attempt reference as provider callback data, never personal identifiers.</summary>
+    public Task<MetaWhatsAppOutboundResult> SendCorrelatedAsync(string accessToken, string recipient, Guid attemptId,
+        CancellationToken cancellationToken)
+    {
+        if (attemptId == Guid.Empty) throw new ArgumentException("A durable attempt reference is required.", nameof(attemptId));
+        return SendCoreAsync(accessToken, recipient, attemptId, cancellationToken);
+    }
+
+    /// <summary>Preserves the bounded isolated request behavior for both legacy and explicitly correlated invocations.</summary>
+    private async Task<MetaWhatsAppOutboundResult> SendCoreAsync(string accessToken, string recipient, Guid? attemptId,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(accessToken) || accessToken.Length > 4096 || accessToken.Any(c => c < '!' || c > '~'))
             throw new ArgumentException("A valid external bearer credential is required.", nameof(accessToken));
@@ -55,13 +69,15 @@ public sealed class MetaWhatsAppOutboundClient : IDisposable
         budget.CancelAfter(timeout);
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        request.Content = new StringContent(JsonSerializer.Serialize(new
+        var payload = new Dictionary<string, object>
         {
-            messaging_product = "whatsapp",
-            to = recipient[1..],
-            type = "template",
-            template = new { name = templateName, language = new { code = languageCode } }
-        }), Encoding.UTF8, "application/json");
+            ["messaging_product"] = "whatsapp",
+            ["to"] = recipient[1..],
+            ["type"] = "template",
+            ["template"] = new { name = templateName, language = new { code = languageCode } }
+        };
+        if (attemptId is { } reference) payload["biz_opaque_callback_data"] = reference.ToString("N");
+        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
         try
         {
