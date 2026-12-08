@@ -180,3 +180,32 @@ The client takes ownership of a fresh `HttpClientHandler`, explicitly disabling 
 The cooperative cancellation budget defaults to ten seconds and must be positive and at most 30 seconds; it covers response headers **and** body. Caller cancellation propagates: cancellation before sending performs no invocation, but cancellation during a send cannot establish rejection or undo acceptance. Response headers are limited to 16 KiB by the handler; streamed success bodies are limited to 16,384 bytes (at most one extra byte read to detect overflow), JSON depth to 16 and message IDs to 512 printable ASCII characters. No raw provider payload, exception details, token or recipient is logged or included in failure results. Credentials and recipient are passed per invocation, not retained in client fields or default headers. This does not guarantee erasure of managed memory.
 
 All outcomes are transport observations only. No delivery flag or persisted state is changed and the client performs no application-level retry. A future real integration requires separate approval for activation, current per-gym consent/eligibility, approved templates and external secrets, redacted infrastructure logging, provider reconciliation/idempotency and delivery semantics. Do not connect this client to the simulation seam or treat local fake tests as deployment/provider verification.
+
+## Guarded queue dispatch (T8/S10, synthetic tests only)
+
+`ClassWaitlistDispatchProcessor` is a separate, manually constructed BLL coordinator. Its resolver, transport, processor and the T7 client are **not registered** in production DI and have no hosted worker or HTTP activation. The only recipient resolver is a test implementation with an explicit synthetic binding; there is no production number lookup, number recovery from a digest/ficha, credential configuration or live transport activation. `MetaWhatsAppDispatchTransport` wraps the unchanged T7 client only in tests with a nonforwarding fake HTTP handler. Do not attach it to the retryable simulation transport.
+
+### Review path and attempt boundary
+
+1. Poll at most one pristine due `Pending` notice per iteration, for an explicit positive gym and limit 1–16. Simulation retries/leases are not dispatch candidates.
+2. Resolve a transient synthetic recipient and independently compare the canonical number's `sender:` digest to the exact consent evidence. No number or secret is persisted or echoed in an error.
+3. Under `TenantAccountLock`, reload the notice, require pristine pending state, and recheck the enabled tenant, live offer/entry/class, explicit active ficha, accepted/enabled/unblocked Student membership/revision and verified consent. Match the original gym/offer/ficha/account/revision/digest binding, not merely any verified grant. Missing, changed or mismatched authorization suppresses the notice without attempting transport.
+4. Commit `DispatchStarted` with one attempt, an opaque attempt ID in `LeaseId`, `DispatchStartedAt` and **no lease expiry** before invoking transport. Release the transaction/mutex before HTTP. Any possibly invoked attempt is permanently excluded from simulation and dispatch polling.
+5. Complete only the exact `(GymId, OfferId, attempt ID)` while still `DispatchStarted`. Persist the observed outcome even if consent/offer/tenant state changed after the boundary. Later revocation cannot undo an invocation or erase its outcome.
+
+| Dispatch state | Meaning |
+| --- | --- |
+| `DispatchStarted` (5) | Durable possible invocation; crash, caller cancellation or outcome-save failure can leave it here. Never reclaim or automatically resend. |
+| `ProviderAccepted` (6) | Provider acceptance observation, with a bounded provider message ID; **not delivered**. |
+| `ProviderRejected` (7) | Explicit rejection observation, without a provider message ID; no automatic retry, including rate limits. |
+| `DispatchAmbiguous` (8) | Uncertain response, transport failure or internal timeout; no provider message ID and no blind retry. |
+
+The coordinator imposes a cooperative ten-second wait budget. Caller cancellation propagates with the durable marker intact. Failure before the pre-attempt commit never invokes transport; if that transaction did not commit, a later manual call can safely inspect the still-pending notice. Failure around outcome saving cannot make the already-committed attempt eligible again. Dispose failed contexts instead of reusing their tracked state. A transport ignoring cancellation may continue after the coordinator stops waiting; the marker still prevents a second invocation.
+
+`20261208000000_AddClassWaitlistDispatch` is a schema-only, additive **unapplied**, forward-only draft. It adds nullable dispatch-start/provider-ID evidence and expands state constraints; no defaults, backfill, prior migration edits or schema application. Its target model extends the frozen T5 `BuildTargetModel` method, not runtime configuration or a mutable snapshot. Legacy simulation states must have null dispatch evidence; dispatch states retain the attempt fence, have no lease deadline, and only acceptance can carry a provider ID. Existing simulation retry/reclaim behavior remains unchanged for its own states.
+
+### Verification limits and deferred activation
+
+Relational SQLite tests cover persisted attempt boundaries, failures before/after outcome saving, fresh-processor no replay, competing processors, exact recipient binding, authorization/lifecycle suppression, completion fences and outcome retention. Offline SQL Server model/migration and bounded-query checks neither apply migrations nor establish SQL Server contention or provider delivery. The check-to-invocation gap remains unavoidable: revocation after the durable boundary may race transport. Conservative marking can leave a never-sent notice uncertain after a crash. This intentionally prefers no blind duplicate over automatic liveness.
+
+Separate authorization and design are required for production recipient resolution, external credentials, DI/host activation, migration deployment, reconciliation of uncertain attempts, provider-status delivery handling and any retry policy. T8 implements none of those operations.

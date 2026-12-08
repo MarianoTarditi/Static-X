@@ -17,7 +17,12 @@ internal static class ClassWaitlistNoticeConfiguration
                 table.HasCheckConstraint("CK_ClassWaitlistNotices_State",
                     "([State] = 0 AND [CompletedAt] IS NULL AND [LeaseId] IS NULL AND [LeaseExpiresAt] IS NULL) OR " +
                     "([State] = 1 AND [Attempts] > 0 AND [CompletedAt] IS NULL AND [LeaseId] IS NOT NULL AND [LeaseExpiresAt] IS NOT NULL AND [LeaseExpiresAt] > [CreatedAt]) OR " +
-                    "([State] IN (2, 3, 4) AND [CompletedAt] IS NOT NULL AND [CompletedAt] >= [CreatedAt] AND [LeaseId] IS NULL AND [LeaseExpiresAt] IS NULL)");
+                    "([State] IN (2, 3, 4) AND [CompletedAt] IS NOT NULL AND [CompletedAt] >= [CreatedAt] AND [LeaseId] IS NULL AND [LeaseExpiresAt] IS NULL) OR [State] IN (5, 6, 7, 8)");
+                table.HasCheckConstraint("CK_ClassWaitlistNotices_Dispatch",
+                    "([State] IN (0, 1, 2, 3, 4) AND [DispatchStartedAt] IS NULL AND [ProviderMessageId] IS NULL) OR " +
+                    "([State] IN (5, 6, 7, 8) AND [Attempts] = 1 AND [LeaseId] IS NOT NULL AND [LeaseExpiresAt] IS NULL AND [DispatchStartedAt] IS NOT NULL AND [DispatchStartedAt] >= [CreatedAt] AND " +
+                    "(([State] = 5 AND [CompletedAt] IS NULL) OR ([State] IN (6, 7, 8) AND [CompletedAt] IS NOT NULL AND [CompletedAt] >= [DispatchStartedAt])) AND " +
+                    "(([State] = 6 AND [ProviderMessageId] IS NOT NULL AND [ProviderMessageId] <> '') OR ([State] IN (5, 7, 8) AND [ProviderMessageId] IS NULL)))");
                 table.HasCheckConstraint("CK_ClassWaitlistNotices_Time", "[NextAttemptAt] >= [CreatedAt]");
             });
             notice.HasKey(n => new { n.GymId, n.OfferId });
@@ -26,6 +31,8 @@ internal static class ClassWaitlistNoticeConfiguration
             notice.Property(n => n.NextAttemptAt).HasConversion(utc);
             notice.Property(n => n.LeaseExpiresAt).HasConversion(utc);
             notice.Property(n => n.CompletedAt).HasConversion(utc);
+            notice.Property(n => n.DispatchStartedAt).HasConversion(utc);
+            notice.Property(n => n.ProviderMessageId).HasMaxLength(512);
             notice.HasOne<ClassWaitlistHold>().WithMany().HasForeignKey(n => new { n.GymId, n.OfferId })
                 .HasPrincipalKey(h => new { h.GymId, h.Id }).OnDelete(DeleteBehavior.Restrict);
             notice.HasIndex(n => new { n.GymId, n.State, n.NextAttemptAt, n.OfferId });

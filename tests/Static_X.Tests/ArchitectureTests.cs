@@ -237,7 +237,13 @@ public class ArchitectureTests
         Assert.Equal(4, consentChanges.Count);
         Assert.Equal("WaitlistWhatsAppConsents", Assert.Single(consentChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
         Assert.Equal(3, consentChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
-        Assert.Empty(differ.GetDifferences(consentDraft.GetRelationalModel(),
+        var dispatch = assembly.CreateMigration(assembly.Migrations["20261208000000_AddClassWaitlistDispatch"], context.Database.ProviderName!);
+        var dispatchDraft = context.GetService<IModelRuntimeInitializer>().Initialize(dispatch.TargetModel, designTime: true);
+        var dispatchChanges = differ.GetDifferences(consentDraft.GetRelationalModel(), dispatchDraft.GetRelationalModel());
+        Assert.Equal(5, dispatchChanges.Count);
+        Assert.Equal(new[] { "DispatchStartedAt", "ProviderMessageId" }, dispatchChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>().Select(c => c.Name).Order());
+        Assert.Empty(differ.GetDifferences(dispatchDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -264,6 +270,7 @@ public class ArchitectureTests
     [
         .. Services,
         (typeof(IClassWaitlistNoticeProcessor), typeof(ClassWaitlistNoticeProcessor)),
+        (typeof(IClassWaitlistDispatchProcessor), typeof(ClassWaitlistDispatchProcessor)),
         (typeof(IWaitlistWhatsAppVerifier), typeof(WaitlistWhatsAppVerifier))
     ];
 
@@ -307,9 +314,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(21, contracts.Length);
+        Assert.Equal(24, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -750,7 +757,8 @@ public class ArchitectureTests
             "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception",
             "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr",
             "20261203000000_AddClassSchedule", "20261204000000_AddClassBookings", "20261205000000_AddClassWaitlist",
-            "20261206000000_AddClassWaitlistHolds", "20261207121804_AddClassWaitlistNotices", "20261207135119_AddWaitlistWhatsAppConsent"
+            "20261206000000_AddClassWaitlistHolds", "20261207121804_AddClassWaitlistNotices", "20261207135119_AddWaitlistWhatsAppConsent",
+            "20261208000000_AddClassWaitlistDispatch"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

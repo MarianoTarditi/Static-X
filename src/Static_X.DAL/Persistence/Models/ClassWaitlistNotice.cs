@@ -14,4 +14,6 @@ public sealed class ClassWaitlistNotice
     public Guid? LeaseId { get; set; }
     public DateTimeOffset? LeaseExpiresAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+    public DateTimeOffset? DispatchStartedAt { get; set; }
+    public string? ProviderMessageId { get; set; }
 }
