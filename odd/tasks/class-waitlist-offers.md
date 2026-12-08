@@ -14,6 +14,8 @@ Backend-only continuation of the manual waitlist on `feat/backend-operations` ab
 
 - S8 — “El siguiente paso es implementar la recepción de eventos de Meta con pruebas locales, dejando el envío desactivado.” Authenticate inbound events, bind provider recipient to configured gym, and reuse the one-time consent verifier. Ingress disabled by default; no actual Meta registration or sends.
 
+- S9 — User: “vamos con el proximo paso”, referring to “implementar el adaptador de envío con respuestas simuladas, sin habilitar envíos reales.” Implement an isolated Meta template client; do not register it, connect the notice queue, or call Meta.
+
 ## Tasks
 
 - T1 — S1–S4 — durable offer storage and waitlist history reasons implemented in `f7adba1`.
@@ -23,7 +25,8 @@ Backend-only continuation of the manual waitlist on `feat/backend-operations` ab
 - T5 — S7 — own per-gym consent, test-only inbound verification, revocation/replacement, and pre-transport authorization — included with this record in the local commit titled `feat(classes): authorize per-gym WhatsApp notices`; independent functional checks passed, native review pending.
 - V1 — S2–S7 — focused SQL Server concurrency probe with synthetic data, and offline migration checks — passed on `d44887b`; no application of migrations, no source changes.
 
-- T6 — S8 — Meta inbound adapter and isolated HTTP tests, delegated direct due to accumulated context; implemented locally on `d44887b`, functional checks passed; native review pending.
+- T6 — S8 — Meta inbound adapter and isolated HTTP tests; committed in `5b8147f`; native review `review-621c816b46d3634b` approved and acknowledged.
+- T7 — S9 — isolated Meta outbound adapter with simulated responses; implemented and verified locally above `5b8147f`, uncommitted. Native review pending a scoped candidate.
 
 ## Log
 
@@ -63,3 +66,5 @@ L17 — V1 on `d44887b`: four runtime cases passed on disposable LocalDB 17.0.40
 
 L19 — T6 build completed with zero warnings/errors; 1,547 full-suite tests and 46 independent webhook tests passed without failures or skips. The local tests used synthetic signed events with TestServer and SQLite; no Meta registration, outbound dispatch, migration, commit or publication. Informational hosting request logs are suppressed application-wide to avoid logging subscription tokens in URLs; hosting warnings/errors remain. Native preflight requires explicit new-file selection, and this worktree also contains unrelated edits.
 L18 — User: “sigamos con esto” (S8). Risk: item 2 (external webhook proves sender and recipient scope). Engram mirror pending: workspace resolver unavailable.
+
+L20 — User: “vamos con el proximo paso” (S9). Risk: item 2 (outbound bearer credentials and recipient data). Clean build, 45 focused tests (repeated), 157 preservation tests, and 1,592 full-suite tests passed without failures or skips. Independent defensive inspection found no confirmed blocker; fake HTTP does not prove native redirect execution or provider delivery. No production registration, queue wiring, retries, external HTTP, migration, or commit. Native preflight requires explicit untracked-file selection; unrelated worktree changes remain outside T7 scope.
