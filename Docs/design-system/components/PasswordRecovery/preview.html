@@ -1,0 +1,49 @@
+<!-- @dsCard group="Pantallas" height=1380 subtitle="Estados del login" -->
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Estados del login, Static-X</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap">
+<style>body{margin:0;padding:24px;background:var(--background)}body{padding:24px}
+.screen{display:grid;grid-template-columns:1.1fr 1fr;height:720px;background:var(--background);overflow:hidden}
+.story{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;padding:40px 48px 28px;color:var(--violet-100);background:linear-gradient(45deg,var(--gradient-start) 0%,var(--violet-600) 60%,var(--violet-400) 100%)}
+.story::after{content:'';position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(135deg,transparent 0 22px,rgba(255,255,255,.05) 22px 26px)}
+.white{filter:brightness(0) invert(1)}
+.brandline{display:inline-flex;align-items:center;gap:12px;font:700 26px/1 var(--font-display);color:var(--neutral-0)}
+.brandline b{color:var(--violet-100)}
+.copy{margin-block:auto;position:relative;z-index:1}
+.eyebrow{font-size:12px;font-weight:700;margin:0 0 12px;color:var(--primary)}
+.story .eyebrow{color:var(--violet-100)}
+.copy h1{margin:0;font:700 72px/.98 var(--font-display);text-transform:uppercase;color:var(--neutral-0)}
+.copy h1 span{color:var(--violet-100)}
+.copy p:last-child{margin:24px 0 0;font-size:16px;line-height:1.7}
+.hero{position:absolute;width:95%;bottom:60px;left:22%;z-index:-1;opacity:.16}
+.foot{display:flex;justify-content:space-between;font-size:10px;font-weight:700;letter-spacing:.13em;border-top:1px solid rgba(255,255,255,.28);padding-top:20px}
+.panel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 64px 24px}
+.wrap{width:100%;max-width:380px;margin-block:auto}
+.wrap h2{margin:0 0 10px;font:700 40px/1.1 var(--font-display);color:var(--text-strong)}
+.intro{margin:0 0 28px;color:var(--text-muted);font-size:14px;line-height:1.6}
+.field{margin-top:18px}
+.row{display:flex;justify-content:space-between;align-items:baseline}
+.link{border:0;background:none;padding:0;color:var(--primary);font:600 12px var(--font-sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.full{width:100%;margin-top:16px}
+.help{margin-top:28px;padding-top:22px;border-top:1px solid var(--border);color:var(--text-muted);font-size:12px;text-align:center;line-height:1.6}
+.secure{display:flex;gap:8px;align-items:center;color:var(--text-muted);font-size:11px;margin:0}
+.secure span{color:var(--primary)}
+.notice{margin:18px 0 0;padding:14px 16px;border:1px solid var(--status-success);border-radius:var(--radius-md);background:var(--surface);font-size:14px;line-height:1.6}
+.err{margin:16px 0 0;padding:14px 16px;border:1px solid var(--status-danger);border-radius:var(--radius-md);background:var(--surface);color:var(--status-danger-text);font-size:13px;line-height:1.6}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.back{display:inline-flex;gap:6px;margin-top:22px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.mini{background:var(--background);border:1px solid var(--border);border-radius:var(--radius-md);padding:20px}
+.mini .wrap{max-width:none}
+.mini h2{font-size:28px}
+.mini .intro{margin-bottom:8px;font-size:13px}
+.tag{margin:0 0 14px;font-size:12px;font-weight:600;color:var(--text-muted)}</style>
+</head>
+<body class="sx">
+<div class="g"><div class="mini"><p class="tag">Cargando</p><div class="wrap"><h2>Hola de nuevo</h2><div class="field"><label class="sx-label">Correo electrónico</label><input aria-label="Correo electrónico" class="sx-input" value="lucia@gmail.com" disabled></div><div class="field"><label class="sx-label">Contraseña</label><input aria-label="Contraseña" class="sx-input" type="password" value="xxxxxxxx" disabled></div><button class="sx-btn sx-btn--primary full" aria-busy="true"><span class="spin"></span>Iniciando sesión…</button></div></div><div class="mini"><p class="tag">Error</p><div class="wrap"><h2>Hola de nuevo</h2><div class="field"><label class="sx-label">Correo electrónico</label><input aria-label="Correo electrónico" class="sx-input" placeholder="usuario@ejemplo.com"></div><div class="field"><label class="sx-label">Contraseña</label><input aria-label="Contraseña" class="sx-input" type="password"></div><button class="sx-btn sx-btn--primary full">Iniciar sesión</button><p class="err" role="alert">No pudimos iniciar sesión. Revisá el correo y la contraseña.</p></div></div><div class="mini"><p class="tag">Olvidaste tu contraseña</p><div class="wrap"><h2>¿Olvidaste tu contraseña?</h2><p class="intro">Ingresá el correo de tu cuenta y te mandamos un enlace para crear una contraseña nueva.</p><div class="field"><label class="sx-label">Correo electrónico</label><input aria-label="Correo electrónico" class="sx-input" placeholder="usuario@ejemplo.com"></div><button class="sx-btn sx-btn--primary full">Enviar enlace</button><button class="link back">← Volver a iniciar sesión</button></div></div><div class="mini"><p class="tag">Enlace enviado</p><div class="wrap"><h2>Revisá tu correo.</h2><p class="notice" role="status">Si hay una cuenta con ese correo, te van a llegar las instrucciones para restablecer la contraseña. El enlace vence en 30 minutos.</p><button class="link back">← Volver a iniciar sesión</button></div></div><div class="mini"><p class="tag">Contraseña nueva (desde el correo)</p><div class="wrap"><h2>Creá una contraseña nueva.</h2><p class="intro">Elegí una contraseña segura para tu cuenta de Static-X.</p><div class="field"><label class="sx-label">Contraseña nueva</label><input aria-label="Contraseña nueva" class="sx-input" type="password"></div><button class="sx-btn sx-btn--primary full">Guardar contraseña</button></div></div><div class="mini"><p class="tag">Contraseña actualizada</p><div class="wrap"><h2>Contraseña actualizada.</h2><p class="notice" role="status">Ya podés iniciar sesión con tu contraseña nueva.</p><button class="sx-btn sx-btn--primary full">Ir a iniciar sesión</button></div></div></div>
+</body>
+</html>

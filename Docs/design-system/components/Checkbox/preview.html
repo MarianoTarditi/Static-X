@@ -1,0 +1,27 @@
+<!-- @dsCard group="Formularios" height=420 subtitle="Vista estática" -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap">
+<style>body{margin:0;padding:24px;background:var(--background)}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px 32px;align-items:start}</style>
+</head>
+<body class="sx">
+<div class="g">
+<div><p class="sx-label">Checkbox</p>
+<label class="sx-choice"><input type="checkbox" class="sx-cb" checked><span>Enviar recordatorio por WhatsApp</span></label>
+<label class="sx-choice"><input type="checkbox" class="sx-cb"><span>Enviar comprobante por email<small>Usa el email de la ficha.</small></span></label>
+<label class="sx-choice"><input type="checkbox" class="sx-cb" id="ind"><span>Todos los alumnos de la página</span></label>
+<label class="sx-choice"><input type="checkbox" class="sx-cb" disabled><span>Débito automático (próximamente)</span></label></div>
+<div><p class="sx-label">Radio</p>
+<label class="sx-choice"><input type="radio" name="m" class="sx-radio" checked><span>Efectivo</span></label>
+<label class="sx-choice"><input type="radio" name="m" class="sx-radio"><span>Débito</span></label>
+<label class="sx-choice"><input type="radio" name="m" class="sx-radio"><span>Transferencia</span></label>
+<label class="sx-choice"><input type="radio" name="m" class="sx-radio"><span>Mercado Pago</span></label></div>
+<div><p class="sx-label">Opción en tarjeta</p>
+<label class="sx-option-card is-checked"><input type="radio" name="p" class="sx-radio" checked><span><strong>Pase libre</strong><small class="sx-hint" style="display:block;margin:2px 0 0">$ 38.500 por mes · todas las clases</small></span></label>
+<label class="sx-option-card" style="margin-top:8px"><input type="radio" name="p" class="sx-radio"><span><strong>3 veces por semana</strong><small class="sx-hint" style="display:block;margin:2px 0 0">$ 29.000 por mes</small></span></label></div>
+</div>
+<script>document.getElementById('ind').indeterminate=true;</script>
+</body>
+</html>

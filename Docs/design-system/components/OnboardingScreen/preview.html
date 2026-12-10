@@ -1,0 +1,89 @@
+<!-- @dsCard group="Pantallas" height=1010 width=1440 page subtitle="Alta de un gimnasio nuevo, planes y precios en un minuto" -->
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Alta de un gimnasio nuevo, Static-X</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>html,body{margin:0}body{background:var(--background)}.ob{min-height:100vh;display:flex;flex-direction:column;background:var(--background)}
+.obtop{display:flex;align-items:center;gap:16px;padding:14px 32px;border-bottom:1px solid var(--border);background:var(--surface)}
+.obbrand{padding:0;color:var(--text-strong)}.obsave{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--status-success-text)}.obsave .sx-icon{width:14px;height:14px}
+.rail{padding:32px 28px;border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;gap:12px}
+.rail h2{margin:0;font:700 32px/36px var(--font-display);color:var(--text-strong)}.rail>p{margin:0;font-size:13px;color:var(--text-muted)}
+.rprog{display:flex;flex-direction:column;gap:8px;margin:8px 0}.rprog>span{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text)}.rprog .sx-icon{width:14px;height:14px;color:var(--primary)}
+.rsteps{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
+.rs{position:relative;display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:start;padding:10px 0 18px}
+.rs:not(:last-child)::after{content:'';position:absolute;left:15px;top:44px;bottom:-2px;width:2px;background:var(--border-control)}.rs.done::after{background:var(--primary)}
+.rd{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 14px/1 var(--font-sans);border:2px solid var(--border-control);background:var(--surface);color:var(--text-muted);box-sizing:border-box}
+.rd .sx-icon{width:16px;height:16px;stroke-width:3}.done .rd{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.cur .rd{border-color:var(--primary);color:var(--primary);box-shadow:0 0 0 4px var(--selected)}
+.rs strong{display:block;font-weight:600;color:var(--text-muted)}.rs small{font-size:12px;color:var(--text-muted)}.done strong,.cur strong{color:var(--text-strong)}
+.rs em{font-style:normal;font-size:11px;color:var(--text-muted);padding-top:4px}.done em{color:var(--status-success-text);font-weight:600}
+.help{margin-top:auto;display:flex;gap:10px;padding:12px;border-radius:var(--radius-md);background:var(--background);border:1px solid var(--border)}.help>.sx-icon{color:#1faa53;width:22px;height:22px;flex:none}.help strong{display:block;font-size:13px}.help small{font-size:12px;color:var(--text-muted)}
+.alogo{display:block}.obgrid{flex:1;display:grid;grid-template-columns:300px minmax(0,1fr) 360px}
+.obmain{padding:32px 40px;display:flex;flex-direction:column;gap:16px;min-width:0}.obmain h1{margin:0;font:700 40px/44px var(--font-display);color:var(--text-strong)}.obmain .sx-eyebrow{margin:0}
+.lead{margin:-8px 0 0;color:var(--text-muted)}
+.tpls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tpl{position:relative;display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:var(--radius-md);border:1px solid var(--border-control);background:var(--surface);cursor:pointer}
+.tpl .sx-radio{position:absolute;opacity:0}.tpl>.sx-icon{width:20px;height:20px;color:var(--primary);flex:none;margin-top:2px}.tpl strong{display:block;font-weight:600;font-size:14px}.tpl small{font-size:12px;color:var(--text-muted)}
+.tpl.is-on{border-color:var(--primary);background:var(--selected);box-shadow:inset 0 0 0 1px var(--primary)}
+.plist{display:flex;flex-direction:column;gap:8px}
+.phead{display:grid;grid-template-columns:1fr 124px 112px 60px 32px;gap:10px;padding:0 12px;font-size:12px;font-weight:600;color:var(--text-muted)}
+.plan{display:grid;grid-template-columns:1fr 124px 112px 60px 32px;gap:10px;align-items:center;padding:10px 12px;border-radius:var(--radius-md);background:var(--surface);border:1px solid var(--border)}
+.grip{color:var(--text-muted);align-self:center}.grip .sx-icon{width:16px;height:16px}
+.pf{display:flex;flex-direction:column;gap:4px;min-width:0}.pf .sx-label{font-size:11px;margin:0;color:var(--text-muted)}.pf .sx-input,.pf .sx-select{width:100%;box-sizing:border-box}
+.money{position:relative;display:block}.money b{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--text-muted)}.money .sx-input{padding-left:26px;font-variant-numeric:tabular-nums;font-weight:600;width:100%;box-sizing:border-box}
+.money.sm{width:130px}.nmc{display:flex;flex-direction:column;gap:2px;min-width:0}.nmc .sx-input{width:100%;box-sizing:border-box}.nmc .nm{font-weight:600}.nmc .inc{min-height:28px;height:28px;font-size:12px;color:var(--text-muted);border-color:transparent;background:transparent;padding-left:12px}
+.selbox{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;cursor:pointer}.selbox .sx-icon{width:16px;height:16px;color:var(--text-muted)}
+.addp{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:var(--radius-md);border:1.5px dashed var(--border-control);background:transparent;color:var(--primary);font:600 14px var(--font-sans);cursor:pointer}
+.extras{display:grid;grid-template-columns:auto 130px 1fr;gap:12px 20px;align-items:center;padding:14px 16px;border-radius:var(--radius-md);background:var(--surface);border:1px solid var(--border)}
+.obfoot{margin-top:auto;display:flex;align-items:center;gap:16px;padding-top:16px;border-top:1px solid var(--border)}.obfoot .sx-meta{margin-left:auto}
+.obprev{padding:32px 28px;border-left:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:14px;background:color-mix(in srgb,var(--selected) 40%,var(--background))}
+.scr{flex:1;padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.gymhd{display:flex;align-items:center;gap:10px}.gymhd .alogo{width:40px;height:40px}.gymhd strong{display:block;font-weight:600;color:var(--text-strong)}.gymhd small{font-size:12px;color:var(--text-muted)}
+.scr h3{margin:6px 0 0;font:700 26px/30px var(--font-display);color:var(--text-strong)}
+.pprev{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pprev li{position:relative;display:flex;justify-content:space-between;gap:10px;padding:12px;border-radius:var(--radius-md);background:var(--surface);border:1px solid var(--border)}
+.pprev li.hot{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}.pprev strong{display:block;font-weight:600;font-size:14px}.pprev small{font-size:11px;color:var(--text-muted)}
+.pp{text-align:right}.pp b{display:block;font:600 18px/22px var(--font-sans);font-variant-numeric:tabular-nums;color:var(--text-strong);font-variant-numeric:tabular-nums}
+.pprev em{position:absolute;top:-9px;left:12px;font-style:normal;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--primary);color:var(--on-primary)}
+.ins{margin:0;font-size:12px;color:var(--text-muted);text-align:center}.scr .sx-btn{margin-top:auto}
+/* Responsive */@media (max-width:1024px){.obgrid{grid-template-columns:minmax(0,1fr)}.rail{display:none}.tpls{grid-template-columns:repeat(2,1fr)}}@media (max-width:720px){.tpls{grid-template-columns:1fr}.phead{display:none}.plan{grid-template-columns:1fr 1fr;grid-auto-flow:row}.plan>:first-child{grid-column:1/-1}.extras{grid-template-columns:1fr}.money.sm{width:100%}}@media (max-width:720px){.obfoot{flex-wrap:wrap;gap:8px}.obfoot .sx-btn{flex:1 1 auto}}</style>
+</head>
+<body class="sx">
+<div class="ob"><header class="obtop"><span class="sx-sidebar-brand obbrand"><img src="/_blob/1d79027c8ebb92e3f471561c2c56d0a2" alt="">Static-X</span><span class="obsave"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>Guardado hace 2 s</span><button class="sx-btn sx-btn--ghost sx-btn--sm">Seguir después</button></header><div class="obgrid"><aside class="rail"><h2>Configurá Atlas Training</h2><p>Lo básico para empezar a cobrar hoy. Todo se puede cambiar después.</p>
+<div class="rprog"><div class="sx-meter"><span style="width:20%"></span></div><span><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>Te quedan unos 3 minutos</span></div><ol class="rsteps"><li class="rs done"><span class="rd"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span><strong>Tu gimnasio</strong><small>Nombre, logo y contacto</small></span><em>Hecho</em></li><li class="rs cur"><span class="rd">2</span><span><strong>Planes y precios</strong><small>Lo que pagan tus alumnos</small></span><em>1 min</em></li><li class="rs "><span class="rd">3</span><span><strong>Cobros</strong><small>Medios de pago y Mercado Pago</small></span><em>1 min</em></li><li class="rs "><span class="rd">4</span><span><strong>Alumnos</strong><small>Importalos desde Excel, opcional</small></span><em>1 min</em></li><li class="rs "><span class="rd">5</span><span><strong>Listo</strong><small>Invitá a tu equipo</small></span><em>30 s</em></li></ol>
+<div class="help"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6Z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.6-2-1-1 .9a4.6 4.6 0 0 1-2.8-2.8l.9-1-1-2Z"/></svg><span><strong>¿Te trabás?</strong><small>Escribinos por WhatsApp y lo cargamos con vos.</small></span></div></aside>
+<main class="obmain"><span class="sx-eyebrow">Paso 2 de 5</span><h1>Planes y precios</h1><p class="lead">Elegí una plantilla y ajustá los números. Cargamos precios de referencia de gimnasios de Rosario.</p>
+<div class="tpls"><label class="tpl"><input type="radio" name="tpl" class="sx-radio"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg><span><strong>Musculación</strong><small>Pase libre</small></span></label><label class="tpl"><input type="radio" name="tpl" class="sx-radio"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-6 6-6 9-1-1-2-2-2-4-2 2-1 5-1 7 0 4 3 7 7 7Z"/></svg><span><strong>Funcional</strong><small>Por clases</small></span></label><label class="tpl is-on"><input type="radio" name="tpl" class="sx-radio" checked><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3M21 14v7h-7"/></svg><span><strong>Mixto</strong><small>Sala y clases</small></span></label><label class="tpl"><input type="radio" name="tpl" class="sx-radio"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span><strong>Desde cero</strong><small>En blanco</small></span></label></div>
+<div class="plist"><div class="phead"><span>Plan y qué incluye</span><span>Precio</span><span>Cada</span><span>En la app</span><span></span></div><div class="plan">
+<span class="nmc"><input class="sx-input nm" value="Pase libre" aria-label="Nombre del plan"><input class="sx-input inc" value="Sala libre, 3 clases por semana" aria-label="Qué incluye"></span>
+<span class="money"><b>$</b><input class="sx-input" value="45.000" aria-label="Precio"></span>
+<span class="sx-input selbox">30 días<svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+<span class="vis"><input type="checkbox" class="sx-switch" checked aria-label="Mostrar Pase libre en la app"></span>
+<button class="sx-btn sx-btn--ghost sx-btn--icon" aria-label="Más opciones de Pase libre"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div><div class="plan">
+<span class="nmc"><input class="sx-input nm" value="3 veces por semana" aria-label="Nombre del plan"><input class="sx-input inc" value="12 ingresos al mes" aria-label="Qué incluye"></span>
+<span class="money"><b>$</b><input class="sx-input" value="36.000" aria-label="Precio"></span>
+<span class="sx-input selbox">30 días<svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+<span class="vis"><input type="checkbox" class="sx-switch" checked aria-label="Mostrar 3 veces por semana en la app"></span>
+<button class="sx-btn sx-btn--ghost sx-btn--icon" aria-label="Más opciones de 3 veces por semana"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div><div class="plan">
+<span class="nmc"><input class="sx-input nm" value="Solo clases" aria-label="Nombre del plan"><input class="sx-input inc" value="8 clases al mes" aria-label="Qué incluye"></span>
+<span class="money"><b>$</b><input class="sx-input" value="32.000" aria-label="Precio"></span>
+<span class="sx-input selbox">30 días<svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+<span class="vis"><input type="checkbox" class="sx-switch" checked aria-label="Mostrar Solo clases en la app"></span>
+<button class="sx-btn sx-btn--ghost sx-btn--icon" aria-label="Más opciones de Solo clases"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div><div class="plan">
+<span class="nmc"><input class="sx-input nm" value="Trimestral pase libre" aria-label="Nombre del plan"><input class="sx-input inc" value="Igual que pase libre, 10% menos" aria-label="Qué incluye"></span>
+<span class="money"><b>$</b><input class="sx-input" value="121.500" aria-label="Precio"></span>
+<span class="sx-input selbox">90 días<svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+<span class="vis"><input type="checkbox" class="sx-switch" aria-label="Mostrar Trimestral pase libre en la app"></span>
+<button class="sx-btn sx-btn--ghost sx-btn--icon" aria-label="Más opciones de Trimestral pase libre"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div><button class="addp"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Agregar plan</button></div>
+<div class="extras"><label class="sx-choice"><input type="checkbox" class="sx-switch" checked><span>Cobrar inscripción<small>Una sola vez, al dar de alta al alumno</small></span></label><span class="money sm"><b>$</b><input class="sx-input" value="10.000" aria-label="Monto de la inscripción"></span>
+<label class="sx-choice"><input type="checkbox" class="sx-switch"><span>Precio por día<small>Para quien viene una vez</small></span></label></div>
+<footer class="obfoot"><button class="sx-btn sx-btn--secondary"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Atrás</button><span class="sx-meta">4 planes, 3 visibles en la app</span><button class="sx-btn sx-btn--primary">Siguiente: cobros<svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></footer></main>
+<aside class="obprev"><span class="sx-eyebrow" style="color:var(--text-muted)">Así lo ven tus alumnos</span>
+<div class="sx-phone sx-phone--sm mini"><div class="sx-phone-status"><span>11:52</span><span class="sx-phone-island"></span><span><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/></svg></span></div><div class="scr">
+<div class="gymhd"><svg class="alogo" viewBox="0 0 48 48" aria-label="Logo de Atlas Training"><rect width="48" height="48" rx="12" fill="#14161f"/><path d="M9 35 24 11l15 24Z" fill="#f5a524"/><path d="M18 35l6-9.5 6 9.5Z" fill="#14161f"/><path d="M9 38h30" stroke="#f5a524" stroke-width="2.5"/></svg><span><strong>Atlas Training</strong><small>Abasto, Rosario</small></span></div>
+<h3>Elegí tu plan</h3><ul class="pprev"><li class="hot"><span><strong>Pase libre</strong><small>Sala libre, 3 clases por semana</small></span><span class="pp"><b>$ 45.000</b><small>cada 30 días</small></span><em>Más elegido</em></li><li class=""><span><strong>3 veces por semana</strong><small>12 ingresos al mes</small></span><span class="pp"><b>$ 36.000</b><small>cada 30 días</small></span></li><li class=""><span><strong>Solo clases</strong><small>8 clases al mes</small></span><span class="pp"><b>$ 32.000</b><small>cada 30 días</small></span></li></ul><p class="ins">+ $ 10.000 de inscripción, una sola vez</p>
+<button class="sx-btn sx-btn--primary" style="width:100%">Continuar</button></div></div>
+<p class="sx-hint" style="text-align:center">Se actualiza mientras escribís.</p></aside></div></div>
+</body>
+</html>

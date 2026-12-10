@@ -1,0 +1,51 @@
+<!-- @dsCard group="Pantallas" height=760 width=1100 page subtitle="Registrar pago, confirmar y comprobante" -->
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Registrar pago, Static-X</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>html,body{margin:0}body{background:var(--background)}.stage{min-height:100vh;padding:48px;box-sizing:border-box;background:linear-gradient(var(--overlay),var(--overlay)),var(--background)}
+.pair{display:grid;grid-template-columns:520px 440px;gap:40px;align-items:start}
+.sx-modal{max-width:none}.who{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--background)}
+.f{margin:18px 0 0;padding:0;border:0}.methods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.methods legend{padding:0;margin-bottom:8px}
+.methods .sx-option-card{flex-direction:column;gap:8px;padding:12px}.methods .sx-option-card>span{display:flex;flex-direction:column;gap:4px}.methods strong{font-weight:600}.methods small{font-size:12px;color:var(--text-muted)}
+.methods .sx-radio{position:absolute;opacity:0}.methods .sx-option-card{position:relative}
+.calc{margin-top:18px;padding:16px;border-radius:var(--radius-md);background:var(--selected)}.calc dd{color:var(--text-strong)}
+.note{display:flex;gap:8px;margin:12px 0 0;font-size:12px;line-height:16px;color:var(--text)}.note .sx-icon{width:14px;height:14px;color:var(--primary);margin-top:1px}
+.ok-band{height:88px;display:grid;place-items:center;background:var(--violet-600);position:relative}
+.ok-band::after{content:'';position:absolute;inset:0;background:none}
+.ok-ico{position:relative;z-index:1;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--status-success);color:var(--neutral-0);box-shadow:0 0 0 6px rgba(255,255,255,.25);transform:translateY(44px)}
+.ok-ico .sx-icon{width:28px;height:28px;stroke-width:3}
+.done .sx-modal-body{padding-top:48px!important}
+.ticket{text-align:left;border:1px dashed var(--border-control);border-radius:var(--radius-md);padding:16px;background:var(--background)}
+.tk-head{display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted);margin-bottom:12px;font-variant-numeric:tabular-nums}
+.tk-total{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:12px;border-top:1px dashed var(--border-control)}
+.tk-total strong{font:600 25px/32px var(--font-sans);font-variant-numeric:tabular-nums;color:var(--text-strong);font-variant-numeric:tabular-nums}
+/* Responsive */@media (max-width:1024px){.pair{grid-template-columns:minmax(0,1fr);max-width:520px;margin:0 auto}.stage{padding:24px}}@media (max-width:720px){.stage{padding:16px}.methods{grid-template-columns:1fr 1fr 1fr}}</style>
+</head>
+<body class="sx">
+<div class="stage sx-overlay">
+<div class="pair">
+<div class="sx-modal" role="dialog" aria-labelledby="t1">
+<div class="sx-modal-head"><div><span class="sx-eyebrow">Paso 1 de 2: revisá antes de confirmar</span><h2 class="sx-title" id="t1">Registrar pago</h2></div><button class="sx-close" aria-label="Cerrar"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<div class="sx-modal-body">
+<div class="who"><span class="sx-person"><span class="sx-avatar sx-avatar--sm">JP</span><span><strong>Julieta Paz</strong><small>Cuota vencida el 28/11/2026, hace 5 días</small></span></span><span class="sx-badge sx-badge--danger">Vencida</span></div>
+<div class="f"><label class="sx-label" for="d">Fecha de pago</label><span class="sx-field-icon"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><input id="d" class="sx-input" value="03/12/2026"></span><p class="sx-hint">Puede ser anterior a hoy, nunca futura.</p></div>
+<fieldset class="f methods"><legend class="sx-label">Medio de pago</legend><label class="sx-option-card"><input type="radio" class="sx-radio" name="m"><span><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;color:var(--primary)"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><strong>Efectivo</strong><small>En recepción</small></span></label><label class="sx-option-card is-checked"><input type="radio" class="sx-radio" name="m" checked><span><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;color:var(--primary)"><path d="M4 7h16l-4-4M20 17H4l4 4"/></svg><strong>Transferencia</strong><small>Alias o CBU</small></span></label><label class="sx-option-card"><input type="radio" class="sx-radio" name="m"><span><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;color:var(--primary)"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><strong>Tarjeta</strong><small>Débito o crédito</small></span></label></fieldset>
+<div class="calc"><dl class="sx-summary"><dt>Tarifa vigente</dt><dd>$ 42.000</dd><dt>Cubre</dt><dd>03/12/2026 al 01/01/2027</dd></dl>
+<p class="note"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>Como la cuota estaba vencida, el nuevo período arranca el día del pago.</p></div>
+</div>
+<div class="sx-modal-foot"><button class="sx-btn sx-btn--ghost">Cancelar</button><button class="sx-btn sx-btn--primary"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Confirmar pago de $ 42.000</button></div>
+</div>
+
+<div class="sx-modal done" role="dialog" aria-labelledby="t2">
+<div class="ok-band"><span class="ok-ico"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+<div class="sx-modal-body" style="text-align:center;padding-top:8px"><span class="sx-eyebrow" style="color:var(--status-success-text)">Paso 2 de 2</span><h2 class="sx-title" id="t2" style="font-size:28px;line-height:32px">Pago registrado</h2><p style="color:var(--text-muted);margin:6px 0 20px">Julieta ya tiene la cuota al día y vuelve a ver su rutina en la app.</p>
+<div class="ticket"><div class="tk-head"><span>Recibo N° 2871</span><span>03/12/2026, 11:52</span></div><dl class="sx-summary"><dt>Alumna</dt><dd>Julieta Paz</dd><dt>Medio</dt><dd>Transferencia</dd><dt>Período</dt><dd>03/12/2026 al 01/01/2027</dd><dt>Registró</dt><dd>Agustina Ríos</dd></dl><div class="tk-total"><span>Total</span><strong>$ 42.000</strong></div></div>
+</div>
+<div class="sx-modal-foot" style="justify-content:space-between"><button class="sx-btn sx-btn--secondary"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg>Ver historial</button><button class="sx-btn sx-btn--primary">Listo</button></div>
+</div>
+</div></div>
+</body>
+</html>

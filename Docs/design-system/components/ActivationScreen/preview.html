@@ -1,0 +1,136 @@
+<!-- @dsCard group="Pantallas" height=1800 width=1200 page subtitle="Activación de cuenta, /activate, 6 estados" -->
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Activación de cuenta, Static-X</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>html,body{margin:0}body{background:var(--background)}
+.screen{display:grid;grid-template-columns:1.1fr 1fr;height:840px;background:var(--background);overflow:hidden}
+.story{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;padding:40px 48px 28px;color:var(--violet-100);background:linear-gradient(45deg,var(--gradient-start) 0%,var(--violet-600) 60%,var(--violet-400) 100%)}
+.story::after{content:'';position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(135deg,transparent 0 22px,rgba(255,255,255,.05) 22px 26px)}
+.white{filter:brightness(0) invert(1)}
+.brandline{display:inline-flex;align-items:center;gap:12px;font:700 26px/1 var(--font-display);color:var(--neutral-0)}
+.copy{margin-block:auto;position:relative;z-index:1}
+.eyebrow{font-size:12px;font-weight:700;margin:0 0 12px;color:var(--primary)}
+.story .eyebrow{color:var(--violet-100)}
+.copy h1{margin:0;font:700 64px/1 var(--font-display);text-transform:uppercase;color:var(--neutral-0)}
+.copy h1 span{color:var(--violet-100)}
+.copy p:last-child{margin:24px 0 0;font-size:16px;line-height:1.7;max-width:420px}
+.hero{position:absolute;width:95%;bottom:60px;left:22%;z-index:-1;opacity:.16}
+.foot{display:flex;justify-content:space-between;font-size:10px;font-weight:700;letter-spacing:.13em;border-top:1px solid rgba(255,255,255,.28);padding-top:20px}
+.panel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 64px 24px}
+.wrap{width:100%;max-width:400px;margin-block:auto}
+.wrap h2{margin:0 0 10px;font:700 40px/1.1 var(--font-display);color:var(--text-strong)}
+.intro{margin:0 0 20px;color:var(--text-muted);font-size:14px;line-height:1.6}
+.invite{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface)}
+.invite .sx-ws-mark{width:36px;height:36px;font-size:18px;border-radius:8px}
+.invite strong{display:block;font-size:14px;line-height:20px;color:var(--text-strong)}
+.invite span.who{display:block;font-size:12px;line-height:16px;color:var(--text-muted)}
+.invite .role{margin-left:auto;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--selected);color:var(--text-strong);white-space:nowrap}
+.field{margin-top:16px}
+.pw{position:relative}
+.pw .sx-input{padding-right:48px}
+.eye{position:absolute;right:4px;top:4px;width:40px;height:40px;display:grid;place-items:center;border:0;background:none;border-radius:var(--radius-md);color:var(--text-muted);cursor:pointer}
+.eye:hover{background:var(--selected);color:var(--text)}
+.eye .sx-icon{width:18px;height:18px}
+.rules{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:12px;line-height:18px;color:var(--text-muted)}
+.rules li{display:flex;gap:6px;align-items:center}
+.rules .sx-icon{width:14px;height:14px}
+.rules .ok{color:var(--status-success-text)}
+.match{display:flex;gap:6px;align-items:center;margin:6px 0 0;font-size:12px;line-height:16px;color:var(--status-success-text)}
+.match .sx-icon{width:14px;height:14px}
+.readonly{display:flex;align-items:center;gap:10px;min-height:48px;box-sizing:border-box;padding:8px 12px;border:1px dashed var(--border-control);border-radius:var(--radius-md);color:var(--text);font-size:16px}
+.readonly .sx-icon{color:var(--text-muted)}
+.full{width:100%;margin-top:20px}
+.help{margin-top:24px;padding-top:18px;border-top:1px solid var(--border);color:var(--text-muted);font-size:12px;text-align:center;line-height:1.6}
+.help a{color:var(--primary);font-weight:600}
+.secure{display:flex;gap:8px;align-items:center;color:var(--text-muted);font-size:11px;margin:0}
+.secure span{color:var(--primary)}
+.notice{display:flex;gap:10px;margin:16px 0 0;padding:14px 16px;border:1px solid var(--status-success);border-radius:var(--radius-md);background:var(--surface);font-size:14px;line-height:1.6;color:var(--text)}
+.notice .sx-icon{width:18px;height:18px;margin-top:3px;color:var(--status-success-text)}
+.notice.warn{border-color:var(--status-warning)}
+.notice.warn .sx-icon{color:var(--status-warning-text)}
+.notice.bad{border-color:var(--status-danger)}
+.notice.bad .sx-icon{color:var(--status-danger-text)}
+.notice p{margin:0}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.states{padding:32px 24px 24px;border-top:1px solid var(--border)}
+.states-head{margin:0 0 16px}
+.states-head h3{margin:0;font:700 24px/32px var(--font-display);color:var(--text-strong)}
+.states-head p{margin:4px 0 0;font-size:13px;color:var(--text-muted)}
+.g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.mini{background:var(--background);border:1px solid var(--border);border-radius:var(--radius-md);padding:20px}
+.mini .wrap{max-width:none}
+.mini h2{font-size:28px}
+.mini .intro{margin-bottom:8px;font-size:13px}
+.mini .notice{font-size:13px}
+.tag{display:flex;gap:8px;align-items:center;margin:0 0 14px;font-size:12px;font-weight:600;color:var(--text-muted)}
+.tag b{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:var(--selected);color:var(--text-strong);font-size:11px;letter-spacing:0}
+.done{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--status-success);color:var(--neutral-0);margin:0 0 16px}
+.done .sx-icon{width:24px;height:24px;stroke-width:2.5}
+.row2{display:flex;gap:8px;margin-top:16px}
+.row2 .sx-btn{flex:1}
+.small{margin:12px 0 0;font-size:12px;line-height:18px;color:var(--text-muted);text-align:center}
+.small a{color:var(--primary);font-weight:600}
+/* Responsive */@media (max-width:720px){.screen{grid-template-columns:1fr;height:auto}.story{display:none}.panel{padding:24px 16px}.rules{grid-template-columns:1fr}.g{grid-template-columns:1fr}.invite{flex-wrap:wrap}.invite .role{margin-left:0}}</style>
+</head>
+<body class="sx">
+<div class="screen"><section class="story" aria-label="Espacio de Static-X">
+<span class="brandline"><img src="/_blob/1d79027c8ebb92e3f471561c2c56d0a2" alt="" class="white" width="52" height="34"><span>Static-X</span></span>
+<div class="copy"><h1>Tu primer día<br><span>empieza acá.</span></h1><p>Elegí tu contraseña y en un minuto estás adentro de Fénix Training Club.</p></div>
+<img src="/_blob/1d79027c8ebb92e3f471561c2c56d0a2" alt="" class="hero white">
+</section>
+<section class="panel"><div class="wrap"><h2>Activá tu cuenta.</h2><p class="intro">Creá una contraseña para aceptar la invitación.</p>
+<div class="invite"><span class="sx-ws-mark">F</span><span><strong>Fénix Training Club</strong><span class="who">Te invitó Agustina Ríos</span></span><span class="role">Entrenador</span></div>
+<div class="field"><span class="sx-label">Correo electrónico</span><div class="readonly"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>matias.quiroga@gmail.com</div><p class="sx-hint">Es el correo de la invitación: con este vas a iniciar sesión.</p></div>
+<div class="field"><label class="sx-label" for="p1">Contraseña</label><div class="pw"><input id="p1" class="sx-input" type="password" value="Fenix2026!" autocomplete="new-password" aria-describedby="rules"><button class="eye" type="button" aria-label="Mostrar contraseña"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<ul class="rules" id="rules" aria-label="Requisitos de la contraseña">
+<li class="ok"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>6 caracteres o más</li>
+<li class="ok"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Una mayúscula</li>
+<li class="ok"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Una minúscula</li>
+<li class="ok"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Un número</li>
+<li class="ok"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Un símbolo (! # $ …)</li></ul></div>
+<div class="field"><label class="sx-label" for="p2">Repetí la contraseña</label><div class="pw"><input id="p2" class="sx-input" type="password" value="Fenix2026!" autocomplete="new-password"><button class="eye" type="button" aria-label="Mostrar contraseña"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><p class="match"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Las contraseñas coinciden</p></div>
+<button class="sx-btn sx-btn--primary full">Activar cuenta</button>
+<p class="help">El enlace sirve una sola vez y vence 24 horas después de enviado.<br>¿Ya tenés cuenta en Static-X? <a href="#">Iniciá sesión para aceptar</a></p></div>
+</section></div>
+
+<section class="states" aria-label="Otros estados de la activación">
+<div class="states-head"><h3>Otros estados</h3><p>Todos usan el mismo panel derecho; el panel de marca de la izquierda no cambia.</p></div>
+<div class="g">
+
+<div class="mini"><p class="tag"><b>2</b>Activando</p><div class="wrap"><h2>Activá tu cuenta.</h2>
+<div class="field"><label class="sx-label">Contraseña</label><input aria-label="Contraseña" class="sx-input" type="password" value="xxxxxxxxxx" disabled></div>
+<div class="field"><label class="sx-label">Repetí la contraseña</label><input aria-label="Repetí la contraseña" class="sx-input" type="password" value="xxxxxxxxxx" disabled></div>
+<button class="sx-btn sx-btn--primary full" aria-busy="true" disabled><span class="spin"></span>Activando tu cuenta…</button></div></div>
+
+<div class="mini"><p class="tag"><b>3</b>Error de conexión</p><div class="wrap"><h2>Activá tu cuenta.</h2>
+<div class="notice bad" role="alert"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg><p>No pudimos activar tu cuenta. Revisá tu conexión y probá de nuevo: el enlace sigue sirviendo.</p></div>
+<div class="field"><label class="sx-label">Contraseña</label><input aria-label="Contraseña" class="sx-input" type="password" value="xxxxxxxxxx"></div>
+<button class="sx-btn sx-btn--primary full">Probar de nuevo</button></div></div>
+
+<div class="mini"><p class="tag"><b>4</b>Cuenta activada</p><div class="wrap"><span class="done"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span><p class="eyebrow">Fénix Training Club</p><h2>Cuenta activada.</h2>
+<p class="intro">Ya sos parte del equipo de Fénix Training Club. Iniciá sesión con <strong>matias.quiroga@gmail.com</strong> y tu contraseña nueva.</p>
+<button class="sx-btn sx-btn--primary full">Ir a iniciar sesión</button></div></div>
+
+<div class="mini"><p class="tag"><b>5</b>Enlace vencido o ya usado</p><div class="wrap"><h2>Este enlace ya no sirve.</h2>
+<div class="notice warn" role="status"><svg class="sx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17v.01"/></svg><p>Puede que haya vencido (dura 24 horas) o que ya lo hayas usado. Si ya activaste tu cuenta, iniciá sesión. Si no, pedile a tu gimnasio que te reenvíe la invitación.</p></div>
+<button class="sx-btn sx-btn--secondary full">Ir a iniciar sesión</button></div></div>
+
+<div class="mini"><p class="tag"><b>6a</b>Ya tenés cuenta, con sesión</p><div class="wrap"><h2>Sumate a Bulldog Box.</h2>
+<p class="intro">Ya tenés cuenta en Static-X, así que no hace falta otra contraseña. Vas a poder cambiar de gimnasio desde el menú.</p>
+<div class="invite"><span class="sx-ws-mark">B</span><span><strong>Bulldog Box</strong><span class="who">Te invitó Leandro Paz</span></span><span class="role">Alumna</span></div>
+<div class="row2"><button class="sx-btn sx-btn--ghost">Ahora no</button><button class="sx-btn sx-btn--primary">Aceptar invitación</button></div>
+<p class="small">Entraste como martu.gimenez@gmail.com. ¿No sos vos? <a href="#">Cerrar sesión</a></p></div></div>
+
+<div class="mini"><p class="tag"><b>6b</b>Ya tenés cuenta, sin sesión</p><div class="wrap"><h2>Sumate a Bulldog Box.</h2>
+<p class="intro">Esta invitación es para una cuenta que ya existe. Iniciá sesión con ese correo y después confirmás.</p>
+<div class="invite"><span class="sx-ws-mark">B</span><span><strong>Bulldog Box</strong><span class="who">Te invitó Leandro Paz</span></span><span class="role">Alumna</span></div>
+<button class="sx-btn sx-btn--primary full">Iniciar sesión para aceptar</button>
+<p class="small">¿Olvidaste tu contraseña? <a href="#">Recuperala acá</a></p></div></div>
+
+</div></section>
+</body>
+</html>

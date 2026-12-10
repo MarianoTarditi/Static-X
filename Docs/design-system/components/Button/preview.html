@@ -1,0 +1,18 @@
+<!-- @dsCard group="Acciones" height=300 subtitle="Vista estática" -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap">
+<style>body{margin:0;padding:24px;background:var(--background)}.g{display:grid;grid-template-columns:88px repeat(3,max-content);gap:16px;align-items:center}.l{font-size:12px;color:var(--text-muted)}.r{display:flex;gap:16px;align-items:center;margin-top:24px;padding-top:24px;border-top:1px solid var(--border)}</style>
+</head>
+<body class="sx">
+<div class="g"><span></span><span class="l">Normal</span><span class="l">Foco</span><span class="l">Deshabilitado</span>
+<span class="l">Primario</span><button class="sx-btn sx-btn--primary">Registrar pago</button><button class="sx-btn sx-btn--primary sx-focus">Registrar pago</button><button class="sx-btn sx-btn--primary" disabled>Registrar pago</button>
+<span class="l">Secundario</span><button class="sx-btn sx-btn--secondary">Exportar</button><button class="sx-btn sx-btn--secondary sx-focus">Exportar</button><button class="sx-btn sx-btn--secondary" disabled>Exportar</button>
+<span class="l">Fantasma</span><button class="sx-btn sx-btn--ghost">Ver ficha</button><button class="sx-btn sx-btn--ghost sx-focus">Ver ficha</button><button class="sx-btn sx-btn--ghost" disabled>Ver ficha</button>
+<span class="l">Peligro</span><button class="sx-btn sx-btn--danger">Bloquear acceso</button><button class="sx-btn sx-btn--danger sx-focus">Bloquear acceso</button><button class="sx-btn sx-btn--danger" disabled>Bloquear acceso</button>
+</div>
+<div class="r"><button class="sx-btn sx-btn--brand"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3M21 14v7h-7"/></svg>Check-in</button><button class="sx-btn sx-btn--primary sx-btn--sm"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nueva ficha</button><button class="sx-btn sx-btn--secondary sx-btn--sm"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Exportar</button><button class="sx-btn sx-btn--ghost sx-btn--icon" aria-label="Más acciones"><svg class="sx-icon " viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div>
+</body>
+</html>

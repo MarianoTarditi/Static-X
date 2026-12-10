@@ -1,0 +1,416 @@
+{
+  "manifestVersion": 3,
+  "name": "Static-X",
+  "namespace": null,
+  "files": [
+    "assets/Logos/README.md",
+    "brief.md",
+    "components/AccessControlScreen/README.md",
+    "components/AccountScreen/README.md",
+    "components/ActivationScreen/README.md",
+    "components/Avatar/README.md",
+    "components/Badge/README.md",
+    "components/Breadcrumbs/README.md",
+    "components/Button/README.md",
+    "components/Chart/README.md",
+    "components/CheckInScreen/README.md",
+    "components/Checkbox/README.md",
+    "components/ClassBookingScreen/README.md",
+    "components/ClassesScreen/README.md",
+    "components/DashboardScreen/README.md",
+    "components/DatePicker/README.md",
+    "components/EmptyState/README.md",
+    "components/EmptyStatesScreen/README.md",
+    "components/ErrorStatesScreen/README.md",
+    "components/FeedbackStatesScreen/README.md",
+    "components/FileUpload/README.md",
+    "components/Input/README.md",
+    "components/LandingScreen/README.md",
+    "components/LoadingStatesScreen/README.md",
+    "components/LoginScreen/README.md",
+    "components/MetricCard/README.md",
+    "components/Modal/README.md",
+    "components/NotFoundScreen/README.md",
+    "components/NotificationsScreen/README.md",
+    "components/OnboardingScreen/README.md",
+    "components/OnboardingStepsScreen/README.md",
+    "components/Pagination/README.md",
+    "components/PasswordRecovery/README.md",
+    "components/PaymentsScreen/README.md",
+    "components/PlatformGymDetailScreen/README.md",
+    "components/PlatformGymLifecycleScreen/README.md",
+    "components/PlatformGymsScreen/README.md",
+    "components/RegisterPaymentScreen/README.md",
+    "components/RemindersActivityScreen/README.md",
+    "components/RemindersScreen/README.md",
+    "components/ReportsScreen/README.md",
+    "components/RoutineBuilderScreen/README.md",
+    "components/Search/README.md",
+    "components/Select/README.md",
+    "components/SettingsScreen/README.md",
+    "components/Sidebar/README.md",
+    "components/Skeleton/README.md",
+    "components/Stepper/README.md",
+    "components/StudentAppScreen/README.md",
+    "components/StudentProfileScreen/README.md",
+    "components/StudentQRScreen/README.md",
+    "components/StudentsScreen/README.md",
+    "components/Switch/README.md",
+    "components/Table/README.md",
+    "components/Tabs/README.md",
+    "components/Toast/README.md",
+    "components/TrainerAppScreen/README.md",
+    "components/TrainersScreen/README.md",
+    "components/VideoLibraryScreen/README.md",
+    "components/bundle.css",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "AccessControlScreen",
+      "group": "Pantallas",
+      "summary": "Panel de check-in del administrador: ingresos del día, quiénes fueron frenados por la cuota, lo cobrado en la puerta y las reglas de ingreso.",
+      "page": true
+    },
+    {
+      "name": "AccountScreen",
+      "group": "Pantallas",
+      "summary": "Mi cuenta, con el menú de usuario abierto desde la barra superior.",
+      "page": true
+    },
+    {
+      "name": "ActivationScreen",
+      "group": "Pantallas",
+      "summary": "Página de activación de cuenta (/activate): adonde llega quien recibe una invitación por correo, para crear su contraseña o, si ya tiene cuenta, aceptar el nue…",
+      "page": true
+    },
+    {
+      "name": "Avatar",
+      "group": "Datos",
+      "summary": "Foto o iniciales de un socio o entrenador."
+    },
+    {
+      "name": "Badge",
+      "group": "Datos",
+      "summary": "Etiqueta de estado de un socio, una cuota o un pago; incluye chips para planes y filtros."
+    },
+    {
+      "name": "Breadcrumbs",
+      "group": "Navegación",
+      "summary": "Ruta de ubicación en pantallas internas, como la ficha de un socio o una página de configuración."
+    },
+    {
+      "name": "Button",
+      "group": "Acciones",
+      "summary": "Botón de acción con cuatro variantes: primario, secundario, fantasma y peligro."
+    },
+    {
+      "name": "Chart",
+      "group": "Datos",
+      "summary": "Gráficos del dashboard y de reportes: barras para comparar períodos y líneas para ver evolución."
+    },
+    {
+      "name": "CheckInScreen",
+      "group": "Pantallas",
+      "summary": "Check-in por QR en la tablet de recepción (horizontal).",
+      "page": true
+    },
+    {
+      "name": "Checkbox",
+      "group": "Formularios",
+      "summary": "Casillas de verificación y botones de opción para elegir una o varias opciones visibles."
+    },
+    {
+      "name": "ClassBookingScreen",
+      "group": "Pantallas",
+      "summary": "Reserva de clases desde la app del alumno (390px).",
+      "page": true
+    },
+    {
+      "name": "ClassesScreen",
+      "group": "Pantallas",
+      "summary": "Calendario semanal de clases con cupos, para administración y recepción.",
+      "page": true
+    },
+    {
+      "name": "DashboardScreen",
+      "group": "Pantallas",
+      "summary": "Panel del administrador del gimnasio: lo primero que ve la dueña o el dueño al entrar.",
+      "page": true
+    },
+    {
+      "name": "DatePicker",
+      "group": "Formularios",
+      "summary": "Selector de fecha o rango de fechas en formato DD/MM/AAAA."
+    },
+    {
+      "name": "EmptyState",
+      "group": "Estados",
+      "summary": "Estado vacío ilustrado para listas sin datos o búsquedas sin resultados."
+    },
+    {
+      "name": "EmptyStatesScreen",
+      "group": "Pantallas",
+      "summary": "Estados vacíos en contexto.",
+      "page": true
+    },
+    {
+      "name": "ErrorStatesScreen",
+      "group": "Pantallas",
+      "summary": "Errores en contexto.",
+      "page": true
+    },
+    {
+      "name": "FeedbackStatesScreen",
+      "group": "Pantallas",
+      "summary": "Qué responde el sistema después de una acción y antes de una que no tiene vuelta.",
+      "page": true
+    },
+    {
+      "name": "FileUpload",
+      "group": "Formularios",
+      "summary": "Carga de archivos para el apto médico y de la foto del socio."
+    },
+    {
+      "name": "Input",
+      "group": "Formularios",
+      "summary": "Campo de texto de una línea para formularios, búsqueda de socios y check-in por DNI."
+    },
+    {
+      "name": "LandingScreen",
+      "group": "Pantallas",
+      "summary": "Landing pública de Static-X para dueños de gimnasios.",
+      "page": true
+    },
+    {
+      "name": "LoadingStatesScreen",
+      "group": "Pantallas",
+      "summary": "Estados de carga.",
+      "page": true
+    },
+    {
+      "name": "LoginScreen",
+      "group": "Pantallas",
+      "summary": "Pantalla de inicio de sesión: panel de marca con el degradado a la izquierda y formulario a la derecha.",
+      "page": true
+    },
+    {
+      "name": "MetricCard",
+      "group": "Datos",
+      "summary": "Tarjeta de métrica del dashboard: un número grande con su etiqueta y su variación."
+    },
+    {
+      "name": "Modal",
+      "group": "Superposiciones",
+      "summary": "Diálogo sobre la pantalla para confirmar una acción o completar un formulario corto."
+    },
+    {
+      "name": "NotFoundScreen",
+      "group": "Pantallas",
+      "summary": "Página 404 pública, en superficie de marca.",
+      "page": true
+    },
+    {
+      "name": "NotificationsScreen",
+      "group": "Pantallas",
+      "summary": "El panel que abre la campanita de la barra superior, sobre el Panel.",
+      "page": true
+    },
+    {
+      "name": "OnboardingScreen",
+      "group": "Pantallas",
+      "summary": "Alta de un gimnasio nuevo, paso 2 de 5: planes y precios.",
+      "page": true
+    },
+    {
+      "name": "OnboardingStepsScreen",
+      "group": "Pantallas",
+      "summary": "El resto de los pasos del alta del gimnasio.",
+      "page": true
+    },
+    {
+      "name": "Pagination",
+      "group": "Navegación",
+      "summary": "Navegación entre páginas de una tabla, con el rango de resultados."
+    },
+    {
+      "name": "PasswordRecovery",
+      "group": "Pantallas",
+      "summary": "Estados del formulario de login: cargando, error, pedir enlace de recuperación, enlace enviado, contraseña nueva y confirmación."
+    },
+    {
+      "name": "PaymentsScreen",
+      "group": "Pantallas",
+      "summary": "Cobros del gimnasio: lo que entró hoy y en el mes, lo que falta cobrar y el cierre de caja de recepción.",
+      "page": true
+    },
+    {
+      "name": "PlatformGymDetailScreen",
+      "group": "Pantallas",
+      "summary": "Administración de la suscripción de un gimnasio, para el superadministrador.",
+      "page": true
+    },
+    {
+      "name": "PlatformGymLifecycleScreen",
+      "group": "Pantallas",
+      "summary": "Variantes de \"Administrar gimnasio\" para un gimnasio suspendido (Reanudar) y uno pendiente (Habilitar), con sus confirmaciones.",
+      "page": true
+    },
+    {
+      "name": "PlatformGymsScreen",
+      "group": "Pantallas",
+      "summary": "Listado de gimnasios para el superadministrador de Static-X (/gyms).",
+      "page": true
+    },
+    {
+      "name": "RegisterPaymentScreen",
+      "group": "Pantallas",
+      "summary": "Registro de un pago en dos pasos: revisar y confirmar, y comprobante.",
+      "page": true
+    },
+    {
+      "name": "RemindersActivityScreen",
+      "group": "Pantallas",
+      "summary": "Resultados de los recordatorios: cuánto ayudan a cobrar y qué pasó con cada envío.",
+      "page": true
+    },
+    {
+      "name": "RemindersScreen",
+      "group": "Pantallas",
+      "summary": "Configuración de los recordatorios de cuota por WhatsApp.",
+      "page": true
+    },
+    {
+      "name": "ReportsScreen",
+      "group": "Pantallas",
+      "summary": "Reportes interactivos del gimnasio.",
+      "page": true
+    },
+    {
+      "name": "RoutineBuilderScreen",
+      "group": "Pantallas",
+      "summary": "Constructor de la rutina de un alumno, para entrenadores.",
+      "page": true
+    },
+    {
+      "name": "Search",
+      "group": "Formularios",
+      "summary": "Buscador de socios por nombre o DNI, en dos formatos: global (barra superior) y check-in (recepción)."
+    },
+    {
+      "name": "Select",
+      "group": "Formularios",
+      "summary": "Lista desplegable para elegir una opción de un conjunto cerrado: plan, sede, medio de pago."
+    },
+    {
+      "name": "SettingsScreen",
+      "group": "Pantallas",
+      "summary": "Configuración del gimnasio, sección Planes y precios.",
+      "page": true
+    },
+    {
+      "name": "Sidebar",
+      "group": "Navegación",
+      "summary": "Navegación principal: sidebar fijo en escritorio, colapsable a íconos, y barra inferior en celular."
+    },
+    {
+      "name": "Skeleton",
+      "group": "Estados",
+      "summary": "Bloques de carga que reservan el lugar del contenido mientras llega."
+    },
+    {
+      "name": "Stepper",
+      "group": "Navegación",
+      "summary": "Indicador de pasos para formularios largos, como el alta de socio."
+    },
+    {
+      "name": "StudentAppScreen",
+      "group": "Pantallas",
+      "summary": "La app del alumno en el celular (390px): inicio, rutina y pagos.",
+      "page": true
+    },
+    {
+      "name": "StudentProfileScreen",
+      "group": "Pantallas",
+      "summary": "Ficha del alumno con la pestaña Pagos abierta.",
+      "page": true
+    },
+    {
+      "name": "StudentQRScreen",
+      "group": "Pantallas",
+      "summary": "\"Mi pase\" en la app del alumno (390px): el QR que se escanea en recepción.",
+      "page": true
+    },
+    {
+      "name": "StudentsScreen",
+      "group": "Pantallas",
+      "summary": "Listado de alumnos (/students): la pantalla que más usa la recepción.",
+      "page": true
+    },
+    {
+      "name": "Switch",
+      "group": "Formularios",
+      "summary": "Interruptor para activar o desactivar una configuración que se aplica en el momento."
+    },
+    {
+      "name": "Table",
+      "group": "Datos",
+      "summary": "Tabla de datos con selección, orden y acciones por fila; el listado de socios es el caso principal."
+    },
+    {
+      "name": "Tabs",
+      "group": "Navegación",
+      "summary": "Pestañas para cambiar de vista dentro de una misma pantalla, y control segmentado para alternar períodos."
+    },
+    {
+      "name": "Toast",
+      "group": "Superposiciones",
+      "summary": "Aviso breve que confirma una acción o informa algo sin interrumpir."
+    },
+    {
+      "name": "TrainerAppScreen",
+      "group": "Pantallas",
+      "summary": "App del profesor en el celular: lo que necesita entre clase y clase.",
+      "page": true
+    },
+    {
+      "name": "TrainersScreen",
+      "group": "Pantallas",
+      "summary": "Equipo de entrenadores: a quién tiene cada uno, qué clases da y qué puede hacer en el sistema.",
+      "page": true
+    },
+    {
+      "name": "VideoLibraryScreen",
+      "group": "Pantallas",
+      "summary": "Biblioteca privada de videos del gimnasio (/videos).",
+      "page": true
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Logos",
+      "tile": "l",
+      "order": [
+        "static-x-mark.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Logos/static-x-mark.svg",
+          "id": "1d79027c8ebb92e3f471561c2c56d0a2"
+        }
+      ]
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/Logos/static-x-mark.svg": {
+        "store": "blob",
+        "id": "1d79027c8ebb92e3f471561c2c56d0a2",
+        "bytes": 600,
+        "type": "image/svg+xml"
+      }
+    },
+    "blobBytesUsed": 600
+  }
+}

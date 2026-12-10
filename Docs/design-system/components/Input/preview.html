@@ -1,0 +1,17 @@
+<!-- @dsCard group="Formularios" height=230 subtitle="Vista estática" -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap">
+<style>body{margin:0;padding:24px;background:var(--background)}.g{display:grid;grid-template-columns:repeat(2,minmax(0,300px));gap:24px}</style>
+</head>
+<body class="sx">
+<div class="g">
+<div><label class="sx-label" for="a">Nombre del alumno</label><input id="a" class="sx-input" placeholder="Ej.: Lucía Fernández"><p class="sx-hint">Como figura en el DNI.</p></div>
+<div><label class="sx-label" for="b">DNI</label><input id="b" class="sx-input sx-focus" value="38.452.117"></div>
+<div><label class="sx-label" for="c">Monto</label><input id="c" class="sx-input is-error" value="$ 0" aria-invalid="true"><p class="sx-error-text">Ingresá un monto mayor a $ 0.</p></div>
+<div><label class="sx-label" for="d">Sede</label><input id="d" class="sx-input" value="Rosario Centro" disabled></div>
+</div>
+</body>
+</html>
