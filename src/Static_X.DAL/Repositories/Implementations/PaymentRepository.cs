@@ -210,7 +210,7 @@ public sealed class PaymentRepository : IPaymentRepository
             Student = s,
             Last = context.Payments.Where(p => p.GymId == gymId && p.StudentId == s.Id && p.VoidedAt == null).OrderByDescending(p => p.Sequence).FirstOrDefault()
         });
-        var soonEnd = today.AddDays(6);
+        var soonEnd = today.AddDays(8);
         if (status == PaymentStatus.NoPayments) rows = rows.Where(r => r.Last == null);
         if (status == PaymentStatus.Expired) rows = rows.Where(r => r.Last != null && r.Last.CoverageEndExclusive <= today);
         if (status == PaymentStatus.ExpiringSoon) rows = rows.Where(r => r.Last != null && r.Last.CoverageEndExclusive > today && r.Last.CoverageEndExclusive <= soonEnd);

@@ -53,8 +53,8 @@ public sealed class PaymentAnalyticsTests
         await AddStudent(f, 8, true);
         await AddPayment(f, 1, Today, 1);
         await AddPayment(f, 3, Today.AddDays(1), 1);
-        await AddPayment(f, 4, Today.AddDays(6), 1);
-        await AddPayment(f, 5, Today.AddDays(7), 1);
+        await AddPayment(f, 4, Today.AddDays(8), 1);
+        await AddPayment(f, 5, Today.AddDays(9), 1);
         await AddPayment(f, 7, Today.AddDays(1), 1);
         await AddPayment(f, 8, Today.AddDays(-1), 1);
         await AddPayment(f, 2, Today.AddDays(1), 1, gym: 2);
@@ -63,7 +63,7 @@ public sealed class PaymentAnalyticsTests
         Assert.Equal((Today, 6, 1, 2, 2, 1), (result.BusinessDate, result.ActiveStudents, result.NoValidPayment, result.Expired, result.DueSoon, result.Current));
         Assert.Equal(result.ActiveStudents, result.NoValidPayment + result.Expired + result.DueSoon + result.Current);
         Assert.Equal("ARS", result.Currency);
-        var direct = await f.Repository.SummaryAsync(1, Today, Today.AddDays(6), new DateOnly(2026, 12, 1), default);
+        var direct = await f.Repository.SummaryAsync(1, Today, Today.AddDays(8), new DateOnly(2026, 12, 1), default);
         Assert.Equal((6, 1, 2, 2, 1), (direct.ActiveStudents, direct.NoValidPayment, direct.Expired, direct.DueSoon, direct.Current));
     }
 
@@ -212,14 +212,14 @@ public sealed class PaymentAnalyticsTests
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
         var repository = new PaymentRepository(db);
         app.Fault.Commands.Clear();
-        var empty = await repository.SummaryAsync(1, Today, Today.AddDays(6), new DateOnly(2026, 12, 1), default);
+        var empty = await repository.SummaryAsync(1, Today, Today.AddDays(8), new DateOnly(2026, 12, 1), default);
         Assert.Equal(1, empty.NoValidPayment);
         Assert.Equal(3, app.Fault.Commands.Count);
         Assert.Contains("SUM(", app.Fault.Commands[0]); Assert.Contains("NOT EXISTS", app.Fault.Commands[0]);
         Assert.Contains("SUM(", app.Fault.Commands[1]);
         db.Alumnos.AddRange(Enumerable.Range(10, 100).Select(id => new Student { Id = id, GymId = 1, FirstName = "Additional", LastName = "Ficha", Email = $"{id}@example.invalid" }));
         await db.SaveChangesAsync(); db.ChangeTracker.Clear(); app.Fault.Commands.Clear();
-        Assert.Equal(101, (await repository.SummaryAsync(1, Today, Today.AddDays(6), new DateOnly(2026, 12, 1), default)).ActiveStudents);
+        Assert.Equal(101, (await repository.SummaryAsync(1, Today, Today.AddDays(8), new DateOnly(2026, 12, 1), default)).ActiveStudents);
         Assert.Equal(3, app.Fault.Commands.Count);
         app.Fault.Commands.Clear();
         Assert.Empty(await repository.CollectionsAsync(1, Today, Today, default));
@@ -234,7 +234,7 @@ public sealed class PaymentAnalyticsTests
         var repository = new PaymentRepository(db);
         // Inspect the exact private query builders used by the public operations without opening a connection.
         string Sql(string method, params object[] args) => ((IQueryable)typeof(PaymentRepository).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(repository, args)!).ToQueryString();
-        var coverage = Sql("CoverageSummaryQuery", 1, Today, Today.AddDays(6));
+        var coverage = Sql("CoverageSummaryQuery", 1, Today, Today.AddDays(8));
         var renewals = Sql("RenewalSummaryQuery", 1, Today, new DateOnly(2026, 12, 1));
         var collections = Sql("CollectionsQuery", 1, Today, Today);
         Assert.Contains("LEFT JOIN", coverage); Assert.Contains("NOT EXISTS", coverage); Assert.Contains("SUM(", coverage);

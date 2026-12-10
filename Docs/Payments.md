@@ -12,7 +12,7 @@ Business dates use `America/Argentina/Buenos_Aires`, explicitly converted from t
 
 First/lapsed coverage starts on `paidOn`. Early renewal extends from the preceding nonvoid exclusive end. Contiguous coverage retains its original aggregate start; a gap starts a new aggregate interval. Paid-on dates cannot be future or earlier than the last nonvoid payment's paid-on date. Same-day repeats are legitimate **only with a fresh preview and a new idempotency key**.
 
-NoPayments means no nonvoid ledger entry. Expired means today is at/after the exclusive end. Otherwise, 0 through 5 days remaining until inclusive `paidThrough` is ExpiringSoon; more than 5 is Current. A backdated first payment can already be expired today.
+NoPayments means no nonvoid ledger entry. Expired means today is at/after the exclusive end. Otherwise, 0 through 7 days remaining until inclusive `paidThrough` is ExpiringSoon; more than 7 is Current. A backdated first payment can already be expired today.
 
 ## Tariffs
 
@@ -54,7 +54,7 @@ Both analytics routes use only the authenticated gym and independently enforced 
 | --- | --- |
 | `noValidPayment` | No nonvoid payment exists. |
 | `expired` | Exclusive end is on/before the reference date. |
-| `dueSoon` | Exclusive end is tomorrow through today+6 inclusive: 0..5 days remaining until the **last included day**, end minus one day. |
+| `dueSoon` | Exclusive end is tomorrow through today+8 inclusive: 0..7 days remaining until the **last included day**, end minus one day. |
 | `current` | Exclusive end is after today+6. |
 
 `estimatedRenewalCount` counts one potential renewal per active, currently covered ficha whose latest nonvoid aggregate end is **after today and before the first day of the next local calendar month**. The projected renewal date is that exclusive end, not the last included day. Prepaid extensions move this date forward and can remove a renewal from the month. Expired fichas and fichas without payments do not contribute. An end exactly on next month's first day is excluded.

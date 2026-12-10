@@ -37,7 +37,7 @@ public sealed class PaymentService : IPaymentService
         Staff(gymId, role);
         var today = Today();
         var nextMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
-        var result = await repository.SummaryAsync(gymId, today, today.AddDays(6), nextMonth, cancellationToken);
+        var result = await repository.SummaryAsync(gymId, today, today.AddDays(8), nextMonth, cancellationToken);
         return new PaymentSummaryResponse(today, result.ActiveStudents, result.NoValidPayment, result.Expired, result.DueSoon,
             result.Current, result.RenewalCount, result.RenewalCents);
     }
@@ -233,7 +233,7 @@ public sealed class PaymentService : IPaymentService
     {
         var last = snapshot.LastPayment; var through = last?.CoverageEndExclusive.AddDays(-1);
         var status = last is null ? PaymentStatus.NoPayments : today >= last.CoverageEndExclusive ? PaymentStatus.Expired :
-            through!.Value.DayNumber - today.DayNumber <= 5 ? PaymentStatus.ExpiringSoon : PaymentStatus.Current;
+            through!.Value.DayNumber - today.DayNumber <= 7 ? PaymentStatus.ExpiringSoon : PaymentStatus.Current;
         return new PaymentStudentResponse(snapshot.Student.Id, snapshot.Student.FirstName + " " + snapshot.Student.LastName, snapshot.Student.IsActive, snapshot.Price?.AmountCents,
             last is null ? null : mapper.Map<PaymentResponse>(last), today, through, last?.CoverageEndExclusive, status);
     }

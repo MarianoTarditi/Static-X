@@ -51,8 +51,8 @@ public sealed class PaymentRepositoryTests
     }
 
     [Theory]
-    [InlineData(8, PaymentStatus.Current)]
-    [InlineData(9, PaymentStatus.ExpiringSoon)]
+    [InlineData(6, PaymentStatus.Current)]
+    [InlineData(7, PaymentStatus.ExpiringSoon)]
     [InlineData(14, PaymentStatus.ExpiringSoon)]
     [InlineData(15, PaymentStatus.Expired)]
     public async Task Table_StatusPredicatesMatchInclusivePaidThroughBoundaries(int decemberDay, PaymentStatus status)
