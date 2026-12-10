@@ -35,7 +35,10 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     label: 'Cuenta',
-    items: [{ to: '/account', label: 'Mi cuenta', icon: 'user', visible: () => true }],
+    items: [
+      { to: '/configuracion', label: 'Configuración', icon: 'settings', visible: access.gymAdmin },
+      { to: '/account', label: 'Mi cuenta', icon: 'user', visible: () => true },
+    ],
   },
 ];
 

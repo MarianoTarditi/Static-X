@@ -1,0 +1,23 @@
+/* SettingsScreen layout: sticky section navigation beside the content (tokens only). */
+.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
+.subnav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+.item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-md); color: var(--text); text-decoration: none; font-weight: 500; font-size: 14px; }
+.item :global(.sx-icon) { width: 18px; height: 18px; color: var(--text-muted); }
+.item:hover { background: var(--selected); }
+.item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.active { background: var(--selected); color: var(--text-strong); font-weight: 600; }
+.active :global(.sx-icon) { color: var(--primary); }
+.setup { align-items: center; }
+.setup > span { flex: 1; min-width: 0; }
+.note { margin: 0; }
+/* Responsive */
+@media (max-width: 1024px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .subnav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; }
+  .subnav > * { flex: none; }
+}
+@media (max-width: 720px) {
+  .setup { flex-wrap: wrap; }
+  .setup > span { flex: 1 1 calc(100% - 40px); }
+  .setup :global(.sx-btn) { flex: 1 1 auto; }
+}

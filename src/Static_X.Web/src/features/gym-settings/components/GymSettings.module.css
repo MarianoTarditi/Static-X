@@ -1,0 +1,62 @@
+/* Screen-specific rules from the SettingsScreen, OnboardingScreen and OnboardingStepsScreen previews (tokens only). */
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.fields { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.two > * { min-width: 0; }
+.rows { display: flex; flex-direction: column; gap: 14px; }
+.formActions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
+.muted { color: var(--text-muted); }
+.calloutText { display: block; font-size: 12px; line-height: 17px; color: var(--text-muted); }
+
+/* Gym and logo */
+.logoRow { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; align-items: start; }
+.logoBox { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.logoFrame { width: 112px; height: 112px; border-radius: 24px; display: grid; place-items: center; overflow: hidden; background: var(--background); border: 1px solid var(--border); box-shadow: 0 0 0 4px var(--selected); }
+.logoImg { width: 100%; height: 100%; object-fit: contain; }
+.logoMark { font: 700 44px/1 var(--font-display); color: var(--primary); }
+.logoActions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.logoHint { margin: 0; text-align: center; font-size: 12px; }
+.logoBox :global(.sx-file) { width: 100%; box-sizing: border-box; }
+
+/* Plans */
+.planCell { white-space: normal; min-width: 140px; }
+.planName strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.planName small { display: block; font-size: 12px; color: var(--text-muted); }
+.next small { display: block; font-size: 11px; color: var(--text-muted); }
+.next :global(.sx-amount) { color: var(--primary); font-weight: 600; }
+.act { text-align: right; width: 1%; white-space: nowrap; }
+.act :global(.sx-btn) { color: var(--text-muted); }
+
+/* Money and percent inputs */
+.money { position: relative; display: block; max-width: 200px; }
+.money b { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-weight: 600; color: var(--text-muted); pointer-events: none; }
+.money :global(.sx-input) { width: 100%; box-sizing: border-box; padding-left: 26px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.percent { max-width: 140px; }
+.percent b { left: auto; right: 12px; }
+.percent :global(.sx-input) { padding-left: 12px; padding-right: 30px; }
+
+/* Excel import */
+.drop { padding: 24px 16px; }
+.drop small { font-size: 12px; max-width: 440px; }
+.linkButton { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--primary); text-decoration: underline; cursor: pointer; }
+.linkButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 2px; }
+.sheetThumb { background: color-mix(in srgb, var(--status-success) 14%, var(--surface)); color: var(--status-success-text); }
+.importSummary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; }
+.importSummary > div { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); font-size: 13px; }
+.importSummary :global(.sx-icon) { width: 18px; height: 18px; flex: none; }
+.importSummary b { font: 600 18px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.ok { background: color-mix(in srgb, var(--status-success) 12%, var(--surface)); color: var(--status-success-text); }
+.warn { background: color-mix(in srgb, var(--status-warning) 14%, var(--surface)); color: var(--status-warning-text); }
+.importTable { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: auto; max-height: 360px; }
+.importTable :global(.sx-table) td, .importTable :global(.sx-table) th { padding: 8px 12px; font-size: 13px; }
+.problemRow td { background: color-mix(in srgb, var(--status-warning) 8%, transparent); }
+.email { white-space: normal; overflow-wrap: anywhere; min-width: 140px; }
+
+/* Responsive */
+@media (max-width: 720px) {
+  .two, .importSummary { grid-template-columns: minmax(0, 1fr); }
+  .logoRow { grid-template-columns: minmax(0, 1fr); }
+  .money, .percent { max-width: none; }
+  .formActions :global(.sx-btn) { flex: 1 1 auto; }
+}

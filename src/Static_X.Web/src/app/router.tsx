@@ -9,6 +9,8 @@ import { NotFoundScreen } from '@/features/errors/screens/NotFoundScreen';
 import { RouteErrorScreen } from '@/features/errors/screens/RouteErrorScreen';
 import { MembershipSelectionScreen } from '@/features/memberships/screens/MembershipSelectionScreen';
 import { DashboardScreen } from '@/features/dashboard/screens/DashboardScreen';
+import { SettingsScreen } from '@/features/gym-settings/screens/SettingsScreen';
+import { SetupScreen } from '@/features/gym-settings/screens/SetupScreen';
 import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
 import { ReceiptScreen } from '@/features/payments/screens/ReceiptScreen';
 import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGymDetailScreen';
@@ -55,6 +57,7 @@ const appRoutes: RouteObject[] = [
           { path: '/dashboard', element: <DashboardScreen /> },
           { path: '/trainers', element: <TrainersScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
+          { path: '/configuracion', element: <SettingsScreen /> },
         ],
       },
       { element: <RequireAccess allow={access.trainer} />, children: [{ path: '/students/:id/rutina', element: <RoutineBuilderScreen /> }] },
@@ -72,6 +75,11 @@ const appRoutes: RouteObject[] = [
     // Reception mode is a full-screen tablet surface, outside the staff shell.
     path: '/recepcion/modo',
     element: <RequireSession><RequireAccess allow={access.staff}><CheckInKioskScreen /></RequireAccess></RequireSession>,
+  },
+  {
+    // The setup wizard is a focused full-screen flow with its own top bar, outside the staff shell.
+    path: '/setup',
+    element: <RequireSession><RequireAccess allow={access.gymAdmin}><SetupScreen /></RequireAccess></RequireSession>,
   },
   {
     // Printable receipts are full-page white paper, outside the staff shell and the student frame.

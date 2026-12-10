@@ -243,10 +243,11 @@ export function createSession() {
   }
 
   /**
-   * CSRF-protected multipart upload with progress (XMLHttpRequest: fetch cannot report upload progress).
-   * Shares the single in-flight write guard and identity epoch of JSON writes and aborts on any identity change.
+   * CSRF-protected upload with progress (XMLHttpRequest: fetch cannot report upload progress): multipart for FormData,
+   * raw `application/octet-stream` bytes for a Blob. Shares the single in-flight write guard and identity epoch of JSON
+   * writes and aborts on any identity change.
    */
-  async function privateUpload(path: string, method: 'POST' | 'PUT', form: FormData, onProgress?: (fraction: number) => void) {
+  async function privateUpload(path: string, method: 'POST' | 'PUT', form: FormData | Blob, onProgress?: (fraction: number) => void) {
     if (state.status !== 'authenticated' || state.busy || !csrf) throw new Error('Session unavailable');
     const current = epoch;
     if (mutationEpoch === current) throw new Error('An operation is already in flight');
@@ -262,6 +263,7 @@ export function createSession() {
         xhr.open(method, `/api${path}`);
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.setRequestHeader(CSRF_HEADER, token);
+        if (!(form instanceof FormData)) xhr.setRequestHeader('Content-Type', 'application/octet-stream');
         xhr.upload.onprogress = (event) => { if (event.lengthComputable && event.total > 0) onProgress?.(event.loaded / event.total); };
         xhr.onload = () => {
           done();
