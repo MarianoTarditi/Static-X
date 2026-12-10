@@ -1,0 +1,23 @@
+using System.ComponentModel.DataAnnotations;
+using Entity;
+
+namespace BLL.DTOs.Payments;
+
+/// <summary>Defines inclusive paid-on bounds and optional filters for gym transactions.</summary>
+public sealed class PaymentTransactionRequest
+{
+    public PaymentTransactionRequest() { }
+
+    [Required]
+    public DateOnly? From { get; set; }
+
+    [Required]
+    public DateOnly? To { get; set; }
+
+    public PaymentMethod? Method { get; set; }
+    public string? VoidState { get; set; } = "all";
+    public string? StudentName { get; set; }
+    public long? PaymentId { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
