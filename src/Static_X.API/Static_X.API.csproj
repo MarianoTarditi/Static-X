@@ -20,4 +20,5 @@
     <PackageReference Include="Resend" Version="0.26.0" />
     <PackageReference Include="AWSSDK.S3" Version="4.1.2.1" />
   </ItemGroup>
+  <ProjectExtensions><VisualStudio><UserProperties appsettings_1json__JsonSchema="" /></VisualStudio></ProjectExtensions>
 </Project>
