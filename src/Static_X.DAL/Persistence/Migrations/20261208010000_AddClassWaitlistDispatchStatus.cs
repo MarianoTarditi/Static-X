@@ -1,11 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace DAL.Migrations;
 
 /// <summary>Adds exact-attempt status evidence without adopting or fencing historical dispatches; unapplied draft.</summary>
-[DbContext(typeof(StaticXDbContext))]
 [Migration("20261208010000_AddClassWaitlistDispatchStatus")]
 public sealed class AddClassWaitlistDispatchStatus : AddWaitlistWhatsAppConsent
 {

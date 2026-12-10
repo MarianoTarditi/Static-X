@@ -13,6 +13,7 @@ import { canViewVideos } from '@/lib/video-library';
 const StudentsPage = lazy(() => import('@/pages/students'));
 const GymsPage = lazy(() => import('@/pages/gyms'));
 const VideoLibraryPage = lazy(() => import('@/pages/video-library'));
+const GymSetupPage = lazy(() => import('@/pages/gym-setup'));
 
 function SessionRoutes() {
   const { session, state } = useSession();
@@ -44,6 +45,9 @@ function SessionRoutes() {
           <Suspense fallback={<Loading>Cargando directorio…</Loading>}><StudentsPage /></Suspense>
         ) : <Navigate replace to="/account" />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/setup" element={state.account.gymId !== null && state.account.role === 1
+          ? <Suspense fallback={<Loading>Cargando configuración…</Loading>}><GymSetupPage /></Suspense>
+          : <Navigate replace to="/account" />} />
         <Route path="/videos" element={canViewVideos(state.account) ? <Suspense fallback={<Loading>Cargando biblioteca de videos…</Loading>}><VideoLibraryPage /></Suspense> : <Navigate replace to="/account" />} />
         <Route path="/memberships" element={<MembershipsPage />} />
         <Route path="/gyms" element={state.account.isPlatformAdministrator ? <Suspense fallback={<Loading>Cargando gimnasios…</Loading>}><GymsPage /></Suspense> : <Navigate replace to="/account" />} />

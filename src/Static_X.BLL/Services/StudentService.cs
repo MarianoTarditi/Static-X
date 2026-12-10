@@ -11,7 +11,7 @@ namespace BLL;
 
 // Validate student data and coordinate creation and queries within a gym.
 /// <summary>Validates students and coordinates their creation, updates and queries within a gym.</summary>
-public sealed class StudentService : IStudentService
+public sealed partial class StudentService : IStudentService
 {
     private readonly IStudentRepository repository;
     private readonly IMapper mapper;
@@ -84,17 +84,17 @@ public sealed class StudentService : IStudentService
 
     // Validate both identifiers before looking up the student within the specified gym.
     /// <summary>Validates identifiers and finds a student only within the requested gym.</summary>
-    public async Task<StudentResponse?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken = default)
+    public async Task<StudentResponse?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(studentId);
-        var student = await repository.FindAsync(gymId, studentId, cancellationToken);
+        var student = await repository.FindAsync(gymId, studentId, cancellationToken, ResolveTrainerScope(trainerId, revision));
         return student is null ? null : mapper.Map<StudentResponse>(student);
     }
 
     /// <summary>Validates the staff scope and returns the exact ficha projection for one business date.</summary>
     public async Task<StudentProfileResponse?> FindProfileAsync(int gymId, AccountRole role, int studentId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(studentId);
@@ -103,12 +103,13 @@ public sealed class StudentService : IStudentService
 
         var now = time.GetUtcNow();
         var today = GetBusinessDate(now);
-        var row = await repository.FindRosterRowAsync(gymId, studentId, now.UtcDateTime, today, today.AddDays(7), cancellationToken);
+        var row = await repository.FindRosterRowAsync(gymId, studentId, now.UtcDateTime, today, today.AddDays(7), cancellationToken,
+            ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));
         return row is null ? null : new StudentProfileResponse(mapper.Map<StudentRosterRowResponse>(row), today);
     }
 
     /// <summary>Validates and normalizes filters and page bounds and maps persisted student records to public responses.</summary>
-    public async Task<StudentListResponse> ListAsync(int gymId, StudentListRequest request, CancellationToken cancellationToken = default)
+    public async Task<StudentListResponse> ListAsync(int gymId, StudentListRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         ArgumentNullException.ThrowIfNull(request);
@@ -121,13 +122,13 @@ public sealed class StudentService : IStudentService
         if (offset > int.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(request.Page), "The requested page offset is too large.");
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim().ToUpperInvariant();
-        var result = await repository.ListAsync(gymId, request.Activo, search, (int)offset, request.PageSize, cancellationToken);
+        var result = await repository.ListAsync(gymId, request.Activo, search, (int)offset, request.PageSize, cancellationToken, ResolveTrainerScope(trainerId, revision));
         return new StudentListResponse(mapper.Map<StudentResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
     }
 
     /// <summary>Validates trusted scope and roster criteria, then maps the filtered page for one business date.</summary>
     public async Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         if (role is not (AccountRole.GymAdmin or AccountRole.Trainer))
@@ -152,9 +153,18 @@ public sealed class StudentService : IStudentService
         // The last covered day is coverage end minus one. Up to five days remaining means an end before today plus seven.
         var query = new StudentRosterQuery(request.Activo, search, request.PaymentStatus, request.AppAccessState,
             now.UtcDateTime, today, today.AddDays(7), (int)offset, request.PageSize);
-        var result = await repository.ListRosterAsync(gymId, query, cancellationToken);
+        var result = await repository.ListRosterAsync(gymId, query, cancellationToken, ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));
         return new StudentRosterResponse(mapper.Map<StudentRosterRowResponse[]>(result.Items), request.Page, request.PageSize,
             result.TotalCount, today);
+    }
+
+    /// <summary>Requires the trusted trainer identity and revision whenever coaching scope is selected.</summary>
+    private static TrainerStudentScope? ResolveTrainerScope(string? trainerId, Guid? revision, bool required = false)
+    {
+        if (!required && trainerId is null && revision is null) return null;
+        if (string.IsNullOrWhiteSpace(trainerId) || trainerId.Length > 450 || revision is null || revision == Guid.Empty)
+            throw new UnauthorizedAccessException();
+        return new TrainerStudentScope(trainerId, revision.Value);
     }
 
     /// <summary>Converts the request instant to the Buenos Aires business date.</summary>

@@ -1,5 +1,23 @@
 # Manual Student payments
 
+## Printable receipts
+
+`GET /api/payments/{paymentId}/receipt` is scoped to the selected gym's live staff. `GET /api/student/me/payments/{paymentId}/receipt` requires an explicitly linked own ficha and works without current coverage. Missing and out-of-scope receipts return `404`.
+
+Both return JSON for printing with the payment ID, current gym and student names, receipt date, UTC registration time, method, ARS cents, coverage dates (exclusive end), and current void flag. The receipt number is the existing payment ID; internal audit data is omitted. The frontend can render the printable view from these fields.
+
+## Cash preview
+
+`GET /api/payments/cash/preview` returns `businessDate`, `methods`, `expectedCashCents`, and `totalCollectedCents` for the live administrator of the selected gym. It includes all three payment methods even on an empty day. Counts and amounts use the registration instant within today's Buenos Aires day. Each method separates valid payments from voids; expected cash includes only valid cash, and total collected includes only valid payments across methods. All amounts are in ARS cents. The response is a read-only view of the current ledger; the confirmation operation will record the actual close.
+
+## Confirm cash closing
+
+`GET /api/payments/cash/closings?page=1&pageSize=20` lists the selected gym's saved closings for its live administrator, newest business date first. The response contains `items`, `page`, `pageSize`, and `totalCount`. The page size is limited to 100. Each item has the same fields as the confirmation response, drawn from the original snapshot. An out-of-range page returns an empty list with the total count.
+
+`POST /api/payments/cash/close` requires the live selected gym administrator and `X-CSRF-TOKEN`. Send `requestKey` (a nonempty UUID), `businessDate` and `expectedCashCents` from the preview, `countedCashCents`, and `explanation` (required for a discrepancy, up to 500 characters). A discrepancy does not prevent closing if explained. The signed `differenceCents` is counted cash minus expected cash.
+
+Confirmation recalculates the ledger totals within the payment-write mutex and stores an immutable snapshot for the gym and date. A stale day, changed expected cash, already closed day, or conflicting use of a request key returns `409`. An exact retry by the same administrator returns the original `200` snapshot, including operator (`closedBy`), UTC timestamp (`closedAt`), and totals by method, even after midnight. Later registrations and voids still affect the live ledger and preview but never rewrite the closing. The paginated history and adjustment workflow are separate deliveries.
+
 This is a tenant gym pass ledger, **not** SaaS billing or a payment gateway. Deploy the unapplied `20261116000000_AddPayments` migration through the separately approved database process before enabling this host. No existing account is grandfathered and no financial history is fabricated. The live coverage gate is active immediately after deployment.
 
 ## Money, dates and coverage
@@ -16,7 +34,13 @@ NoPayments means no nonvoid ledger entry. Expired means today is at/after the ex
 
 ## Tariffs
 
-GymAdmin alone sets prices. The first tariff requires `initialEffectiveFrom`, which can be today or a past date, never a future date. No payment is accepted before it. Subsequent requests omit that field and always take effect **tomorrow in the business timezone**, even if requested far in advance of the intended use. Tariffs are immutable and unique per gym/effective date. A second request targeting the same date returns **409**; wait until the next business day to schedule another change. There is no replace/upsert route. Historical/backdated payment pricing uses the tariff effective on `paidOn`, never today's tariff. Each payment permanently records its price ID and exact amount.
+GymAdmin alone sets prices. The first general tariff requires `initialEffectiveFrom`, which can be today or a past date, never a future date. Subsequent general prices take effect tomorrow in the business timezone. For a ficha without a plan, the general tariff is chosen by `paidOn`. For an assigned plan, the price is chosen by the start of the new coverage period, including prepaid renewals. An assigned plan without an effective price blocks payment. See [GymPlans.md](GymPlans.md). Each payment permanently records its price ID and exact amount.
+
+### Enrollment fee and cash discount
+
+The selected `GymAdmin` can read or replace both settings with `GET` or `PUT /api/gym/settings/student-payments`. Writes require CSRF. Provide `enrollmentFeeCents` (0–10,000,000,000) and `cashDiscountBasisPoints` (0–9,999; `1000` means 10%). Zero disables the corresponding setting.
+
+The current settings apply when the payment is registered. The fee applies only when the ficha has no non-voided payment. Cash discounts apply only to the base tariff and round down to whole cents. The total is the base tariff plus enrollment minus the discount. Preview and printable receipt include `baseAmountCents`, `enrollmentFeeCents` and `cashDiscountCents` separately. Confirmation checks the breakdown again under the gym lock; a changed breakdown requires a fresh preview. Confirmed payments retain their original breakdown even after settings change.
 
 ## HTTP contract
 
@@ -28,7 +52,9 @@ All routes require the validated application cookie. All unsafe methods require 
 | GET `/api/payments/prices` | Same-gym staff tariff history, including pending tomorrow. |
 | GET `/api/payments/summary` | GymAdmin/Trainer; active same-gym ficha coverage counts and estimated remaining-month renewals. |
 | GET `/api/payments/collections?from=2026-11-01&to=2026-11-30` | GymAdmin only; inclusive paid-on collections and separate void totals, split by method. |
+| GET `/api/payments/collections/report?from=2026-09-01&to=2026-11-30` | Live selected GymAdmin only; monthly paid-on series and an equal-length prior-period comparison. |
 | GET `/api/payments/transactions?from=2026-11-01&to=2026-11-30` | Selected GymAdmin only; filtered, paged transaction history for the selected gym. |
+| GET `/api/payments/recent?page=1&pageSize=5` | Live selected GymAdmin only; payments registered today in Buenos Aires, newest registration first. |
 | POST `/api/payments/prices` | GymAdmin; initial `{ "amountCents":100099, "initialEffectiveFrom":"2026-11-01" }`; subsequent `{ "amountCents":120000 }`. |
 | POST `/api/payments/students/{studentId}/preview` | Same-gym staff; `{ "paidOn":"2026-11-15", "method":1 }`; trusted amount, extension/aggregate interval, revision and protected `previewToken`. No payment write. |
 | POST `/api/payments/students/{studentId}` | Same-gym staff; same date/method plus `previewToken` and a new opaque `idempotencyKey` (1..128 characters). Returns 201 with the confirmed payment (including `registeredAt`) and the history `Location`. |
@@ -81,6 +107,26 @@ Optional filters are combined with AND:
 - `paymentId`: an exact positive payment ID. A missing or foreign match returns an empty page, not a lookup error.
 
 The response has `items`, `page` (default 1), `pageSize` (default 20, range 1–100), and `totalCount`. Offsets greater than the signed 32-bit maximum and invalid filters or dates return 400. Count and page use the same filters but are separate reads, not a transaction snapshot. Items are sorted by `paidOn` descending, then `id` descending. Inactive fichas and same-day payments remain in the ledger. Each item contains only `id`, `studentId`, current `studentName`, `paidOn`, `registeredAt` (persisted registration instant in UTC), `method`, `amountCents` (integer ARS cents), and `isVoid`. Audit actors, contact details, and confirmation secrets are never returned by this list.
+
+## Monthly collections report
+
+`GET /api/payments/collections/report?from=2026-09-01&to=2026-11-30` returns `current` and `previous` using the collections summary shape, plus `collectedCentsChange` (current valid cents minus previous valid cents). The comparison uses the immediately preceding period with the same number of days. Dates are inclusive; the current range is limited to 366 days and both periods must fit within the supported receipt calendar.
+
+`months` returns ascending calendar-month buckets clipped to the requested dates, including empty months. Each bucket exposes `from`, `to`, `totalCents` (nonvoid payments), and `methods` with valid and voided counts and ARS cents for every method. Use the bucket's exact bounds and `voidState=valid` with `/api/payments/transactions` to drill into collected amounts. The report groups by receipt date (`PaidOn`); a later void is reflected separately in the payment's original period. Both periods use one tenant-scoped aggregate query and contain no personal details.
+
+## Recent registrations for the administrator panel
+
+`GET /api/payments/recent` supplies the DashboardScreen prototype's **Últimos pagos / Registrados hoy** section. The prototype was inspected in the local design-system `components/DashboardScreen/preview.html`; its sample operator names and claims about reception or payment links are not persisted facts and are not fabricated by this API. No frontend is changed.
+
+The BLL captures one Buenos Aires `businessDate` from the injected UTC clock and converts that date's midnight and the next date's midnight independently to UTC using `America/Argentina/Buenos_Aires`. DAL filters **`Payment.CreatedAt >= startUtc && Payment.CreatedAt < nextStartUtc`**, not `PaidOn` or the void timestamp. A backdated payment registered today appears here; one paid today but registered on another day does not. The existing transactions and collections APIs retain their paid-on semantics unchanged.
+
+The query accepts only pagination: `page` defaults to 1, `pageSize` to 5 (1..100); offsets above the signed 32-bit maximum return 400. Client dates, gym IDs, actor IDs, and roles cannot select another period or tenant. The response contains `businessDate`, `items`, `page`, `pageSize`, and `totalCount`. Each item contains `id`, `studentId`, current same-gym `studentName`, integer ARS `amountCents`, numeric `method`, `paidOn`, UTC `registeredAt`, `isVoid`, and nullable `operatorDisplay`. Voided entries and inactive fichas remain included. Ordering is `CreatedAt` descending, then unique payment `Id` descending, with count, filtering, projection and paging executed in SQL before materialization.
+
+Authorization requires a live selected GymAdmin, an opaque actor identifier, and a nonempty selected membership revision. DAL's own-gym authority query checks the persisted enabled gym and exact accepted/enabled/unblocked/unsuspended GymAdmin membership/revision. An outer authority row distinguishes an authorized empty day from revoked authority. The page query repeats the authority predicate and a final check rejects revoked authority even for empty/out-of-range pages; authorization failure returns 403, never a fabricated empty success. The repository contract's default rejects unsupported adapters rather than silently deriving recent payments from legacy paid-on queries. The concrete PaymentRepository implements the authorized query.
+
+`operatorDisplay` is the current persisted Identity `UserName` (the login display, not a fabricated personal name), resolved **only from the payment's real `ActorId`**. It is exposed only when that person is email-confirmed and has a currently accepted/enabled/unblocked/unsuspended GymAdmin or Trainer membership in the payment's own gym. Missing persons, absent names, missing/foreign/pending/disabled/blocked/suspended/nonstaff memberships resolve to `null`. Neither legacy person GymId/Role metadata nor platform authority grants display entitlement. Raw actor identifiers, credentials, contact-email matching, other-gym membership details, void audit/reasons, idempotency keys, request fingerprints, registration channels and link/reception attribution are not returned. Operator display is current metadata, not a historical identity snapshot or proof of the actor's permissions at registration time.
+
+The read uses the existing payment no-store and safe Spanish error handling. It performs three sequential SQL reads (authorized count, authorized bounded page with operator subquery, final authority check); no per-payment query or entity tracking is required. It does **not** promise snapshot consistency between reads/pages under concurrent inserts, voids, renames or membership changes. No schema/index/migration change is included. Provider translation, production query plans, day-boundary/security/runtime behavior and regression tests remain unverified in this slice: the user explicitly limited verification to `dotnet build "Static-X.sln"` and deferred tests/extended verification. Existing DTO/profile inventories are aligned mechanically only.
 
 ## Confirmation, concurrency and corrections
 

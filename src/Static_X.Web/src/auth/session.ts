@@ -194,7 +194,7 @@ export function createSession() {
     } finally { locked = false; }
   }
 
-  async function privateWrite(path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, format: 'json' | 'form' | 'empty') {
+  async function privateWrite(path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, format: 'json' | 'form' | 'empty', download = false) {
     if (state.status !== 'authenticated' || state.busy || !csrf) throw new Error('Session unavailable');
     const current = epoch;
     if (mutationEpoch === current) throw new Error('An operation is already in flight');
@@ -205,7 +205,7 @@ export function createSession() {
       if (format === 'json') headers['Content-Type'] = 'application/json';
       const response = await request(path, { method, signal, headers,
         ...(format === 'empty' ? {} : { body: format === 'json' ? JSON.stringify(body) : body as FormData }) });
-      const data: unknown = format !== 'json' && response.status === 204 ? undefined : await response.json();
+      const data: unknown = response.status === 204 ? undefined : download ? await response.blob() : await response.json();
       if (current !== epoch || signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       return data;
     } catch (error) {
@@ -222,12 +222,20 @@ export function createSession() {
     return privateWrite(path, 'POST', body, 'json');
   }
 
+  function privatePut(path: string, body: unknown) {
+    return privateWrite(path, 'PUT', body, 'json');
+  }
+
+  function privateDownload(path: string, body: unknown) {
+    return privateWrite(path, 'POST', body, 'json', true);
+  }
+
   function privateMutation(path: string, input: PrivateMutation) {
     return privateWrite(path, input.method, input.body, input.method === 'DELETE' ? 'empty' : 'form');
   }
 
   return {
-    queryClient, restore, login, logout, privateGet, privatePost, privateMutation, selectMembership,
+    queryClient, restore, login, logout, privateGet, privatePost, privatePut, privateDownload, privateMutation, selectMembership,
     getEpoch: () => epoch,
     start: () => { if (!started) { started = true; void restore(); } },
     getSnapshot: () => state,

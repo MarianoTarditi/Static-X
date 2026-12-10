@@ -12,7 +12,6 @@ public sealed partial class StudentHttpTests
 {
     [Theory]
     [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
     public async Task StudentProfile_ReturnsExactInactiveFichaWithTheRosterProjection(AccountRole role)
     {
         var clock = new RosterClock(RosterNow);
@@ -68,7 +67,7 @@ public sealed partial class StudentHttpTests
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
         var gym = await app.GymAsync();
         var otherGym = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
         using var other = await app.LoginAsync(otherGym, AccountRole.GymAdmin);
         using var own = await app.PostAsync(client, Valid());
         using var foreign = await app.PostAsync(other, Valid());

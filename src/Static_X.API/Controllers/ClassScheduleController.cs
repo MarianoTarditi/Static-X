@@ -5,6 +5,7 @@ using Entity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Static_X.API.Auth;
+using Static_X.API.Filters;
 
 namespace Static_X.API.Controllers;
 
@@ -26,6 +27,29 @@ public sealed class ClassScheduleController : ControllerBase
     public ClassScheduleController(IClassScheduleService schedule)
     {
         this.schedule = schedule;
+    }
+
+    [HttpGet("attendance/report")]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar asistencias por actividad")]
+    [EndpointDescription("Cuenta las marcas de presente por nombre de clase y fecha de inicio en Buenos Aires. Indique un rango inclusivo de hasta 366 días.")]
+    [ProducesResponseType<ClassAttendanceReportResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassAttendanceReportResponse>> AttendanceReport([FromQuery] ClassAttendanceReportRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
+            return Forbid();
+        try
+        {
+            return Ok(await schedule.ReadAttendanceReportAsync(gymId.Value, actorId, revision, request, cancellationToken));
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
+        {
+            return Problem(statusCode: 400, title: "Indique las fechas desde y hasta en formato AAAA-MM-DD, en orden, con 1 a 366 días inclusivos.");
+        }
     }
 
     [HttpGet]

@@ -27,6 +27,38 @@ public sealed class PaymentHttpTests
     private const string Transactions = "/api/payments/transactions";
     private const string TransactionPeriod = "?from=2026-11-13&to=2026-11-15";
 
+    [Fact]
+    public async Task Receipt_UsesSelectedGymAndExplicitStudentOwnershipEvenAfterVoid()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        using var created = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var payment = (await created.Content.ReadFromJsonAsync<PaymentResponse>())!;
+        using var voided = await app.PostAsync(admin, $"/api/payments/students/1/{payment.Id}/void", new { reason = "Private correction" });
+        Assert.Equal(HttpStatusCode.NoContent, voided.StatusCode);
+
+        var path = $"/api/student/me/payments/{payment.Id}/receipt";
+        using var own = await student.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        Assert.True(own.Headers.CacheControl?.NoStore);
+        var receipt = await own.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Ana Own", receipt.GetProperty("studentName").GetString());
+        Assert.Equal(payment.AmountCents, receipt.GetProperty("amountCents").GetInt64());
+        Assert.True(receipt.GetProperty("isVoid").GetBoolean());
+        Assert.DoesNotContain("Private correction", receipt.GetRawText());
+        using var staff = await admin.GetAsync($"/api/payments/{payment.Id}/receipt");
+        Assert.Equal(HttpStatusCode.OK, staff.StatusCode);
+
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        (await db.Alumnos.SingleAsync(row => row.Id == 1)).AccountId = null;
+        await db.SaveChangesAsync();
+        using var denied = await student.GetAsync(path + "?gymId=1&studentId=1");
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+    }
+
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
     [InlineData(AccountRole.GymAdmin, HttpStatusCode.OK)]

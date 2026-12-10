@@ -13,6 +13,69 @@ namespace Static_X.Tests;
 public sealed class ReceptionHistoryHttpTests
 {
     private const string History = "/api/reception/attempts";
+    private const string Summary = "/api/reception/summary";
+
+    [Fact]
+    public async Task LinkPayment_RequiresCsrfAndMatchingFicha_AndCountsOnlyTheExplicitNonVoidedLink()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        var day = new DateOnly(2026, 11, 15);
+        app.Clock.Now = new DateTimeOffset(2026, 11, 15, 15, 0, 0, TimeSpan.Zero);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var rejected = Attempt(1, 1, day, app.Clock.Now, ReceptionReason.NoPayment);
+        var second = Attempt(1, 1, day, app.Clock.Now, ReceptionReason.CoverageExpired);
+        var admitted = Attempt(1, 1, day, app.Clock.Now, ReceptionReason.PaidCoverage);
+        var foreign = Attempt(2, 2, day, app.Clock.Now, ReceptionReason.NoPayment);
+        var otherFicha = Attempt(1, 3, day, app.Clock.Now, ReceptionReason.NoPayment);
+        db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Other", LastName = "Ficha" });
+        db.ReceptionAttempts.AddRange(rejected, second, admitted, foreign, otherFicha);
+        await db.SaveChangesAsync();
+
+        app.Clock.Now = app.Clock.Now.AddMinutes(1);
+        using var created = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var payment = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var paymentId = payment.GetProperty("id").GetInt64();
+        Assert.Equal(0L, (await admin.GetFromJsonAsync<JsonElement>(Summary)).GetProperty("doorCollectedCents").GetInt64());
+
+        string LinkPath(long attemptId) => $"{History}/{attemptId}/payments/{paymentId}";
+        using var missingCsrf = await trainer.PutAsync(LinkPath(rejected.Id), null);
+        Assert.Equal(HttpStatusCode.BadRequest, missingCsrf.StatusCode);
+        var token = (await trainer.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
+        async Task<HttpStatusCode> LinkAsync(long attemptId)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, LinkPath(attemptId));
+            request.Headers.Add("X-CSRF-TOKEN", token);
+            using var response = await trainer.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, await LinkAsync(foreign.Id));
+        Assert.Equal(HttpStatusCode.NotFound, await LinkAsync(otherFicha.Id));
+        Assert.Equal(HttpStatusCode.Conflict, await LinkAsync(admitted.Id));
+        var before = await GetPageAsync(admin, "", day, 1, 20, 4);
+        var selectedId = Assert.Single(before, item => item.GetProperty("reason").GetString() == "NoPayment" &&
+            item.GetProperty("studentId").GetInt32() == 1).GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.NoContent, await LinkAsync(selectedId));
+        Assert.Equal(HttpStatusCode.NoContent, await LinkAsync(selectedId));
+        Assert.Equal(HttpStatusCode.Conflict, await LinkAsync(second.Id));
+        var link = await db.Set<ReceptionPaymentLink>().AsNoTracking().SingleAsync();
+        Assert.Equal((rejected.Id, paymentId, "Trainer", app.Clock.Now), (link.AttemptId, link.PaymentId, link.LinkedBy, link.LinkedAt));
+        Assert.Equal(payment.GetProperty("amountCents").GetInt64(),
+            (await admin.GetFromJsonAsync<JsonElement>(Summary)).GetProperty("doorCollectedCents").GetInt64());
+
+        using var voided = await app.PostAsync(admin, $"/api/payments/students/1/{paymentId}/void", new { reason = "Correction" });
+        Assert.Equal(HttpStatusCode.NoContent, voided.StatusCode);
+        Assert.Equal(0L, (await admin.GetFromJsonAsync<JsonElement>(Summary)).GetProperty("doorCollectedCents").GetInt64());
+        var after = await GetPageAsync(admin, "", day, 1, 20, 4);
+        var item = Assert.Single(after, row => row.GetProperty("id").GetInt64() == selectedId);
+        Assert.False(item.GetProperty("admitted").GetBoolean());
+        Assert.Equal("NoPayment", item.GetProperty("reason").GetString());
+        Assert.Equal(paymentId, item.GetProperty("linkedPaymentId").GetInt64());
+    }
 
     [Fact]
     public async Task History_PagesStoredLocalAttemptsByOccurrenceAndRecordingOrder_WithCurrentFichaName()
@@ -138,7 +201,9 @@ public sealed class ReceptionHistoryHttpTests
 
     private static void AssertItem(JsonElement item, int studentId, string studentName, DateTimeOffset occurredAt, bool admitted, string reason)
     {
-        Assert.Equal(new[] { "actorId", "admitted", "occurredAt", "reason", "studentId", "studentName" }, item.EnumerateObject().Select(property => property.Name).Order());
+        Assert.Equal(new[] { "actorId", "admitted", "id", "linkedPaymentId", "occurredAt", "reason", "studentId", "studentName" }, item.EnumerateObject().Select(property => property.Name).Order());
+        Assert.True(item.GetProperty("id").GetInt64() > 0);
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("linkedPaymentId").ValueKind);
         Assert.Equal(studentId, item.GetProperty("studentId").GetInt32());
         Assert.Equal(studentName, item.GetProperty("studentName").GetString());
         Assert.Equal("Trainer", item.GetProperty("actorId").GetString());

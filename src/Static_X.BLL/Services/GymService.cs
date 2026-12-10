@@ -12,7 +12,7 @@ namespace BLL;
 
 // Validate the gym name and coordinate creation through the repository.
 /// <summary>Validates creation and paged administrative queries and returns safe public representations.</summary>
-public sealed class GymService : IGymService
+public sealed partial class GymService : IGymService
 {
     private readonly IGymRepository repository;
     private readonly IMapper mapper;

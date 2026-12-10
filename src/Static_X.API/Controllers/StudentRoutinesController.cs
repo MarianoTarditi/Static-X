@@ -27,8 +27,9 @@ public sealed class StudentRoutinesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<RoutineEnvelopeResponse>> Read(int studentId, CancellationToken cancellationToken)
     {
-        if (!AccountScope.TryGetGymId(User, out var gym) || gym is null) return Forbid();
-        var result = await routines.ReadForTrainerAsync(gym.Value, AccountRole.Trainer, studentId, cancellationToken);
+        if (!AccountScope.TryGetGymId(User, out var gym) || gym is null || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } actor ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision) || revision == Guid.Empty) return Forbid();
+        var result = await routines.ReadForTrainerAsync(gym.Value, AccountRole.Trainer, actor, studentId, cancellationToken, revision);
         return result is null ? NotFound() : Ok(result);
     }
 
@@ -43,10 +44,11 @@ public sealed class StudentRoutinesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!AccountScope.TryGetGymId(User, out var gym) || gym is null || string.IsNullOrWhiteSpace(actor)) return Forbid();
+        if (!AccountScope.TryGetGymId(User, out var gym) || gym is null || string.IsNullOrWhiteSpace(actor) ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision) || revision == Guid.Empty) return Forbid();
         try
         {
-            var result = await routines.PublishAsync(gym.Value, AccountRole.Trainer, actor, studentId, request, cancellationToken);
+            var result = await routines.PublishAsync(gym.Value, AccountRole.Trainer, actor, studentId, request, cancellationToken, revision);
             if (result is null) return NotFound();
             return request.ExpectedRevision is null ? CreatedAtAction(nameof(Read), new { studentId }, result) : Ok(result);
         }
@@ -60,7 +62,7 @@ public sealed class StudentRoutinesController : ControllerBase
         }
         catch (ArgumentException exception) when (exception.ParamName == nameof(request))
         {
-            ModelState.AddModelError(nameof(request), "The routine content is invalid.");
+            ModelState.AddModelError(nameof(request), "El contenido de la rutina no es válido.");
             return ValidationProblem(ModelState);
         }
     }

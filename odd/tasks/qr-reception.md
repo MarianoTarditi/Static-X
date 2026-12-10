@@ -12,7 +12,7 @@ Backend-only delivery on `feat/backend-operations`. Baseline `3d7c9fa`; do not m
 
 ## Tasks
 
-- T1 — S1–S5 — implement the one-use QR issuance and reception flow, focused tests and contract docs in the existing owners — in progress — commit pending.
+- T1 — S1–S5 — implement the one-use QR issuance and reception flow, focused tests and contract docs in the existing owners — implemented and natively approved — commits `b5e398c` and `4cd7d07` — independent execution blocked.
 
 ## Design
 
@@ -32,3 +32,7 @@ L3 — User selected “Confirmar y empezar a programar” on the written design
 L4 — Implemented `POST /api/student/me/reception/pass` and `POST /api/reception/qr/attempts`. HTTP RED: 5 missing-route failures; GREEN: 5 passed. The SQLite tests cover the lock-boundary expiry, overlapping requests, and retry after failed append. The new draft migration is forward-only: the prior draft emitted separate destructive operations after a guard. Offline downgrade generation RED: 3 failed; GREEN: 5 migration checks passed. Final reception/architecture regression: 44 passed; DTO/mapping: 16 passed. SQL Server concurrency and deployment were not exercised; migration not applied.
 
 L5 — Parent reran the five QR HTTP tests from the built test project: 5 passed. The review slice is the QR issuance/redemption work unit above `3d7c9fa`, not the feature branch. Staged inventory before this log line: 794 authored changed lines and 1,311 generated migration/snapshot lines. The release remains unverified.
+
+L6 — Independent verifier exited 1 before tests: `unsupported repository: ordinary single-root Git directory required`, `probesRun: 0`. Static readback is not executable independent proof; no retry. Native review `review-d3a7db770a36b9d5` raised R3-001: two gyms could hold read-range locks for separate absent pass IDs on SQL Server. Correction `4cd7d07` scopes a parameterized `READCOMMITTEDLOCK` hint to that lookup, retaining the append transaction, tenant mutex and unique index; 31 diff lines of the 120-line plan. First focused run failed only on the new parameter-name assertion; after correcting it, 45 passed, including offline SQL generation. No live lock-inversion RED or SQL Server concurrency proof.
+
+L7 — Targeted native validation approved the correction; acknowledgement consumed `review-d3a7db770a36b9d5` (`gentle-ai.review-acknowledged/v1`). Candidate-view cleanup deferred. Non-blocking advisories: issuance sampling across a business-date boundary, overlapping SQL Server range-lock analysis, and the rollout dependency on the additive schema. Independent execution, live SQL Server concurrency, deployment and any exact baseline/candidate HTTP differential remain unverified. No migration application, push, or deployment.

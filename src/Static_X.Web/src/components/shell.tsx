@@ -33,6 +33,7 @@ export function Shell() {
             </NavLink>
           ) : null}
           {canViewVideos(account) ? <NavLink to="/videos"><span aria-hidden="true">▷</span> Biblioteca de videos</NavLink> : null}
+          {account.gymId !== null && account.role === 1 ? <NavLink to="/setup">Configuración inicial</NavLink> : null}
           <NavLink to="/account"><span aria-hidden="true">◎</span> Cuenta</NavLink>
           <NavLink to="/memberships"><span aria-hidden="true">⇄</span> Cambiar gimnasio</NavLink>
         </nav>

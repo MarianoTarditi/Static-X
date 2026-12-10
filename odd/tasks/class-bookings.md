@@ -12,8 +12,8 @@ Next backend slice on `feat/backend-operations` above `7401606`. Reuse the class
 
 ## Tasks
 
-- T1 — S1–S3, S5 — Student reserve and cancel actions, atomic capacity/uniqueness, admin protections, additive draft persistence, targeted runtime and offline migration checks — in progress — commit pending.
-- T2 — S4–S5 — bounded own-upcoming-bookings read and complete public contract documentation; test the narrow coverage exception and tenant/owner separation — pending T1 — commit pending.
+- T1 — S1–S3, S5 — Student reserve and cancel actions, atomic capacity/uniqueness, admin protections, additive draft persistence, targeted runtime and offline migration checks — implemented in `9ee70dd`; native review closed approved; independent runtime verification unavailable.
+- T2 — S4–S5 — bounded own-upcoming-bookings read and complete public contract documentation; test the narrow coverage exception and tenant/owner separation — implemented in `db3113d`; local full suite passed; native review closed approved; independent source inspection found no defect, but independent runtime verification remains unavailable.
 
 ## Design
 
@@ -32,3 +32,9 @@ L2 — The user chose to defer plan limits, allow cancellation until start even 
 L3 — User selected “Confirmar y empezar a programar” on the written design.
 
 L4 — T1 RED: 10 expected HTTP failures on missing routes. First GREEN attempt hit a generated-designer compile error (zero tests); after correction, 14 HTTP tests passed. Focused regressions first exposed two stale MVC inventory assertions (71 vs. 73 actions); final run passed 84. The SQLite fixture exercises last-seat contention, the cancellation start boundary, and rollback on a competing admin write; SQL generation and rollback refusal were verified offline. The cohesive writes/admin/migration slice is above `7401606`: 893 authored changed lines and 1,465 generated EF lines before tracking. No live SQL or migration application.
+
+L5 — Resumed on `feat/backend-operations`. T1 native review `review-10dddfa70fdedc22` for `7401606..9ee70dd` closed approved and acknowledged; candidate-view cleanup deferred. Independent verifier refused linked-worktree isolation before any runtime probes; no retry. Proceeding with the already-approved T2 on the committed write baseline without treating independent verification as passed.
+
+L6 — T2's four public HTTP tests went RED (missing route) then GREEN; 55 focused checks passed. First complete suite failed two stale map inventories; after adding the explicit new map to both inventories, solution build succeeded without warnings or errors and all 1,283 tests passed without skips. T2 is `9ee70dd..db3113d` (434 insertions, 13 deletions); no new migration, frontend, or deployment.
+
+L7 — T2 native review `review-142ae4faf72c22b3` closed approved and acknowledged; candidate-view cleanup deferred. Independent inspection found S4 consistent in committed source and S5 met in scope, but S4 is not independently verified at runtime. No supported linked-worktree isolation route; the known failing preparer was not retried.

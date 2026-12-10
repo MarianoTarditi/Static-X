@@ -10,6 +10,8 @@ public sealed class Payment
     public long? PreviousPaymentId { get; set; }
     public long PriceId { get; set; }
     public long AmountCents { get; set; }
+    public long EnrollmentFeeCents { get; set; }
+    public long CashDiscountCents { get; set; }
     public DateOnly PaidOn { get; set; }
     public PaymentMethod Method { get; set; }
     public DateOnly ExtensionStart { get; set; }

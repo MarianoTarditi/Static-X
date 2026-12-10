@@ -6,6 +6,7 @@ using Entity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Static_X.API.Auth;
+using Static_X.API.Filters;
 
 namespace Static_X.API.Controllers;
 
@@ -19,6 +20,23 @@ public sealed class StudentPaymentsController : ControllerBase
     public StudentPaymentsController(IPaymentService payments) { this.payments = payments; }
     private int Gym => int.Parse(User.FindFirstValue("gym_id")!, CultureInfo.InvariantCulture);
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    [AllowWithoutPayment]
+    [HttpGet("payments/{paymentId:long}/receipt")]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar mi comprobante de pago para imprimir")]
+    [ProducesResponseType<PaymentReceiptResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PaymentReceiptResponse>> Receipt(long paymentId, CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        if (paymentId <= 0) return Problem(statusCode: 400, title: "El número de comprobante no es válido.");
+        var receipt = await payments.ReadReceiptAsync(gymId.Value, AccountRole.Student, actorId, revision, paymentId, cancellationToken);
+        if (receipt is null) return Problem(statusCode: 404, title: "No se encontró el comprobante.");
+        return Ok(receipt);
+    }
 
     /// <summary>Returns only the ficha explicitly linked to the authenticated Student account.</summary>
     [AllowWithoutPayment]

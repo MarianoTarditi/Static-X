@@ -1,0 +1,63 @@
+@baseUrl = https://localhost:7226
+@attemptId = 123
+@paymentId = 456
+
+### Select an eligible rejected attempt from history as GymAdmin.
+GET {{baseUrl}}/api/reception/attempts
+
+### Fetch CSRF with the selected staff session.
+# @name csrf
+GET {{baseUrl}}/api/account/csrf
+
+### Link an existing payment for the same ficha.
+PUT {{baseUrl}}/api/reception/attempts/{{attemptId}}/payments/{{paymentId}}
+X-CSRF-TOKEN: {{csrf.response.body.$.token}}
+
+### Read the current daily door collection total as GymAdmin.
+GET {{baseUrl}}/api/reception/summary
+
+### Register a tablet as the selected GymAdmin; copy the token to the tablet once.
+# @name tablet
+POST {{baseUrl}}/api/reception/devices
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.$.token}}
+
+{"name":"Recepción principal"}
+
+### Report contact from the tablet without a staff session.
+POST {{baseUrl}}/api/reception/devices/{{tablet.response.body.$.id}}/heartbeat
+Authorization: Bearer {{tablet.response.body.$.token}}
+
+### Inspect tablets as the selected GymAdmin.
+GET {{baseUrl}}/api/reception/devices?page=1
+
+### Inspect one tablet as the selected GymAdmin.
+GET {{baseUrl}}/api/reception/devices/{{tablet.response.body.$.id}}
+
+### Revoke a tablet as the selected GymAdmin.
+DELETE {{baseUrl}}/api/reception/devices/{{tablet.response.body.$.id}}
+X-CSRF-TOKEN: {{csrf.response.body.$.token}}
+
+### List current occupants as selected staff.
+GET {{baseUrl}}/api/reception/occupants
+
+### Record departure for a visit ID returned by the occupants endpoint.
+PUT {{baseUrl}}/api/reception/visits/123/exit
+X-CSRF-TOKEN: {{csrf.response.body.$.token}}
+
+### Synchronize an offline observation as selected staff using a stable event UUID.
+PUT {{baseUrl}}/api/reception/devices/{{tablet.response.body.$.id}}/offline-records/04aa1672-e799-49e9-8663-0ab5c998732f
+X-CSRF-TOKEN: {{csrf.response.body.$.token}}
+Content-Type: application/json
+
+{"studentId":1,"kind":"Entry","capturedAt":"{{$datetime iso8601}}"}
+
+### List pending observations for the selected gym.
+GET {{baseUrl}}/api/reception/offline-records?afterId=0
+
+### Acknowledge the observation with ID 123.
+PUT {{baseUrl}}/api/reception/offline-records/123/review
+X-CSRF-TOKEN: {{csrf.response.body.$.token}}
+Content-Type: application/json
+
+{"disposition":"Acknowledged"}

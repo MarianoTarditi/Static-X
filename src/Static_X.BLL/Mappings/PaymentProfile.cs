@@ -10,6 +10,18 @@ public sealed class PaymentProfile : Profile
     /// <summary>Configures payment, transaction and price response constructors.</summary>
     public PaymentProfile()
     {
+        CreateMap<PaymentReceiptProjection, PaymentReceiptResponse>()
+            .ForCtorParam("registeredAt", options => options.MapFrom(row => row.RegisteredAt.ToUniversalTime()));
+        CreateMap<RecentPaymentProjection, RecentPaymentResponse>()
+            .ForCtorParam("id", o => o.MapFrom(p => p.Id))
+            .ForCtorParam("studentId", o => o.MapFrom(p => p.StudentId))
+            .ForCtorParam("studentName", o => o.MapFrom(p => p.StudentName))
+            .ForCtorParam("amountCents", o => o.MapFrom(p => p.AmountCents))
+            .ForCtorParam("method", o => o.MapFrom(p => p.Method))
+            .ForCtorParam("paidOn", o => o.MapFrom(p => p.PaidOn))
+            .ForCtorParam("registeredAt", o => o.MapFrom(p => p.RegisteredAt.ToUniversalTime()))
+            .ForCtorParam("isVoid", o => o.MapFrom(p => p.IsVoid))
+            .ForCtorParam("operatorDisplay", o => o.MapFrom(p => p.OperatorDisplay));
         CreateMap<Payment, PaymentResponse>()
             .ForMember(p => p.Audit, o => o.Ignore())
             .ForMember(p => p.RegisteredAt, o => o.Ignore())

@@ -13,7 +13,7 @@ First backend slice in the integration worktree, following P0 at `3ec3968`. No d
 ## Tasks
 
 - T1 — S1–S3 — manual staff admission decision and persisted attempt implemented in `f57915a`; build, full suite and native review passed. Additional independent and differential verification not established. First-parent review slice `14f91b8..f57915a`.
-- T2 — S4 — implement current-day history with bounded pagination in the integration worktree — in progress — commit pending.
+- T2 — S4 — current-day history implemented in `25b475d`; focused checks and native review approved. Independent/full-solution verification not completed for this slice.
 
 ## Log
 
@@ -25,4 +25,4 @@ L3 — Implemented POST `/api/reception/students/{studentId}/attempts`. RED: two
 
 L4 — Human prompt: “vamos con lo siguiente!” Proposed technical boundaries: selected GymAdmin lists the already-recorded local attempts on the Buenos Aires business date in stable newest-recorded-first order. Return local ficha identity and name, UTC occurrence time, actor ID and persisted reason/outcome, not the global sequential audit ID. No client gym/date selectors, changes to the POST, new roles, or aggregates.
 
-L5 — S4 implemented as `GET /api/reception/attempts`. RED: 7 HTTP cases hit 404 before the route existed. GREEN: all 7 passed for live permissions, tenant and business-date isolation, stable pagination, exact response fields, Spanish validation and no writes. Separately, 32 POST, architecture and DTO regression tests passed.
+L5 — S4 implemented as `GET /api/reception/attempts`. RED: 7 HTTP cases hit 404 before the route existed. GREEN: all 7 passed for live permissions, tenant and business-date isolation, stable pagination, exact response fields, Spanish validation and no writes. Separately, 32 POST, architecture and DTO regression tests passed. Native review of `f57915a..25b475d` approved and acknowledged `review-bc3efc1d3a0c4cc8`; candidate-view cleanup deferred. Non-blocking R3-001 notes that concurrent appends can make count and page inconsistent because they are separate reads. The full solution suite was not rerun for T2 (permission boundary); the unavailable independent environment was not retried. No schema operation or publication.

@@ -6,12 +6,57 @@ using Microsoft.EntityFrameworkCore;
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Persists gym-isolated prices and payments with revisions and transactional exclusion.</summary>
-public sealed class PaymentRepository : IPaymentRepository
+public sealed partial class PaymentRepository : IPaymentRepository
 {
     private readonly StaticXDbContext context;
 
     /// <summary>Receives the persistence context for the current scope.</summary>
     public PaymentRepository(StaticXDbContext context) { this.context = context; }
+
+    /// <summary>Composes live same-gym administrator authority tied to the exact selected membership revision.</summary>
+    private IQueryable<int> AuthorizedRecentGymQuery(int gymId, string actorId, Guid membershipRevision) =>
+        from membership in context.GymMemberships
+        join gym in context.Gimnasios on membership.GymId equals gym.Id
+        where gym.Id == gymId && gym.IsEnabled && membership.AccountId == actorId &&
+            membership.Role == AccountRole.GymAdmin && membership.Revision == membershipRevision &&
+            membership.IsAccepted && membership.IsEnabled && !membership.IsBlocked && !membership.StudentAccessSuspended
+        select gym.Id;
+
+    /// <summary>Counts and pages today's registrations in SQL while guarding every read with live selected authority.</summary>
+    public async Task<RecentPaymentPage> RecentAsync(int gymId, string actorId, Guid membershipRevision, DateTimeOffset fromUtc,
+        DateTimeOffset toUtc, int skip, int take, CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450 || membershipRevision == Guid.Empty)
+            throw new UnauthorizedAccessException();
+        if (fromUtc >= toUtc || skip < 0 || take is < 1 or > 100) throw new ArgumentException("Invalid recent payment query.");
+
+        var authority = AuthorizedRecentGymQuery(gymId, actorId, membershipRevision);
+        var entries = context.Payments.AsNoTracking()
+            .Where(payment => payment.GymId == gymId && payment.CreatedAt >= fromUtc && payment.CreatedAt < toUtc);
+        var rows = from payment in entries
+                   join student in context.Alumnos.AsNoTracking()
+                       on new { payment.GymId, payment.StudentId } equals new { student.GymId, StudentId = student.Id }
+                   select new { Payment = payment, StudentName = student.FirstName + " " + student.LastName };
+
+        // A nullable outer authority row distinguishes an authorized empty day from revoked authority.
+        var count = await authority.Select(id => (int?)rows.Count()).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new UnauthorizedAccessException();
+        var page = await rows.Where(row => authority.Any())
+            .OrderByDescending(row => row.Payment.CreatedAt).ThenByDescending(row => row.Payment.Id).Skip(skip).Take(take)
+            .Select(row => new RecentPaymentProjection(row.Payment.Id, row.Payment.StudentId, row.StudentName,
+                row.Payment.AmountCents, row.Payment.Method, row.Payment.PaidOn, row.Payment.CreatedAt, row.Payment.VoidedAt != null,
+                context.Users.Where(person => person.Id == row.Payment.ActorId && person.EmailConfirmed &&
+                    person.UserName != null && person.UserName != "" &&
+                    context.GymMemberships.Any(membership => membership.GymId == gymId && membership.AccountId == person.Id &&
+                        (membership.Role == AccountRole.GymAdmin || membership.Role == AccountRole.Trainer) &&
+                        membership.IsAccepted && membership.IsEnabled && !membership.IsBlocked && !membership.StudentAccessSuspended))
+                    .Select(person => person.UserName).FirstOrDefault()))
+            .ToArrayAsync(cancellationToken);
+
+        // Recheck even for an empty or out-of-range page; count and page are not a transaction snapshot.
+        if (!await authority.AnyAsync(cancellationToken)) throw new UnauthorizedAccessException();
+        return new RecentPaymentPage(page, count);
+    }
 
     /// <summary>Composes active record coverage aggregates using the latest nonvoid payment by sequence.</summary>
     private IQueryable<PaymentSummary> CoverageSummaryQuery(int gymId, DateOnly today, DateOnly soonEnd)
@@ -42,7 +87,13 @@ public sealed class PaymentRepository : IPaymentRepository
             !context.Payments.Any(next => next.GymId == gymId && next.StudentId == p.StudentId && next.VoidedAt == null && next.Sequence > p.Sequence))
             .Select(p => new
             {
-                Amount = context.GymPassPrices.Where(price => price.GymId == gymId && price.EffectiveFrom <= p.CoverageEndExclusive)
+                End = p.CoverageEndExclusive,
+                PlanId = context.Set<StudentGymPlan>().Where(a => a.GymId == gymId && a.StudentId == p.StudentId)
+                    .Select(a => (long?)a.PlanId).FirstOrDefault()
+            }).Select(renewal => new
+            {
+                Amount = context.GymPassPrices.Where(price => price.GymId == gymId && price.PlanId == renewal.PlanId &&
+                        price.EffectiveFrom <= renewal.End)
                     .OrderByDescending(price => price.EffectiveFrom).Select(price => (long?)price.AmountCents).FirstOrDefault()
             });
         return rows.GroupBy(r => 1).Select(group => new PaymentSummary
@@ -79,6 +130,40 @@ public sealed class PaymentRepository : IPaymentRepository
     public async Task<IReadOnlyList<PaymentCollection>> CollectionsAsync(int gymId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         await CollectionsQuery(gymId, from, to).ToArrayAsync(cancellationToken);
 
+    /// <summary>Aggregates a bounded pair of receipt-date periods with live selected authority in the same query.</summary>
+    public async Task<IReadOnlyList<PaymentCollectionDay>> CollectionDaysAsync(int gymId, string actorId, Guid membershipRevision,
+        DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        if (from > to || to.DayNumber - from.DayNumber >= 732)
+            throw new ArgumentException("Invalid collections reporting window.");
+
+        var daily = context.Payments.Where(payment => payment.GymId == gymId && payment.PaidOn >= from && payment.PaidOn <= to)
+            .GroupBy(payment => new { payment.GymId, payment.PaidOn, payment.Method })
+            .Select(group => new
+            {
+                group.Key.GymId, group.Key.PaidOn, group.Key.Method,
+                ValidCount = group.Sum(payment => payment.VoidedAt == null ? 1 : 0),
+                ValidCents = group.Sum(payment => payment.VoidedAt == null ? payment.AmountCents : 0L),
+                VoidCount = group.Sum(payment => payment.VoidedAt != null ? 1 : 0),
+                VoidCents = group.Sum(payment => payment.VoidedAt != null ? payment.AmountCents : 0L)
+            });
+        var rows = await (
+            from authorizedGym in AuthorizedRecentGymQuery(gymId, actorId, membershipRevision)
+            join day in daily on authorizedGym equals day.GymId into days
+            from day in days.DefaultIfEmpty()
+            select new
+            {
+                PaidOn = (DateOnly?)day.PaidOn, Method = (PaymentMethod?)day.Method,
+                ValidCount = (int?)day.ValidCount, ValidCents = (long?)day.ValidCents,
+                VoidCount = (int?)day.VoidCount, VoidCents = (long?)day.VoidCents
+            }).ToArrayAsync(cancellationToken);
+        if (rows.Length == 0) throw new UnauthorizedAccessException();
+
+        return rows.Where(row => row.PaidOn.HasValue && row.Method.HasValue)
+            .Select(row => new PaymentCollectionDay(row.PaidOn!.Value, row.Method!.Value, row.ValidCount ?? 0,
+                row.ValidCents ?? 0, row.VoidCount ?? 0, row.VoidCents ?? 0)).ToArray();
+    }
+
     /// <summary>Counts and pages the same filtered gym ledger joined to current names, including inactive records.</summary>
     public async Task<PaymentTransactionPage> TransactionsAsync(int gymId, DateOnly from, DateOnly to, PaymentMethod? method,
         bool? isVoid, string? studentName, long? paymentId, int skip, int take, CancellationToken cancellationToken)
@@ -103,16 +188,26 @@ public sealed class PaymentRepository : IPaymentRepository
         return new PaymentTransactionPage(page, count);
     }
 
-    /// <summary>Gets the student record, latest valid payment and price applicable on the requested date.</summary>
+    /// <summary>Reads payment terms using the plan tariff at extension start or the general tariff at paid-on.</summary>
     public async Task<PaymentSnapshot?> SnapshotAsync(int gymId, int studentId, DateOnly paidOn, CancellationToken cancellationToken)
     {
-        var student = await context.Alumnos.AsNoTracking().SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
-        if (student is null) return null;
+        var ficha = await (from student in context.Alumnos.AsNoTracking()
+                           join gym in context.Gimnasios on student.GymId equals gym.Id
+                           where student.GymId == gymId && student.Id == studentId
+                           select new { Student = student, gym.StudentEnrollmentFeeCents, gym.StudentCashDiscountBasisPoints })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (ficha is null) return null;
         var last = await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId && p.VoidedAt == null)
             .OrderByDescending(p => p.Sequence).FirstOrDefaultAsync(cancellationToken);
-        var price = await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.EffectiveFrom <= paidOn)
+        var planId = await context.Set<StudentGymPlan>().Where(a => a.GymId == gymId && a.StudentId == studentId)
+            .Select(a => (long?)a.PlanId).SingleOrDefaultAsync(cancellationToken);
+        var priceDate = planId.HasValue && last is not null && last.CoverageEndExclusive > paidOn ? last.CoverageEndExclusive : paidOn;
+        var price = await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.PlanId == planId && p.EffectiveFrom <= priceDate)
             .OrderByDescending(p => p.EffectiveFrom).FirstOrDefaultAsync(cancellationToken);
-        return new PaymentSnapshot(student, last, price);
+        return new PaymentSnapshot(ficha.Student, last, price)
+        {
+            EnrollmentFeeCents = ficha.StudentEnrollmentFeeCents, CashDiscountBasisPoints = ficha.StudentCashDiscountBasisPoints
+        };
     }
 
     /// <summary>Finds only the explicit link between an account and student record in the same gym.</summary>
@@ -130,9 +225,10 @@ public sealed class PaymentRepository : IPaymentRepository
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, price.GymId, cancellationToken) != 1) throw new KeyNotFoundException();
-        if (price.AmountCents is <= 0 or > 10000000000 || string.IsNullOrWhiteSpace(price.CreatedBy)) throw new ArgumentException("Invalid price.");
-        var exists = await context.GymPassPrices.AnyAsync(p => p.GymId == price.GymId, cancellationToken);
-        if (initial == exists || await context.GymPassPrices.AnyAsync(p => p.GymId == price.GymId && p.EffectiveFrom == price.EffectiveFrom, cancellationToken))
+        if (price.PlanId is not null || price.AmountCents is <= 0 or > 10000000000 || string.IsNullOrWhiteSpace(price.CreatedBy)) throw new ArgumentException("Invalid general price.");
+        var generalPrices = context.GymPassPrices.Where(p => p.GymId == price.GymId && p.PlanId == null);
+        var exists = await generalPrices.AnyAsync(cancellationToken);
+        if (initial == exists || await generalPrices.AnyAsync(p => p.EffectiveFrom == price.EffectiveFrom, cancellationToken))
             throw new InvalidOperationException("A price already exists for that effective date. Retry on the next business day.");
         context.GymPassPrices.Add(price);
         await context.SaveChangesAsync(cancellationToken);
@@ -154,8 +250,13 @@ public sealed class PaymentRepository : IPaymentRepository
             return replay;
         }
         var snapshot = await SnapshotAsync(payment.GymId, payment.StudentId, payment.PaidOn, cancellationToken);
+        var amounts = snapshot?.Price is { } price
+            ? StudentPaymentAdjustments.Calculate(price.AmountCents, snapshot.EnrollmentFeeCents,
+                snapshot.CashDiscountBasisPoints, snapshot.LastPayment is not null, payment.Method)
+            : default;
         if (snapshot is null || !snapshot.Student.IsActive || snapshot.Student.PaymentRevision != revision ||
-            snapshot.Price?.Id != payment.PriceId || snapshot.Price.AmountCents != payment.AmountCents ||
+             snapshot.Price is null || snapshot.Price.Id != payment.PriceId || amounts.Total != payment.AmountCents ||
+             amounts.Fee != payment.EnrollmentFeeCents || amounts.Discount != payment.CashDiscountCents ||
             snapshot.LastPayment?.Id != payment.PreviousPaymentId || payment.PaidOn > today ||
             (snapshot.LastPayment is not null && payment.PaidOn < snapshot.LastPayment.PaidOn) ||
             !Enum.IsDefined(payment.Method) || payment.Sequence != revision + 1 ||
@@ -193,7 +294,7 @@ public sealed class PaymentRepository : IPaymentRepository
 
     /// <summary>Gets gym price history without entity tracking.</summary>
     public async Task<IReadOnlyList<GymPassPrice>> PricesAsync(int gymId, CancellationToken cancellationToken) =>
-        await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId).OrderBy(p => p.EffectiveFrom).ToArrayAsync(cancellationToken);
+        await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.PlanId == null).OrderBy(p => p.EffectiveFrom).ToArrayAsync(cancellationToken);
 
     /// <summary>Gets a deterministic page of the student's complete payment history.</summary>
     public async Task<IReadOnlyList<Payment>> HistoryAsync(int gymId, int studentId, int skip, int take, CancellationToken cancellationToken) =>
@@ -216,8 +317,22 @@ public sealed class PaymentRepository : IPaymentRepository
         if (status == PaymentStatus.ExpiringSoon) rows = rows.Where(r => r.Last != null && r.Last.CoverageEndExclusive > today && r.Last.CoverageEndExclusive <= soonEnd);
         if (status == PaymentStatus.Current) rows = rows.Where(r => r.Last != null && r.Last.CoverageEndExclusive > soonEnd);
         var count = await rows.CountAsync(cancellationToken);
-        var page = await rows.OrderBy(r => r.Student.LastName).ThenBy(r => r.Student.FirstName).ThenBy(r => r.Student.Id).Skip(skip).Take(take).ToArrayAsync(cancellationToken);
-        var price = await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.EffectiveFrom <= today).OrderByDescending(p => p.EffectiveFrom).FirstOrDefaultAsync(cancellationToken);
-        return new PaymentStudentPage(page.Select(r => new PaymentSnapshot(r.Student, r.Last, price)).ToArray(), count);
+        var page = await rows.OrderBy(r => r.Student.LastName).ThenBy(r => r.Student.FirstName).ThenBy(r => r.Student.Id).Skip(skip).Take(take)
+            .Select(r => new
+            {
+                r.Student, r.Last,
+                PlanId = context.Set<StudentGymPlan>().Where(a => a.GymId == gymId && a.StudentId == r.Student.Id)
+                    .Select(a => (long?)a.PlanId).FirstOrDefault()
+            }).Select(r => new
+            {
+                r.Student, r.Last,
+                PriceId = context.GymPassPrices.Where(p => p.GymId == gymId && p.PlanId == r.PlanId &&
+                        p.EffectiveFrom <= (r.PlanId != null && r.Last != null && r.Last.CoverageEndExclusive > today ? r.Last.CoverageEndExclusive : today))
+                    .OrderByDescending(p => p.EffectiveFrom).Select(p => p.Id).FirstOrDefault()
+            }).ToArrayAsync(cancellationToken);
+        var ids = page.Where(r => r.PriceId != 0).Select(r => r.PriceId).Distinct().ToArray();
+        var prices = await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
+        return new PaymentStudentPage(page.Select(r => new PaymentSnapshot(r.Student, r.Last, prices.GetValueOrDefault(r.PriceId))).ToArray(), count);
     }
 }

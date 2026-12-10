@@ -1,0 +1,29 @@
+namespace Entity;
+
+/// <summary>Represents a registration with a same-gym student name and safely resolved operator display.</summary>
+public sealed class RecentPaymentProjection
+{
+    public long Id { get; }
+    public int StudentId { get; }
+    public string StudentName { get; }
+    public long AmountCents { get; }
+    public PaymentMethod Method { get; }
+    public DateOnly PaidOn { get; }
+    public DateTimeOffset RegisteredAt { get; }
+    public bool IsVoid { get; }
+    public string? OperatorDisplay { get; }
+
+    public RecentPaymentProjection(long id, int studentId, string studentName, long amountCents, PaymentMethod method,
+        DateOnly paidOn, DateTimeOffset registeredAt, bool isVoid, string? operatorDisplay)
+    {
+        Id = id;
+        StudentId = studentId;
+        StudentName = studentName;
+        AmountCents = amountCents;
+        Method = method;
+        PaidOn = paidOn;
+        RegisteredAt = registeredAt;
+        IsVoid = isVoid;
+        OperatorDisplay = operatorDisplay;
+    }
+}

@@ -265,6 +265,17 @@ public sealed class GymAdministrativeQueryTests
 
     private sealed class QueryRepository : IGymRepository
     {
+        public Task<GymSetupProgress?> ReadSetupProgressAsync(int gymId, string actorId, Guid revision, CancellationToken ct) => throw new NotSupportedException();
+        public Task<GymSetupProgress> SaveSetupProgressAsync(int gymId, string actorId, Guid revision, string step, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Gym> WriteStudentPaymentSettingsAsync(int gymId, string actorId, Guid revision, long enrollmentFeeCents, int cashDiscountBasisPoints, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<GymPassPrice>?> ReadPlanPricesAsync(int gymId, string actorId, Guid revision, long planId, DateOnly? after, CancellationToken ct) => throw new NotSupportedException();
+        public Task<GymPlanChangeStatus> SchedulePlanPriceAsync(string actorId, Guid revision, GymPassPrice price, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<GymPlan>> ReadPlansAsync(int gymId, string actorId, Guid revision, long afterId, bool includeArchived, CancellationToken ct) => throw new NotSupportedException();
+        public Task<GymPlan?> ReadPlanAsync(int gymId, string actorId, Guid revision, long planId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<(GymPlanChangeStatus Status, GymPlan? Plan)> SavePlanAsync(int gymId, string actorId, Guid revision, long? planId, GymPlan details, CancellationToken ct) => throw new NotSupportedException();
+        public Task<GymPlanChangeStatus> ArchivePlanAsync(int gymId, string actorId, Guid revision, long planId, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<(bool StudentExists, GymPlan? Plan)> ReadStudentPlanAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<GymPlanChangeStatus> SetStudentPlanAsync(int gymId, string actorId, Guid revision, int studentId, long? planId, CancellationToken ct) => throw new NotSupportedException();
         public Task<GymLogo?> ReadLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task WriteLogoAsync(int gymId, string actorId, Guid revision, GymLogo? replacement, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();

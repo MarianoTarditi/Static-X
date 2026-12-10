@@ -14,6 +14,68 @@ namespace Static_X.Tests;
 
 public sealed class ReceptionQrHttpTests
 {
+    [Fact]
+    public async Task ReceptionRules_RecordWarningsButRejectAdminExceptions()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        await PayAsync(app, admin);
+        var token = (await admin.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
+        using var update = new HttpRequestMessage(HttpMethod.Put, "/api/reception/settings/grace-period")
+            { Content = JsonContent.Create(new { graceDays = 0, warningDays = 3 }) };
+        update.Headers.Add("X-CSRF-TOKEN", token);
+        using var saved = await admin.SendAsync(update);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        app.Clock.Now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        using var manual = await app.PostAsync(trainer, Manual, null);
+        await ReceiptAsync(manual, true, "CoverageExpiringSoon", "Trainer");
+        using var qr = await app.PostAsync(trainer, Scan, new { pass = await IssueAsync(app, student) });
+        await ReceiptAsync(qr, true, "CoverageExpiringSoon", "Trainer");
+
+        app.Clock.Now = app.Clock.Now.AddDays(3);
+        const string exceptionPath = "/api/reception/students/1/exceptions";
+        using var denied = await app.PostAsync(trainer, exceptionPath, null);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using var disabled = await app.PostAsync(admin, exceptionPath, null);
+        Assert.Equal(HttpStatusCode.Conflict, disabled.StatusCode);
+        var summary = await admin.GetFromJsonAsync<JsonElement>("/api/reception/summary");
+        Assert.Equal(0, summary.GetProperty("totalAttempts").GetInt32());
+    }
+
+    [Fact]
+    public async Task ExpiredCoverage_DeniesManualAndQrDespiteLegacyGraceSetting()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        await PayAsync(app, admin);
+
+        const string settingsPath = "/api/reception/settings/grace-period";
+        var token = (await admin.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
+        using var update = new HttpRequestMessage(HttpMethod.Put, settingsPath) { Content = JsonContent.Create(new { graceDays = 1 }) };
+        update.Headers.Add("X-CSRF-TOKEN", token);
+        using var saved = await admin.SendAsync(update);
+        Assert.Equal(HttpStatusCode.BadRequest, saved.StatusCode);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        await db.Gimnasios.Where(gym => gym.Id == 1).ExecuteUpdateAsync(row => row.SetProperty(gym => gym.ReceptionGraceDays, 1));
+        Assert.Equal(0, (await admin.GetFromJsonAsync<JsonElement>(settingsPath)).GetProperty("graceDays").GetInt32());
+
+        app.Clock.Now = new DateTimeOffset(2026, 12, 15, 2, 59, 50, TimeSpan.Zero);
+        var pass = await IssueAsync(app, student);
+        app.Clock.Now = new DateTimeOffset(2026, 12, 15, 3, 0, 0, TimeSpan.Zero);
+        using var manual = await app.PostAsync(trainer, Manual, null);
+        await ReceiptAsync(manual, false, "CoverageExpired", "Trainer");
+        using var qr = await app.PostAsync(trainer, Scan, new { pass });
+        await ReceiptAsync(qr, false, "CoverageExpired", "Trainer");
+        using var freshPass = await app.PostAsync(student, Issue, null);
+        Assert.Equal(HttpStatusCode.Forbidden, freshPass.StatusCode);
+    }
+
     private const string Issue = "/api/student/me/reception/pass";
     private const string Scan = "/api/reception/qr/attempts";
     private const string Manual = "/api/reception/students/1/attempts";

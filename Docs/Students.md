@@ -1,5 +1,25 @@
 # Student fichas: search, pagination, and active state
 
+## Visit decline follow-up
+
+`GET /api/students/dropout-risk/report?page=1&pageSize=20` lists active fichas for the live administrator of the selected gym. `from` and `to` cover the last 28 completed Buenos Aires dates. Each item includes `studentId`, `studentName`, `lastVisitDate`, four `weeklyVisits` counts (oldest first), `paymentStatus`, `coverageEndExclusive`, `riskLevel`, and `reason`.
+
+Only admitted reception visits count. At least two are required in the older 14-day window. Zero visits in the newer window produces `high`; a nonzero count at least 50% lower produces `medium`. Today's visits can update `lastVisitDate` without changing completed-window counts. Fee status is context. Results put high alerts first, then order by ficha ID; page size is limited to 100.
+
+## Roster retention
+
+`GET /api/students/retention/report?from=2026-11-15&to=2026-11-30` compares the requested period with the immediately preceding period of the same length. Only the live administrator of the selected gym can read it. Dates are inclusive in Buenos Aires and the range is limited to 366 days.
+
+`current` and `previous` each contain `from`, `to`, `openingActive`, `retainedActive`, and `retentionPercent`. The opening cohort is the set of fichas active just before the first day; retained fichas from that cohort are active at the end of the last day. A cohort member reactivated by the close counts as retained. A ficha outside the opening cohort does not enter either count.
+
+The response includes `recordingStartedAt` and `changePercentagePoints` (current rate minus previous rate). The counts and rate are null when history does not cover the full period or the last day has not ended. When the opening cohort is empty, the counts are zero and the rate is null. The difference is null unless both rates are available.
+
+## Monthly roster movements
+
+`GET /api/students/movements/report?from=2026-11-01&to=2026-12-31` is available to the selected gym administrator. It accepts 1–366 inclusive Buenos Aires dates and returns the requested dates, `recordingStartedAt`, `months`, and `netActiveChange`. Each month contains its covered `from`/`to`, `registrations`, `deactivations`, `reactivations`, and `netActiveChange` (registrations plus reactivations minus deactivations).
+
+The migration records the UTC start of coverage when applied. Months before coverage are omitted; covered months without activity return zero, and the first bucket may be partial. Without a coverage record, `recordingStartedAt` is null and the series is empty. Student creation and effective active-state changes append their movements in the same save. Repeating the current state does not add a movement, and no pre-existing fichas are backfilled.
+
 GymAdmin and Trainer can create, view, edit, deactivate, and reactivate student fichas in their validated selected gym. A ficha remains independent of an account. Deactivation suspends only the explicitly linked same-gym Student membership and rotates its revision, not the global person credential/stamp. Reactivation clears only ficha-derived suspension, never administrative blocking or pending admission. Contact edits never change login email or infer/reassign a link. No operation changes routines, grants platform roles, confirms email, creates passwords or automatically generates invitations.
 
 ## HTTP contract

@@ -13,7 +13,7 @@ First backend settings slice on `feat/backend-operations`, after `25b475d`. This
 ## Tasks
 
 - T1 — S1–S3 — implement selected-gym administrator GET/PUT and persisted nullable settings with focused checks, offline migration and docs — implemented in `c65e4f3` — focused checks and native review passed; independent and live SQL Server verification not established.
-- T2 — S4 — harden unapplied profile migration downgrade and prove the generated SQL boundary offline — in progress — commit pending.
+- T2 — S4 — guarded downgrade implemented in `71d3d77` and proven offline; native review approved. Independent/live SQL Server verification not established.
 
 ## Log
 
@@ -28,3 +28,5 @@ L4 — First-parent slice `25b475d..c65e4f3`; native review approved and acknowl
 L5 — User request in S4. Scope only the draft `AddGymProfileSettings` rollback, its offline test, and its operator doc. Keep migration ID, `Up`, snapshot, runtime paths, and other migration history unchanged. Put the configured-data guard and all four column drops in one protected SQL batch under the migration transaction; document a fail-fast, transactional script runner for EF migration history and subsequent batches. No logo implementation before T2 closes.
 
 L6 — RED: generated SQL placed the rejection and four drops in five separate `GO` batches. GREEN: the offline test now proves all four drops appear only in the guarded `ELSE`, in the same transaction-participating batch. A committable transaction is required. The snapshot/history and reception migration regression tests also passed. No migration SQL was sent to a database.
+
+L7 — Slice `c65e4f3..71d3d77`; 1 dedicated and 2 related offline checks passed. Native review approved and acknowledged `review-84e589b900d7143a`, no advisories; candidate-view cleanup deferred. No new full-suite or independent execution. Logo work has not begun.

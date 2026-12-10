@@ -6,6 +6,7 @@ using Entity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Static_X.API.Auth;
+using Static_X.API.Filters;
 
 namespace Static_X.API.Controllers;
 
@@ -22,6 +23,110 @@ public sealed class PaymentsController : ControllerBase
     private AccountRole Role => Enum.Parse<AccountRole>(User.FindFirstValue(ClaimTypes.Role)!);
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
+    [HttpGet("{paymentId:long}/receipt")]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar un comprobante de pago para imprimir")]
+    [ProducesResponseType<PaymentReceiptResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PaymentReceiptResponse>> Receipt(long paymentId, CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        if (paymentId <= 0) return Problem(statusCode: 400, title: "El número de comprobante no es válido.");
+        var receipt = await payments.ReadReceiptAsync(gymId.Value, Role, actorId, revision, paymentId, cancellationToken);
+        if (receipt is null) return Problem(statusCode: 404, title: "No se encontró el comprobante.");
+        return Ok(receipt);
+    }
+
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [HttpGet("cash/closings")]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar el historial de cierres de caja")]
+    [EndpointDescription("Devuelve los cierres del gimnasio seleccionado, del más reciente al más antiguo, con sus importes originales.")]
+    [ProducesResponseType<CashClosingPageResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<CashClosingPageResponse>> CashClosingHistory([FromQuery] CashClosingHistoryRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        try { return Ok(await payments.CashClosingHistoryAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, request, cancellationToken)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
+        {
+            return Problem(statusCode: 400, title: "La página o el tamaño de página no son válidos.");
+        }
+    }
+
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [HttpPost("cash/close")]
+    [RequestSizeLimit(8192)]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Confirmar el cierre de caja")]
+    [EndpointDescription("Guarda el efectivo contado y los totales del día. Indique una explicación si hay diferencia. Requiere X-CSRF-TOKEN.")]
+    [ProducesResponseType<CashClosingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<CashClosingResponse>> CloseCash([FromBody] CashClosingRequest request, CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        try { return Ok(await payments.CloseCashAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, request, cancellationToken)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
+        {
+            return Problem(statusCode: 400, title: "Indique los datos del cierre y una explicación si el efectivo contado no coincide.");
+        }
+    }
+
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [HttpGet("cash/preview")]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar la vista previa de caja")]
+    [EndpointDescription("Suma los pagos registrados hoy en Buenos Aires por medio de pago e informa los anulados por separado.")]
+    [ProducesResponseType<CashPreviewResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<CashPreviewResponse>> CashPreview(CancellationToken cancellationToken)
+    {
+        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        try
+        {
+            return Ok(await payments.CashPreviewAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, cancellationToken));
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+    }
+
+    /// <summary>Returns today's registrations for the live selected administrator, without inferred payment channels.</summary>
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [HttpGet("recent")]
+    [EndpointSummary("Últimos pagos registrados hoy")]
+    [EndpointDescription("Lista los pagos registrados durante el día actual de Buenos Aires en el gimnasio seleccionado, incluidos los anulados. No indica el canal de registro.")]
+    [ProducesResponseType<RecentPaymentPageResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Recent([FromQuery] RecentPaymentRequest request, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole(nameof(AccountRole.GymAdmin)) ||
+            !AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
+            return Forbid();
+
+        return Ok(await payments.RecentAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, request, cancellationToken));
+    }
+
     /// <summary>Returns active same-gym coverage counts and estimated remaining-month renewals, not debt.</summary>
     [HttpGet("summary")]
     [ProducesResponseType<PaymentSummaryResponse>(StatusCodes.Status200OK)]
@@ -34,6 +139,26 @@ public sealed class PaymentsController : ControllerBase
     [ProducesResponseType<PaymentCollectionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Collections([FromQuery] PaymentCollectionRequest request, CancellationToken cancellationToken) =>
         Ok(await payments.CollectionsAsync(Gym, Role, request, cancellationToken));
+
+    /// <summary>Returns monthly collections and an equal-length prior-period comparison.</summary>
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [HttpGet("collections/report")]
+    [EndpointSummary("Consultar el reporte mensual de cobros")]
+    [EndpointDescription("Agrupa por fecha del comprobante y medio de pago, con los pagos anulados separados. Compara con el período inmediatamente anterior de igual duración.")]
+    [ProducesResponseType<PaymentCollectionsReportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> CollectionsReport([FromQuery] PaymentCollectionRequest request, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole(nameof(AccountRole.GymAdmin)) ||
+            !AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
+            return Forbid();
+
+        return Ok(await payments.CollectionsReportAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, request, cancellationToken));
+    }
 
     /// <summary>Returns a filtered page of the selected gym's payment transactions.</summary>
     [Authorize(Roles = "GymAdmin")]

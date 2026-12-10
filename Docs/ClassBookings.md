@@ -1,5 +1,22 @@
 # Student class bookings
 
+## Assigned trainer attendance
+
+### Attendance by activity
+
+`GET /api/classes/attendance/report?from=2026-12-01&to=2026-12-31` returns `from`, `to`, `totalPresent`, and `activities` (`activity`, `presentCount`). The selected GymAdmin can request 1–366 inclusive Buenos Aires dates. The report uses the class start date, even when a trainer records or corrects the mark later. Counts include only present marks in noncancelled classes; absent and unmarked students, bookings alone, and reception entries do not contribute. An empty period returns zero and an empty list.
+
+Activity is the current class name, grouped by exact text. Counts represent class attendances, so a student who attended multiple classes contributes once per class. Results are ordered by descending count, then by name. The report exposes no personal data and needs no additional schema change beyond attendance storage.
+
+### Attendance roster and marks
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /api/classes/{classId}/attendance?page=1&pageSize=50` | Lists booked students with `studentId`, `firstName`, `lastName`, and `present` (`null` for unmarked), plus pagination metadata. |
+| `PUT /api/classes/{classId}/attendance/{studentId}` | Accepts `{"present":true}` or `{"present":false}` and returns `204`. Marks and corrections are allowed from class start. Requires `X-CSRF-TOKEN`. |
+
+Both actions require the live Trainer membership for the selected gym and assignment to the noncancelled class. Missing, foreign, cancelled or unassigned classes return `404`; writes also return `404` for a student without a current booking. A write before class start returns `409`. Repeating the same mark preserves its timestamp and actor. A correction replaces the previous mark, so the stored actor and timestamp describe the latest change. Reception check-ins do not mark class attendance. `20261208225908_AddClassAttendance` is an unapplied migration with no historical backfill.
+
 | Method and path | Required session | Success |
 | --- | --- | --- |
 | `GET /api/student/me/classes/bookings` | Selected, live Student; current payment coverage is not required | `200`, a page of the caller's upcoming active bookings |

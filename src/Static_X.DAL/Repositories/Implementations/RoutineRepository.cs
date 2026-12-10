@@ -16,9 +16,9 @@ public sealed class RoutineRepository : IRoutineRepository
         this.context = context;
     }
 
-    /// <summary>Finds the current routine for a student record by gym and identifier.</summary>
-    public Task<RoutineReadResult?> FindForTrainerAsync(int gymId, int studentId, CancellationToken cancellationToken) =>
-        FindAsync(context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId), cancellationToken);
+    /// <summary>Finds the current routine only for an assigned ficha.</summary>
+    public Task<RoutineReadResult?> FindForTrainerAsync(int gymId, string trainerId, int studentId, CancellationToken cancellationToken, Guid? revision = null) =>
+        FindAsync(TrainerCoachingScope.AssignedStudents(context, context.Alumnos.Where(s => s.Id == studentId), gymId, trainerId, revision), cancellationToken);
 
     /// <summary>Finds the current routine for the active student record explicitly linked to the account.</summary>
     public Task<RoutineReadResult?> FindForStudentAsync(int gymId, string accountId, CancellationToken cancellationToken) =>
@@ -38,19 +38,19 @@ public sealed class RoutineRepository : IRoutineRepository
 
     /// <summary>Verifies current gym access, the trainer and revision before publishing under a lock.</summary>
     public async Task<RoutineWriteResult> PublishAsync(int gymId, string trainerId, StudentRoutine publication,
-        Guid? expectedRevision, CancellationToken cancellationToken)
+        Guid? expectedRevision, CancellationToken cancellationToken, Guid? membershipRevision = null)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
 
         if (!await context.GymMemberships.AnyAsync(m => m.AccountId == trainerId && m.GymId == gymId && m.Role == AccountRole.Trainer &&
-                m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended &&
+                (membershipRevision == null || m.Revision == membershipRevision) && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended &&
                 context.Users.Any(u => u.Id == trainerId && u.IsEnabled && u.EmailConfirmed) &&
                 context.Gimnasios.Any(g => g.Id == gymId && g.IsEnabled), cancellationToken))
             return new RoutineWriteResult(RoutineWriteOutcome.Forbidden);
 
         var studentId = publication.StudentId;
-        var target = context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId);
+        var target = TrainerCoachingScope.AssignedStudents(context, context.Alumnos.Where(s => s.Id == studentId), gymId, trainerId, membershipRevision);
         if (!await target.AnyAsync(cancellationToken))
             return new RoutineWriteResult(RoutineWriteOutcome.NotFound);
 

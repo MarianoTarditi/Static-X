@@ -10,6 +10,9 @@ public sealed class StudentProfile : Profile
     /// <summary>Configures response constructor parameters without modifying or validating the entity.</summary>
     public StudentProfile()
     {
+        CreateMap<StudentTrainerAssignment, StudentTrainerResponse>()
+            .ForCtorParam("studentId", options => options.MapFrom(row => row.StudentId))
+            .ForCtorParam("trainerAccountId", options => options.MapFrom(row => row.TrainerAccountId));
         CreateMap<Student, StudentResponse>()
             .ForCtorParam("id", options => options.MapFrom(source => source.Id))
             .ForCtorParam("nombre", options => options.MapFrom(source => source.FirstName))

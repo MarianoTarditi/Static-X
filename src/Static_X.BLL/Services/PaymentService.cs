@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.DataProtection;
 namespace BLL;
 
 /// <summary>Validates manual payments and calculates coverage and prices using the Buenos Aires calendar.</summary>
-public sealed class PaymentService : IPaymentService
+public sealed partial class PaymentService : IPaymentService
 {
     private readonly IPaymentRepository repository;
     private readonly TimeProvider time;
@@ -29,6 +29,44 @@ public sealed class PaymentService : IPaymentService
 
     /// <summary>Gets the business date independently of the server time zone.</summary>
     private DateOnly Today() => PaymentCoveragePolicy.BusinessDate(time.GetUtcNow());
+
+    /// <summary>Validates selected administrator scope and pages registrations within today's Buenos Aires UTC bounds.</summary>
+    public async Task<RecentPaymentPageResponse> RecentAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
+        RecentPaymentRequest request, CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || role != AccountRole.GymAdmin || string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450 ||
+            membershipRevision == Guid.Empty) throw new UnauthorizedAccessException();
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Page < 1 || request.PageSize is < 1 or > 100 || (long)(request.Page - 1) * request.PageSize > int.MaxValue)
+            throw new ArgumentException("Invalid recent payment pagination.", nameof(request));
+
+        var today = Today();
+        var fromUtc = PaymentCoveragePolicy.BusinessDayStartUtc(today);
+        var toUtc = PaymentCoveragePolicy.BusinessDayStartUtc(today.AddDays(1));
+        var result = await repository.RecentAsync(gymId, actorId, membershipRevision, fromUtc, toUtc,
+            (request.Page - 1) * request.PageSize, request.PageSize, cancellationToken);
+        return new RecentPaymentPageResponse(today, mapper.Map<RecentPaymentResponse[]>(result.Items), request.Page,
+            request.PageSize, result.TotalCount);
+    }
+
+    /// <summary>Calculates today's registered collections and expected cash for the selected administrator.</summary>
+    public async Task<CashPreviewResponse> CashPreviewAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
+        CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || role != AccountRole.GymAdmin || string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450 ||
+            membershipRevision == Guid.Empty) throw new UnauthorizedAccessException();
+
+        var today = Today();
+        var rows = await repository.CashPreviewAsync(gymId, actorId, membershipRevision, PaymentCoveragePolicy.BusinessDayStartUtc(today),
+            PaymentCoveragePolicy.BusinessDayStartUtc(today.AddDays(1)), cancellationToken);
+        var byMethod = rows.ToDictionary(row => row.Method);
+        var methods = Enum.GetValues<PaymentMethod>().Select(method =>
+        {
+            var row = byMethod.GetValueOrDefault(method);
+            return new PaymentCollectionMethodResponse(method, row?.ValidCount ?? 0, row?.ValidCents ?? 0, row?.VoidCount ?? 0, row?.VoidCents ?? 0);
+        }).ToArray();
+        return new CashPreviewResponse(today, methods, byMethod.GetValueOrDefault(PaymentMethod.Cash)?.ValidCents ?? 0);
+    }
 
     /// <summary>Summarizes active records and estimated renewals using a single reference business date.</summary>
     public async Task<PaymentSummaryResponse> SummaryAsync(int gymId, AccountRole role, CancellationToken cancellationToken)
@@ -58,6 +96,51 @@ public sealed class PaymentService : IPaymentService
             return new PaymentCollectionMethodResponse(method, row?.ValidCount ?? 0, row?.ValidCents ?? 0, row?.VoidCount ?? 0, row?.VoidCents ?? 0);
         }).ToArray();
         return new PaymentCollectionResponse(today, request.From.Value, request.To.Value, methods);
+    }
+
+    /// <summary>Builds a calendar-month series and compares it with the immediately preceding equal-length receipt-date period.</summary>
+    public async Task<PaymentCollectionsReportResponse> CollectionsReportAsync(int gymId, AccountRole role, string actorId,
+        Guid membershipRevision, PaymentCollectionRequest request, CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || role != AccountRole.GymAdmin || string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450 ||
+            membershipRevision == Guid.Empty) throw new UnauthorizedAccessException();
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.From is not { } from || request.To is not { } to || to < from ||
+            to.DayNumber - from.DayNumber >= 366 || from.DayNumber <= to.DayNumber - from.DayNumber + 1)
+            throw new ArgumentException("Invalid collections report date range.", nameof(request));
+
+        var previousFrom = from.AddDays(-(to.DayNumber - from.DayNumber + 1));
+        var previousTo = from.AddDays(-1);
+        var today = Today();
+        var rows = await repository.CollectionDaysAsync(gymId, actorId, membershipRevision, previousFrom, to, cancellationToken);
+        var current = CollectionMethods(rows.Where(row => row.PaidOn >= from));
+        var previous = CollectionMethods(rows.Where(row => row.PaidOn < from));
+        var months = new List<PaymentCollectionsMonthResponse>();
+        for (var start = from; ;)
+        {
+            var monthEnd = new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month));
+            var end = monthEnd < to ? monthEnd : to;
+            months.Add(new PaymentCollectionsMonthResponse(start, end,
+                CollectionMethods(rows.Where(row => row.PaidOn >= start && row.PaidOn <= end))));
+            if (end == to) break;
+            start = end.AddDays(1);
+        }
+
+        return new PaymentCollectionsReportResponse(new PaymentCollectionResponse(today, from, to, current),
+            new PaymentCollectionResponse(today, previousFrom, previousTo, previous),
+            current.Sum(method => method.ValidCents) - previous.Sum(method => method.ValidCents), months.ToArray());
+    }
+
+    /// <summary>Fills every payment method from daily ledger aggregates, keeping voids separate from collections.</summary>
+    private static PaymentCollectionMethodResponse[] CollectionMethods(IEnumerable<PaymentCollectionDay> days)
+    {
+        var byMethod = days.ToLookup(day => day.Method);
+        return Enum.GetValues<PaymentMethod>().Select(method =>
+        {
+            var rows = byMethod[method];
+            return new PaymentCollectionMethodResponse(method, rows.Sum(row => row.ValidCount), rows.Sum(row => row.ValidCents),
+                rows.Sum(row => row.VoidCount), rows.Sum(row => row.VoidCents));
+        }).ToArray();
     }
 
     /// <summary>Requires a selected gym administrator and validates the transaction query independently of HTTP.</summary>
@@ -127,6 +210,8 @@ public sealed class PaymentService : IPaymentService
     {
         var prior = snapshot.LastPayment;
         var start = prior is not null && prior.CoverageEndExclusive > paidOn ? prior.CoverageEndExclusive : paidOn;
+        var amounts = StudentPaymentAdjustments.Calculate(snapshot.Price!.AmountCents, snapshot.EnrollmentFeeCents,
+            snapshot.CashDiscountBasisPoints, prior is not null, method);
         return new Payment
         {
             GymId = snapshot.Student.GymId,
@@ -134,7 +219,9 @@ public sealed class PaymentService : IPaymentService
             Sequence = checked(snapshot.Student.PaymentRevision + 1),
             PreviousPaymentId = prior?.Id,
             PriceId = snapshot.Price!.Id,
-            AmountCents = snapshot.Price.AmountCents,
+            AmountCents = amounts.Total,
+            EnrollmentFeeCents = amounts.Fee,
+            CashDiscountCents = amounts.Discount,
             PaidOn = paidOn,
             Method = method,
             ExtensionStart = start,
@@ -145,7 +232,9 @@ public sealed class PaymentService : IPaymentService
 
     /// <summary>Binds confirmation to the actor, business date, revision and calculated terms.</summary>
     private string Confirmation(Payment payment, string actorId, long revision) =>
-        FormattableString.Invariant($"{payment.GymId}|{payment.StudentId}|{actorId}|{revision}|{payment.PriceId}|{payment.AmountCents}|{payment.PaidOn:yyyy-MM-dd}|{(int)payment.Method}|{payment.CoverageStart:yyyy-MM-dd}|{payment.ExtensionStart:yyyy-MM-dd}|{payment.CoverageEndExclusive:yyyy-MM-dd}|{Today():yyyy-MM-dd}");
+        FormattableString.Invariant($"{payment.GymId}|{payment.StudentId}|{actorId}|{revision}|{payment.PriceId}|{payment.AmountCents}|{payment.PaidOn:yyyy-MM-dd}|{(int)payment.Method}|{payment.CoverageStart:yyyy-MM-dd}|{payment.ExtensionStart:yyyy-MM-dd}|{payment.CoverageEndExclusive:yyyy-MM-dd}|{Today():yyyy-MM-dd}") +
+        (payment.EnrollmentFeeCents == 0 && payment.CashDiscountCents == 0 ? string.Empty :
+            FormattableString.Invariant($"|{payment.EnrollmentFeeCents}|{payment.CashDiscountCents}"));
 
     /// <summary>Prepares trusted terms and protects their revision against client tampering.</summary>
     public async Task<PaymentPreviewResponse> PreviewAsync(int gymId, AccountRole role, string actorId, int studentId, PaymentPreviewRequest request, CancellationToken cancellationToken)
@@ -154,7 +243,8 @@ public sealed class PaymentService : IPaymentService
         var snapshot = await ValidateAsync(gymId, studentId, request.PaidOn, request.Method, cancellationToken);
         var terms = Terms(snapshot, request.PaidOn, request.Method);
         return new PaymentPreviewResponse(snapshot.Student.PaymentRevision, terms.AmountCents, terms.ExtensionStart, terms.CoverageStart, terms.CoverageEndExclusive,
-            protector.Protect(Confirmation(terms, actorId, snapshot.Student.PaymentRevision)));
+            protector.Protect(Confirmation(terms, actorId, snapshot.Student.PaymentRevision)))
+        { EnrollmentFeeCents = terms.EnrollmentFeeCents, CashDiscountCents = terms.CashDiscountCents };
     }
 
     /// <summary>Replays identical keys or records a current confirmation without accepting a client price.</summary>

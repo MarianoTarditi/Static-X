@@ -1,11 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace DAL.Migrations;
 
 /// <summary>Adds contact-free dispatch evidence without changing or backfilling prior notices; unapplied draft.</summary>
-[DbContext(typeof(StaticXDbContext))]
 [Migration("20261208000000_AddClassWaitlistDispatch")]
 public sealed class AddClassWaitlistDispatch : AddWaitlistWhatsAppConsent
 {

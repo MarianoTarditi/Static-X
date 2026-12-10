@@ -10,6 +10,11 @@ public sealed class GymProfile : Profile
     /// <summary>Configures response constructor parameters without applying business rules.</summary>
     public GymProfile()
     {
+        CreateMap<GymPlan, GymPlanResponse>()
+            .ForCtorParam("id", options => options.MapFrom(source => source.Id))
+            .ForCtorParam("name", options => options.MapFrom(source => source.Name))
+            .ForCtorParam("description", options => options.MapFrom(source => source.Description))
+            .ForCtorParam("archivedAt", options => options.MapFrom(source => source.ArchivedAt));
         CreateMap<GymAdministratorProjection, GymAdministratorResponse>()
             .ForCtorParam("accountId", options => options.MapFrom(source => source.AccountId))
             .ForCtorParam("gymId", options => options.MapFrom(source => source.GymId))

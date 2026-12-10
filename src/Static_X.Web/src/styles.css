@@ -123,6 +123,17 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .state-filter select { font-size: .8rem; }
 .directory-summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .8rem; padding: 1rem 1.5rem; border-block: 1px solid var(--border); color: var(--muted-foreground); font-size: .7rem; overflow-wrap: anywhere; }
 .table-scroll { overflow-x: auto; }
+.setup-page { display: grid; gap: 1.5rem; max-width: 68rem; margin-inline: auto; }
+.setup-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; list-style-position: inside; padding: 0; }
+.setup-steps li { border-top: 2px solid var(--border); padding: .75rem .25rem; }
+.setup-steps li[aria-current="step"] { border-color: var(--ring); font-weight: 700; }
+.setup-panel, .setup-import { display: grid; gap: 1rem; min-width: 0; }
+.setup-panel { border: 1px solid var(--border); border-radius: .75rem; padding: clamp(1rem, 3vw, 2rem); }
+.setup-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.setup-form label { display: grid; gap: .35rem; min-width: 0; }
+.setup-form input, .setup-form select { max-width: 100%; padding: .55rem; border: 1px solid var(--border); border-radius: .375rem; }
+.setup-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .75rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.setup-import > button { justify-self: start; }
 table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
 thead th { padding: 1.1rem 1.5rem; font-size: .62rem; font-weight: 600; letter-spacing: .08em; color: var(--muted-foreground); text-transform: uppercase; background: #1c1c21; }
 tbody td, tbody th { padding: 1.2rem 1.5rem; border-top: 1px solid var(--border); font-size: .8rem; }

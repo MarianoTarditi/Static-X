@@ -17,7 +17,6 @@ public sealed partial class StudentHttpTests
 
     [Theory]
     [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
     public async Task StudentRoster_NameOnlyPagingAndStateFiltersAreTenantScoped(AccountRole role)
     {
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
@@ -70,7 +69,7 @@ public sealed partial class StudentHttpTests
     {
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
         var gym = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
         var expected = RosterFicha(db, gym, "José", "Pérez");
@@ -93,7 +92,7 @@ public sealed partial class StudentHttpTests
     {
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
         var gym = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
         var ficha = RosterFicha(db, gym, "Ana", "Pérez");
@@ -243,7 +242,7 @@ public sealed partial class StudentHttpTests
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
         var gym = await app.GymAsync();
         var foreign = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
         var expected = new Dictionary<string, string>();
@@ -326,14 +325,15 @@ public sealed partial class StudentHttpTests
         using var trainer = await app.LoginAsync(gym, AccountRole.Trainer);
         using var person = existingPerson ? await app.LoginAsync(other, AccountRole.Trainer) : null;
         var recipient = existingPerson ? $"staff-{other}-Trainer@example.invalid" : "new-person@example.invalid";
-        using var created = await app.PostAsync(trainer, Valid());
+        using var admin = await app.LoginAsync(gym, AccountRole.GymAdmin);
+        using var created = await app.PostAsync(admin, Valid());
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var student = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
 
         const string invitations = "/api/accounts/invitations";
         async Task AssertStates(string rosterState, string invitationState)
         {
-            var roster = await ReadRosterAsync(trainer);
+            var roster = await ReadRosterAsync(admin);
             var row = Assert.Single(roster.GetProperty("items").EnumerateArray());
             Assert.Equal(student, row.GetProperty("id").GetInt32());
             Assert.Equal(rosterState, row.GetProperty("appAccessState").GetString());

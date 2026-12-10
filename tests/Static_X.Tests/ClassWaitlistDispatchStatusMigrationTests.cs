@@ -43,8 +43,12 @@ public sealed class ClassWaitlistDispatchStatusMigrationTests
         Assert.Null(old.TargetModel.FindEntityType("DAL.ClassWaitlistNotice")!.FindProperty("DispatchWabaId"));
         var differ = db.GetService<IMigrationsModelDiffer>();
         var initializer = db.GetService<IModelRuntimeInitializer>();
-        var snapshot = initializer.Initialize(assembly.ModelSnapshot!.Model, designTime: true);
+        var attendance = assembly.CreateMigration(assembly.Migrations["20261208225908_AddClassAttendance"], db.Database.ProviderName!);
+        var attendanceTarget = initializer.Initialize(attendance.TargetModel, designTime: true);
         var target = initializer.Initialize(migration.TargetModel, designTime: true);
-        Assert.Empty(differ.GetDifferences(snapshot.GetRelationalModel(), target.GetRelationalModel()));
+        var changes = differ.GetDifferences(target.GetRelationalModel(), attendanceTarget.GetRelationalModel());
+        Assert.Equal(3, changes.Count);
+        Assert.Equal("ClassAttendances", Assert.Single(changes.OfType<CreateTableOperation>()).Name);
+        Assert.All(changes.OfType<CreateIndexOperation>(), index => Assert.Equal("ClassAttendances", index.Table));
     }
 }

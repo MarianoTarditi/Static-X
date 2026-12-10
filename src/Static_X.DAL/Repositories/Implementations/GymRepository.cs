@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Queries gyms and administrators and commits their accounting and lifecycle under the transactional mutex.</summary>
-public sealed class GymRepository : IGymRepository
+public sealed partial class GymRepository : IGymRepository
 {
     private readonly StaticXDbContext context;
 

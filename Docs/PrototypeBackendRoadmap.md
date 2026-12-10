@@ -1,0 +1,61 @@
+# Prototype backend roadmap
+
+Work in `feat/backend-operations`. Use this order to pick the next incomplete delivery. The prototype sources are in `Docs/design-system/components` in the main checkout. Existing endpoints and local code are the implementation baseline; their presence does not establish deployment or integration with the UI.
+
+## 1. Cash closing and receipts
+
+Screens: `PaymentsScreen`, `RegisterPaymentScreen`, `FeedbackStatesScreen`. Reuse manual payment preview, registration, history and voiding.
+
+- [x] 1.1 Cash preview: `GET /api/payments/cash/preview` returns today's Buenos Aires registrations by method, expected cash, and separate void totals. Implemented locally; contract in `Payments.md`.
+- [x] 1.2 Confirm closing: `POST /api/payments/cash/close` persists one snapshot per gym and day, with counted cash, signed difference, discrepancy explanation, operator and time. Later registrations and voids remain in the live ledger; they do not rewrite the snapshot. Implemented locally; `20261209163007_AddCashClosings` is unapplied.
+- [x] 1.3 Close history: `GET /api/payments/cash/closings` pages the selected gym's original closing snapshots. Implemented locally; deployment depends on `AddCashClosings`.
+- [x] 1.4 Receipts: authorized printable data for gym staff and the student who owns the payment. Implemented locally; outbound sharing belongs to block 8.
+
+Acceptance: the administrator can preview, close even with an explained discrepancy, and later retrieve the same figures. Receipt-date reports keep their existing semantics.
+
+## 2. Reception and dashboard
+
+- [x] 2.1a Gym-specific grace period: configure 0–3 days and record grace admissions in the manual and QR flows. Implemented locally; `20261209220712_AddReceptionGracePeriod` is unapplied.
+- [x] 2.1b Configurable expiry warnings and manual administrator exceptions. Implemented locally; `20261209222125_AddReceptionWarningsAndExceptions` is unapplied. A separate reception PIN flow remains outside this delivery.
+- [x] 2.2 Explicit reception payment-to-attempt linkage and daily door collection total. Migration drafted, not applied.
+- [x] 2.3 Device registration, revocation and independent heartbeat. Migration drafted, not applied. Unattended QR redemption remains separate.
+- [x] 2.4 Manual exits and current occupancy. Migration drafted, not applied.
+- [x] 2.5 Offline reconciliation backend: idempotent synchronization and staff review. Tablet-side queue and UI still require frontend integration. Migration drafted, not applied.
+
+## 3. Gym settings and onboarding
+
+- [x] 3.1 Gym plan catalog and one optional plan per student. Archived plans retain existing assignments. Migration drafted, not applied. See [GymPlans.md](GymPlans.md).
+- [x] 3.2 Effective plan prices keyed to the start of the new coverage period. Migration drafted, not applied.
+- [x] 3.3 Configurable one-time enrollment fee and automatic cash discount; migration drafted, not applied.
+- [x] 3.4 Configurable day pass, printable receipt, manual admission and cash reconciliation. Migration drafted, not applied.
+- [x] Require current monthly coverage for protected student app functions and gym admission. Admission grace, administrator overrides and day pass sales are disabled. Historical records remain available.
+- Exclude late fees and discounts based on student status, family ties, or similar eligibility categories.
+- [x] Resumable gym setup backend, available after platform enablement. See [GymSetup.md](GymSetup.md).
+- [x] Web setup wizard and Excel student import with a preview and per-row results.
+
+## 4. Students and trainers
+
+- [x] 4.1 Administrator-managed trainer assignment (one trainer per student ficha). Migration drafted, not applied.
+- [x] 4.2 Assignment-based trainer access to fichas and routines, with payment registration available to administrators and trainers.
+- [x] 4.3 Export selected fichas to Excel from the roster.
+- [ ] Bulk invitations to the app.
+
+## Subsequent blocks
+
+| Block and screens | Implement in this order |
+| --- | --- |
+| 2. `CheckInScreen`, `AccessControlScreen`, `StudentQRScreen`, `DashboardScreen` | Reuse manual/QR admission, history and counts. Add configurable access decisions and recorded reasons, explicit payment-to-attempt linkage, device identity and last contact. Follow with exit tracking for occupancy and a separate offline reconciliation flow. |
+| 3. `SettingsScreen`, `OnboardingScreen`, `OnboardingStepsScreen` | Uses platform-provisioned gyms, plan pricing, resumable setup and Excel preview/import with per-row results. |
+| 4. `StudentsScreen`, `StudentProfileScreen`, `TrainersScreen`, `LoginScreen`, `ActivationScreen`, `PasswordRecovery`, `AccountScreen` | Reuse roster, invitations, login, recovery and trainer enablement. Add explicit trainer assignments and gym permissions, then bulk actions/export, missing ficha detail and a minimal invitation preview. Handle personal profile, verified email changes and individual session revocation as identity operations. |
+| 5. `RoutineBuilderScreen`, `VideoLibraryScreen`, `TrainerAppScreen`, `StudentAppScreen`, `ClassesScreen`, `ClassBookingScreen` | Reuse published routines, private videos, schedule, bookings, waitlist and manual attendance. Add trainer roster/agenda using block 4, exercise-video links, renewal and progress. Add plan booking limits using block 3. Any attendance automation needs class-specific evidence. |
+| 6. `ReportsScreen`, `NotificationsScreen` | Reuse existing collections, peak hours, attendance, movements, retention and visit-decline reports. Add drill-down/export, then scoped inbox, unread count, read actions and preferences. Generate notifications from confirmed domain events. External delivery depends on block 8. |
+| 7. `PlatformGymsScreen`, `PlatformGymDetailScreen`, `PlatformGymLifecycleScreen`, `LandingScreen` | Extend existing platform provisioning and subscriptions with missing history and confirmation facts. Persist public trial requests with validation and abuse controls; gym provisioning remains platform-only. Trial requests can progress independently. |
+| 8. `RemindersScreen`, `RemindersActivityScreen`, and external actions on other screens | Build gym payment-provider connection and intents, authenticated confirmation and idempotent posting. Then build reminder scheduling, purpose-specific consent, suppression and delivery history. Reuse the Meta waitlist foundations where appropriate; use verified attribution and keep activation separate. |
+| Cross-cutting: `EmptyStatesScreen`, `ErrorStatesScreen`, `LoadingStatesScreen`, `NotFoundScreen` | Keep empty, unavailable, conflict and error contracts consistent. Loading and presentation are frontend concerns; reuse the domain operations that the states link to. |
+
+## Delivery rules
+
+- Follow `BackendArchitecture.md` and the backend guide: API handles HTTP and external adapters; BLL owns rules and DTOs; DAL owns bounded queries, transactions and integrity; Entity owns domain facts. Reuse established owners.
+- Keep each operation scoped to the selected gym and live membership. Use ARS cents, the Buenos Aires business calendar, compatible contracts, and no inferred historical facts. Technical artifacts use English; application-authored user-facing text uses professional Spanish.
+- Use the project backend skill and the relevant API, EF query, and testing skills. Build and verify changed behavior; use the solution suite at block boundaries and isolated SQL Server checks for engine-specific behavior, contention, and migration readiness.
+- Track implementation and deployment separately. Applying migrations, publishing changes and activating providers are separate operations.

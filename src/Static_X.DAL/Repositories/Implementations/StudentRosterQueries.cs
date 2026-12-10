@@ -7,9 +7,9 @@ namespace DAL.Repositories.Implementation;
 internal static class StudentRosterQueries
 {
     /// <summary>Applies all roster filters to the source shared by the count and page.</summary>
-    internal static IQueryable<StudentRosterRow> Filtered(StaticXDbContext context, int gymId, StudentRosterQuery criteria)
+    internal static IQueryable<StudentRosterRow> Filtered(StaticXDbContext context, int gymId, StudentRosterQuery criteria, TrainerStudentScope? trainer = null)
     {
-        var students = context.Alumnos.AsNoTracking().Where(s => s.GymId == gymId);
+        var students = TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer);
         if (criteria.Active is bool active)
             students = students.Where(s => s.IsActive == active);
         if (criteria.Name is string name)
@@ -18,7 +18,7 @@ internal static class StudentRosterQueries
             students = students.Where(s => (s.FirstName + " " + s.LastName).ToUpper().Contains(EF.Parameter(name).ToUpper()));
         }
 
-        var rows = Project(context, gymId, students, criteria.UtcNow, criteria.BusinessDate, criteria.ExpiringBefore);
+        var rows = Project(context, gymId, students, criteria.UtcNow, criteria.BusinessDate, criteria.ExpiringBefore, trainer is not null);
         if (criteria.PaymentStatus is PaymentStatus paymentStatus)
             rows = rows.Where(row => row.PaymentStatus == paymentStatus);
         if (criteria.AppAccessState is StudentRosterAppAccessState appAccessState)
@@ -28,13 +28,13 @@ internal static class StudentRosterQueries
 
     /// <summary>Scopes the exact ficha by both tenant and identifier before projecting its roster fields.</summary>
     internal static IQueryable<StudentRosterRow> Exact(StaticXDbContext context, int gymId, int studentId,
-        DateTime now, DateOnly today, DateOnly expiringBefore) =>
-        Project(context, gymId, context.Alumnos.AsNoTracking().Where(s => s.GymId == gymId && s.Id == studentId),
-            now, today, expiringBefore);
+        DateTime now, DateOnly today, DateOnly expiringBefore, TrainerStudentScope? trainer = null) =>
+        Project(context, gymId, TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking().Where(s => s.Id == studentId), gymId, trainer),
+            now, today, expiringBefore, trainer is not null);
 
     /// <summary>Projects ficha, coverage and admission for the supplied tenant-scoped students.</summary>
     private static IQueryable<StudentRosterRow> Project(StaticXDbContext context, int gymId, IQueryable<Student> students,
-        DateTime now, DateOnly today, DateOnly expiringBefore)
+        DateTime now, DateOnly today, DateOnly expiringBefore, bool hidePaymentDetails)
     {
         // Issuance history supplies the order only; sent, lease, token and retry state are irrelevant to admission.
         var issued = from invitation in context.ActivationInvitations
@@ -71,9 +71,9 @@ internal static class StudentRosterQueries
                     LastName = s.LastName,
                     Email = s.Email,
                     IsActive = s.IsActive,
-                    CoverageEndExclusive = end,
-                    LastPaidOn = payments.Where(p => p.StudentId == s.Id).Select(p => (DateOnly?)p.PaidOn).FirstOrDefault(),
-                    LastPaymentMethod = payments.Where(p => p.StudentId == s.Id).Select(p => (PaymentMethod?)p.Method).FirstOrDefault(),
+                     CoverageEndExclusive = hidePaymentDetails ? null : end,
+                     LastPaidOn = hidePaymentDetails ? null : payments.Where(p => p.StudentId == s.Id).Select(p => (DateOnly?)p.PaidOn).FirstOrDefault(),
+                     LastPaymentMethod = hidePaymentDetails ? null : payments.Where(p => p.StudentId == s.Id).Select(p => (PaymentMethod?)p.Method).FirstOrDefault(),
                     PaymentStatus = end == null ? PaymentStatus.NoPayments : end <= today ? PaymentStatus.Expired :
                         end < expiringBefore ? PaymentStatus.ExpiringSoon : PaymentStatus.Current,
                     AppAccessState = admitted ? StudentRosterAppAccessState.Active : pending ? StudentRosterAppAccessState.PendingInvitation :

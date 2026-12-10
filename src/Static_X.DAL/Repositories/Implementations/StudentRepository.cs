@@ -9,14 +9,17 @@ using Microsoft.EntityFrameworkCore;
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Persists students and queries their data within a gym.</summary>
-public sealed class StudentRepository : IStudentRepository
+public sealed partial class StudentRepository : IStudentRepository
 {
     private readonly StaticXDbContext context;
+    private readonly TimeProvider clock;
+    private static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
     /// <summary>Receives the context used to persist and query students.</summary>
-    public StudentRepository(StaticXDbContext context)
+    public StudentRepository(StaticXDbContext context, TimeProvider? clock = null)
     {
         this.context = context;
+        this.clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>Adds the student to the context, saves changes and returns the persisted entity.</summary>
@@ -25,12 +28,14 @@ public sealed class StudentRepository : IStudentRepository
         cancellationToken.ThrowIfCancellationRequested();
         student.IsActive = true;
         await context.Alumnos.AddAsync(student, cancellationToken);
+        var movement = AddMovement(student, StudentMovementKind.Registration);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (IsStudentEmailDuplicate(exception))
         {
+            context.Entry(movement).State = EntityState.Detached;
             context.Entry(student).State = EntityState.Detached;
             throw new DuplicateStudentEmailException();
         }
@@ -89,20 +94,20 @@ public sealed class StudentRepository : IStudentRepository
     }
 
     /// <summary>Finds an untracked student by identifier and owning gym.</summary>
-    public Task<Student?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken) =>
-        context.Alumnos.AsNoTracking()
-            .SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
+    public Task<Student?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) =>
+        TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer)
+            .SingleOrDefaultAsync(s => s.Id == studentId, cancellationToken);
 
     /// <summary>Reads one roster projection by exact ficha identifier and owning gym.</summary>
     public Task<StudentRosterRow?> FindRosterRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
-        DateOnly expiringBefore, CancellationToken cancellationToken) =>
-        StudentRosterQueries.Exact(context, gymId, studentId, utcNow, businessDate, expiringBefore)
+        DateOnly expiringBefore, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) =>
+        StudentRosterQueries.Exact(context, gymId, studentId, utcNow, businessDate, expiringBefore, trainer)
             .SingleOrDefaultAsync(cancellationToken);
 
     /// <summary>Counts gym matches and retrieves an ordered untracked page using sequential queries.</summary>
-    public async Task<StudentPage> ListAsync(int gymId, bool? active, string? search, int offset, int pageSize, CancellationToken cancellationToken)
+    public async Task<StudentPage> ListAsync(int gymId, bool? active, string? search, int offset, int pageSize, CancellationToken cancellationToken, TrainerStudentScope? trainer = null)
     {
-        var query = context.Alumnos.Where(s => s.GymId == gymId);
+        var query = TrainerCoachingScope.Apply(context, context.Alumnos, gymId, trainer);
         if (active.HasValue) query = query.Where(s => s.IsActive == active.Value);
         if (search is not null)
             query = query.Where(s => s.FirstName.ToUpper().Contains(search) ||
@@ -113,9 +118,9 @@ public sealed class StudentRepository : IStudentRepository
     }
 
     /// <summary>Counts the roster matches and reads the bounded page using the same SQL criteria.</summary>
-    public async Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken)
+    public async Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken, TrainerStudentScope? trainer = null)
     {
-        var filtered = StudentRosterQueries.Filtered(context, gymId, query).TagWith("StudentRoster");
+        var filtered = StudentRosterQueries.Filtered(context, gymId, query, trainer).TagWith("StudentRoster");
         var count = await filtered.CountAsync(cancellationToken);
         var items = await StudentRosterQueries.Page(filtered, query.Offset, query.PageSize).ToListAsync(cancellationToken);
         return new StudentRosterPage(items, count);
@@ -158,11 +163,28 @@ public sealed class StudentRepository : IStudentRepository
     /// <summary>Saves only record state and refreshes its data while checking the original link against concurrent changes.</summary>
     private async Task<Student> SaveStateAsync(Student student, bool active, CancellationToken cancellationToken)
     {
+        var changed = context.Entry(student).Property(s => s.IsActive).OriginalValue != active;
+        var movement = changed ? AddMovement(student, active ? StudentMovementKind.Reactivation : StudentMovementKind.Deactivation) : null;
         student.IsActive = active;
         // Force an UPDATE even for an idempotent call so a concurrent deletion cannot produce false success.
         context.Entry(student).Property(s => s.IsActive).IsModified = true;
-        await context.SaveChangesAsync(cancellationToken);
+        try { await context.SaveChangesAsync(cancellationToken); }
+        catch
+        {
+            if (movement is not null) context.Entry(movement).State = EntityState.Detached;
+            throw;
+        }
         return await FindAsync(student.GymId, student.Id, cancellationToken)
             ?? throw new DbUpdateConcurrencyException("The student is no longer available in the requested gym after the state update.");
+    }
+
+    /// <summary>Stages a dated movement in the same save as its ficha change.</summary>
+    private StudentMovement AddMovement(Student student, StudentMovementKind kind)
+    {
+        var now = clock.GetUtcNow().ToUniversalTime();
+        var movement = new StudentMovement { Student = student, GymId = student.GymId, Kind = kind, OccurredAt = now,
+            BusinessDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, BusinessZone).DateTime) };
+        context.Set<StudentMovement>().Add(movement);
+        return movement;
     }
 }

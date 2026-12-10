@@ -23,7 +23,7 @@ public sealed class StudentReceptionController : ControllerBase
     [HttpPost("pass")]
     [AllowWithoutPayment]
     [EndpointSummary("Emisión de un pase de ingreso")]
-    [EndpointDescription("Emite un pase de 30 segundos para la ficha propia activa con cobertura vigente. Requiere X-CSRF-TOKEN.")]
+    [EndpointDescription("Emite un pase de 30 segundos para la ficha propia activa con cuota mensual vigente. Requiere X-CSRF-TOKEN.")]
     [ProducesResponseType<ReceptionPassResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

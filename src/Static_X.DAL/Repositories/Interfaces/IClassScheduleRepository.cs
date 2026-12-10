@@ -4,6 +4,15 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IClassScheduleRepository
 {
+    Task<IReadOnlyList<ClassAttendanceReportProjection>> ReadAttendanceReportAsync(int gymId, string actorId, Guid revision,
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken);
+
+    Task<(ClassDetailReadStatus Status, IReadOnlyList<ClassAttendanceProjection> Items)> ReadAttendanceAsync(
+        int gymId, string actorId, Guid revision, Guid classId, int skip, int take, CancellationToken cancellationToken);
+
+    Task<ClassScheduleWriteStatus> MarkAttendanceAsync(int gymId, string actorId, Guid revision, Guid classId,
+        int studentId, bool present, CancellationToken cancellationToken);
+
     Task<ClassWaitlistDispatchBinding?> ReadWaitlistDispatchAsync(int gymId, CancellationToken cancellationToken);
 
     Task<Guid?> BeginWaitlistDispatchAsync(ClassWaitlistDispatchBinding binding, bool recipientMatches, CancellationToken cancellationToken,

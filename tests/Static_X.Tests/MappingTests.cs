@@ -23,11 +23,11 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void Profiles_ContainOnlyTwentySevenExplicitPersistedResultToResponseMapsInBll()
+    public void Profiles_ContainOnlyTwentyEightExplicitPersistedResultToResponseMapsInBll()
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(27, maps.Count);
+        Assert.Equal(31, maps.Count);
         Assert.Contains(maps, map => map.SourceType == typeof(ClassWaitlistOfferProjection) &&
             map.DestinationType == typeof(ClassWaitlistOfferResponse) && map.Profile.Name == typeof(ClassScheduleProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(ClassWaitlistAdminEntryProjection) &&
@@ -58,6 +58,7 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(LibraryVideo) && map.DestinationType == typeof(VideoResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(DashboardStudentCounts) && map.DestinationType == typeof(DashboardStudentsResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Payment) && map.DestinationType == typeof(PaymentResponse));
+        Assert.Contains(maps, map => map.SourceType == typeof(RecentPaymentProjection) && map.DestinationType == typeof(RecentPaymentResponse));
         var transactionMap = Assert.Single(maps, map => map.DestinationType == typeof(PaymentTransactionResponse));
         Assert.Equal(typeof(PaymentTransactionProjection), transactionMap.SourceType);
         Assert.Equal(typeof(PaymentProfile).FullName, transactionMap.Profile.Name);
