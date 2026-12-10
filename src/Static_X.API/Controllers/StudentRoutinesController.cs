@@ -60,8 +60,8 @@ public sealed class StudentRoutinesController : ControllerBase
         }
         catch (ArgumentException exception) when (exception.ParamName == nameof(request))
         {
-            ModelState.AddModelError(nameof(request), "The routine content is invalid.");
-            return ValidationProblem(ModelState);
+            ModelState.AddModelError(nameof(request), "El contenido de la rutina no es válido.");
+            return ValidationProblem(title: "La solicitud contiene datos no válidos.", modelStateDictionary: ModelState);
         }
     }
 }

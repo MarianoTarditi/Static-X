@@ -91,6 +91,15 @@ public sealed class StudentRoutineHttpTests
         using var invalid = await PutAsync(trainer, TrainerPath, invalidBody);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal("application/problem+json", invalid.Content.Headers.ContentType?.MediaType);
+        if (repetitions > 0 && durationSeconds > 0)
+        {
+            var problem = await invalid.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(400, problem.GetProperty("status").GetInt32());
+            Assert.Equal("La solicitud contiene datos no válidos.", problem.GetProperty("title").GetString());
+            var error = Assert.Single(problem.GetProperty("errors").EnumerateObject());
+            Assert.Equal("request", error.Name);
+            Assert.Equal("El contenido de la rutina no es válido.", Assert.Single(error.Value.EnumerateArray()).GetString());
+        }
         Assert.Equal(original.GetRawText(), (await ReadAsync(trainer, TrainerPath)).GetRawText());
     }
 
