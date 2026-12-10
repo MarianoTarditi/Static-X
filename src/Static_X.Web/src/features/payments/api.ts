@@ -30,8 +30,10 @@ export interface Coverage {
   businessDate: string; paidThrough: string | null; coverageEndExclusive: string | null; status: FeeStatus;
 }
 export interface PassPrice { id: number; amountCents: number; effectiveFrom: string }
+/** Trusted preview: total = base tariff (plan price at coverage start, or the general tariff) + enrollment fee − cash discount. */
 export interface PaymentPreview {
-  revision: number; amountCents: number; extensionStart: string; coverageStart: string; coverageEndExclusive: string; previewToken: string;
+  revision: number; amountCents: number; baseAmountCents: number; enrollmentFeeCents: number; cashDiscountCents: number;
+  extensionStart: string; coverageStart: string; coverageEndExclusive: string; previewToken: string;
 }
 export type VoidState = 'all' | 'valid' | 'voided';
 
@@ -63,15 +65,19 @@ export function parseSummary(value: unknown): PaymentSummary {
 
 export function parseCollections(value: unknown): Collections {
   const c = record(value);
-  if (!Array.isArray(c.methods)) throw new Error('Invalid collections');
-  const methods = c.methods.map((item: unknown) => {
-    const m = record(item);
-    return { method: method(m.method), validCount: count(m.validCount), validCents: cents(m.validCents), voidCount: count(m.voidCount), voidCents: cents(m.voidCents) };
-  });
+  const methods = parseMethods(c.methods);
   return {
     businessDate: date(c.businessDate), from: date(c.from), to: date(c.to), methods,
     validCount: count(c.validCount), validCents: cents(c.validCents), voidCount: count(c.voidCount), voidCents: cents(c.voidCents),
   };
+}
+
+function parseMethods(value: unknown): CollectionMethod[] {
+  if (!Array.isArray(value)) throw new Error('Invalid methods');
+  return value.map((item: unknown) => {
+    const m = record(item);
+    return { method: method(m.method), validCount: count(m.validCount), validCents: cents(m.validCents), voidCount: count(m.voidCount), voidCents: cents(m.voidCents) };
+  });
 }
 
 function parsePage<T>(value: unknown, item: (value: unknown) => T): Page<T> {
@@ -121,12 +127,82 @@ export function parsePrice(value: unknown): PassPrice {
   return { id: id(p.id), amountCents: cents(p.amountCents), effectiveFrom: date(p.effectiveFrom) };
 }
 
+/** Validates the amount breakdown shared by preview and receipt: total = base + enrollment fee − cash discount. */
+function breakdown(source: Record<string, unknown>) {
+  const amountCents = cents(source.amountCents);
+  const baseAmountCents = count(source.baseAmountCents);
+  const enrollmentFeeCents = count(source.enrollmentFeeCents);
+  const cashDiscountCents = count(source.cashDiscountCents);
+  if (baseAmountCents + enrollmentFeeCents - cashDiscountCents !== amountCents) throw new Error('Invalid breakdown');
+  return { amountCents, baseAmountCents, enrollmentFeeCents, cashDiscountCents };
+}
+
 export function parsePreview(value: unknown): PaymentPreview {
   const p = record(value);
   if (typeof p.previewToken !== 'string' || !p.previewToken) throw new Error('Invalid preview');
   return {
-    revision: count(p.revision), amountCents: cents(p.amountCents), extensionStart: date(p.extensionStart), coverageStart: date(p.coverageStart),
+    revision: count(p.revision), ...breakdown(p), extensionStart: date(p.extensionStart), coverageStart: date(p.coverageStart),
     coverageEndExclusive: date(p.coverageEndExclusive), previewToken: p.previewToken,
+  };
+}
+
+/** Printable receipt (staff or own Student); the receipt number is the payment ID. Internal audit is never included. */
+export interface PaymentReceipt {
+  id: number; gymName: string; studentName: string; paidOn: string; registeredAt: string; method: PaymentMethod;
+  amountCents: number; baseAmountCents: number; enrollmentFeeCents: number; cashDiscountCents: number;
+  coverageStart: string; coverageEndExclusive: string; isVoid: boolean;
+}
+
+export function parseReceipt(value: unknown): PaymentReceipt {
+  const r = record(value);
+  if (typeof r.isVoid !== 'boolean') throw new Error('Invalid receipt');
+  return {
+    id: id(r.id), gymName: text(r.gymName), studentName: text(r.studentName), paidOn: date(r.paidOn), registeredAt: timestamp(r.registeredAt),
+    method: method(r.method), ...breakdown(r), coverageStart: date(r.coverageStart), coverageEndExclusive: date(r.coverageEndExclusive), isVoid: r.isVoid,
+  };
+}
+
+/** Today's live cash desk (registration instant within the Buenos Aires day). */
+export interface CashPreview { businessDate: string; methods: CollectionMethod[]; expectedCashCents: number; totalCollectedCents: number }
+/** Immutable cash closing snapshot; differenceCents = counted − expected. closedBy is the closing person's opaque ID. */
+export interface CashClosing {
+  businessDate: string; closedBy: string; closedAt: string; expectedCashCents: number; countedCashCents: number; differenceCents: number;
+  explanation: string | null; methods: CollectionMethod[]; totalCollectedCents: number;
+}
+
+export function parseCashPreview(value: unknown): CashPreview {
+  const c = record(value);
+  return {
+    businessDate: date(c.businessDate), methods: parseMethods(c.methods), expectedCashCents: count(c.expectedCashCents),
+    totalCollectedCents: cents(c.totalCollectedCents),
+  };
+}
+
+export function parseCashClosing(value: unknown): CashClosing {
+  const c = record(value);
+  const expectedCashCents = count(c.expectedCashCents);
+  const countedCashCents = count(c.countedCashCents);
+  const differenceCents = cents(c.differenceCents);
+  if (differenceCents !== countedCashCents - expectedCashCents) throw new Error('Invalid closing');
+  return {
+    businessDate: date(c.businessDate), closedBy: text(c.closedBy), closedAt: timestamp(c.closedAt), expectedCashCents, countedCashCents,
+    differenceCents, explanation: optionalText(c.explanation), methods: parseMethods(c.methods), totalCollectedCents: cents(c.totalCollectedCents),
+  };
+}
+
+/** Monthly collections report with an equal-length prior-period comparison. */
+export interface CollectionsMonth { from: string; to: string; totalCents: number; methods: CollectionMethod[] }
+export interface CollectionsReport { current: Collections; previous: Collections; collectedCentsChange: number; months: CollectionsMonth[] }
+
+export function parseCollectionsReport(value: unknown): CollectionsReport {
+  const r = record(value);
+  if (!Array.isArray(r.months)) throw new Error('Invalid report');
+  return {
+    current: parseCollections(r.current), previous: parseCollections(r.previous), collectedCentsChange: cents(r.collectedCentsChange),
+    months: r.months.map((item: unknown) => {
+      const m = record(item);
+      return { from: date(m.from), to: date(m.to), totalCents: cents(m.totalCents), methods: parseMethods(m.methods) };
+    }),
   };
 }
 
@@ -283,4 +359,70 @@ export function usePaymentMutations() {
     onSuccess: refresh,
   });
   return { preview, register, voidPayment, setPrice };
+}
+
+/** Live cash desk for today (selected GymAdmin only). */
+export function useCashPreview(enabled = true) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['payments', 'cash', 'preview', ...identity],
+    queryFn: async ({ signal }) => parseCashPreview(await session.privateGet('/payments/cash/preview', signal)),
+    enabled,
+  });
+}
+
+/** Saved cash closings, newest business date first (selected GymAdmin only). */
+export function useCashClosings(page: number, pageSize: number, enabled = true) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['payments', 'cash', 'closings', ...identity, page, pageSize],
+    queryFn: async ({ signal }) =>
+      parsePage(await session.privateGet(`/payments/cash/closings?page=${page}&pageSize=${pageSize}`, signal), parseCashClosing),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export interface CloseCashInput {
+  requestKey: string; businessDate: string; expectedCashCents: number; countedCashCents: number; explanation: string | null;
+}
+
+/** Confirms the cash closing (CSRF); an exact retry with the same request key returns the original snapshot. */
+export function useCloseCash() {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CloseCashInput) => parseCashClosing(await session.privatePost('/payments/cash/close', input)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['payments', 'cash'] }),
+  });
+}
+
+export type ReceiptScope = 'staff' | 'student';
+
+/** Printable receipt: staff read any same-gym payment, a Student only their own (allowed without coverage). */
+export function useReceipt(scope: ReceiptScope, paymentId: number) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  const path = scope === 'staff' ? `/payments/${paymentId}/receipt` : `/student/me/payments/${paymentId}/receipt`;
+  return useQuery({
+    queryKey: ['payments', 'receipt', scope, ...identity, paymentId],
+    queryFn: async ({ signal }) => parseReceipt(await session.privateGet(path, signal)),
+    enabled: Number.isSafeInteger(paymentId) && paymentId > 0,
+    retry: false,
+  });
+}
+
+/** Monthly paid-on collections report for an inclusive range (selected GymAdmin only, 1..366 days). */
+export function useCollectionsReport(from: string, to: string, enabled = true) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['payments', 'collections-report', ...identity, from, to],
+    queryFn: async ({ signal }) =>
+      parseCollectionsReport(await session.privateGet(`/payments/collections/report?from=${from}&to=${to}`, signal)),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
 }

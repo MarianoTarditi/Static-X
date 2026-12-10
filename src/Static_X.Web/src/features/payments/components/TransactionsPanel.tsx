@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ActionMenu, Badge, Button, EmptyState, FilterMenu, Pagination, Person, SearchField, Segmented, SkeletonRows } from '@/components/ui';
 import { formatCount, formatDate, formatMoney, formatTime } from '@/lib/format';
-import { monthName, monthTitle } from '@/lib/dates';
-import { useTransactions, type Collections, type PaymentTransaction } from '../api';
+import { isIsoDate, monthName, monthTitle } from '@/lib/dates';
+import { useCollections, useTransactions, type Collections, type PaymentTransaction } from '../api';
 import { methodLabel, PaymentMethod } from '../fees';
 import { MethodLabel } from './MethodLabel';
 import { VoidPaymentModal, type VoidTarget } from './VoidPaymentModal';
 import styles from './Payments.module.css';
 
-export type Period = 'today' | 'month' | 'voided';
+export type Period = 'today' | 'month' | 'voided' | 'range';
+/** Inclusive paid-on range opened from the collections report (?desde=&hasta=). */
+export interface PaidOnRange { from: string; to: string }
 export type MethodFilter = 'all' | 'cash' | 'transfer' | 'card';
 const METHOD_VALUE: Record<Exclude<MethodFilter, 'all'>, PaymentMethod> = { cash: PaymentMethod.Cash, transfer: PaymentMethod.Transfer, card: PaymentMethod.Card };
 const PAGE_SIZE = 20;
@@ -23,11 +25,13 @@ export interface TransactionsPanelProps {
   page: number;
   todayCollections?: Collections;
   monthCollections?: Collections;
+  /** Report drill-down range; required when period is 'range'. */
+  range?: PaidOnRange | null;
   onChange: (changes: Record<string, string | null>) => void;
 }
 
 /** Selected-GymAdmin payment table (GET /api/payments/transactions) with period, search, method and void. */
-export function TransactionsPanel({ today, monthFrom, period, method, search, page, todayCollections, monthCollections, onChange }: TransactionsPanelProps) {
+export function TransactionsPanel({ today, monthFrom, period, method, search, page, todayCollections, monthCollections, range = null, onChange }: TransactionsPanelProps) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState(search);
   const [lastSearch, setLastSearch] = useState(search);
@@ -44,18 +48,21 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
   const term = search.trim();
   const receipt = /^(?:n°\s*|#)?(\d{1,18})$/i.exec(term);
   const methodValue = method === 'all' ? null : METHOD_VALUE[method];
+  const inRange = period === 'range' && range !== null;
+  const rangeCollections = useCollections(range?.from ?? today, range?.to ?? today, inRange);
   const list = useTransactions({
-    from: period === 'today' ? today : monthFrom, to: today,
-    voidState: period === 'voided' ? 'voided' : 'all',
+    from: inRange ? range.from : period === 'today' ? today : monthFrom, to: inRange ? range.to : today,
+    voidState: period === 'voided' ? 'voided' : inRange ? 'valid' : 'all',
     method: methodValue, studentName: receipt ? undefined : term, paymentId: receipt ? Number(receipt[1]) : null, page, pageSize: PAGE_SIZE,
   });
 
-  const source = period === 'today' ? todayCollections : monthCollections;
+  const source = inRange ? rangeCollections.data : period === 'today' ? todayCollections : monthCollections;
   const totals = source ? (methodValue ? source.methods.find((item) => item.method === methodValue) : source) : undefined;
   const filtered = Boolean(term);
   const footerCount = period === 'voided' ? totals?.voidCount : totals?.validCount;
   const footerCents = period === 'voided' ? totals?.voidCents : totals?.validCents;
-  const label = period === 'today' ? 'hoy' : period === 'voided' ? `anulados en ${monthName(today)}` : `en ${monthName(today)}`;
+  const rangeLabel = range ? `del ${formatDate(range.from, { short: true })} al ${formatDate(range.to, { short: true })}` : '';
+  const label = inRange ? rangeLabel : period === 'today' ? 'hoy' : period === 'voided' ? `anulados en ${monthName(today)}` : `en ${monthName(today)}`;
 
   const data = list.data;
   const row = (item: PaymentTransaction) => (
@@ -76,7 +83,9 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
       </td>
       <td className={styles.act}>
         <ActionMenu label={`Acciones del recibo N° ${item.id}`} actions={[
-          { label: 'Ver ficha y pagos', icon: 'receipt', onSelect: () => navigate(`/students/${item.studentId}?tab=pagos`) },
+          { label: 'Ver recibo', icon: 'receipt', onSelect: () => navigate(`/payments/${item.id}/recibo`) },
+          { label: 'Imprimir', icon: 'file', onSelect: () => navigate(`/payments/${item.id}/recibo?imprimir=1`) },
+          { label: 'Ver ficha y pagos', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}?tab=pagos`) },
           ...(item.isVoid ? [] : [{ label: 'Anular pago', icon: 'ban' as const, danger: true,
             onSelect: () => setVoiding({ studentId: item.studentId, paymentId: item.id, studentName: item.studentName, amountCents: item.amountCents }) }]),
         ]} />
@@ -101,7 +110,7 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
         No encontramos pagos {label} con esos filtros. Probá con otro nombre o el número de recibo.
       </EmptyState>
     ) : (
-      <EmptyState title={period === 'voided' ? 'No hay pagos anulados' : period === 'today' ? 'Todavía no hay pagos hoy' : `Todavía no hay pagos en ${monthName(today)}`}>
+      <EmptyState title={inRange ? `No hay pagos cobrados ${rangeLabel}` : period === 'voided' ? 'No hay pagos anulados' : period === 'today' ? 'Todavía no hay pagos hoy' : `Todavía no hay pagos en ${monthName(today)}`}>
         {period === 'voided' ? 'Cuando anules un pago de este mes, lo vas a ver acá con su monto original.' : 'Cuando registres un pago, aparece acá con su recibo.'}
       </EmptyState>
     );
@@ -142,11 +151,12 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
   return (
     <div className="sx-table-wrap">
       <div className="sx-filterbar">
-        <Segmented label="Período" value={period} onChange={(value) => onChange({ periodo: value === 'today' ? null : value === 'month' ? 'mes' : 'anulados', page: null })}
+        <Segmented label="Período" value={period} onChange={(value) => onChange({ periodo: value === 'today' || value === 'range' ? null : value === 'month' ? 'mes' : 'anulados', desde: null, hasta: null, page: null })}
           options={[
             { value: 'today', label: 'Hoy', count: todayCollections?.validCount },
             { value: 'month', label: monthTitle(today), count: monthCollections?.validCount },
             { value: 'voided', label: 'Anulados', count: monthCollections?.voidCount },
+            ...(inRange ? [{ value: 'range' as const, label: capitalize(rangeLabel), count: rangeCollections.data?.validCount }] : []),
           ]} />
         <SearchField className="grow" label="Buscar pagos" placeholder="Alumno o N° de recibo" value={draft} maxLength={320}
           onChange={(event) => setDraft(event.target.value)} />
@@ -160,6 +170,13 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
       <VoidPaymentModal target={voiding} onClose={() => setVoiding(null)} />
     </div>
   );
+}
+
+const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase('es-AR') + text.slice(1);
+
+/** Reads a valid ?desde=&hasta= report drill-down range (inclusive, from <= to). */
+export function rangeFromParams(from: string | null, to: string | null): PaidOnRange | null {
+  return isIsoDate(from) && isIsoDate(to) && from <= to ? { from, to } : null;
 }
 
 /** Maps the ?periodo= URL value to a period. */

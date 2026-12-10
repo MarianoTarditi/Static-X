@@ -68,7 +68,7 @@ describe('PaymentsScreen', () => {
   it('previews and registers a payment with the CSRF token and one idempotency key', async () => {
     const { calls } = paymentsApi({
       'POST /api/payments/students/4/preview': () => json({
-        revision: 3, amountCents: 4_200_000, currency: 'ARS', extensionStart: businessToday(), coverageStart: businessToday(),
+        revision: 3, amountCents: 4_200_000, baseAmountCents: 4_200_000, enrollmentFeeCents: 0, cashDiscountCents: 0, currency: 'ARS', extensionStart: businessToday(), coverageStart: businessToday(),
         coverageEndExclusive: '2027-01-02', previewToken: 'protected-preview',
       }),
       'POST /api/payments/students/4': (call) => json({

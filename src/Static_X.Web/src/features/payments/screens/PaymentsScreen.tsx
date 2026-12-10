@@ -6,43 +6,17 @@ import { Button, MetricCard, Skeleton, Tabs } from '@/components/ui';
 import { businessToday, monthName, monthStart, monthTitle } from '@/lib/dates';
 import { formatCount, formatMoney, formatTime } from '@/lib/format';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { useCollections, usePaymentSummary, useTransactions, type Collections } from '../api';
+import { useCollections, usePaymentSummary, useTransactions } from '../api';
+import { CashDesk } from '../components/CashDesk';
 import { CoveragePanel, feeFilterFromParam } from '../components/CoveragePanel';
 import { PriceCard } from '../components/PriceCard';
 import { RegisterPaymentModal, type PaymentStudent } from '../components/RegisterPaymentModal';
-import { TransactionsPanel, periodFromParam, type MethodFilter } from '../components/TransactionsPanel';
-import { PAYMENT_METHODS, methodLabel } from '../fees';
+import { TransactionsPanel, periodFromParam, rangeFromParams, type MethodFilter } from '../components/TransactionsPanel';
 import { changeText, previousStretch } from '../periods';
 import styles from './PaymentsScreen.module.css';
 
 const METHODS: MethodFilter[] = ['cash', 'transfer', 'card'];
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
-
-/** Today's collections split by method (replaces the design's cash-desk card: the API has no cash closing). */
-function TodayByMethod({ collections }: { collections?: Collections }) {
-  return (
-    <div className={`sx-card ${styles.cash}`}>
-      <div className="sx-card-head"><div><h3>Cobrado hoy</h3><p>Por medio de pago, sin anulados</p></div></div>
-      <div className="sx-card-body">
-        {collections ? (
-          <dl className="sx-summary">
-            {PAYMENT_METHODS.map((method) => {
-              const item = collections.methods.find((entry) => entry.method === method);
-              const count = item?.validCount ?? 0;
-              return (
-                <span key={method} style={{ display: 'contents' }}>
-                  <dt>{methodLabel(method)}<small>{plural(count, 'pago', 'pagos')}</small></dt>
-                  <dd>{formatMoney(item?.validCents ?? 0)}</dd>
-                </span>
-              );
-            })}
-            <dt className={styles.tot}>Total</dt><dd className={styles.tot}>{formatMoney(collections.validCents)}</dd>
-          </dl>
-        ) : <div className={styles.skel} aria-hidden="true"><Skeleton width="100%" height={12} /><Skeleton width="100%" height={12} /><Skeleton width="100%" height={12} /></div>}
-      </div>
-    </div>
-  );
-}
 
 /** Cobros: collections, payment table and tariff for GymAdmin; cuota table and registration for both staff roles. */
 export function PaymentsScreen() {
@@ -54,6 +28,7 @@ export function PaymentsScreen() {
   const today = businessToday();
   const monthFrom = monthStart(today);
   const previous = previousStretch(today);
+  const range = rangeFromParams(params.get('desde'), params.get('hasta'));
   const [registering, setRegistering] = useState<{ student: PaymentStudent | null } | null>(null);
 
   const summary = usePaymentSummary();
@@ -118,13 +93,13 @@ export function PaymentsScreen() {
         <div className={styles.main}>
           {isAdmin ? (
             <div className={styles.tabs}>
-              <Tabs label="Vista de cobros" active={view} onChange={(next) => update({ vista: next === 'coverage' ? 'cuotas' : null, buscar: null, page: null })}
+              <Tabs label="Vista de cobros" active={view} onChange={(next) => update({ vista: next === 'coverage' ? 'cuotas' : null, buscar: null, desde: null, hasta: null, page: null })}
                 items={[{ id: 'payments', label: 'Pagos' }, { id: 'coverage', label: 'Cuotas', count: s?.expired }]} />
             </div>
           ) : null}
           <div role="tabpanel" aria-label={view === 'payments' ? 'Pagos' : 'Cuotas'} style={{ minWidth: 0 }}>
             {view === 'payments' ? (
-              <TransactionsPanel today={today} monthFrom={monthFrom} period={periodFromParam(params.get('periodo'))}
+              <TransactionsPanel today={today} monthFrom={monthFrom} period={range ? 'range' : periodFromParam(params.get('periodo'))} range={range}
                 method={(METHODS as string[]).includes(params.get('medio') ?? '') ? params.get('medio') as MethodFilter : 'all'}
                 search={params.get('buscar') ?? ''} page={Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1)}
                 todayCollections={todays} monthCollections={month} onChange={update} />
@@ -136,7 +111,7 @@ export function PaymentsScreen() {
           </div>
         </div>
         <aside className={styles.side} aria-label="Caja y tarifa">
-          {isAdmin ? <TodayByMethod collections={todays} /> : null}
+          {isAdmin ? <CashDesk /> : null}
           <PriceCard canEdit={isAdmin} />
         </aside>
       </div>

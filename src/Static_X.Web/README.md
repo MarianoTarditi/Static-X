@@ -66,7 +66,9 @@ On Windows PowerShell 5.1, if npm swallows `--run`, use `npm.cmd --% test -- --r
 | `/memberships`, `/account` | Gym selection; account, password change, gyms and sign-out. |
 | `/students`, `/students/:id?tab=pagos` | Student directory and ficha with payments, coverage and void (GymAdmin/Trainer). |
 | `/dashboard` | GymAdmin panel: `/api/dashboard`, payment summary, monthly collections, overdue and latest payments. |
-| `/payments?vista=cuotas&cuota=vencidas` | Cobros: transactions, collections and tariff (GymAdmin); cuota table and payment registration (staff). |
+| `/payments?vista=cuotas&cuota=vencidas` | Cobros: transactions, collections, tariff, cash closing (`/api/payments/cash/*`) and closing history (GymAdmin); cuota table and payment registration with the enrollment fee and cash discount breakdown (staff). `?desde=&hasta=` opens a report month's collected payments. |
+| `/payments/:id/recibo`, `/app/pagos/:id/recibo` | Printable receipt for staff and for the Student who owns the payment (`?imprimir=1` opens the print dialog). |
+| `/reportes` | Reports (GymAdmin): monthly collections by method with the prior-period comparison (`/api/payments/collections/report`). |
 | `/trainers` | Trainer access and Trainer invitations (GymAdmin). |
 | `/recepcion` | Check-in panel: manual entry, open visits and exits (GymAdmin/Trainer); today's attempts, summary, hourly report and the expiry warning rule (GymAdmin). |
 | `/recepcion/modo` | Full-screen reception mode for the tablet: QR pass from a keyboard-wedge reader or name search, decision panel and door charge. |

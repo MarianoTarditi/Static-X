@@ -177,6 +177,8 @@ export function StudentPaymentsScreen() {
                     <span className={styles.et}><strong>{formatDate(payment.paidOn)}</strong><small>{methodLabel(payment.method)}{payment.isVoid ? ', anulado' : ''}</small></span>
                     {payment.isVoid ? <Badge>Anulado</Badge> : null}
                     <span className={`sx-amount${payment.isVoid ? ` ${styles.voided}` : ''}`}>{formatMoney(payment.amountCents)}</span>
+                    <Link to={`/app/pagos/${payment.id}/recibo`} className="sx-btn sx-btn--ghost sx-btn--icon"
+                      aria-label={`Ver el recibo N° ${payment.id} del ${formatDate(payment.paidOn)}`}><Icon name="chevronRight" /></Link>
                   </li>
                 ))}
               </ul>

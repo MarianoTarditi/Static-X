@@ -58,3 +58,7 @@
   .doneFoot { flex-wrap: wrap; }
   .doneFoot :global(.sx-btn) { flex: 1 1 auto; }
 }
+/* Register payment: total row when an enrollment fee or cash discount applies; receipt link in the ticket. */
+.calcTotal { border-top: 1px solid var(--border); padding-top: 8px; color: var(--text-strong) !important; font-weight: 600; }
+.tkLink { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.tkLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }

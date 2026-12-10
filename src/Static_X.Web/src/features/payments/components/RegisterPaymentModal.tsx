@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button, FeeBadge, Icon, Modal, Person, SearchField, Skeleton } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
 import { displayEmail } from '@/features/students/api';
@@ -10,6 +10,7 @@ import {
   latestValid, useCoverageList, usePaymentMutations, useStudentHistory, type Payment, type PaymentPreview,
 } from '../api';
 import { deriveFeeStatus, feeContext, methodHint, methodIcon, methodLabel, PAYMENT_METHODS, PaymentMethod, paidThroughFrom } from '../fees';
+import { BreakdownRows, hasAdjustments } from './AmountBreakdown';
 import styles from './Payments.module.css';
 
 export interface PaymentStudent { id: number; name: string }
@@ -72,7 +73,7 @@ export function RegisterPaymentModal({ open, student, onClose }: { open: boolean
   const [method, setMethod] = useState<PaymentMethod>(PaymentMethod.Cash);
   const [previewState, setPreviewState] = useState<PreviewState | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<Payment | null>(null);
+  const [receipt, setReceipt] = useState<{ payment: Payment; preview: PaymentPreview } | null>(null);
   const [nonce, setNonce] = useState(0);
   const attempt = useRef<{ token: string; key: string } | null>(null);
   // Protected writes run one at a time per session, so previews are chained instead of overlapping.
@@ -99,7 +100,7 @@ export function RegisterPaymentModal({ open, student, onClose }: { open: boolean
           setPreviewState({
             key,
             error: error instanceof ApiError && (error.status === 400 || error.status === 409)
-              ? 'No podemos cobrar con esa fecha. Tiene que ser de hoy o anterior, no previa al último pago, con una tarifa vigente ese día y la ficha activa.'
+              ? 'No podemos cobrar con esa fecha. Tiene que ser de hoy o anterior, no previa al último pago, con la ficha activa y un precio vigente: la tarifa general o, si el alumno tiene un plan, el precio del plan al inicio del período.'
               : errorMessage(error),
           });
         });
@@ -121,7 +122,8 @@ export function RegisterPaymentModal({ open, student, onClose }: { open: boolean
       const payment = await register.mutateAsync({
         studentId: chosen.id, input: { paidOn, method, previewToken: ready.previewToken, idempotencyKey: attempt.current.key },
       });
-      setReceipt(payment);
+      // Confirmation rechecks the breakdown under the gym lock, so the confirmed payment carries this preview's breakdown.
+      setReceipt({ payment, preview: ready });
       setStep('done');
     } catch (error) {
       if (isAbort(error)) return;
@@ -139,7 +141,8 @@ export function RegisterPaymentModal({ open, student, onClose }: { open: boolean
 
   if (step === 'done' && receipt && chosen) {
     const first = chosen.name.split(' ')[0] ?? chosen.name;
-    const registered = receipt.registeredAt ?? new Date().toISOString();
+    const { payment, preview: confirmed } = receipt;
+    const registered = payment.registeredAt ?? new Date().toISOString();
     return (
       <Modal open onClose={onClose} title="Pago registrado" headless className={styles.modalDone} bodyClassName={styles.doneBody}
         banner={<div className={styles.okBand}><span className={styles.okIco}><Icon name="checkBold" /></span></div>}
@@ -149,16 +152,20 @@ export function RegisterPaymentModal({ open, student, onClose }: { open: boolean
         </div>}>
         <span className="sx-eyebrow" style={{ color: 'var(--status-success-text)' }}>Paso 2 de 2</span>
         <h2 className={`sx-title ${styles.doneTitle}`}>Pago registrado</h2>
-        <p className={styles.doneLead}>{first} tiene la cuota cubierta hasta el {formatDate(paidThroughFrom(receipt.coverageEndExclusive))}.</p>
+        <p className={styles.doneLead}>{first} tiene la cuota cubierta hasta el {formatDate(paidThroughFrom(payment.coverageEndExclusive))}.</p>
         <div className={styles.ticket}>
-          <div className={styles.tkHead}><span>Recibo N° {receipt.id}</span><span>{formatDate(registered)}, {formatTime(registered)}</span></div>
+          <div className={styles.tkHead}>
+            <Link to={`/payments/${payment.id}/recibo`} onClick={onClose} className={styles.tkLink}>Recibo N° {payment.id}</Link>
+            <span>{formatDate(registered)}, {formatTime(registered)}</span>
+          </div>
           <dl className="sx-summary">
             <dt>Alumno</dt><dd>{chosen.name}</dd>
-            <dt>Medio</dt><dd>{methodLabel(receipt.method)}</dd>
-            <dt>Período</dt><dd>{period(receipt.extensionStart, receipt.coverageEndExclusive)}</dd>
+            <dt>Medio</dt><dd>{methodLabel(payment.method)}</dd>
+            <dt>Período</dt><dd>{period(payment.extensionStart, payment.coverageEndExclusive)}</dd>
+            {hasAdjustments(confirmed) && confirmed.amountCents === payment.amountCents ? <BreakdownRows value={confirmed} baseLabel="Cuota" /> : null}
             <dt>Registró</dt><dd style={{ overflowWrap: 'anywhere' }}>{displayEmail(account.email)}</dd>
           </dl>
-          <div className={styles.tkTotal}><span>Total</span><strong>{formatMoney(receipt.amountCents)}</strong></div>
+          <div className={styles.tkTotal}><span>Total</span><strong>{formatMoney(payment.amountCents)}</strong></div>
         </div>
       </Modal>
     );
@@ -213,7 +220,8 @@ export function RegisterPaymentModal({ open, student, onClose }: { open: boolean
           : ready ? (
             <>
               <dl className="sx-summary">
-                <dt>Tarifa vigente</dt><dd>{formatMoney(ready.amountCents)}</dd>
+                <BreakdownRows value={ready} />
+                {hasAdjustments(ready) ? <><dt className={styles.calcTotal}>Total</dt><dd className={styles.calcTotal}>{formatMoney(ready.amountCents)}</dd></> : null}
                 <dt>Cubre</dt><dd>{period(ready.extensionStart, ready.coverageEndExclusive)}</dd>
               </dl>
               <p className={styles.note}><Icon name="infoCircle" />

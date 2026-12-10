@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ActionMenu, Badge, Button, EmptyState, FeeStatus, Skeleton, SkeletonRows } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
 import { access } from '@/app/access';
@@ -80,6 +81,7 @@ export function PaymentFactsCard({ latest, payments, complete, today }: { latest
 export function PaymentHistory({ studentId, studentName, coverage }: { studentId: number; studentName: string; coverage: ReturnType<typeof useStudentCoverage> }) {
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
+  const navigate = useNavigate();
   const [voiding, setVoiding] = useState<VoidTarget | null>(null);
   const { history, payments, latest } = coverage;
 
@@ -123,12 +125,14 @@ export function PaymentHistory({ studentId, studentName, coverage }: { studentId
                   </span>
                 </td>
                 <td className={styles.act}>
-                  {isAdmin && latest && payment.id === latest.id ? (
-                    <ActionMenu label={`Acciones del pago N° ${payment.id}`} actions={[{
-                      label: 'Anular pago', icon: 'ban', danger: true,
+                  <ActionMenu label={`Acciones del pago N° ${payment.id}`} actions={[
+                    { label: 'Ver recibo', icon: 'receipt', onSelect: () => navigate(`/payments/${payment.id}/recibo`) },
+                    { label: 'Imprimir', icon: 'file', onSelect: () => navigate(`/payments/${payment.id}/recibo?imprimir=1`) },
+                    ...(isAdmin && latest && payment.id === latest.id ? [{
+                      label: 'Anular pago', icon: 'ban' as const, danger: true,
                       onSelect: () => setVoiding({ studentId, paymentId: payment.id, studentName, amountCents: payment.amountCents }),
-                    }]} />
-                  ) : null}
+                    }] : []),
+                  ]} />
                 </td>
               </tr>
             )) : <SkeletonRows rows={4} columns={7} />}

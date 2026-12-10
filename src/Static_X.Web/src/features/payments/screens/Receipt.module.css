@@ -1,0 +1,34 @@
+/* Printable receipt from the FeedbackStatesScreen preview: white paper in both themes (tokens only). */
+.page { min-height: 100vh; box-sizing: border-box; background: var(--background); padding: 24px 20px 40px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.bar { width: 100%; max-width: 520px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.state { width: 100%; max-width: 520px; }
+.paper { width: 100%; max-width: 520px; box-sizing: border-box; background: var(--neutral-0); color: var(--neutral-900); border-radius: 8px; box-shadow: var(--shadow-md); padding: 28px 32px; font-size: 13px; display: flex; flex-direction: column; }
+.paper[aria-busy] { gap: 12px; }
+.paper header { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 2px solid var(--neutral-900); }
+.gm { width: 40px; height: 40px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--violet-600); color: var(--neutral-0); font: 700 20px/1 var(--font-display); }
+.paper header strong { display: block; font-size: 15px; overflow-wrap: anywhere; }
+.paper header small { color: var(--neutral-500); }
+.rn { margin-left: auto; text-align: right; flex: none; }
+.rn span { display: block; font-size: 11px; color: var(--neutral-500); }
+.rn b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.void { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; font-weight: 600; }
+.paper dl { margin: 16px 0 0; display: grid; gap: 8px; }
+.paper dl div { display: grid; grid-template-columns: 120px 1fr; gap: 12px; }
+.paper dt { color: var(--neutral-500); }
+.paper dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tot { display: flex; justify-content: space-between; align-items: baseline; margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--neutral-200); }
+.tot b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.struck { text-decoration: line-through; }
+.paper footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; font-size: 11px; color: var(--neutral-500); }
+@media (max-width: 720px) {
+  .page { padding: 16px 12px 32px; }
+  .paper { padding: 20px; }
+  .paper dl div { grid-template-columns: 96px 1fr; }
+  .paper footer { flex-direction: column; }
+}
+@media print {
+  .page { min-height: 0; padding: 0; background: none; }
+  .bar { display: none; }
+  .paper { box-shadow: none; max-width: none; padding: 0; border-radius: 0; }
+  .gm { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

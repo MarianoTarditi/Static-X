@@ -10,12 +10,14 @@ import { RouteErrorScreen } from '@/features/errors/screens/RouteErrorScreen';
 import { MembershipSelectionScreen } from '@/features/memberships/screens/MembershipSelectionScreen';
 import { DashboardScreen } from '@/features/dashboard/screens/DashboardScreen';
 import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
+import { ReceiptScreen } from '@/features/payments/screens/ReceiptScreen';
 import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGymDetailScreen';
 import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScreen';
 import { CheckInKioskScreen } from '@/features/reception/screens/CheckInKioskScreen';
 import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
 import { StudentPassScreen } from '@/features/reception/screens/StudentPassScreen';
+import { ReportsScreen } from '@/features/reports/screens/ReportsScreen';
 import { RoutineBuilderScreen } from '@/features/routines/screens/RoutineBuilderScreen';
 import { StudentAppLayout } from '@/features/student-app/screens/StudentAppLayout';
 import { StudentHomeScreen, StudentPaymentsScreen, StudentRoutineScreen, StudentVideosScreen } from '@/features/student-app/screens/StudentAppScreens';
@@ -52,6 +54,7 @@ const appRoutes: RouteObject[] = [
         children: [
           { path: '/dashboard', element: <DashboardScreen /> },
           { path: '/trainers', element: <TrainersScreen /> },
+          { path: '/reportes', element: <ReportsScreen /> },
         ],
       },
       { element: <RequireAccess allow={access.trainer} />, children: [{ path: '/students/:id/rutina', element: <RoutineBuilderScreen /> }] },
@@ -69,6 +72,15 @@ const appRoutes: RouteObject[] = [
     // Reception mode is a full-screen tablet surface, outside the staff shell.
     path: '/recepcion/modo',
     element: <RequireSession><RequireAccess allow={access.staff}><CheckInKioskScreen /></RequireAccess></RequireSession>,
+  },
+  {
+    // Printable receipts are full-page white paper, outside the staff shell and the student frame.
+    path: '/payments/:paymentId/recibo',
+    element: <RequireSession><RequireAccess allow={access.staff}><ReceiptScreen scope="staff" /></RequireAccess></RequireSession>,
+  },
+  {
+    path: '/app/pagos/:paymentId/recibo',
+    element: <RequireSession><RequireAccess allow={access.student}><ReceiptScreen scope="student" /></RequireAccess></RequireSession>,
   },
   {
     path: '/app',
