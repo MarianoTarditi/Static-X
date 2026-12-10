@@ -1,0 +1,115 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSession } from '@/app/SessionProvider';
+import { accountKey } from '@/app/session';
+import { Role, type TenantRole } from '@/app/roles';
+
+/** TrainerResponse contract: opaque account ID, normalized email, membership enablement and person confirmation. */
+export interface Trainer { accountId: string; email: string; isEnabled: boolean; emailConfirmed: boolean }
+export interface TrainerPage { items: Trainer[]; page: number; pageSize: number; totalCount: number }
+/** InvitationLifecycleResponse contract; status is "Pending", "Expired" or "Cancelled" (machine values). */
+export type InvitationStatus = 'Pending' | 'Expired' | 'Cancelled';
+export interface Invitation { accountId: string; email: string; role: TenantRole; status: InvitationStatus; queuedAt: string; expiresAt: string; nextResendAt: string }
+export interface InvitationPage { items: Invitation[]; totalCount: number }
+
+export const TRAINER_PAGE_SIZE = 20;
+export const INVITATION_PAGE_SIZE = 25;
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid response');
+  return value as Record<string, unknown>;
+}
+const opaqueId = (value: unknown) => {
+  if (typeof value !== 'string' || !value.trim() || value.length > 450) throw new Error('Invalid id');
+  return value;
+};
+const timestamp = (value: unknown) => {
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('Invalid timestamp');
+  return value;
+};
+
+export function parseTrainerPage(value: unknown): TrainerPage {
+  const p = record(value);
+  if (!Array.isArray(p.items) || !Number.isSafeInteger(p.page) || !Number.isSafeInteger(p.pageSize) || !Number.isSafeInteger(p.totalCount) ||
+    (p.totalCount as number) < 0) throw new Error('Invalid page');
+  const items = p.items.map((item: unknown) => {
+    const t = record(item);
+    if (typeof t.email !== 'string' || typeof t.isEnabled !== 'boolean' || typeof t.emailConfirmed !== 'boolean') throw new Error('Invalid trainer');
+    return { accountId: opaqueId(t.accountId), email: t.email, isEnabled: t.isEnabled, emailConfirmed: t.emailConfirmed };
+  });
+  return { items, page: p.page as number, pageSize: p.pageSize as number, totalCount: p.totalCount as number };
+}
+
+export function parseInvitationPage(value: unknown): InvitationPage {
+  const p = record(value);
+  if (!Array.isArray(p.items) || !Number.isSafeInteger(p.totalCount) || (p.totalCount as number) < 0) throw new Error('Invalid page');
+  const items = p.items.map((item: unknown) => {
+    const i = record(item);
+    if (typeof i.email !== 'string' || ![1, 2, 3].includes(i.role as number) || !['Pending', 'Expired', 'Cancelled'].includes(i.status as string)) {
+      throw new Error('Invalid invitation');
+    }
+    return {
+      accountId: opaqueId(i.accountId), email: i.email, role: i.role as TenantRole, status: i.status as InvitationStatus,
+      queuedAt: timestamp(i.queuedAt), expiresAt: timestamp(i.expiresAt), nextResendAt: timestamp(i.nextResendAt),
+    };
+  });
+  return { items, totalCount: p.totalCount as number };
+}
+
+function useIdentityKey() {
+  const { state } = useSession();
+  return state.status === 'authenticated' ? accountKey(state.account) : [];
+}
+
+export function useTrainers(page: number) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['trainers', 'list', ...identity, page],
+    queryFn: async ({ signal }) => parseTrainerPage(await session.privateGet(`/trainers?page=${page}&pageSize=${TRAINER_PAGE_SIZE}`, signal)),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Latest invitation state per pending Trainer account (GET /api/accounts/invitations?role=2). */
+export function useTrainerInvitations() {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['trainers', 'invitations', ...identity],
+    queryFn: async ({ signal }) =>
+      parseInvitationPage(await session.privateGet(`/accounts/invitations?role=${Role.Trainer}&offset=0&pageSize=${INVITATION_PAGE_SIZE}`, signal)),
+  });
+}
+
+const encode = (accountId: string) => encodeURIComponent(accountId);
+
+/** Trainer enablement and invitation lifecycle writes; every success refreshes trainer queries. */
+export function useTrainerMutations() {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['trainers'] });
+  const deactivate = useMutation({
+    mutationFn: async (accountId: string) => { await session.privatePatch(`/trainers/${encode(accountId)}/deactivate`); },
+    onSuccess: refresh,
+  });
+  const reactivate = useMutation({
+    mutationFn: async (accountId: string) => { await session.privatePatch(`/trainers/${encode(accountId)}/reactivate`); },
+    onSuccess: refresh,
+  });
+  const invite = useMutation({
+    mutationFn: async ({ key, email }: { key: string; email: string }) => {
+      const value = record(await session.privatePost('/accounts/invitations', { key, email, role: Role.Trainer }));
+      return opaqueId(value.accountId);
+    },
+    onSuccess: refresh,
+  });
+  const resend = useMutation({
+    mutationFn: async (accountId: string) => { await session.privatePost(`/accounts/invitations/${encode(accountId)}/resend?role=${Role.Trainer}`, undefined); },
+    onSuccess: refresh,
+  });
+  const cancel = useMutation({
+    mutationFn: async (accountId: string) => { await session.privatePost(`/accounts/invitations/${encode(accountId)}/cancel?role=${Role.Trainer}`, undefined); },
+    onSuccess: refresh,
+  });
+  return { deactivate, reactivate, invite, resend, cancel };
+}

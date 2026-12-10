@@ -1,0 +1,28 @@
+/* From the AccountScreen preview. */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.prof { display: flex; gap: 20px; align-items: center; margin-bottom: 20px; }
+.prof strong { display: block; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.prof p { margin: 4px 0 0; font-size: 12px; color: var(--text-muted); }
+.fl { display: flex; flex-direction: column; }
+.fl :global(.sx-hint) { font-size: 12px; color: var(--text-muted); margin: 6px 0 0; }
+.ro { background: var(--background) !important; color: var(--text-muted) !important; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.row strong { display: block; font-weight: 600; color: var(--text-strong); }
+.row small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.gyms li { gap: 12px; }
+.gyms :global(.sx-ws-mark) { width: 36px; height: 36px; font-size: 18px; border-radius: 8px; color: var(--neutral-0); }
+.gymName { flex: 1; min-width: 0; }
+.gymName strong { display: block; font-weight: 600; font-size: 14px; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gymName small { font-size: 12px; color: var(--text-muted); }
+.out { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.out p { margin: 0; font-size: 13px; color: var(--text-muted); }
+.formStack { display: flex; flex-direction: column; gap: 16px; }
+.err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
+/* Responsive */
+@media (max-width: 1024px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) {
+  .out { flex-direction: column; align-items: stretch; }
+  .row { flex-wrap: wrap; }
+  .prof { gap: 16px; }
+}

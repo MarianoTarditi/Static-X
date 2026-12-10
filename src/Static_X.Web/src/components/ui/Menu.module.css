@@ -1,0 +1,10 @@
+.anchor { position: relative; display: inline-flex; }
+.menu { position: absolute; top: 100%; right: 0; z-index: 20; min-width: 220px; text-align: left; }
+.menu :global(.sx-menu-item) { width: 100%; justify-content: flex-start; gap: 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
+.menu :global(.sx-menu-item) :global(.sx-icon) { color: var(--text-muted); }
+.menu :global(.sx-menu-item):focus-visible { background: var(--selected); }
+.menu .danger, .menu .danger :global(.sx-icon) { color: var(--status-danger-text); }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+/* Responsive */
+@media (max-width: 720px) { .menu { position: fixed; top: auto; bottom: var(--space-1); left: var(--space-1); right: var(--space-1); min-width: 0; } }
+.spacer { display: inline-block; width: 16px; flex: none; }

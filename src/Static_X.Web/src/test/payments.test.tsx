@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '@/app/App';
+import { createSession } from '@/app/session';
+import { businessToday } from '@/lib/dates';
+import { CSRF_HEADER } from '@/lib/http';
+import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
+
+const methods = (cash: number, transfer: number, card: number) => [
+  { method: 1, validCount: cash, validCents: cash * 4_200_000, voidCount: 0, voidCents: 0 },
+  { method: 2, validCount: transfer, validCents: transfer * 4_200_000, voidCount: 0, voidCents: 0 },
+  { method: 3, validCount: card, validCents: card * 4_200_000, voidCount: 1, voidCents: 4_200_000 },
+];
+const collections = (from: string, to: string, list: ReturnType<typeof methods>) => ({
+  businessDate: to, from, to, currency: 'ARS', methods: list,
+  validCount: list.reduce((sum, item) => sum + item.validCount, 0), validCents: list.reduce((sum, item) => sum + item.validCents, 0),
+  voidCount: 1, voidCents: 4_200_000,
+});
+const TRANSACTIONS = [
+  { id: 2870, studentId: 1, studentName: 'Camila Sosa', paidOn: '2026-12-03', registeredAt: '2026-12-03T13:57:00Z', method: 1, amountCents: 4_200_000, isVoid: false },
+  { id: 2869, studentId: 2, studentName: 'Lautaro Fernández', paidOn: '2026-12-03', registeredAt: '2026-12-03T13:15:00Z', method: 2, amountCents: 4_200_000, isVoid: false },
+];
+const COVERAGE = [{
+  studentId: 4, fullName: 'Julieta Paz', active: true, pricePer30DaysCents: 4_200_000, lastPayment: null,
+  businessDate: '2026-12-03', paidThrough: '2026-11-27', coverageEndExclusive: '2026-11-28', status: 3,
+}];
+
+function paymentsApi(extra: Record<string, (call: RecordedCall) => Response> = {}) {
+  return mockApi({
+    'GET /api/account/me': () => json(ADMIN),
+    'GET /api/account/csrf': () => json({ token: 'csrf-admin' }),
+    'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 1 }]),
+    'GET /api/payments/summary': () => json({
+      businessDate: '2026-12-03', currency: 'ARS', activeStudents: 214, noValidPayment: 17, expired: 17, dueSoon: 31, current: 149,
+      estimatedRenewalCount: 40, estimatedRenewalCents: 168_000_000,
+    }),
+    'GET /api/payments/collections': (call) => {
+      const params = new URL(call.path, 'https://localhost').searchParams;
+      const from = params.get('from')!;
+      const to = params.get('to')!;
+      return json(collections(from, to, from === to ? methods(3, 2, 1) : methods(11, 13, 3)));
+    },
+    'GET /api/payments/transactions': () => json({ items: TRANSACTIONS, page: 1, pageSize: 20, totalCount: 2 }),
+    'GET /api/payments': () => json({ items: COVERAGE, page: 1, pageSize: 20, totalCount: 1 }),
+    'GET /api/payments/prices': () => json([{ id: 1, amountCents: 4_200_000, effectiveFrom: '2026-11-01', currency: 'ARS' }]),
+    'GET /api/payments/students/4': () => json([]),
+    ...extra,
+  });
+}
+
+beforeEach(() => { window.history.pushState({}, '', '/payments'); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe('PaymentsScreen', () => {
+  it('shows collections, the payment table and the overdue counter for the selected GymAdmin', async () => {
+    paymentsApi();
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    expect(await within(main).findByText('Camila Sosa')).toBeInTheDocument();
+    expect(within(main).getByText('N° 2870')).toBeInTheDocument();
+    expect(await within(main).findByText('$ 252.000', { selector: '.sx-metric-value' })).toBeInTheDocument();
+    expect(within(main).getByText('6 pagos hoy')).toBeInTheDocument();
+    expect(await screen.findByLabelText('17 cuotas vencidas')).toBeInTheDocument();
+    expect(document.title).toBe('Cobros, Static-X');
+  });
+
+  it('previews and registers a payment with the CSRF token and one idempotency key', async () => {
+    const { calls } = paymentsApi({
+      'POST /api/payments/students/4/preview': () => json({
+        revision: 3, amountCents: 4_200_000, currency: 'ARS', extensionStart: businessToday(), coverageStart: businessToday(),
+        coverageEndExclusive: '2027-01-02', previewToken: 'protected-preview',
+      }),
+      'POST /api/payments/students/4': (call) => json({
+        id: 2871, sequence: 4, priceId: 1, amountCents: 4_200_000, currency: 'ARS', paidOn: (call.body as { paidOn: string }).paidOn, method: 2,
+        extensionStart: businessToday(), coverageStart: businessToday(), coverageEndExclusive: '2027-01-02', isVoid: false, registeredAt: '2026-12-03T14:52:00Z',
+      }, 201),
+    });
+    window.history.pushState({}, '', '/payments?vista=cuotas');
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago de Julieta Paz' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
+    await userEvent.click(within(dialog).getByRole('radio', { name: /Transferencia/ }));
+    const confirm = await within(dialog).findByRole('button', { name: 'Confirmar pago de $ 42.000' });
+    await waitFor(() => expect(calls.filter((call) => call.path === '/api/payments/students/4/preview').at(-1)?.body).toEqual({ paidOn: businessToday(), method: 2 }));
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+
+    const receipt = await screen.findByRole('dialog', { name: 'Pago registrado' });
+    expect(within(receipt).getByText('Recibo N° 2871')).toBeInTheDocument();
+    expect(within(receipt).getByText('Transferencia')).toBeInTheDocument();
+    const post = calls.find((call) => call.method === 'POST' && call.path === '/api/payments/students/4')!;
+    expect(post.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+    expect(post.body).toMatchObject({ paidOn: businessToday(), method: 2, previewToken: 'protected-preview' });
+    expect(typeof (post.body as { idempotencyKey: string }).idempotencyKey).toBe('string');
+  });
+
+  it('voids a payment only after a confirmation with a reason', async () => {
+    const { calls } = paymentsApi({ 'POST /api/payments/students/1/2870/void': () => empty(204) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones del recibo N° 2870' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Anular pago' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Anular el pago N° 2870?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Anular pago' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Contá por qué lo anulás');
+    await userEvent.type(within(dialog).getByLabelText('Motivo'), 'Cargado dos veces');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Anular pago' }));
+    expect(await screen.findByText('Anulaste el pago N° 2870')).toBeInTheDocument();
+    const post = calls.find((call) => call.path === '/api/payments/students/1/2870/void')!;
+    expect(post.body).toEqual({ reason: 'Cargado dos veces' });
+  });
+});

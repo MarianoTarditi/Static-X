@@ -1,0 +1,21 @@
+/* Activation-only parts from the ActivationScreen preview. */
+.intro { margin: 0 0 20px; color: var(--text-muted); font-size: 14px; line-height: 1.6; }
+.field { margin-top: 16px; }
+.full { width: 100%; margin-top: 20px; }
+.help { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 12px; text-align: center; line-height: 1.6; }
+.help a, .small a { color: var(--primary); font-weight: 600; }
+.notice { display: flex; gap: 10px; margin: 16px 0 0; padding: 14px 16px; border: 1px solid var(--status-success); border-radius: var(--radius-md); background: var(--surface); font-size: 14px; line-height: 1.6; color: var(--text); }
+.notice :global(.sx-icon) { width: 18px; height: 18px; margin-top: 3px; color: var(--status-success-text); }
+.notice p { margin: 0; }
+.warn { border-color: var(--status-warning); }
+.warn :global(.sx-icon) { color: var(--status-warning-text); }
+.bad { border-color: var(--status-danger); }
+.bad :global(.sx-icon) { color: var(--status-danger-text); }
+.done { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--status-success); color: var(--neutral-0); margin: 0 0 16px; }
+.done :global(.sx-icon) { width: 24px; height: 24px; stroke-width: 2.5; }
+.row2 { display: flex; gap: 8px; margin-top: 16px; }
+.row2 > * { flex: 1; }
+.small { margin: 12px 0 0; font-size: 12px; line-height: 18px; color: var(--text-muted); text-align: center; }
+.linkButton { border: 0; background: none; padding: 0; color: var(--primary); font: 600 12px var(--font-sans); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+/* Responsive */
+@media (max-width: 720px) { .row2 { flex-direction: column-reverse; } }

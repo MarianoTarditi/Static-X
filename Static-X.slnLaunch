@@ -1,11 +1,34 @@
 [
   {
-    "Name": "Static-X - API only",
+    "Name": "Static-X - API + Web",
     "Projects": [
       {
         "Path": "src\\Static_X.API\\Static_X.API.csproj",
         "Action": "Start",
         "DebugTarget": "https"
+      },
+      {
+        "Path": "src\\Static_X.Web\\Static_X.Web.esproj",
+        "Action": "Start",
+        "DebugTarget": "Static-X Web (HTTPS)"
+      }
+    ]
+  },
+  {
+    "Name": "Static-X - API only",
+    "Projects": [
+      {
+        "Path": "src\\Static_X.API\\Static_X.API.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": "Static-X - Web only",
+    "Projects": [
+      {
+        "Path": "src\\Static_X.Web\\Static_X.Web.esproj",
+        "Action": "Start"
       }
     ]
   }

@@ -1,0 +1,18 @@
+/* Form parts of the brand surfaces, copied from the LoginScreen/PasswordRecovery previews. */
+.title { margin: 0 0 10px; font: 700 40px/1.1 var(--font-display); color: var(--text-strong); }
+.eyebrow { font-size: 12px; font-weight: 700; margin: 0 0 12px; color: var(--primary); }
+.intro { margin: 0 0 28px; color: var(--text-muted); font-size: 14px; line-height: 1.6; }
+.field { margin-top: 18px; }
+.row { display: flex; justify-content: space-between; align-items: baseline; }
+.link { border: 0; background: none; padding: 0; color: var(--primary); font: 600 12px var(--font-sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.full { width: 100%; margin-top: 16px; }
+.help { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 12px; text-align: center; line-height: 1.6; }
+.help a { color: var(--primary); font-weight: 600; }
+.notice { margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--status-success); border-radius: var(--radius-md); background: var(--surface); font-size: 14px; line-height: 1.6; }
+.err { margin: 16px 0 0; padding: 14px 16px; border: 1px solid var(--status-danger); border-radius: var(--radius-md); background: var(--surface); color: var(--status-danger-text); font-size: 13px; line-height: 1.6; }
+.back { display: inline-flex; gap: 6px; margin-top: 22px; }
+/* Responsive */
+@media (max-width: 720px) {
+  .title { font-size: 32px; }
+  .link { min-height: 32px; display: inline-flex; align-items: center; }
+}

@@ -1,0 +1,53 @@
+/* Mobile-first student app from the StudentAppScreen preview (tokens only). */
+.frame { min-height: 100vh; min-height: 100dvh; background: var(--background); }
+.scr { max-width: 480px; margin: 0 auto; box-sizing: border-box; padding: 20px 20px 112px; display: flex; flex-direction: column; gap: 12px; }
+.scr:focus { outline: none; }
+.hd { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hd > div { min-width: 0; }
+.hd h1 { margin: 0; font: 700 32px/36px var(--font-display); color: var(--text-strong); overflow-wrap: anywhere; }
+.avatarLink { border-radius: 50%; text-decoration: none; flex: none; }
+.avatarLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.sec { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.sec h2 { margin: 0; font: 600 16px/24px var(--font-sans); color: var(--text-strong); }
+.today { padding: 16px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.today strong { font: 600 20px/28px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-strong); overflow-wrap: anywhere; }
+.dl { font-size: 12px; font-weight: 700; color: var(--primary); }
+.start { width: 100%; box-sizing: border-box; margin-top: 14px; text-decoration: none; }
+.hs { display: flex; gap: 10px; }
+.vt { position: relative; flex: 1; min-width: 0; height: 84px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--neutral-0); border: 0; padding: 0; cursor: pointer; }
+.vt :global(.sx-icon) { fill: var(--neutral-0); stroke: none; width: 18px; height: 18px; }
+.vt:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.t0 { background: var(--violet-600); }
+.t1 { background: color-mix(in srgb, var(--violet-600) 55%, var(--violet-900)); }
+.t2 { background: var(--violet-400); }
+.coverage :global(.v) { font-size: 44px; line-height: 48px; }
+.sumcard { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); }
+.sumcard strong { display: block; font: 600 28px/36px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-strong); }
+.callout { margin-top: 12px; }
+.pl { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.pl li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.pl li:last-child { border-bottom: 0; }
+.pi { width: 36px; height: 36px; flex: none; border-radius: var(--radius-md); display: grid; place-items: center; background: var(--selected); color: var(--primary); }
+.et { flex: 1; min-width: 0; }
+.et strong { display: block; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.et small { font-size: 12px; color: var(--text-muted); }
+.voided { text-decoration: line-through; color: var(--text-muted); }
+.note { margin: 0; font-size: 13px; color: var(--text-muted); }
+.panel { padding: 16px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); }
+.skel { display: flex; flex-direction: column; gap: 12px; }
+.banner { margin: 0; }
+.bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; }
+.bottom :global(.sx-icon) { flex: none; }
+.bottom a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.videos { max-width: 1120px; margin: 0 auto; box-sizing: border-box; padding: 24px 24px 112px; }
+/* Responsive */
+@media (min-width: 721px) {
+  .bottom { left: 50%; right: auto; width: 480px; transform: translateX(-50%); border-radius: var(--radius-md) var(--radius-md) 0 0; }
+}
+@media (max-width: 720px) {
+  .scr { padding: 16px 16px 112px; }
+  .videos { padding: 16px 16px 112px; }
+}
+
+/* Keeps the hidden skip link shadow fully off-canvas; the frame has no top bar to cover it. */
+.skip:not(:focus) { top: -72px; }

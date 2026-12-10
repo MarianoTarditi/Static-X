@@ -1,0 +1,35 @@
+/* Screen-specific rules from the DashboardScreen preview (tokens only). The "door" band needs check-in data the API lacks. */
+.g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.linkButton { color: var(--primary); font-weight: 600; text-decoration: none; }
+.g4 :global(.sx-metric--brand) .linkButton { color: inherit; text-decoration: underline; }
+.chart { margin: 0; border-radius: var(--radius-md); min-width: 0; }
+.chartTitle { font-size: 16px; line-height: 24px; }
+.chart :global(.sx-chart-head .sx-segmented) { flex: none; }
+.chart :global(.sx-chart-head .sx-segmented button) { white-space: nowrap; }
+.chartFoot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.chartFoot span { display: block; font-size: 12px; color: var(--text-muted); }
+.chartFoot strong { font: 600 21px/32px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-strong); }
+.chartFoot .up { color: var(--status-success-text); }
+.chartFoot .down { color: var(--status-danger-text); }
+.wide:global(.pct) { width: 64px; white-space: nowrap; }
+.split { border-top: 1px solid var(--border); border-bottom: 0 !important; padding-bottom: 8px !important; }
+.splitBody { padding-top: 8px !important; }
+.grid2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
+.grid2b { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+.grid2 > *, .grid2b > * { min-width: 0; }
+.amountCell { min-width: 76px; text-align: right; }
+.skelRows { display: flex; flex-direction: column; gap: 14px; padding: 16px 24px; }
+.chartSkel { height: 270px; display: flex; align-items: flex-end; gap: 24px; padding: 0 16px 34px 52px; }
+.empty { padding: 16px 24px; margin: 0; color: var(--text-muted); font-size: 13px; }
+/* Responsive */
+@media (max-width: 1024px) {
+  .grid2, .grid2b { grid-template-columns: minmax(0, 1fr); }
+  .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .g4 { grid-template-columns: 1fr; gap: 12px; }
+  .chartFoot { grid-template-columns: 1fr 1fr; }
+  .amountCell { min-width: 0; }
+  .rowsTight :global(.sx-rows > li) { flex-wrap: wrap; }
+  .rowsTight :global(.sx-rows .sx-person) { flex-basis: 100%; }
+}

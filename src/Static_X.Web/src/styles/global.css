@@ -1,0 +1,8 @@
+/* App-level base. Component styles come from design-system/bundle.css; screen styles from CSS Modules. */
+html, body { margin: 0; }
+body { background: var(--background); color: var(--text); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+#root { min-height: 100vh; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Links styled as buttons keep the button look. */
+a.sx-btn { text-decoration: none; box-sizing: border-box; }

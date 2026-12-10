@@ -1,0 +1,139 @@
+/* Static-X — generated from tokens.json */
+:root, [data-theme="light"] {
+  --violet-900: #1e0f3d; /* Violeta 900. Fondo del sidebar y fondo del modo oscuro. */
+  --violet-800: #2a1650; /* Violeta 800. Títulos y textos destacados en modo claro; superficies en modo oscuro. */
+  --violet-600: #5b34a8; /* Violeta 600. Color primario: botones y links en modo claro. */
+  --violet-400: #9566e0; /* Violeta 400. Hover, foco e íconos activos; primario en modo oscuro. */
+  --violet-100: #eee7fb; /* Violeta 100. Fondos suaves, filas seleccionadas y chips. */
+  --gradient-start: #3b1f75; /* Inicio del degradado de marca (#3B1F75 → violet-400, 45°). Solo en el panel de marca del login y la activación, el botón de check-in y la métrica principal de cada pantalla. Nunca en botones de acción comunes. */
+  --neutral-0: #ffffff; /* Blanco. Tarjetas y superficies en modo claro; texto sobre primario. */
+  --neutral-50: #f5f4f8; /* Fondo de la app en modo claro. */
+  --neutral-200: #e4e1ec; /* Bordes y divisores en modo claro. 1.2:1 sobre neutral-50: decorativo, no alcanza 3:1 para bordes de controles. */
+  --neutral-500: #6b6478; /* Texto secundario en modo claro (5.2:1 sobre neutral-50). */
+  --neutral-900: #16121f; /* Texto principal en modo claro (16.8:1 sobre neutral-50). */
+  --status-success: #22a06b; /* Estado activo o pagado. Para puntos, bordes y fondos; para texto usá status-success-text. */
+  --status-warning: #e8a317; /* Estado por vencer. Para puntos, bordes y fondos; para texto usá status-warning-text. */
+  --status-danger: #d14141; /* Estado vencido o bloqueado y fondo del botón de peligro (blanco encima 4.6:1). Ajustado desde #D64545 del brief para cumplir AA. Para texto usá status-danger-text. */
+  --status-info: #3b82f6; /* Estado informativo. Para puntos, bordes y fondos; para texto usá status-info-text. */
+  --status-success-text: #17794f; /* Texto e íconos de éxito: "Pagado", "Acceso permitido". 5.4:1 sobre blanco, 8.6:1 sobre violet-800. */
+  --status-warning-text: #8f5d00; /* Texto e íconos de advertencia: "Por vencer". 5.6:1 sobre blanco, 9.5:1 sobre violet-800. */
+  --status-danger-text: #b42f2f; /* Texto e íconos de error: "Cuota vencida", mensajes de validación. 6.2:1 sobre blanco, 7:1 sobre violet-800. */
+  --status-info-text: #1d5fd1; /* Texto e íconos informativos. 5.8:1 sobre blanco, 7.9:1 sobre violet-800. */
+  --background: var(--neutral-50); /* Fondo de la app. */
+  --surface: var(--neutral-0); /* Tarjetas, tablas, modales. */
+  --sidebar: var(--violet-900); /* Sidebar fijo, en ambos modos. */
+  --text: var(--neutral-900); /* Texto principal sobre background y surface. */
+  --text-strong: var(--violet-800); /* Títulos y textos destacados. */
+  --text-muted: var(--neutral-500); /* Texto secundario, ayudas, metadatos. */
+  --border: var(--neutral-200); /* Divisores y bordes de tarjetas (decorativos). Para controles, usá border-control. */
+  --border-control: #857e93; /* Borde de inputs, selects, checkboxes y botones secundarios. 3.6:1 sobre neutral-50 (claro) y 4.4:1 sobre violet-900 (oscuro): cumple el 3:1 de controles. */
+  --primary: var(--violet-600); /* Botón primario y links. */
+  --primary-hover: var(--violet-400); /* Hover del primario. */
+  --on-primary: var(--neutral-0); /* Texto sobre primary: claro 8.4:1, oscuro 4.6:1 (neutral-900 sobre violet-400). */
+  --focus-ring: var(--violet-400); /* Anillo de foco de 2px. */
+  --selected: var(--violet-100); /* Filas seleccionadas, hover de menús y tablas, chips, fondos suaves. Oscuro: violet-400 al 24% (violet-800 se confundía con surface). */
+  --overlay: rgba(30, 15, 61, 0.55); /* Velo detrás de modales (violet-900 translúcido). Propuesta: el brief no lo define. */
+  --chart-1: #6a4ce2; /* Serie 1 de gráficos (violeta de marca). Validada con chart-2 y chart-3 para daltonismo en los dos modos. */
+  --chart-2: #e2601c; /* Serie 2 de gráficos (naranja). */
+  --chart-3: #00a888; /* Serie 3 de gráficos (aguamarina). */
+  --chart-other: var(--neutral-500); /* Cuarta serie en adelante, agrupada como "Otros". */
+  --shadow-sm: 0 1px 2px rgba(22, 18, 31, 0.08); /* Segmento activo, elementos apenas elevados. */
+  --shadow-md: 0 4px 12px rgba(22, 18, 31, 0.1); /* Menús desplegables, calendario, toasts. */
+  --shadow-lg: 0 16px 40px rgba(22, 18, 31, 0.18); /* Modales. */
+}
+[data-theme="dark"] {
+  --status-success-text: #5fd4a0;
+  --status-warning-text: #f2c25a;
+  --status-danger-text: #ff8a8a;
+  --status-info-text: #8db8ff;
+  --background: var(--violet-900);
+  --surface: var(--violet-800);
+  --sidebar: var(--violet-900);
+  --text: var(--neutral-0);
+  --text-strong: var(--violet-100);
+  --text-muted: var(--neutral-200);
+  --border: var(--violet-600);
+  --border-control: var(--violet-400);
+  --primary: var(--violet-400);
+  --primary-hover: var(--violet-100);
+  --on-primary: var(--neutral-900);
+  --focus-ring: var(--violet-400);
+  --selected: rgba(149, 102, 224, 0.24);
+  --overlay: rgba(8, 4, 18, 0.72);
+  --chart-1: #9887ef;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-other: var(--neutral-200);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+:root {
+  --space-1: 8px; /* Separación mínima: ícono y texto, chips. */
+  --space-2: 16px; /* Padding de inputs y botones grandes; gap de formularios. */
+  --space-3: 24px; /* Padding de tarjetas. */
+  --space-4: 32px; /* Separación entre secciones. */
+  --space-6: 48px; /* Márgenes de página en escritorio. */
+  --space-8: 64px; /* Bloques grandes, login. */
+  --radius-md: 8px; /* Radio único del sistema: botones, inputs, tarjetas, modales. */
+  --font-display: "Saira Condensed", "Rajdhani", "Arial Narrow", sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --text-heading-32: normal 700 32px/40px var(--font-display); /* Título de página y cifras de métricas. Recta, nunca en itálica. */
+  --text-heading-24: normal 700 24px/32px var(--font-display); /* Título de sección y de modal. Recta, nunca en itálica. La condensada no baja de 24px. */
+  --text-title-20: 600 20px/28px var(--font-sans); /* Título de tarjeta, estado vacío y calendario. Inter semibold, no itálica. */
+  --text-title-16: 600 16px/24px var(--font-sans); /* Subtítulos, encabezados de grupo en formularios. */
+  --text-body-16: 400 16px/24px var(--font-sans); /* Texto de cuerpo e inputs. */
+  --text-body-14: 400 14px/20px var(--font-sans); /* Tablas, botones, listas. Números tabulares en montos. */
+  --text-caption-12: 400 12px/16px var(--font-sans); /* Metadatos, ayudas, badges. */
+}
+.heading-32 {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: 0;
+  font-style: normal;
+}
+.heading-24 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: 0;
+  font-style: normal;
+}
+.title-20 {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.title-16 {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body-16 {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-14 {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.caption-12 {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}

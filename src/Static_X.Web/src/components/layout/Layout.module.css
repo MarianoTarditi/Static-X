@@ -1,0 +1,16 @@
+.workspace { text-decoration: none; }
+.workspace:hover { background: color-mix(in srgb, var(--violet-400) 24%, transparent); }
+.workspace:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.brandLink { color: inherit; text-decoration: none; }
+.footText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.footText small { overflow: hidden; text-overflow: ellipsis; }
+.userText { max-width: 220px; min-width: 0; }
+.userText strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.userAnchor { position: relative; display: flex; }
+.userMenu { position: absolute; top: calc(100% + 12px); right: 0; z-index: 30; }
+.banner { margin: 0; }
+.main:focus { outline: none; }
+/* Responsive */
+@media (max-width: 720px) {
+  .userMenu { right: calc(-1 * var(--space-1)); width: calc(100vw - 16px); top: calc(100% + 6px); }
+}
