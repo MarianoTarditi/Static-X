@@ -1,0 +1,44 @@
+{
+  "v": 3,
+  "assetGroups": {
+    "Logos": {
+      "files": {
+        "static-x-mark.svg": {
+          "blob": "1d79027c8ebb92e3f471561c2c56d0a2",
+          "name": "static-x-mark.svg",
+          "size": 600,
+          "type": "image/svg+xml"
+        }
+      },
+      "name": "Logos",
+      "order": [
+        "static-x-mark.svg"
+      ],
+      "tile": "l"
+    }
+  },
+  "blobs": {},
+  "createdOnFiles": {
+    "at": "2026-12-02T22:41:04.250Z",
+    "v": 1
+  },
+  "docs": {
+    "readme": "project/README.md",
+    "sections": [
+      "project/brief.md"
+    ]
+  },
+  "groups": [
+    "Logos"
+  ],
+  "lastChange": {
+    "by": "Mariano Tarditi",
+    "at": "2026-12-06T18:20:00Z",
+    "via": "Cowork",
+    "note": "UserMenu nuevo: menú de usuario con selector de tema Claro/Oscuro, guardado por dispositivo."
+  },
+  "layout": "files",
+  "libraries": [],
+  "sections": {},
+  "title": "Static-X"
+}

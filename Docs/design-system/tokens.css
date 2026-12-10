@@ -78,9 +78,9 @@
   --radius-md: 8px; /* Radio único del sistema: botones, inputs, tarjetas, modales. */
   --font-display: "Saira Condensed", "Rajdhani", "Arial Narrow", sans-serif;
   --font-sans: "Inter", system-ui, sans-serif;
-  --text-heading-32: 700 32px/40px var(--font-display); /* Título de página y cifras de métricas. Recta, nunca en itálica. */
-  --text-heading-24: 700 24px/32px var(--font-display); /* Título de sección y de modal. Recta, nunca en itálica. La condensada no baja de 24px. */
-  --text-title-20: 600 20px/28px var(--font-sans); /* Título de tarjeta, estado vacío y calendario. Inter semibold. */
+  --text-heading-32: normal 700 32px/40px var(--font-display); /* Título de página y cifras de métricas. Recta, nunca en itálica. */
+  --text-heading-24: normal 700 24px/32px var(--font-display); /* Título de sección y de modal. Recta, nunca en itálica. La condensada no baja de 24px. */
+  --text-title-20: 600 20px/28px var(--font-sans); /* Título de tarjeta, estado vacío y calendario. Inter semibold, no itálica. */
   --text-title-16: 600 16px/24px var(--font-sans); /* Subtítulos, encabezados de grupo en formularios. */
   --text-body-16: 400 16px/24px var(--font-sans); /* Texto de cuerpo e inputs. */
   --text-body-14: 400 14px/20px var(--font-sans); /* Tablas, botones, listas. Números tabulares en montos. */
@@ -92,6 +92,7 @@
   line-height: 40px;
   font-weight: 700;
   letter-spacing: 0;
+  font-style: normal;
 }
 .heading-24 {
   font-family: var(--font-display);
@@ -99,6 +100,7 @@
   line-height: 32px;
   font-weight: 700;
   letter-spacing: 0;
+  font-style: normal;
 }
 .title-20 {
   font-family: var(--font-sans);

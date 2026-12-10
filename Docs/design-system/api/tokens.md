@@ -151,7 +151,7 @@ Set text in one of the styles below: write its values from the Styles and Famili
 
 ```css
 /* any surface: a style’s values from the Styles and Families tables */
-font: 700 32px/40px "Saira Condensed", "Rajdhani", "Arial Narrow", sans-serif;
+font: normal 700 32px/40px "Saira Condensed", "Rajdhani", "Arial Narrow", sans-serif;
 /* a page that links or inlines tokens.css: prefer the variables, so that a change to tokens.css reaches the page */
 font: var(--text-heading-32);
 font-family: var(--font-display);   /* the family alone */
@@ -159,11 +159,11 @@ font-family: var(--font-display);   /* the family alone */
 
 ### Styles
 
-| style | CSS | size / line | weight | family | usage |
+| style | CSS | size / line, italic, letter spacing | weight | family | usage |
 | --- | --- | --- | --- | --- | --- |
 | `heading-32` | `.heading-32`, `--text-heading-32` | 32px / 40px | 700 | `display` | Título de página y cifras de métricas. Recta, nunca en itálica. |
 | `heading-24` | `.heading-24`, `--text-heading-24` | 24px / 32px | 700 | `display` | Título de sección y de modal. Recta, nunca en itálica. La condensada no baja de 24px. |
-| `title-20` | `.title-20`, `--text-title-20` | 20px / 28px | 600 | `sans` | Título de tarjeta, estado vacío y calendario. Inter semibold. |
+| `title-20` | `.title-20`, `--text-title-20` | 20px / 28px | 600 | `sans` | Título de tarjeta, estado vacío y calendario. Inter semibold, no itálica. |
 | `title-16` | `.title-16`, `--text-title-16` | 16px / 24px | 600 | `sans` | Subtítulos, encabezados de grupo en formularios. |
 | `body-16` | `.body-16`, `--text-body-16` | 16px / 24px | 400 | `sans` | Texto de cuerpo e inputs. |
 | `body-14` | `.body-14`, `--text-body-14` | 14px / 20px | 400 | `sans` | Tablas, botones, listas. Números tabulares en montos. |

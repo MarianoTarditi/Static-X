@@ -61,6 +61,7 @@
     "components/Toast/README.md",
     "components/TrainerAppScreen/README.md",
     "components/TrainersScreen/README.md",
+    "components/UserMenu/README.md",
     "components/VideoLibraryScreen/README.md",
     "components/bundle.css",
     "tokens.css"
@@ -379,6 +380,11 @@
       "group": "Pantallas",
       "summary": "Equipo de entrenadores: a quién tiene cada uno, qué clases da y qué puede hacer en el sistema.",
       "page": true
+    },
+    {
+      "name": "UserMenu",
+      "group": "Navegación",
+      "summary": "Menú de usuario de la barra superior: datos de la cuenta, accesos personales, selector de tema y cierre de sesión."
     },
     {
       "name": "VideoLibraryScreen",

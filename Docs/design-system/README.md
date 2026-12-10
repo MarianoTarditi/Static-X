@@ -13,9 +13,10 @@ Software de gestión para gimnasios, usado por recepcionistas, entrenadores y du
 
 ## Color
 
+- **Modo claro por defecto** (decisión del 06/12/2026): la app abre en claro y cada usuario puede pasar al oscuro, un violeta profundo, desde el selector "Tema" de su menú de usuario (UserMenu). La elección se guarda en el dispositivo.
 - La marca son los violetas del logo. `primary` (violet-600 en claro, violet-400 en oscuro) es el único color de acción: botones primarios y links.
 - `violet-400` es hover, foco (`focus-ring`) e íconos activos. `selected` (violet-100) pinta filas seleccionadas, chips y fondos suaves.
-- `sidebar` es violet-900 en los dos modos. `background` es neutral-50 en claro y violet-900 en oscuro; `surface` es blanco en claro y violet-800 en oscuro.
+- `sidebar` es violet-900 en los dos modos. En oscuro: `background` violet-950 (#140A2A), `surface` violet-850 (#1E1140) y `border` violet-700 (#3A2470). En claro: `background` neutral-50, `surface` blanco y `border` neutral-200.
 - Texto: `text` para cuerpo, `text-strong` para títulos, `text-muted` para lo secundario.
 - **Degradado de marca:** `gradient-start` → `violet-400` a 45°, como en la X del logo. Dónde va: el panel de marca del login y la activación, el botón de check-in y la **métrica principal de cada pantalla** (`sx-metric--brand`, una sola por pantalla, la primera de su fila). Nunca en botones de acción comunes: "Registrar pago", "Continuar", "Habilitar" y "Empezar" son `sx-btn--primary`.
 - **Estados:** `status-success` activo o pagado, `status-warning` por vencer, `status-danger` vencido o bloqueado, `status-info` informativo. Son para puntos, bordes y fondos. Para texto e íconos usá su par `status-*-text` (verde #17794F, ámbar #8F5D00, rojo #B42F2F, azul #1D5FD1 en claro; versiones claras en oscuro), que cumple 4.5:1 en los dos modos.
@@ -76,7 +77,7 @@ La hoja completa vive en `components/bundle.css` (clases `sx-*`, todas sobre tok
 - **Acciones:** Button.
 - **Formularios:** Input, Select, Search (global y check-in), DatePicker, Checkbox (y radio), Switch, FileUpload.
 - **Datos:** Table, MetricCard, Badge, Avatar, Chart.
-- **Navegación:** Sidebar (con barra inferior para celular), Breadcrumbs, Tabs, Stepper, Pagination.
+- **Navegación:** Sidebar (con barra inferior para celular), UserMenu (menú de usuario con selector de tema), Breadcrumbs, Tabs, Stepper, Pagination.
 - **Superposiciones:** Modal, Toast.
 - **Estados:** EmptyState, Skeleton.
 - **Pantallas:** LoginScreen, PasswordRecovery (estados del login y recuperación de contraseña), ActivationScreen, DashboardScreen (panel del administrador), StudentsScreen (listado de alumnos), StudentProfileScreen (ficha con pagos), RegisterPaymentScreen (cobro en dos pasos), RoutineBuilderScreen (constructor de rutinas), VideoLibraryScreen (biblioteca de videos), CheckInScreen (check-in por QR en la tablet de recepción, frena a quien debe), StudentQRScreen (pase QR en la app del alumno), AccessControlScreen (ingresos del día y reglas de acceso), ReportsScreen (reportes interactivos: barras, líneas, torta o tabla, con detalle al tocar, y riesgo de baja), OnboardingScreen y OnboardingStepsScreen (alta de un gimnasio nuevo en 5 minutos: logo, planes y precios, cobros, importar alumnos), SettingsScreen (configuración: planes, precios, aumentos y descuentos), EmptyStatesScreen, ErrorStatesScreen y LoadingStatesScreen (estados vacíos, de error y de carga en contexto), LandingScreen (landing pública: la recepción cobrando en vivo, un día en el gimnasio con maquetas animadas, precios, pedido de prueba y botón Ingresar que abre el login), StudentAppScreen (app del alumno en el celular), RemindersScreen y RemindersActivityScreen (recordatorios de cuota por WhatsApp), ClassesScreen (clases y horarios con cupos) y ClassBookingScreen (reservas desde la app), PlatformGymsScreen, PlatformGymDetailScreen y PlatformGymLifecycleScreen (gimnasios, suscripciones, reanudar y habilitar, para el superadministrador), PaymentsScreen (cobros: pagos del día, acciones por recibo y cierre de caja), TrainersScreen (entrenadores, alumnos asignados, clases y permisos), NotificationsScreen (el panel de la campanita), AccountScreen (mi cuenta y menú de usuario), FeedbackStatesScreen (avisos con deshacer, confirmaciones antes de lo que no tiene vuelta y recibo imprimible), TrainerAppScreen (app del profesor: clases de hoy, asistencia y rutinas por renovar) y NotFoundScreen (404 pública).
@@ -99,7 +100,7 @@ Las pantallas usan el armazón `sx-app`: sidebar con selector de gimnasio arriba
 
 - **Tokens del código:** la rama `feat/identity-and-gym-management@0aff370` usa otra paleta (`src/Static_X.Web/src/styles.css`: tema oscuro carbón, primario `#b38ae4`, Segoe UI, radio 6px, Impact como display). Por decisión, el sistema sigue el brief y no esos valores.
 - **Wordmark:** `components/brand.tsx` escribe "Static-X." con un punto en `primary` (`brand-dot`). El sistema va sin punto: al implementar, sacá el `brand-dot` de `brand.tsx` y `styles.css`.
-- **Modo oscuro:** el brief solo fija violet-900 como fondo; el resto de los valores oscuros se asignó con colores del propio brief y conviene revisarlo.
+- **Modo oscuro:** el brief solo fija violet-900 como fondo. El fondo, las tarjetas y los bordes oscuros usan tres tonos nuevos (violet-950, violet-850 y violet-700), elegidos el 06/12/2026 para un violeta más profundo.
 - **Propuestas, no del brief:** interlineados, `space-*`, `shadow-*`, `overlay`, `border-control`, `status-*-text` y `chart-*`.
 - **`selected` en oscuro** es violet-400 al 24%: violet-800 se confundía con `surface`.
 - **Componentes:** son vistas estáticas en HTML y CSS, sin bundle de React. Button e Input salen de `src/Static_X.Web/src/components/ui/`; el resto se diseñó desde el brief y todavía no existe en el código.
