@@ -15,6 +15,9 @@ import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
 import { ReceiptScreen } from '@/features/payments/screens/ReceiptScreen';
 import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGymDetailScreen';
 import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScreen';
+import { ClassesScreen } from '@/features/classes/screens/ClassesScreen';
+import { StudentBookingsScreen } from '@/features/classes/screens/StudentBookingsScreen';
+import { StudentClassesScreen } from '@/features/classes/screens/StudentClassesScreen';
 import { CheckInKioskScreen } from '@/features/reception/screens/CheckInKioskScreen';
 import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
@@ -58,6 +61,7 @@ const appRoutes: RouteObject[] = [
           { path: '/trainers', element: <TrainersScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
           { path: '/configuracion', element: <SettingsScreen /> },
+          { path: '/clases', element: <ClassesScreen /> },
         ],
       },
       { element: <RequireAccess allow={access.trainer} />, children: [{ path: '/students/:id/rutina', element: <RoutineBuilderScreen /> }] },
@@ -99,6 +103,8 @@ const appRoutes: RouteObject[] = [
       { path: 'pagos', element: <StudentPaymentsScreen /> },
       { path: 'videos', element: <StudentVideosScreen /> },
       { path: 'pase', element: <StudentPassScreen /> },
+      { path: 'clases', element: <StudentClassesScreen /> },
+      { path: 'clases/reservas', element: <StudentBookingsScreen /> },
     ],
   },
   { path: '*', element: <NotFoundScreen /> },

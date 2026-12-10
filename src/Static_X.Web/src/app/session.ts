@@ -219,15 +219,19 @@ export function createSession() {
     } finally { locked = false; }
   }
 
-  /** CSRF-protected JSON write; with `accept`, the successful response body is returned as a Blob (file download). */
-  async function privateWrite(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body: unknown, accept?: string) {
+  /**
+   * CSRF-protected JSON write; with `accept`, the successful response body is returned as a Blob (file download).
+   * `extraHeaders` carries contract headers such as a revision precondition; it can never replace the CSRF token.
+   */
+  async function privateWrite(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body: unknown, accept?: string,
+    extraHeaders?: Record<string, string>) {
     if (state.status !== 'authenticated' || state.busy || !csrf) throw new Error('Session unavailable');
     const current = epoch;
     if (mutationEpoch === current) throw new Error('An operation is already in flight');
     mutationEpoch = current;
     const signal = identityAbort.signal;
     try {
-      const headers: Record<string, string> = { [CSRF_HEADER]: csrf };
+      const headers: Record<string, string> = { ...extraHeaders, [CSRF_HEADER]: csrf };
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (accept) headers.Accept = accept;
       const response = await request(path, { method, signal, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -307,6 +311,9 @@ export function createSession() {
     privatePut: (path: string, body: unknown) => privateWrite(path, 'PUT', body),
     privatePatch: (path: string) => privateWrite(path, 'PATCH', undefined),
     privateDelete: (path: string) => privateWrite(path, 'DELETE', undefined),
+    /** CSRF-protected write with contract headers (for example `X-Class-Revision`); `body` undefined sends no body. */
+    privateWriteWithHeaders: (path: string, method: 'POST' | 'PUT', body: unknown, headers: Record<string, string>) =>
+      privateWrite(path, method, body, undefined, headers),
     /** CSRF-protected JSON POST whose successful response is a file (for example an Excel export). */
     privateDownload: async (path: string, body: unknown, accept: string) =>
       // With `accept`, privateWrite always resolves to `response.blob()`.

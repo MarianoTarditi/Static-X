@@ -6,6 +6,7 @@ import styles from './StudentApp.module.css';
 const ITEMS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> = [
   { to: '/app', label: 'Inicio', icon: 'home', end: true },
   { to: '/app/rutina', label: 'Rutina', icon: 'dumbbell' },
+  { to: '/app/clases', label: 'Clases', icon: 'calendar' },
   { to: '/app/videos', label: 'Videos', icon: 'video' },
   { to: '/app/pagos', label: 'Pagos', icon: 'card' },
   { to: '/account', label: 'Cuenta', icon: 'user' },
