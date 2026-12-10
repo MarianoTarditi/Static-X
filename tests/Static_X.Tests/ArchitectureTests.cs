@@ -16,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using System.Reflection;
@@ -155,7 +156,157 @@ public class ArchitectureTests
         Assert.Equal(6, subscriptionChanges.Count);
         Assert.Equal(new[] { "GymSubscriptionEntries", "GymSubscriptions" }, subscriptionChanges
             .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>().Select(t => t.Name).Order());
-        Assert.Empty(context.GetService<IMigrationsModelDiffer>().GetDifferences(draft.GetRelationalModel(),
+        var reception = assembly.CreateMigration(assembly.Migrations["20261129000000_AddManualReception"], context.Database.ProviderName!);
+        var receptionDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(reception.TargetModel, designTime: true);
+        var receptionChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(draft.GetRelationalModel(), receptionDraft.GetRelationalModel());
+        Assert.Equal(2, receptionChanges.Count);
+        Assert.Equal("ReceptionAttempts", Assert.Single(receptionChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>(receptionChanges[1]);
+        var settings = assembly.CreateMigration(assembly.Migrations["20261130000000_AddGymProfileSettings"], context.Database.ProviderName!);
+        var settingsDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(settings.TargetModel, designTime: true);
+        var settingsChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(receptionDraft.GetRelationalModel(), settingsDraft.GetRelationalModel());
+        Assert.Equal(new[] { "Address", "ContactEmail", "DisplayName", "Phone" }, settingsChanges
+            .Select(operation => Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>(operation).Name).Order());
+        var logo = assembly.CreateMigration(assembly.Migrations["20261201000000_AddGymLogos"], context.Database.ProviderName!);
+        var logoDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(logo.TargetModel, designTime: true);
+        var logoChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(settingsDraft.GetRelationalModel(), logoDraft.GetRelationalModel());
+        Assert.Equal("GymLogos", Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>(Assert.Single(logoChanges)).Name);
+        var qr = assembly.CreateMigration(assembly.Migrations["20261202000000_AddReceptionQr"], context.Database.ProviderName!);
+        var qrDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(qr.TargetModel, designTime: true);
+        var qrChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(logoDraft.GetRelationalModel(), qrDraft.GetRelationalModel());
+        Assert.Collection(qrChanges,
+            operation =>
+            {
+                var column = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>(operation);
+                Assert.Equal(("ReceptionAttempts", "PassId", true), (column.Table, column.Name, column.IsNullable));
+            },
+            operation =>
+            {
+                var index = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>(operation);
+                Assert.Equal(("ReceptionAttempts", "PassId", true, "[PassId] IS NOT NULL"),
+                    (index.Table, Assert.Single(index.Columns), index.IsUnique, index.Filter));
+            });
+        var classes = assembly.CreateMigration(assembly.Migrations["20261203000000_AddClassSchedule"], context.Database.ProviderName!);
+        var classDraft = context.GetService<IModelRuntimeInitializer>().Initialize(classes.TargetModel, designTime: true);
+        var classChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(qrDraft.GetRelationalModel(), classDraft.GetRelationalModel());
+        Assert.Equal(2, classChanges.Count);
+        Assert.Equal("GymClassSessions", Assert.Single(classChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal("GymClassSessions", Assert.Single(classChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>()).Table);
+        var bookings = assembly.CreateMigration(assembly.Migrations["20261204000000_AddClassBookings"], context.Database.ProviderName!);
+        var bookingDraft = context.GetService<IModelRuntimeInitializer>().Initialize(bookings.TargetModel, designTime: true);
+        var bookingChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(classDraft.GetRelationalModel(), bookingDraft.GetRelationalModel());
+        Assert.Equal(4, bookingChanges.Count);
+        Assert.Equal("GymClassSessions", Assert.Single(bookingChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddUniqueConstraintOperation>()).Table);
+        Assert.Equal("ClassBookings", Assert.Single(bookingChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal(2, bookingChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
+        var waitlist = assembly.CreateMigration(assembly.Migrations["20261205000000_AddClassWaitlist"], context.Database.ProviderName!);
+        var waitlistDraft = context.GetService<IModelRuntimeInitializer>().Initialize(waitlist.TargetModel, designTime: true);
+        var waitlistChanges = context.GetService<IMigrationsModelDiffer>().GetDifferences(bookingDraft.GetRelationalModel(), waitlistDraft.GetRelationalModel());
+        Assert.Equal(5, waitlistChanges.Count);
+        Assert.Equal("ClassWaitlistEntries", Assert.Single(waitlistChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        var waitlistIndexes = waitlistChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().ToArray();
+        Assert.Equal(4, waitlistIndexes.Length);
+        Assert.All(waitlistIndexes, index => Assert.Equal("ClassWaitlistEntries", index.Table));
+        var holds = assembly.CreateMigration(assembly.Migrations["20261206000000_AddClassWaitlistHolds"], context.Database.ProviderName!);
+        var holdsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(holds.TargetModel, designTime: true);
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var holdChanges = differ.GetDifferences(waitlistDraft.GetRelationalModel(), holdsDraft.GetRelationalModel());
+        Assert.Equal(8, holdChanges.Count);
+        Assert.Equal("ClassWaitlistEntries", Assert.Single(holdChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropCheckConstraintOperation>()).Table);
+        Assert.Equal("ClassWaitlistEntries", Assert.Single(holdChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>()).Table);
+        Assert.Equal("ClassWaitlistEntries", Assert.Single(holdChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddUniqueConstraintOperation>()).Table);
+        Assert.Equal("ClassWaitlistHolds", Assert.Single(holdChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal(4, holdChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
+        Assert.All(holdChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>(),
+            index => Assert.Equal("ClassWaitlistHolds", index.Table));
+        var notices = assembly.CreateMigration(assembly.Migrations["20261207121804_AddClassWaitlistNotices"], context.Database.ProviderName!);
+        var noticesDraft = context.GetService<IModelRuntimeInitializer>().Initialize(notices.TargetModel, designTime: true);
+        var noticeChanges = differ.GetDifferences(holdsDraft.GetRelationalModel(), noticesDraft.GetRelationalModel());
+        Assert.Equal(3, noticeChanges.Count);
+        Assert.Equal("ClassWaitlistHolds", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddUniqueConstraintOperation>()).Table);
+        Assert.Equal("ClassWaitlistNotices", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal("ClassWaitlistNotices", Assert.Single(noticeChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>()).Table);
+        var consent = assembly.CreateMigration(assembly.Migrations["20261207135119_AddWaitlistWhatsAppConsent"], context.Database.ProviderName!);
+        var consentDraft = context.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>()
+            .Initialize(consent.TargetModel, designTime: true);
+        var consentChanges = differ.GetDifferences(noticesDraft.GetRelationalModel(), consentDraft.GetRelationalModel());
+        Assert.Equal(4, consentChanges.Count);
+        Assert.Equal("WaitlistWhatsAppConsents", Assert.Single(consentChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal(3, consentChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
+        var dispatch = assembly.CreateMigration(assembly.Migrations["20261208000000_AddClassWaitlistDispatch"], context.Database.ProviderName!);
+        var dispatchDraft = context.GetService<IModelRuntimeInitializer>().Initialize(dispatch.TargetModel, designTime: true);
+        var dispatchChanges = differ.GetDifferences(consentDraft.GetRelationalModel(), dispatchDraft.GetRelationalModel());
+        Assert.Equal(5, dispatchChanges.Count);
+        Assert.Equal(new[] { "DispatchStartedAt", "ProviderMessageId" }, dispatchChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>().Select(c => c.Name).Order());
+        var status = assembly.CreateMigration(assembly.Migrations["20261208010000_AddClassWaitlistDispatchStatus"], context.Database.ProviderName!);
+        var statusDraft = context.GetService<IModelRuntimeInitializer>().Initialize(status.TargetModel, designTime: true);
+        var statusChanges = differ.GetDifferences(dispatchDraft.GetRelationalModel(), statusDraft.GetRelationalModel());
+        Assert.Equal(8, statusChanges.Count);
+        Assert.Equal(new[] { "DeliveryEvidence", "DispatchPhoneNumberId", "DispatchWabaId", "StatusConflict", "StatusMessageId" }, statusChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>().Select(c => c.Name).Order());
+        Assert.Equal(2, statusChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
+        Assert.Equal("CK_ClassWaitlistNotices_Status", Assert.Single(statusChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>()).Name);
+        var attendance = assembly.CreateMigration(assembly.Migrations["20261208225908_AddClassAttendance"], context.Database.ProviderName!);
+        var attendanceDraft = context.GetService<IModelRuntimeInitializer>().Initialize(attendance.TargetModel, designTime: true);
+        var attendanceChanges = differ.GetDifferences(statusDraft.GetRelationalModel(), attendanceDraft.GetRelationalModel());
+        Assert.Equal(3, attendanceChanges.Count);
+        Assert.Equal("ClassAttendances", Assert.Single(attendanceChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        var movements = assembly.CreateMigration(assembly.Migrations["20261208233940_AddStudentMovements"], context.Database.ProviderName!);
+        var movementsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(movements.TargetModel, designTime: true);
+        var movementChanges = differ.GetDifferences(attendanceDraft.GetRelationalModel(), movementsDraft.GetRelationalModel());
+        Assert.Equal(4, movementChanges.Count);
+        Assert.Equal(new[] { "StudentMovementCoverage", "StudentMovements" }, movementChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>().Select(table => table.Name).Order());
+        var cashClosing = assembly.CreateMigration(assembly.Migrations["20261209163007_AddCashClosings"], context.Database.ProviderName!);
+        var cashClosingDraft = context.GetService<IModelRuntimeInitializer>().Initialize(cashClosing.TargetModel, designTime: true);
+        var cashClosingChanges = differ.GetDifferences(movementsDraft.GetRelationalModel(), cashClosingDraft.GetRelationalModel());
+        Assert.Equal(4, cashClosingChanges.Count);
+        Assert.Equal(new[] { "CashClosingMethods", "CashClosings" }, cashClosingChanges
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>().Select(table => table.Name).Order());
+        var grace = assembly.CreateMigration(assembly.Migrations["20261209220712_AddReceptionGracePeriod"], context.Database.ProviderName!);
+        var graceDraft = context.GetService<IModelRuntimeInitializer>().Initialize(grace.TargetModel, designTime: true);
+        Assert.Equal(4, differ.GetDifferences(cashClosingDraft.GetRelationalModel(), graceDraft.GetRelationalModel()).Count);
+        var rules = assembly.CreateMigration(assembly.Migrations["20261209222125_AddReceptionWarningsAndExceptions"], context.Database.ProviderName!);
+        var rulesDraft = context.GetService<IModelRuntimeInitializer>().Initialize(rules.TargetModel, designTime: true);
+        Assert.Equal(4, differ.GetDifferences(graceDraft.GetRelationalModel(), rulesDraft.GetRelationalModel()).Count);
+        var links = assembly.CreateMigration(assembly.Migrations["20261210010331_AddReceptionPaymentLinks"], context.Database.ProviderName!);
+        var linksDraft = context.GetService<IModelRuntimeInitializer>().Initialize(links.TargetModel, designTime: true);
+        Assert.Equal(7, differ.GetDifferences(rulesDraft.GetRelationalModel(), linksDraft.GetRelationalModel()).Count);
+        var devices = assembly.CreateMigration(assembly.Migrations["20261210011211_AddReceptionDevices"], context.Database.ProviderName!);
+        var devicesDraft = context.GetService<IModelRuntimeInitializer>().Initialize(devices.TargetModel, designTime: true);
+        Assert.Equal(2, differ.GetDifferences(linksDraft.GetRelationalModel(), devicesDraft.GetRelationalModel()).Count);
+        var visits = assembly.CreateMigration(assembly.Migrations["20261210011903_AddReceptionVisits"], context.Database.ProviderName!);
+        var visitsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(visits.TargetModel, designTime: true);
+        Assert.Equal(4, differ.GetDifferences(devicesDraft.GetRelationalModel(), visitsDraft.GetRelationalModel()).Count);
+        var offline = assembly.CreateMigration(assembly.Migrations["20261210012539_AddReceptionOfflineRecords"], context.Database.ProviderName!);
+        var offlineDraft = context.GetService<IModelRuntimeInitializer>().Initialize(offline.TargetModel, designTime: true);
+        Assert.Equal(7, differ.GetDifferences(visitsDraft.GetRelationalModel(), offlineDraft.GetRelationalModel()).Count);
+        var plans = assembly.CreateMigration(assembly.Migrations["20261210013730_AddGymPlans"], context.Database.ProviderName!);
+        var plansDraft = context.GetService<IModelRuntimeInitializer>().Initialize(plans.TargetModel, designTime: true);
+        Assert.Equal(3, differ.GetDifferences(offlineDraft.GetRelationalModel(), plansDraft.GetRelationalModel()).Count);
+        var planPrices = assembly.CreateMigration(assembly.Migrations["20261210014536_AddGymPlanPrices"], context.Database.ProviderName!);
+        var planPricesDraft = context.GetService<IModelRuntimeInitializer>().Initialize(planPrices.TargetModel, designTime: true);
+        Assert.Equal(5, differ.GetDifferences(plansDraft.GetRelationalModel(), planPricesDraft.GetRelationalModel()).Count);
+        var adjustments = assembly.CreateMigration(assembly.Migrations["20261210015208_AddStudentPaymentAdjustments"], context.Database.ProviderName!);
+        var adjustmentsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(adjustments.TargetModel, designTime: true);
+        Assert.Equal(8, differ.GetDifferences(planPricesDraft.GetRelationalModel(), adjustmentsDraft.GetRelationalModel()).Count);
+        var dayPasses = assembly.CreateMigration(assembly.Migrations["20261210020525_AddReceptionDayPasses"], context.Database.ProviderName!);
+        var dayPassesDraft = context.GetService<IModelRuntimeInitializer>().Initialize(dayPasses.TargetModel, designTime: true);
+        Assert.Equal(10, differ.GetDifferences(adjustmentsDraft.GetRelationalModel(), dayPassesDraft.GetRelationalModel()).Count);
+        var setup = assembly.CreateMigration(assembly.Migrations["20261210124005_AddGymSetupProgress"], context.Database.ProviderName!);
+        var setupDraft = context.GetService<IModelRuntimeInitializer>().Initialize(setup.TargetModel, designTime: true);
+        Assert.Single(differ.GetDifferences(dayPassesDraft.GetRelationalModel(), setupDraft.GetRelationalModel()));
+        var assignments = assembly.CreateMigration(assembly.Migrations["20261210173235_AddStudentTrainerAssignments"], context.Database.ProviderName!);
+        var assignmentsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(assignments.TargetModel, designTime: true);
+        Assert.Equal(2, differ.GetDifferences(setupDraft.GetRelationalModel(), assignmentsDraft.GetRelationalModel()).Count);
+        Assert.Empty(differ.GetDifferences(assignmentsDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -170,13 +321,21 @@ public class ArchitectureTests
         (typeof(IStudentService), typeof(StudentService)),
         (typeof(IDashboardService), typeof(DashboardService)),
         (typeof(IPaymentService), typeof(PaymentService)),
+        (typeof(IReceptionService), typeof(ReceptionService)),
+        (typeof(IClassScheduleService), typeof(ClassScheduleService)),
+        (typeof(IClassWaitlistReconciler), typeof(ClassWaitlistReconciler)),
+        (typeof(IWaitlistWhatsAppService), typeof(WaitlistWhatsAppService)),
         (typeof(IRoutineService), typeof(RoutineService)),
         (typeof(IVideoLibraryService), typeof(VideoLibraryService))
     ];
 
     private static readonly (Type Contract, Type Implementation)[] DeclaredServices =
     [
-        .. Services
+        .. Services,
+        (typeof(IClassWaitlistNoticeProcessor), typeof(ClassWaitlistNoticeProcessor)),
+        (typeof(IClassWaitlistDispatchProcessor), typeof(ClassWaitlistDispatchProcessor)),
+        (typeof(IClassWaitlistDispatchStatusService), typeof(ClassWaitlistDispatchStatusService)),
+        (typeof(IWaitlistWhatsAppVerifier), typeof(WaitlistWhatsAppVerifier))
     ];
 
     [Fact]
@@ -219,9 +378,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(13, contracts.Length);
+        Assert.Equal(26, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -243,12 +402,24 @@ public class ArchitectureTests
     [Fact]
     public void BusinessServiceContracts_GroupFieldsInDtos_AndKeepTrustedContextSeparate()
     {
+        AssertSignature<IClassWaitlistDispatchStatusService>("RecordAsync", typeof(Task<bool>), typeof(int),
+            typeof(BLL.DTOs.Classes.ClassWaitlistDispatchStatusRequest), typeof(CancellationToken));
         AssertSignature<IDashboardService>("GetAsync", typeof(Task<DashboardResponse>), typeof(int), typeof(AccountRole), typeof(CancellationToken));
+        AssertSignature<IReceptionService>("RecordAsync", typeof(Task<BLL.DTOs.Reception.ReceptionReceiptResponse>), typeof(int),
+            typeof(AccountRole), typeof(string), typeof(Guid), typeof(int), typeof(CancellationToken));
+        AssertSignature<IReceptionService>("GetHistoryAsync", typeof(Task<BLL.DTOs.Reception.ReceptionHistoryResponse>), typeof(int),
+            typeof(AccountRole), typeof(string), typeof(Guid), typeof(BLL.DTOs.Reception.ReceptionHistoryRequest), typeof(CancellationToken));
+        AssertSignature<IReceptionRepository>("GetHistoryAsync", typeof(Task<ReceptionHistoryPage>), typeof(int),
+            typeof(string), typeof(Guid), typeof(DateOnly), typeof(int), typeof(int), typeof(CancellationToken));
+        Assert.Same(typeof(Account).Assembly, typeof(ReceptionHistoryProjection).Assembly);
+        Assert.Same(typeof(Account).Assembly, typeof(ReceptionHistoryPage).Assembly);
         AssertSignature<IDashboardRepository>("GetStudentCountsAsync", typeof(Task<global::DAL.Repositories.Models.DashboardStudentCounts>), typeof(int), typeof(CancellationToken));
         AssertSignature<IStudentService>("AddAsync", typeof(Task<StudentResponse>), typeof(int), typeof(CreateStudentRequest), typeof(CancellationToken));
         AssertSignature<IStudentService>("UpdateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(UpdateStudentRequest), typeof(CancellationToken));
-        AssertSignature<IStudentService>("FindAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken));
-        AssertSignature<IStudentService>("ListAsync", typeof(Task<StudentListResponse>), typeof(int), typeof(StudentListRequest), typeof(CancellationToken));
+        AssertSignature<IStudentService>("FindAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken), typeof(string), typeof(Guid?));
+        AssertSignature<IStudentService>("ListRosterAsync", typeof(Task<StudentRosterResponse>), typeof(int), typeof(AccountRole), typeof(StudentRosterRequest), typeof(CancellationToken), typeof(string), typeof(Guid?));
+        AssertSignature<IStudentRepository>("ListRosterAsync", typeof(Task<StudentRosterPage>), typeof(int), typeof(StudentRosterQuery), typeof(CancellationToken), typeof(TrainerStudentScope));
+        AssertSignature<IStudentService>("ListAsync", typeof(Task<StudentListResponse>), typeof(int), typeof(StudentListRequest), typeof(CancellationToken), typeof(string), typeof(Guid?));
         AssertSignature<IStudentService>("DeactivateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken));
         AssertSignature<IStudentService>("ReactivateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken));
         AssertSignature<IAccountService>("CreateAsync", typeof(Task<AccountResponse>), typeof(int), typeof(CreateAccountRequest), typeof(AccountRole), typeof(CancellationToken));
@@ -411,11 +582,23 @@ public class ArchitectureTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:Static-X", "Server=unused;Database=unused;Integrated Security=true")
-            .UseSetting("Activation:KeyRingPath", ""));
+            .UseSetting("Activation:KeyRingPath", "")
+            .ConfigureServices(services =>
+            {
+                services.RemoveAll<DbContextOptions<StaticXDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
+                services.AddDbContext<StaticXDbContext>(options => options.UseSqlite("Data Source=:memory:"));
+            }));
         using var first = factory.Services.CreateScope();
         using var second = factory.Services.CreateScope();
         Assert.Single(factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(),
             service => service is Static_X.API.Integrations.ActivationOutboxWorker);
+        Assert.Single(factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(),
+            service => service is Static_X.API.Integrations.ClassWaitlistWorker);
+        Assert.Empty(factory.Services.GetRequiredService<ClassWaitlistReconciliationSettings>().GymIds);
+        Assert.Null(first.ServiceProvider.GetService<IClassWaitlistNoticeProcessor>());
+        Assert.Null(first.ServiceProvider.GetService<IClassWaitlistNoticeTransport>());
+        Assert.IsType<WaitlistWhatsAppVerifier>(first.ServiceProvider.GetRequiredService<IWaitlistWhatsAppVerifier>());
         foreach (var (contract, implementation) in Services)
         {
             var service = first.ServiceProvider.GetRequiredService(contract);
@@ -430,6 +613,10 @@ public class ArchitectureTests
         Assert.Same(repository, first.ServiceProvider.GetRequiredService<IAccountRepository>());
         Assert.NotSame(repository, second.ServiceProvider.GetRequiredService<IAccountRepository>());
         Assert.IsType<VideoLibraryRepository>(Assert.Single(first.ServiceProvider.GetServices<IVideoLibraryRepository>()));
+        Assert.IsType<ReceptionRepository>(Assert.Single(first.ServiceProvider.GetServices<IReceptionRepository>()));
+        var classes = Assert.IsType<ClassScheduleRepository>(Assert.Single(first.ServiceProvider.GetServices<IClassScheduleRepository>()));
+        Assert.Same(classes, first.ServiceProvider.GetRequiredService<IClassScheduleRepository>());
+        Assert.NotSame(classes, second.ServiceProvider.GetRequiredService<IClassScheduleRepository>());
         var store = Assert.IsType<Static_X.API.Integrations.Storage.S3VideoObjectStore>(Assert.Single(first.ServiceProvider.GetServices<IVideoObjectStore>()));
         Assert.Same(store, first.ServiceProvider.GetRequiredService<IVideoObjectStore>());
         Assert.NotSame(store, second.ServiceProvider.GetRequiredService<IVideoObjectStore>());
@@ -452,8 +639,8 @@ public class ArchitectureTests
         Assert.Same(configuration, second.ServiceProvider.GetRequiredService<IMapper>().ConfigurationProvider);
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
-        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile",
-                "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "VideoProfile" },
+        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
+                "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "StudentProfile", "VideoProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
         Assert.Equal((73, "DI name", "DI surname", "DI@EXAMPLE.COM"),
@@ -468,7 +655,7 @@ public class ArchitectureTests
         foreach (var service in new[] { typeof(ActivationService), typeof(ActivationDispatcher) })
             Assert.DoesNotContain(service.GetConstructors().SelectMany(constructor => constructor.GetParameters()),
                 parameter => parameter.ParameterType == typeof(IMapper));
-        foreach (var service in new[] { typeof(StudentService), typeof(AccountService), typeof(GymService), typeof(DashboardService), typeof(VideoLibraryService) })
+        foreach (var service in new[] { typeof(StudentService), typeof(AccountService), typeof(GymService), typeof(DashboardService), typeof(VideoLibraryService), typeof(ClassScheduleService) })
             Assert.Single(service.GetConstructors().Single().GetParameters(), parameter => parameter.ParameterType == typeof(IMapper));
     }
 
@@ -501,7 +688,7 @@ public class ArchitectureTests
         Assert.Equal(typeof(IReadOnlyList<Account>), typeof(global::DAL.Repositories.Models.PendingAdministratorPage).GetProperty("Items")!.PropertyType);
         var ports = new[] { typeof(IAccountRepository), typeof(IGymRepository),
             typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository),
-            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository) };
+            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository), typeof(IClassScheduleRepository), typeof(IWaitlistWhatsAppRepository) };
         Assert.All(ports, port => Assert.Equal("DAL.Repositories.Interfaces", port.Namespace));
         Assert.Equal("BLL.Interfaces", typeof(IActivationEmailSender).Namespace);
         Assert.Equal("BLL.Interfaces", typeof(BLL.Interfaces.IPasswordRecoveryEmailSender).Namespace);
@@ -533,7 +720,7 @@ public class ArchitectureTests
                 .Any(parameter => parameter.ParameterType.Namespace?.StartsWith("BLL", StringComparison.Ordinal) == true));
         Assert.Equal("DAL.Repositories.Interfaces", typeof(ActivationDelivery).Namespace);
         var repositories = new[] { typeof(AccountRepository), typeof(GymRepository), typeof(StudentRepository), typeof(DashboardRepository),
-            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository) };
+            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository), typeof(ClassScheduleRepository), typeof(WaitlistWhatsAppRepository) };
         Assert.All(repositories, repository => Assert.Equal("DAL.Repositories.Implementation", repository.Namespace));
         Assert.All(repositories.Concat(ports), type => Assert.Same(dataAssembly, type.Assembly));
         Assert.All(DeclaredServices, pair =>
@@ -633,7 +820,23 @@ public class ArchitectureTests
             "20261111012132_AddTenantAccountInvitations", "20261116000000_AddPayments",
             "20261119013122_AddStudentRoutines", "20261123000000_AddRoutineMetadata",
             "20261123010000_AddExerciseDuration", "20261125013528_AddVideoLibrary",
-            "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions"
+            "20261127012847_AddUnifiedIdentityMemberships", "20261128170435_AddGymSubscriptions", "20261129000000_AddManualReception",
+            "20261130000000_AddGymProfileSettings", "20261201000000_AddGymLogos", "20261202000000_AddReceptionQr",
+            "20261203000000_AddClassSchedule", "20261204000000_AddClassBookings", "20261205000000_AddClassWaitlist",
+            "20261206000000_AddClassWaitlistHolds", "20261207121804_AddClassWaitlistNotices", "20261207135119_AddWaitlistWhatsAppConsent",
+            "20261208000000_AddClassWaitlistDispatch", "20261208010000_AddClassWaitlistDispatchStatus", "20261208225908_AddClassAttendance",
+            "20261208233940_AddStudentMovements", "20261209163007_AddCashClosings", "20261209220712_AddReceptionGracePeriod",
+            "20261209222125_AddReceptionWarningsAndExceptions",
+            "20261210010331_AddReceptionPaymentLinks",
+            "20261210011211_AddReceptionDevices",
+            "20261210011903_AddReceptionVisits",
+            "20261210012539_AddReceptionOfflineRecords",
+            "20261210013730_AddGymPlans",
+            "20261210014536_AddGymPlanPrices",
+            "20261210015208_AddStudentPaymentAdjustments",
+            "20261210020525_AddReceptionDayPasses",
+            "20261210124005_AddGymSetupProgress",
+            "20261210173235_AddStudentTrainerAssignments"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

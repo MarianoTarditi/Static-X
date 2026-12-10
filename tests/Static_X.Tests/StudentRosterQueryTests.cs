@@ -1,0 +1,109 @@
+using System.Data.Common;
+using System.Reflection;
+using DAL;
+using DAL.Repositories.Implementation;
+using Entity;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Xunit;
+
+namespace Static_X.Tests;
+
+public sealed class StudentRosterQueryTests
+{
+    private static readonly DateOnly Today = new(2026, 11, 15);
+    private static readonly DateTime Now = new(2026, 11, 16, 2, 59, 59, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task StudentRoster_ExecutesOneFilteredCountAndOneBoundedPageInSqlite()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+        await connection.OpenAsync();
+        var commands = new RosterCommandCapture();
+        await using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
+            .UseSqlite(connection).AddInterceptors(commands).Options);
+        await db.Database.EnsureCreatedAsync();
+        db.Gimnasios.AddRange(new Gym { Id = 1, Name = "Roster gym", IsEnabled = true }, new Gym { Id = 2, Name = "Other gym", IsEnabled = true });
+        for (var id = 1; id <= 8; id++)
+            db.Alumnos.Add(new Student { Id = id, GymId = id == 8 ? 2 : 1, FirstName = "Ana%_", LastName = "Smith", Email = $"student{id}@example.invalid", IsActive = true });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var page = await new StudentRepository(db).ListRosterAsync(1, Criteria(), default);
+        Assert.Equal(7, page.TotalCount);
+        Assert.Equal(new[] { 2, 3 }, page.Items.Select(row => row.Id));
+        Assert.All(page.Items, item => Assert.Equal(StudentRosterAppAccessState.NoAccount, item.AppAccessState));
+        Assert.Collection(commands.Commands, count =>
+        {
+            Assert.Contains("COUNT(*)", count);
+            Assert.Contains("EXISTS", count);
+            Assert.DoesNotContain("LIMIT @__p_", count);
+        }, query =>
+        {
+            Assert.Contains("ORDER BY", query);
+            Assert.Contains("OFFSET", query);
+            Assert.Contains("LIMIT", query);
+        });
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public void StudentRoster_TranslatesItsFilteredBoundedProjectionForSqlServerOffline()
+    {
+        using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
+        var builders = typeof(StudentRepository).Assembly.GetType("DAL.Repositories.Implementation.StudentRosterQueries", throwOnError: true)!;
+        IQueryable Build(string method, params object[] arguments) => (IQueryable)builders.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, arguments)!;
+        var rows = Build("Filtered", db, 1, Criteria());
+        var sql = Build("Page", rows, 1, 2).ToQueryString();
+        Assert.Contains("[GimnasioId] = @", sql);
+        Assert.Contains("[GymId] = @", sql);
+        Assert.Contains("[StudentId] =", sql);
+        Assert.Contains("[VoidedAt] IS NULL", sql);
+        Assert.Contains("[Sequence] DESC", sql);
+        Assert.Contains("[CreatedAt] DESC", sql);
+        Assert.Contains("[RevokedAt] IS NULL", sql);
+        Assert.Contains("[ConsumedAt] IS NULL", sql);
+        Assert.Contains("EXISTS", sql);
+        Assert.Contains("OFFSET", sql);
+        Assert.Contains("FETCH NEXT", sql);
+        Assert.DoesNotContain("APPLY", sql);
+        Assert.DoesNotContain("[SentAt]", sql);
+        Assert.DoesNotContain("[ProtectedToken]", sql);
+        Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
+    }
+
+    [Fact]
+    public void StudentProfile_TranslatesExactTenantAndStudentPredicatesForSqlServerOffline()
+    {
+        using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
+        var builders = typeof(StudentRepository).Assembly.GetType("DAL.Repositories.Implementation.StudentRosterQueries", throwOnError: true)!;
+        var exact = builders.GetMethod("Exact", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var rows = (IQueryable<StudentRosterRow>)exact.Invoke(null, [db, 7, 23, Now, Today, Today.AddDays(7)])!;
+        var sql = rows.Take(2).ToQueryString();
+        Assert.Matches(@"WHERE \[\w+\]\.\[GimnasioId\] = @\w+ AND \[\w+\]\.\[Id\] = @\w+", sql);
+        Assert.Contains("TOP(", sql);
+        Assert.Contains("[VoidedAt] IS NULL", sql);
+        Assert.Contains("[RevokedAt] IS NULL", sql);
+        Assert.DoesNotContain("OFFSET", sql);
+        Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
+    }
+
+    private static StudentRosterQuery Criteria() => new(true, "NA%_ SMI", PaymentStatus.NoPayments, StudentRosterAppAccessState.NoAccount,
+        Now, Today, Today.AddDays(7), offset: 1, pageSize: 2);
+
+    private sealed class RosterCommandCapture : DbCommandInterceptor
+    {
+        public List<string> Commands { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.StartsWith("-- StudentRoster", StringComparison.Ordinal)) Commands.Add(command.CommandText);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+}

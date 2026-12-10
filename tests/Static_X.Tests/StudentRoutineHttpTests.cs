@@ -15,12 +15,22 @@ namespace Static_X.Tests;
 public sealed class StudentRoutineHttpTests
 {
     private const string TrainerPath = "/api/students/1/routine";
+
+    private static async Task<PaymentHttpApp> CreateAssignedAppAsync()
+    {
+        var app = await PaymentHttpApp.CreateAsync();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        db.Add(new StudentTrainerAssignment { GymId = 1, StudentId = 1, TrainerAccountId = "Trainer" });
+        await db.SaveChangesAsync();
+        return app;
+    }
     private const string StudentPath = "/api/student/me/routine";
 
     [Fact]
     public async Task Publish_DurationOnlyAndLegacyRepetitions_RoundTripInOrderForBothRoles()
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         using var student = await app.LoginAsync(AccountRole.Student);
         var confirmation = await app.ConfirmationAsync(trainer);
@@ -73,7 +83,7 @@ public sealed class StudentRoutineHttpTests
     [InlineData(8, 0)]
     public async Task Publish_InvalidExerciseTarget_DoesNotReplaceRoutine(int? repetitions, int? durationSeconds)
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         using var first = await PutAsync(trainer, TrainerPath, Publication(null));
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
@@ -106,7 +116,7 @@ public sealed class StudentRoutineHttpTests
     [Fact]
     public async Task Publish_ReplacesEntireRoutineOnlyAtCurrentRevision_WithoutChangingProfile()
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         Assert.Equal(JsonValueKind.Null, (await ReadAsync(trainer, TrainerPath)).ValueKind);
         var first = await PutAsync(trainer, TrainerPath, Publication(null));
@@ -140,7 +150,7 @@ public sealed class StudentRoutineHttpTests
     [Fact]
     public async Task Publish_LegacyPayloadThenMetadataReplacement_RoundTripsOnBothReads()
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         using var student = await app.LoginAsync(AccountRole.Student);
         var confirmation = await app.ConfirmationAsync(trainer);
@@ -188,7 +198,7 @@ public sealed class StudentRoutineHttpTests
     [InlineData("blank")]
     public async Task Publish_ReplacementClearsPreviouslySavedMetadata(string mode)
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         using var first = await PutAsync(trainer, TrainerPath, MetadataPublication(null, "Title", "Routine notes", "Day", "Day notes"));
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
@@ -214,7 +224,7 @@ public sealed class StudentRoutineHttpTests
     [InlineData("days[0].instructions", 2001)]
     public async Task Publish_AcceptsExactMetadataLimitsButRejectsOverflowWithoutReplacing(string field, int rejectedLength)
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         var label = new string('n', 200);
         var instructions = new string('i', 2000);
@@ -254,7 +264,7 @@ public sealed class StudentRoutineHttpTests
     [Fact]
     public async Task Student_RequiresLiveCoverageAndReadsOnlyLinkedRoutineInSavedOrder()
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var student = await app.LoginAsync(AccountRole.Student);
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync(StudentPath)).StatusCode);
@@ -266,6 +276,7 @@ public sealed class StudentRoutineHttpTests
         {
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
             db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Other", LastName = "Profile", Email = "other@example.invalid" });
+            db.Add(new StudentTrainerAssignment { GymId = 1, StudentId = 3, TrainerAccountId = "Trainer" });
             await db.SaveChangesAsync();
         }
         Assert.Equal(HttpStatusCode.Created, (await PutAsync(trainer, "/api/students/3/routine", Publication(null, "Other"))).StatusCode);
@@ -301,7 +312,7 @@ public sealed class StudentRoutineHttpTests
     [Fact]
     public async Task Routes_EnforceAuthenticationRoleTenantAndGlobalCsrf()
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var anonymous = app.Factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(TrainerPath)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(StudentPath)).StatusCode);
@@ -339,7 +350,7 @@ public sealed class StudentRoutineHttpTests
     [InlineData("{\"expectedRevision\":null,\"days\":[{\"exercises\":[{\"name\":\"Row\",\"sets\":1,\"repetitions\":-1}]}]}")]
     public async Task InvalidPublication_ReturnsValidationErrorAndDoesNotCreateRoutine(string json)
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         var body = JsonSerializer.Deserialize<JsonElement>(json);
         var response = await PutAsync(trainer, TrainerPath, body);
@@ -351,7 +362,7 @@ public sealed class StudentRoutineHttpTests
     [Fact]
     public async Task OmittedRevision_WithOtherwiseValidContent_ReturnsBadRequest()
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         Assert.Equal(HttpStatusCode.BadRequest, (await PutAsync(trainer, TrainerPath,
             new { days = new[] { new { exercises = new[] { Exercise("Row") } } } })).StatusCode);
@@ -360,7 +371,7 @@ public sealed class StudentRoutineHttpTests
     [Fact]
     public async Task OpenApi_ListsAllThreeRoutineOperations()
     {
-        await using var app = await PaymentHttpApp.CreateAsync();
+        await using var app = await CreateAssignedAppAsync();
         using var client = app.Factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         var paths = (await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json")).GetProperty("paths");
         var trainer = paths.GetProperty("/api/students/{studentId}/routine");

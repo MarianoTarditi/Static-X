@@ -2,15 +2,17 @@ using System.Globalization;
 using System.Security.Claims;
 using BLL.DTOs.Students;
 using BLL.Services.Interfaces;
+using Entity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Static_X.API.Filters;
 
 namespace Static_X.API.Controllers;
 
 [ApiController]
 [Route("api/students")]
 [Authorize(Roles = "GymAdmin,Trainer")]
-public sealed class StudentsController : ControllerBase
+public sealed partial class StudentsController : ControllerBase
 {
     private readonly IStudentService students;
 
@@ -19,8 +21,75 @@ public sealed class StudentsController : ControllerBase
         this.students = students;
     }
 
+    [HttpGet("dropout-risk/report")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar alumnos con caída de visitas")]
+    [EndpointDescription("Compara dos períodos consecutivos de 14 días completos en Buenos Aires.")]
+    [ProducesResponseType<StudentVisitDeclinePageResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<StudentVisitDeclinePageResponse>> DropoutRiskReport([FromQuery] StudentVisitDeclineRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId) || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        try { return Ok(await students.ReadVisitDeclinesAsync(gymId, actorId, revision, request, cancellationToken)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
+        {
+            return Problem(statusCode: 400, title: "La página o el tamaño de página no son válidos.");
+        }
+    }
+
+    [HttpGet("retention/report")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar la retención de alumnos activos")]
+    [EndpointDescription("Compara la retención del grupo activo al inicio con la del período anterior de igual duración, cuando hay historial suficiente.")]
+    [ProducesResponseType<StudentRetentionReportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<StudentRetentionReportResponse>> RetentionReport([FromQuery] StudentMovementReportRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId) || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        try { return Ok(await students.ReadRetentionAsync(gymId, actorId, revision, request, cancellationToken)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
+        {
+            return Problem(statusCode: 400, title: "Indique un rango válido de 1 a 366 días en formato AAAA-MM-DD, con un período anterior representable.");
+        }
+    }
+
+    [HttpGet("movements/report")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Consultar altas, bajas y reactivaciones por mes")]
+    [EndpointDescription("Incluye movimientos registrados y la fecha de inicio del historial. Indique de 1 a 366 días inclusivos.")]
+    [ProducesResponseType<StudentMovementReportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<StudentMovementReportResponse>> MovementsReport([FromQuery] StudentMovementReportRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId) || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        try { return Ok(await students.ReadMovementsAsync(gymId, actorId, revision, request, cancellationToken)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
+        {
+            return Problem(statusCode: 400, title: "Indique las fechas desde y hasta en formato AAAA-MM-DD, en orden, con 1 a 366 días inclusivos.");
+        }
+    }
+
     /// <summary>Creates a student ficha in the authenticated account's gym.</summary>
     [HttpPost]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -37,9 +106,47 @@ public sealed class StudentsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<StudentListResponse>> GetStudents([FromQuery] StudentListRequest request, CancellationToken cancellationToken)
     {
-        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
-        var result = await students.ListAsync(gymId, request, cancellationToken);
+        if (!TryGetCurrentGymId(out var gymId) || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
+        var result = await students.ListAsync(gymId, request, cancellationToken, trainer, revision);
         return Ok(result);
+    }
+
+    /// <summary>Returns a filtered student roster with coverage and account admission.</summary>
+    [HttpGet("roster")]
+    [EndpointSummary("Listado de alumnos del gimnasio seleccionado")]
+    [EndpointDescription("Incluye los datos de la ficha, la cobertura y el estado de admisión a la aplicación. La búsqueda solo consulta el nombre completo.")]
+    [ProducesResponseType<StudentRosterResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<StudentRosterResponse>> GetRoster([FromQuery] StudentRosterRequest request, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        ValidateRosterStateFilter("activo");
+        ValidateRosterStateFilter("paymentStatus");
+        ValidateRosterStateFilter("appAccessState");
+        if (!ModelState.IsValid)
+            return ValidationProblem(title: "La solicitud contiene datos no válidos.");
+
+        if (User.IsInRole(nameof(AccountRole.GymAdmin)))
+            return Ok(await students.ListRosterAsync(gymId, AccountRole.GymAdmin, request, cancellationToken));
+        if (User.IsInRole(nameof(AccountRole.Trainer)))
+        {
+            if (!TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
+            return Ok(await students.ListRosterAsync(gymId, AccountRole.Trainer, request, cancellationToken, trainer, revision));
+        }
+        return Forbid();
+    }
+
+    /// <summary>Rejects multiple raw values before a bound state can be used as a filter.</summary>
+    private void ValidateRosterStateFilter(string key)
+    {
+        if (Request.Query.TryGetValue(key, out var values) &&
+            (values.Count != 1 || values[0]?.Contains(',') == true))
+        {
+            ModelState.AddModelError(key, "El filtro admite un solo valor.");
+        }
     }
 
     /// <summary>Finds a student in the session gym; nonpositive identifiers return 400.</summary>
@@ -49,16 +156,41 @@ public sealed class StudentsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<StudentResponse>> GetStudentById(int id, CancellationToken cancellationToken)
     {
-        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        if (!TryGetCurrentGymId(out var gymId) || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
         if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
-        var student = await students.FindAsync(gymId, id, cancellationToken);
+        var student = await students.FindAsync(gymId, id, cancellationToken, trainer, revision);
         return student is null
             ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
             : Ok(student);
     }
 
+    /// <summary>Returns the roster projection for one exact ficha in the session gym.</summary>
+    [HttpGet("{id:int}/profile")]
+    [EndpointSummary("Perfil de un alumno del gimnasio seleccionado")]
+    [EndpointDescription("Incluye la ficha, la cobertura y el estado de admisión, sin el historial de pagos.")]
+    [ProducesResponseType<StudentProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<StudentProfileResponse>> GetStudentProfile(int id, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        AccountRole? role = User.IsInRole(nameof(AccountRole.GymAdmin)) ? AccountRole.GymAdmin
+            : User.IsInRole(nameof(AccountRole.Trainer)) ? AccountRole.Trainer : null;
+        if (role is null || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
+
+        var profile = await students.FindProfileAsync(gymId, role.Value, id, cancellationToken, trainer, revision);
+        return profile is null
+            ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
+            : Ok(profile);
+    }
+
     /// <summary>Updates only the ficha fields of an existing student in the session gym.</summary>
     [HttpPut("{id:int}")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -75,6 +207,7 @@ public sealed class StudentsController : ControllerBase
 
     /// <summary>Deactivates a ficha and disables its explicitly linked Student login atomically.</summary>
     [HttpPatch("{id:int}/deactivate")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -90,6 +223,7 @@ public sealed class StudentsController : ControllerBase
 
     /// <summary>Reactivates a student ficha in the authenticated session gym.</summary>
     [HttpPatch("{id:int}/reactivate")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -105,5 +239,18 @@ public sealed class StudentsController : ControllerBase
 
     private bool TryGetCurrentGymId(out int gymId) =>
         int.TryParse(User.FindFirstValue("gym_id"), NumberStyles.None, CultureInfo.InvariantCulture, out gymId) && gymId > 0;
+
+    private bool TryGetCoachingScope(out string? trainer, out Guid? revision)
+    {
+        trainer = null;
+        revision = null;
+        if (User.IsInRole(nameof(AccountRole.GymAdmin))) return true;
+        if (!User.IsInRole(nameof(AccountRole.Trainer)) || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actor ||
+            string.IsNullOrWhiteSpace(actor) || actor.Length > 450 ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var selected) || selected == Guid.Empty) return false;
+        trainer = actor;
+        revision = selected;
+        return true;
+    }
 
 }

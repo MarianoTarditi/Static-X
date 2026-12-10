@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Queries gyms and administrators and commits their accounting and lifecycle under the transactional mutex.</summary>
-public sealed class GymRepository : IGymRepository
+public sealed partial class GymRepository : IGymRepository
 {
     private readonly StaticXDbContext context;
 
@@ -15,6 +15,74 @@ public sealed class GymRepository : IGymRepository
     {
         this.context = context;
     }
+
+    /// <summary>Reads the logo and verifies live selected authority in the same database query.</summary>
+    public async Task<GymLogo?> ReadLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
+    {
+        var result = await (from gym in SelectedProfile(gymId, actorId, revision)
+                            join logo in context.Set<GymLogo>() on gym.Id equals logo.GymId into logos
+                            from logo in logos.DefaultIfEmpty()
+                            select new { Logo = logo }).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (result is null) throw new UnauthorizedAccessException();
+        return result.Logo;
+    }
+
+    /// <summary>Rechecks active authority inside the tenant mutex before atomically replacing or deleting the logo.</summary>
+    public async Task WriteLogoAsync(int gymId, string actorId, Guid revision, GymLogo? replacement, CancellationToken cancellationToken)
+    {
+        if (replacement is not null && replacement.GymId != gymId)
+            throw new ArgumentException("Logo does not match the selected gym.", nameof(replacement));
+
+        await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1 ||
+            !await SelectedProfile(gymId, actorId, revision).AnyAsync(cancellationToken))
+            throw new UnauthorizedAccessException();
+
+        var current = context.Set<GymLogo>().Where(logo => logo.GymId == gymId);
+        if (replacement is null)
+            await current.ExecuteDeleteAsync(cancellationToken);
+        else if (await current.ExecuteUpdateAsync(setters => setters
+            .SetProperty(logo => logo.MediaType, replacement.MediaType)
+            .SetProperty(logo => logo.Content, replacement.Content), cancellationToken) == 0)
+        {
+            context.Set<GymLogo>().Add(replacement);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>Reads an active gym only for the persisted administrator and selected revision.</summary>
+    public async Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) =>
+        await SelectedProfile(gymId, actorId, revision).AsNoTracking().SingleOrDefaultAsync(cancellationToken)
+        ?? throw new UnauthorizedAccessException();
+
+    /// <summary>Revalidates the selected administrator under the tenant mutex and writes only profile columns.</summary>
+    public async Task<Gym> WriteProfileAsync(int gymId, string actorId, Guid revision, Gym settings, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1)
+            throw new UnauthorizedAccessException();
+
+        var updated = await SelectedProfile(gymId, actorId, revision).ExecuteUpdateAsync(properties => properties
+            .SetProperty(g => g.DisplayName, settings.DisplayName)
+            .SetProperty(g => g.Address, settings.Address)
+            .SetProperty(g => g.Phone, settings.Phone)
+            .SetProperty(g => g.ContactEmail, settings.ContactEmail), cancellationToken);
+        if (updated != 1) throw new UnauthorizedAccessException();
+
+        var result = await ReadProfileAsync(gymId, actorId, revision, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    /// <summary>Scopes a profile operation to a live administrator membership and active gym.</summary>
+    private IQueryable<Gym> SelectedProfile(int gymId, string actorId, Guid revision) =>
+        context.Gimnasios.Where(gym => gym.Id == gymId && gym.IsEnabled &&
+            context.GymMemberships.Any(membership => membership.GymId == gym.Id && membership.AccountId == actorId &&
+                membership.Revision == revision && membership.Role == AccountRole.GymAdmin && membership.IsAccepted &&
+                membership.IsEnabled && !membership.IsBlocked && !membership.StudentAccessSuspended) &&
+            context.Users.Any(person => person.Id == actorId && person.IsEnabled && person.EmailConfirmed));
 
     /// <summary>Checks persisted global authority without inferring it from legacy roles or gyms.</summary>
     private async Task RequirePlatformAsync(string actorId, CancellationToken ct)

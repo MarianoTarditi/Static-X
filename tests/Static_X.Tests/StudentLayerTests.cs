@@ -23,6 +23,25 @@ namespace Static_X.Tests;
 
 public sealed class StudentLayerTests
 {
+    [Fact]
+    public async Task StudentRoster_ServiceRejectsInvalidScopeAndQueryBeforeAccessingRepository()
+    {
+        var repository = new StubRepository();
+        var service = new StudentService(repository, TestMapper.Instance);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ListRosterAsync(0, AccountRole.Trainer, new()));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.Student, new()));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.SuperAdmin, new()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.ListRosterAsync(7, AccountRole.GymAdmin, null!));
+        foreach (var request in new StudentRosterRequest[]
+        {
+            new() { Page = 0 }, new() { PageSize = 0 }, new() { PageSize = 101 },
+            new() { Page = int.MaxValue, PageSize = 2 }, new() { Search = new string(' ', 321) },
+            new() { PaymentStatus = (PaymentStatus)100 }, new() { AppAccessState = (StudentRosterAppAccessState)100 }
+        })
+            await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.Trainer, request));
+        Assert.Equal(0, repository.Calls);
+    }
+
     [Theory]
     [InlineData(0, 20, false)]
     [InlineData(-1, 20, false)]
@@ -244,7 +263,7 @@ public sealed class StudentLayerTests
             {
                 HttpContext = new DefaultHttpContext
                 {
-                    User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("gym_id", "7") }, "test"))
+                     User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("gym_id", "7"), new Claim(ClaimTypes.Role, "GymAdmin") }, "test"))
                 }
             }
         };
@@ -468,7 +487,7 @@ public sealed class StudentLayerTests
         var controller = new StudentsController(service)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext
-            { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("gym_id", "7") }, "test")) } }
+             { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("gym_id", "7"), new Claim(ClaimTypes.Role, "GymAdmin") }, "test")) } }
         };
         using var cancellation = new CancellationTokenSource();
         var result = active ? await controller.ReactivateStudent(23, cancellation.Token) : await controller.DeactivateStudent(23, cancellation.Token);
@@ -618,7 +637,8 @@ public sealed class StudentLayerTests
         }
         else
         {
-            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => repository.SetActiveAsync(1, 1, false, cancellation.Token));
+            // An idempotent write creates no movement, so the fixture can still simulate disappearance after the save.
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => repository.SetActiveAsync(1, 1, true, cancellation.Token));
         }
         Assert.Equal(cancellation.Token, interceptor.Token);
         var persisted = await db.Alumnos.AsNoTracking().SingleOrDefaultAsync();
@@ -626,7 +646,7 @@ public sealed class StudentLayerTests
         else
         {
             Assert.NotNull(persisted);
-            Assert.Equal((1, scenario == "other-gym" ? 2 : 1, "Ana", "Smith", "ANA@EXAMPLE.COM", false),
+            Assert.Equal((1, scenario == "other-gym" ? 2 : 1, "Ana", "Smith", "ANA@EXAMPLE.COM", scenario == "other-gym"),
                 (persisted.Id, persisted.GymId, persisted.FirstName, persisted.LastName, persisted.Email, persisted.IsActive));
         }
     }
@@ -720,6 +740,14 @@ public sealed class StudentLayerTests
 
     private sealed class StubRepository : IStudentRepository
     {
+        public Task<IReadOnlyList<Student>> ReadSelectedForExportAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<(bool StudentExists, StudentTrainerAssignment? Assignment)> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SetTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, string? trainerAccountId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, int?>> ImportAsync(int gymId, string actorId, Guid revision, IReadOnlyList<Student> candidates, bool confirm, CancellationToken ct) => throw new NotSupportedException();
+        public Task<StudentRosterRow?> FindRosterRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
+            DateOnly expiringBefore, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) => throw new NotSupportedException();
+        public Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) =>
+            throw new NotSupportedException();
         public int? TotalCount { get; init; }
         public string? Search { get; private set; }
         public int Offset { get; private set; }
@@ -760,7 +788,7 @@ public sealed class StudentLayerTests
             Token = cancellationToken;
             return Failure is null ? Task.FromResult(WriteResult ?? student) : Task.FromException<Student>(Failure);
         }
-        public Task<Student?> FindAsync(int gimnasioId, int studentId, CancellationToken cancellationToken)
+        public Task<Student?> FindAsync(int gimnasioId, int studentId, CancellationToken cancellationToken, TrainerStudentScope? trainer = null)
         {
             Calls++;
             Gym = gimnasioId;
@@ -768,7 +796,7 @@ public sealed class StudentLayerTests
             Token = cancellationToken;
             return Task.FromResult(Rows.SingleOrDefault(student => student.Id == studentId && student.GymId == gimnasioId));
         }
-        public Task<StudentPage> ListAsync(int gimnasioId, bool? activo, string? search, int offset, int pageSize, CancellationToken cancellationToken)
+        public Task<StudentPage> ListAsync(int gimnasioId, bool? activo, string? search, int offset, int pageSize, CancellationToken cancellationToken, TrainerStudentScope? trainer = null)
         {
             Calls++;
             Gym = gimnasioId;

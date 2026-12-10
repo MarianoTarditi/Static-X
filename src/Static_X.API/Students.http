@@ -34,6 +34,15 @@ GET {{baseUrl}}/api/students?activo=true
 ### Inactive fichas remain visible to direct lookup and can be edited without reactivation.
 GET {{baseUrl}}/api/students?activo=false
 
+### Listado de alumnos del gimnasio seleccionado, con cobertura y admisión a la aplicación (200, no-store).
+GET {{baseUrl}}/api/students/roster?page=1&pageSize=20&search=ana%20smith&activo=true&paymentStatus=ExpiringSoon&appAccessState=Active
+
+### El tamaño de página debe estar entre 1 y 100 (400).
+GET {{baseUrl}}/api/students/roster?pageSize=101
+
+### A state filter accepts one value; a comma-separated list returns 400.
+GET {{baseUrl}}/api/students/roster?appAccessState=PendingInvitation%2CActive
+
 ### Find a ficha (200); replace 1 with the created id or follow Location.
 GET {{baseUrl}}/api/students/1
 

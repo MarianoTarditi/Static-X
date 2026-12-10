@@ -5,6 +5,9 @@ public sealed class PaymentPreviewResponse
 {
     public long Revision { get; }
     public long AmountCents { get; }
+    public long BaseAmountCents => AmountCents - EnrollmentFeeCents + CashDiscountCents;
+    public long EnrollmentFeeCents { get; init; }
+    public long CashDiscountCents { get; init; }
     public string Currency { get; } = "ARS";
     public DateOnly ExtensionStart { get; }
     public DateOnly CoverageStart { get; }

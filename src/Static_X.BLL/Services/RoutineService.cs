@@ -22,11 +22,12 @@ public sealed class RoutineService : IRoutineService
     }
 
     /// <summary>Authorizes the trainer and queries the requested record within their gym.</summary>
-    public async Task<RoutineEnvelopeResponse?> ReadForTrainerAsync(int gymId, AccountRole role, int studentId,
-        CancellationToken cancellationToken)
+    public async Task<RoutineEnvelopeResponse?> ReadForTrainerAsync(int gymId, AccountRole role, string trainerId, int studentId,
+        CancellationToken cancellationToken, Guid? revision = null)
     {
         RequireRole(gymId, role, AccountRole.Trainer);
-        var result = await repository.FindForTrainerAsync(gymId, studentId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(trainerId)) throw new UnauthorizedAccessException();
+        var result = await repository.FindForTrainerAsync(gymId, trainerId, studentId, cancellationToken, revision);
         return result is null ? null : Map(result.Routine);
     }
 
@@ -42,12 +43,12 @@ public sealed class RoutineService : IRoutineService
 
     /// <summary>Validates the entire routine before requesting publication with the expected revision.</summary>
     public async Task<RoutineEnvelopeResponse?> PublishAsync(int gymId, AccountRole role, string trainerId, int studentId,
-        PublishRoutineRequest request, CancellationToken cancellationToken)
+        PublishRoutineRequest request, CancellationToken cancellationToken, Guid? membershipRevision = null)
     {
         RequireRole(gymId, role, AccountRole.Trainer);
         if (string.IsNullOrWhiteSpace(trainerId)) throw new UnauthorizedAccessException();
         var publication = BuildPublication(studentId, request);
-        var result = await repository.PublishAsync(gymId, trainerId, publication, request.ExpectedRevision, cancellationToken);
+        var result = await repository.PublishAsync(gymId, trainerId, publication, request.ExpectedRevision, cancellationToken, membershipRevision);
         return result.Outcome switch
         {
             RoutineWriteOutcome.Published => Map(result.Routine),

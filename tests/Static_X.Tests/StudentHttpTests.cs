@@ -23,11 +23,10 @@ using Xunit;
 
 namespace Static_X.Tests;
 
-public sealed class StudentHttpTests
+public sealed partial class StudentHttpTests
 {
     [Theory]
     [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
     public async Task List_SearchAndState_CombineBeforeCountAndPagingWithoutTrustingClientGym(AccountRole role)
     {
         await using var app = await TestApp.CreateAsync();
@@ -64,7 +63,7 @@ public sealed class StudentHttpTests
     {
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
         using (var scope = app.Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
@@ -120,7 +119,6 @@ public sealed class StudentHttpTests
 
     [Theory]
     [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
     public async Task AllowedRoles_CreateListFind_UseSessionGymAndReturnOnlyFicha(AccountRole role)
     {
         await using var app = await TestApp.CreateAsync();
@@ -177,7 +175,7 @@ public sealed class StudentHttpTests
     public async Task ListAndFind_IsolateGymsAndHideExistence()
     {
         await using var app = await TestApp.CreateAsync();
-        using var first = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var first = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         using var second = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         var created = await app.PostAsync(first, Valid());
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -197,7 +195,7 @@ public sealed class StudentHttpTests
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
         var otherGym = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
         using var other = await app.LoginAsync(otherGym, AccountRole.GymAdmin);
         var first = await app.PostAsync(client, Valid());
         var second = await app.PostAsync(client, new { nombre = "Ben", apellido = "Jones", email = "ben@example.com" });
@@ -251,7 +249,7 @@ public sealed class StudentHttpTests
         await using var app = await TestApp.CreateAsync();
         using var client = app.Client();
         var beforeLogin = await app.TokenAsync(client);
-        await app.SignInAsync(client, await app.GymAsync(), AccountRole.Trainer);
+        await app.SignInAsync(client, await app.GymAsync(), AccountRole.GymAdmin);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/students") { Content = JsonContent.Create(Valid()) };
         if (scenario != "missing") request.Headers.Add("X-CSRF-TOKEN", scenario == "bad" ? "invalid" : beforeLogin);
         var response = await client.SendAsync(request);
@@ -271,7 +269,7 @@ public sealed class StudentHttpTests
     public async Task Create_InvalidFields_Returns400WithoutInsertion(string scenario)
     {
         await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         object body = scenario == "missing" ? new { } : new
         {
             nombre = scenario == "name-blank" ? "   " : "Ana",
@@ -306,7 +304,7 @@ public sealed class StudentHttpTests
     public async Task Create_EmailAtMaximumLength_Returns201()
     {
         await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         var email = new string('a', 308) + "@example.com";
         var response = await app.PostAsync(client, new { nombre = "Ana", apellido = "Smith", email });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -391,7 +389,7 @@ public sealed class StudentHttpTests
     public async Task UnexpectedFailure_ReturnsGenericProblemWithoutSecrets(string operation)
     {
         await using var app = await TestApp.CreateAsync(failingStudents: true);
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         var response = operation is "deactivate" or "reactivate" ? await app.PatchAsync(client, $"/api/students/1/{operation}") : operation == "update" ? await app.PutAsync(client, "/api/students/1", Valid()) : operation == "create" ? await app.PostAsync(client, Valid()) : await client.GetAsync(operation == "list" ? "/api/students" : "/api/students/1");
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -404,7 +402,6 @@ public sealed class StudentHttpTests
 
     [Theory]
     [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
     public async Task Update_AllowedRoles_NormalizesPersistsAndDoesNotProvision(AccountRole role)
     {
         await using var app = await TestApp.CreateAsync();
@@ -450,7 +447,7 @@ public sealed class StudentHttpTests
     public async Task Update_DuplicateRollsBackAllFields_OtherGymEmailIsAllowed()
     {
         await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         using var other = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         var created = await app.PostAsync(client, Valid());
         var original = await created.Content.ReadAsStringAsync();
@@ -484,7 +481,7 @@ public sealed class StudentHttpTests
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
         var otherGym = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
         using var other = await app.LoginAsync(otherGym, AccountRole.GymAdmin);
         var own = await app.PostAsync(client, Valid());
         var foreign = await app.PostAsync(other, Valid());
@@ -517,7 +514,7 @@ public sealed class StudentHttpTests
     public async Task Update_InvalidInput_Returns400AndPreservesAllFields(string scenario)
     {
         await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         var created = await app.PostAsync(client, Valid());
         var url = created.Headers.Location!.ToString();
         object body = scenario == "missing" ? new { } : new
@@ -549,7 +546,7 @@ public sealed class StudentHttpTests
         using var client = app.Client();
         var prelogin = await app.TokenAsync(client);
         if (scenario != "anonymous")
-            await app.SignInAsync(client, gym, scenario == "student" ? AccountRole.Student : AccountRole.Trainer);
+            await app.SignInAsync(client, gym, scenario == "student" ? AccountRole.Student : AccountRole.GymAdmin);
         int id;
         using (var scope = app.Factory.Services.CreateScope())
         {
@@ -570,7 +567,7 @@ public sealed class StudentHttpTests
     public async Task Update_EmailAtMaximumLength_SucceedsAndPersists()
     {
         await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         var created = await app.PostAsync(client, Valid());
         var email = new string('a', 308) + "@example.com";
         var response = await app.PutAsync(client, created.Headers.Location!.ToString(), new { nombre = "New", apellido = "Name", email = $" {email} " });
@@ -580,7 +577,6 @@ public sealed class StudentHttpTests
 
     [Theory]
     [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
     public async Task State_AllowedRoles_IdempotentTransitionsPreserveFichaAndInactiveEdits(AccountRole role)
     {
         await using var app = await TestApp.CreateAsync();
@@ -635,7 +631,7 @@ public sealed class StudentHttpTests
     public async Task StateFilter_DefaultAll_ExplicitStatesAreScopedOrderedAndStrict()
     {
         await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         var otherGym = await app.GymAsync();
         using var other = await app.LoginAsync(otherGym, AccountRole.GymAdmin);
         var first = await app.PostAsync(client, Valid());
@@ -680,7 +676,7 @@ public sealed class StudentHttpTests
         using var client = app.Client();
         var prelogin = await app.TokenAsync(client);
         if (scenario != "anonymous")
-            await app.SignInAsync(client, gym, scenario == "student" ? AccountRole.Student : AccountRole.Trainer);
+            await app.SignInAsync(client, gym, scenario == "student" ? AccountRole.Student : AccountRole.GymAdmin);
         int id;
         var initialActive = action == "deactivate";
         using (var scope = app.Factory.Services.CreateScope())
@@ -704,15 +700,13 @@ public sealed class StudentHttpTests
 
     [Theory]
     [InlineData(AccountRole.GymAdmin, "deactivate")]
-    [InlineData(AccountRole.Trainer, "deactivate")]
     [InlineData(AccountRole.GymAdmin, "reactivate")]
-    [InlineData(AccountRole.Trainer, "reactivate")]
     public async Task State_MissingCrossGymAndInvalidIds_DoNotMutateOrRevealForeignFicha(AccountRole role, string action)
     {
         await using var app = await TestApp.CreateAsync();
         using var client = await app.LoginAsync(await app.GymAsync(), role);
         var otherGym = await app.GymAsync();
-        using var other = await app.LoginAsync(otherGym, AccountRole.Trainer);
+        using var other = await app.LoginAsync(otherGym, AccountRole.GymAdmin);
         var foreign = await app.PostAsync(other, Valid());
         var cross = await app.PatchAsync(client, $"{foreign.Headers.Location}/{action}?gymId={otherGym}&gimnasioId={otherGym}");
         var missing = await app.PatchAsync(client, $"/api/students/2147483647/{action}");
@@ -735,7 +729,7 @@ public sealed class StudentHttpTests
     public async Task State_InactiveEmailRemainsReservedForUpdatesAndActiveUpdateCannotSpoofState()
     {
         await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
+        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
         var inactive = await app.PostAsync(client, Valid());
         var active = await app.PostAsync(client, new { nombre = "Ben", apellido = "Jones", email = "ben@example.com" });
         Assert.Equal(HttpStatusCode.OK, (await app.PatchAsync(client, $"{inactive.Headers.Location}/deactivate")).StatusCode);
@@ -751,12 +745,21 @@ public sealed class StudentHttpTests
 
     private sealed class FailingStudents : IStudentService
     {
+        public Task<IReadOnlyList<StudentResponse>?> ExportSelectedAsync(int gymId, string actorId, Guid revision, ExportStudentsRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public Task<StudentTrainerResponse?> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> AssignTrainerAsync(int gymId, string actorId, Guid revision, int studentId, AssignTrainerRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> ClearTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<StudentImportResult>> ImportAsync(int gymId, string actorId, Guid revision, IReadOnlyList<StudentImportRow> rows, bool confirm, CancellationToken ct) => throw new NotSupportedException();
+        public Task<StudentProfileResponse?> FindProfileAsync(int gymId, AccountRole role, int studentId, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) =>
+            throw new InvalidOperationException("Simulated repository failure.");
+        public Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) =>
+            throw new InvalidOperationException("Simulated repository failure.");
         public Task<StudentResponse?> DeactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> ReactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> UpdateAsync(int gimnasioId, int studentId, UpdateStudentRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse> AddAsync(int gimnasioId, CreateStudentRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
-        public Task<StudentResponse?> FindAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
-        public Task<StudentListResponse> ListAsync(int gimnasioId, StudentListRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
+        public Task<StudentResponse?> FindAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) => throw new InvalidOperationException("SELECT secret FROM credentials");
+        public Task<StudentListResponse> ListAsync(int gimnasioId, StudentListRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) => throw new InvalidOperationException("SELECT secret FROM credentials");
     }
 
     private sealed class TestApp : IAsyncDisposable
@@ -772,7 +775,7 @@ public sealed class StudentHttpTests
             Factory = factory;
         }
 
-        public static async Task<TestApp> CreateAsync(bool failingStudents = false)
+        public static async Task<TestApp> CreateAsync(bool failingStudents = false, TimeProvider? rosterClock = null)
         {
             var keys = Path.Combine(Path.GetTempPath(), "static-x-student-http", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(keys);
@@ -790,6 +793,13 @@ public sealed class StudentHttpTests
                     services.RemoveAll<DbContextOptions<StaticXDbContext>>();
                     services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
                     services.AddDbContext<StaticXDbContext>(options => options.UseSqlite(connection));
+                    if (rosterClock is not null)
+                    {
+                        services.RemoveAll<TimeProvider>();
+                        services.AddSingleton(rosterClock);
+                        foreach (var worker in services.Where(d => d.ImplementationType == typeof(Static_X.API.Integrations.ActivationOutboxWorker)).ToArray())
+                            services.Remove(worker);
+                    }
                     if (failingStudents)
                     {
                         services.RemoveAll<IStudentService>();

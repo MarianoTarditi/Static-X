@@ -5,9 +5,11 @@ using System.Text.Json;
 using BLL;
 using BLL.DTOs.Accounts;
 using BLL.DTOs.Activations;
+using BLL.DTOs.Classes;
 using BLL.DTOs.Gyms;
 using BLL.DTOs.Students;
 using BLL.DTOs.Payments;
+using BLL.DTOs.Reception;
 using Entity;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -15,6 +17,9 @@ using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Static_X.API.Auth;
 using Static_X.API.Controllers;
 using Xunit;
 
@@ -28,12 +33,24 @@ public sealed class DtoContractTests
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
         typeof(MembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentResponse),
+        typeof(StudentImportRow), typeof(StudentImportResult), typeof(StudentImportResponse),
+        typeof(AssignTrainerRequest), typeof(StudentTrainerResponse),
+        typeof(ExportStudentsRequest),
         typeof(CreateAccountRequest), typeof(ProvisionGymRequest), typeof(CreateGymRequest), typeof(GymResponse),
         typeof(StudentListRequest), typeof(StudentListResponse), typeof(ActivationResponse),
+        typeof(StudentMovementReportRequest), typeof(StudentMovementReportResponse), typeof(StudentMovementMonthResponse),
+        typeof(StudentRetentionReportResponse), typeof(StudentRetentionPeriodResponse),
+        typeof(StudentVisitDeclineRequest), typeof(StudentVisitDeclineResponse), typeof(StudentVisitDeclinePageResponse),
+        typeof(StudentRosterRequest), typeof(StudentRosterResponse), typeof(StudentRosterRowResponse), typeof(StudentProfileResponse),
         typeof(DashboardResponse), typeof(DashboardStudentsResponse),
         typeof(GymListRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
         typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),
         typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
+        typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse), typeof(GymLogoUpload), typeof(GymLogoResponse),
+        typeof(GymPlanRequest), typeof(GymPlanResponse), typeof(StudentGymPlanResponse),
+        typeof(ScheduleGymPlanPriceRequest),
+        typeof(StudentPaymentSettings),
+        typeof(GymSetupRequest), typeof(GymSetupResponse),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
         typeof(InvitationListRequest), typeof(InvitationListResponse), typeof(InvitationLifecycleResponse),
         typeof(TrainerListRequest), typeof(TrainerListResponse), typeof(TrainerResponse),
@@ -41,7 +58,31 @@ public sealed class DtoContractTests
         typeof(PaymentListRequest), typeof(PaymentResponse), typeof(PassPriceResponse), typeof(PaymentPreviewResponse),
         typeof(PaymentStudentResponse), typeof(PaymentListResponse), typeof(PaymentAuditResponse),
         typeof(PaymentSummaryResponse), typeof(PaymentCollectionRequest), typeof(PaymentCollectionResponse), typeof(PaymentCollectionMethodResponse),
+        typeof(PaymentCollectionsReportResponse), typeof(PaymentCollectionsMonthResponse),
         typeof(PaymentTransactionRequest), typeof(PaymentTransactionResponse), typeof(PaymentTransactionPageResponse),
+        typeof(RecentPaymentRequest), typeof(RecentPaymentResponse), typeof(RecentPaymentPageResponse),
+        typeof(CashPreviewResponse),
+        typeof(CashClosingRequest), typeof(CashClosingResponse),
+        typeof(CashClosingHistoryRequest), typeof(CashClosingPageResponse),
+        typeof(PaymentReceiptResponse),
+        typeof(ReceptionReceiptResponse), typeof(ReceptionHistoryRequest), typeof(ReceptionHistoryResponse), typeof(ReceptionHistoryItemResponse),
+        typeof(RegisterReceptionDeviceRequest), typeof(ReceptionDeviceRegistrationResponse), typeof(ReceptionDeviceResponse),
+        typeof(ReceptionOccupantResponse),
+        typeof(DayPassPriceSettings), typeof(SellDayPassRequest), typeof(DayPassReceiptResponse),
+        typeof(ReceptionOfflineRecordRequest), typeof(ReceptionOfflineReviewRequest), typeof(ReceptionOfflineRecordResponse),
+        typeof(ReceptionPassRequest), typeof(ReceptionPassResponse), typeof(ReceptionPassPayload), typeof(ReceptionSummaryResponse),
+        typeof(ReceptionGraceSettingsRequest), typeof(ReceptionGraceSettingsResponse),
+        typeof(ReceptionReportRequest), typeof(ReceptionReportResponse), typeof(ReceptionReportDayResponse), typeof(ReceptionReportHourResponse),
+        typeof(ReceptionReportWeekdayHourResponse),
+        typeof(ClassScheduleRequest), typeof(ClassScheduleResponse), typeof(ClassAgendaRequest), typeof(ClassAgendaResponse),
+        typeof(StudentClassAgendaItemResponse), typeof(StudentClassAgendaResponse),
+        typeof(ClassBookingListRequest), typeof(ClassBookingListResponse), typeof(ClassBookingItemResponse), typeof(ClassWaitlistPositionResponse), typeof(ClassWaitlistOfferResponse),
+        typeof(WaitlistWhatsAppStartRequest), typeof(WaitlistWhatsAppStatusResponse), typeof(WaitlistWhatsAppChallengeResponse), typeof(WaitlistWhatsAppInboundProof),
+        typeof(ClassWaitlistDispatchSendingIdentity), typeof(ClassWaitlistDispatchStatusRequest),
+        typeof(ClassWaitlistAdminPageRequest), typeof(ClassWaitlistAdminPageResponse), typeof(ClassWaitlistAdminEntryResponse), typeof(ClassWaitlistAssignmentRequest),
+        typeof(ClassOccupancyResponse), typeof(ClassEnrolleePageRequest), typeof(ClassEnrolleePageResponse), typeof(ClassEnrolleeResponse),
+        typeof(ClassAttendanceRequest), typeof(ClassAttendanceItemResponse), typeof(ClassAttendancePageResponse),
+        typeof(ClassAttendanceReportRequest), typeof(ClassAttendanceReportResponse), typeof(ClassActivityAttendanceResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),
@@ -111,6 +152,9 @@ public sealed class DtoContractTests
                 "{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false}"),
             (new StudentListResponse(new[] { new StudentResponse(23, "Ana", "Smith", "ana@example.com", false) }, 2, 1, 42),
                 "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false}],\"page\":2,\"pageSize\":1,\"totalCount\":42}"),
+            (new StudentRosterResponse([new StudentRosterRowResponse(23, "Ana", "Smith", "ana@example.com", false,
+                PaymentStatus.NoPayments, null, null, null, StudentRosterAppAccessState.Unavailable)], 1, 20, 1, new DateOnly(2026, 11, 15)),
+                "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false,\"paymentStatus\":\"NoPayments\",\"paidThrough\":null,\"lastPaidOn\":null,\"lastPaymentMethod\":null,\"appAccessState\":\"Unavailable\"}],\"page\":1,\"pageSize\":20,\"totalCount\":1,\"businessDate\":\"2026-11-15\"}"),
             (new GymListRequest(), "{\"page\":1,\"pageSize\":20}"),
             (new GymListResponse([new GymResponse(2, "Example gym")], 1, 20, 1),
                 "{\"items\":[{\"id\":2,\"nombre\":\"Example gym\",\"isEnabled\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1}"),
@@ -170,10 +214,155 @@ public sealed class DtoContractTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:Static-X", "Server=unused;Database=unused;Integrated Security=true")
-            .UseSetting("Activation:KeyRingPath", ""));
+            .UseSetting("Activation:KeyRingPath", "")
+            .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(55, actions.Length);
+        Assert.Equal(142, actions.Length);
+        var webhook = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(MetaWhatsAppWebhookController)).ToArray();
+        Assert.Equal(new[] { "Get", "Post" }, webhook.Select(action => action.ActionName).Order());
+        Assert.All(webhook, action =>
+        {
+            Assert.Equal("api/webhooks/meta/whatsapp", action.AttributeRouteInfo?.Template);
+            Assert.DoesNotContain(action.Parameters, p => p.BindingInfo?.BindingSource == BindingSource.Body);
+            Assert.True(action.ControllerTypeInfo.IsDefined(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute)));
+            Assert.False(action.ControllerTypeInfo.IsDefined(typeof(Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute)));
+            Assert.Equal(action.ActionName == "Post", action.MethodInfo.IsDefined(typeof(Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute)));
+        });
+        var consent = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentWaitlistWhatsAppController)).ToArray();
+        Assert.Equal(new[] { "Read", "Revoke", "Start" }, consent.Select(action => action.ActionName).Order());
+        Assert.All(consent, action =>
+        {
+            Assert.Equal("api/student/me/waitlist-whatsapp", action.AttributeRouteInfo?.Template);
+            Assert.True(action.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.False(action.ControllerTypeInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.True(action.MethodInfo.IsDefined(typeof(Static_X.API.Filters.AdministrativeQueryResponseAttribute)));
+            var bodies = action.Parameters.Where(p => p.BindingInfo?.BindingSource == BindingSource.Body).ToArray();
+            if (action.ActionName == "Start") Assert.Equal(typeof(WaitlistWhatsAppStartRequest), Assert.Single(bodies).ParameterType);
+            else Assert.Empty(bodies);
+        });
+        Assert.DoesNotContain(actions.SelectMany(a => a.Parameters), p => p.ParameterType == typeof(WaitlistWhatsAppInboundProof));
+        var adminWaitlist = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassWaitlistController)).ToArray();
+        Assert.Equal(new[] { "Assign", "Read" }, adminWaitlist.Select(action => action.ActionName).Order());
+        foreach (var action in adminWaitlist)
+        {
+            var bodies = action.Parameters.Where(parameter => parameter.BindingInfo?.BindingSource == BindingSource.Body);
+            if (action.ActionName == nameof(ClassWaitlistController.Assign))
+                Assert.Equal(typeof(ClassWaitlistAssignmentRequest), Assert.Single(bodies).ParameterType);
+            else Assert.Empty(bodies);
+        }
+        var classes = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassScheduleController)).ToArray();
+        Assert.Equal(new[] { "AttendanceReport", "Cancel", "Read", "Reschedule", "Schedule" }, classes.Select(action => action.ActionName).Order());
+        foreach (var action in classes)
+        {
+            var body = action.Parameters.Where(parameter => parameter.BindingInfo?.BindingSource == BindingSource.Body).ToArray();
+            if (action.ActionName is nameof(ClassScheduleController.Cancel) or nameof(ClassScheduleController.Read) or
+                nameof(ClassScheduleController.AttendanceReport)) Assert.Empty(body);
+            else Assert.Equal(typeof(ClassScheduleRequest), Assert.Single(body).ParameterType);
+        }
+        var attendanceReport = Assert.Single(classes, action => action.ActionName == nameof(ClassScheduleController.AttendanceReport));
+        Assert.Equal("api/classes/attendance/report", attendanceReport.AttributeRouteInfo?.Template);
+        Assert.Equal(BindingSource.Query, Assert.Single(attendanceReport.Parameters,
+            parameter => parameter.ParameterType == typeof(ClassAttendanceReportRequest)).BindingInfo?.BindingSource);
+        var staffAgenda = Assert.Single(classes, action => action.ActionName == nameof(ClassScheduleController.Read));
+        var studentClasses = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentClassScheduleController)).ToArray();
+        Assert.Equal(new[] { "ConfirmWaitlistOffer", "DeclineWaitlistOffer", "JoinWaitlist", "LeaveWaitlist", "Read", "ReadBookings", "ReadWaitlistOffer", "ReadWaitlistPosition", "Release", "Reserve" }, studentClasses.Select(action => action.ActionName).Order());
+        var studentAgenda = Assert.Single(studentClasses, action => action.ActionName == nameof(StudentClassScheduleController.Read));
+        var bookingList = Assert.Single(studentClasses, action => action.ActionName == nameof(StudentClassScheduleController.ReadBookings));
+        Assert.False(studentAgenda.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+        Assert.True(bookingList.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+        Assert.False(bookingList.ControllerTypeInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+        Assert.Equal("GET", Assert.Single(bookingList.ActionConstraints!
+            .OfType<Microsoft.AspNetCore.Mvc.ActionConstraints.HttpMethodActionConstraint>().Single().HttpMethods));
+        Assert.Equal("api/student/me/classes/bookings", bookingList.AttributeRouteInfo?.Template);
+        Assert.Equal(new[] { typeof(ClassBookingListRequest), typeof(CancellationToken) }, bookingList.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Query, bookingList.Parameters[0].BindingInfo?.BindingSource);
+        foreach (var booking in studentClasses.Where(action => action.ActionName is nameof(StudentClassScheduleController.Release) or nameof(StudentClassScheduleController.Reserve)))
+        {
+            var isRelease = booking.ActionName == nameof(StudentClassScheduleController.Release);
+            Assert.Equal(isRelease, booking.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.Equal(isRelease ? "DELETE" : "POST", Assert.Single(booking.ActionConstraints!
+                .OfType<Microsoft.AspNetCore.Mvc.ActionConstraints.HttpMethodActionConstraint>().Single().HttpMethods));
+            Assert.Equal("api/student/me/classes/{id:guid}/booking", booking.AttributeRouteInfo?.Template);
+            Assert.Equal(new[] { typeof(Guid), typeof(CancellationToken) }, booking.Parameters.Select(parameter => parameter.ParameterType));
+            Assert.Equal(BindingSource.Path, booking.Parameters[0].BindingInfo?.BindingSource);
+        }
+        foreach (var (name, method) in new[] { ("JoinWaitlist", "POST"), ("LeaveWaitlist", "DELETE"), ("ReadWaitlistPosition", "GET") })
+        {
+            var action = Assert.Single(studentClasses, action => action.ActionName == name);
+            Assert.Equal(method != "POST", action.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.Equal(method, Assert.Single(action.ActionConstraints!
+                .OfType<Microsoft.AspNetCore.Mvc.ActionConstraints.HttpMethodActionConstraint>().Single().HttpMethods));
+            Assert.Equal("api/student/me/classes/{id:guid}/waitlist", action.AttributeRouteInfo?.Template);
+            Assert.Equal(new[] { typeof(Guid), typeof(CancellationToken) }, action.Parameters.Select(parameter => parameter.ParameterType));
+            Assert.Equal(BindingSource.Path, action.Parameters[0].BindingInfo?.BindingSource);
+        }
+        Assert.Equal("api/classes", staffAgenda.AttributeRouteInfo?.Template);
+        foreach (var name in new[] { "ReadWaitlistOffer", "ConfirmWaitlistOffer", "DeclineWaitlistOffer" })
+        {
+            var action = Assert.Single(studentClasses, action => action.ActionName == name);
+            var read = name == "ReadWaitlistOffer";
+            Assert.Equal(name != "ConfirmWaitlistOffer", action.MethodInfo.IsDefined(typeof(AllowWithoutPaymentAttribute)));
+            Assert.Equal(read ? "GET" : "POST", Assert.Single(action.ActionConstraints!
+                .OfType<Microsoft.AspNetCore.Mvc.ActionConstraints.HttpMethodActionConstraint>().Single().HttpMethods));
+            Assert.Equal(read ? "api/student/me/classes/{id:guid}/waitlist/offer" :
+                $"api/student/me/classes/{{id:guid}}/waitlist/offers/{{offerId:guid}}/{(name == "ConfirmWaitlistOffer" ? "confirm" : "decline")}", action.AttributeRouteInfo?.Template);
+            Assert.Equal(read ? new[] { typeof(Guid), typeof(CancellationToken) } : new[] { typeof(Guid), typeof(Guid), typeof(CancellationToken) },
+                action.Parameters.Select(parameter => parameter.ParameterType));
+            Assert.All(action.Parameters.Where(p => p.ParameterType == typeof(Guid)), p => Assert.Equal(BindingSource.Path, p.BindingInfo?.BindingSource));
+            Assert.DoesNotContain(action.Parameters, p => p.BindingInfo?.BindingSource == BindingSource.Body);
+        }
+        Assert.Equal("api/student/me/classes", studentAgenda.AttributeRouteInfo?.Template);
+        foreach (var agenda in new[] { staffAgenda, studentAgenda })
+        {
+            Assert.Equal(new[] { typeof(ClassAgendaRequest), typeof(CancellationToken) }, agenda.Parameters.Select(parameter => parameter.ParameterType));
+            Assert.Equal(BindingSource.Query, agenda.Parameters[0].BindingInfo?.BindingSource);
+        }
+        var logoActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(GymLogoController)).ToArray();
+        Assert.Equal(new[] { "Delete", "Get", "Put" }, logoActions.Select(action => action.ActionName).Order());
+        Assert.All(logoActions, action =>
+        {
+            Assert.Equal("api/gym/settings/profile/logo", action.AttributeRouteInfo?.Template);
+            Assert.Equal(typeof(CancellationToken), Assert.Single(action.Parameters).ParameterType);
+        });
+        var settingsActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(GymSettingsController)).ToArray();
+        Assert.Equal(6, settingsActions.Length);
+        Assert.Equal(2, settingsActions.Count(action => action.AttributeRouteInfo?.Template == "api/gym/settings/setup"));
+        Assert.Equal(2, settingsActions.Count(action => action.AttributeRouteInfo?.Template == "api/gym/settings/profile"));
+        Assert.Equal(2, settingsActions.Count(action => action.AttributeRouteInfo?.Template == "api/gym/settings/student-payments"));
+        var settingsRead = Assert.Single(settingsActions, action => action.ActionName == nameof(GymSettingsController.Get));
+        Assert.Equal(typeof(CancellationToken), Assert.Single(settingsRead.Parameters).ParameterType);
+        var settingsWrite = Assert.Single(settingsActions, action => action.ActionName == nameof(GymSettingsController.Update));
+        Assert.Equal(new[] { typeof(GymProfileSettingsRequest), typeof(CancellationToken) },
+            settingsWrite.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Body, settingsWrite.Parameters[0].BindingInfo?.BindingSource);
+        var receptionActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController)).ToArray();
+        Assert.Equal(23, receptionActions.Length);
+        Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/attempts/{attemptId:long}/payments/{paymentId:long}");
+        var receptionReport = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/report");
+        Assert.Equal(new[] { typeof(ReceptionReportRequest), typeof(CancellationToken) }, receptionReport.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Query, receptionReport.Parameters[0].BindingInfo?.BindingSource);
+        var receptionSummary = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/summary");
+        Assert.Equal(typeof(CancellationToken), Assert.Single(receptionSummary.Parameters).ParameterType);
+        var scan = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/qr/attempts");
+        Assert.Equal(new[] { typeof(ReceptionPassRequest), typeof(CancellationToken) }, scan.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Body, scan.Parameters[0].BindingInfo?.BindingSource);
+        var issue = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentReceptionController));
+        Assert.Equal("api/student/me/reception/pass", issue.AttributeRouteInfo?.Template);
+        Assert.Equal(typeof(CancellationToken), Assert.Single(issue.Parameters).ParameterType);
+        var receptionAction = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/students/{studentId:int}/attempts");
+        Assert.Equal(new[] { typeof(int), typeof(CancellationToken) }, receptionAction.Parameters.Select(parameter => parameter.ParameterType));
+        var receptionHistory = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/attempts");
+        Assert.Equal(new[] { typeof(ReceptionHistoryRequest), typeof(CancellationToken) }, receptionHistory.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Query, receptionHistory.Parameters[0].BindingInfo?.BindingSource);
+        var profileAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
+            action.ActionName == nameof(StudentsController.GetStudentProfile));
+        Assert.Equal("api/students/{id:int}/profile", profileAction.AttributeRouteInfo?.Template);
+        var rosterAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
+            action.ActionName == nameof(StudentsController.GetRoster));
+        Assert.Equal("api/students/roster", rosterAction.AttributeRouteInfo?.Template);
+        var rosterParameter = Assert.Single(rosterAction.Parameters, parameter => parameter.ParameterType == typeof(StudentRosterRequest));
+        Assert.Equal(BindingSource.Query, rosterParameter.BindingInfo?.BindingSource);
         Assert.All(actions, action => Assert.Equal(typeof(Program).Assembly, action.ControllerTypeInfo.Assembly));
         var dashboardAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(DashboardController));
         Assert.Equal(nameof(DashboardController.Get), dashboardAction.ActionName);
@@ -183,6 +372,12 @@ public sealed class DtoContractTests
         Assert.Equal(new[] { typeof(PaymentTransactionRequest), typeof(CancellationToken) },
             transactionAction.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Query, transactionAction.Parameters[0].BindingInfo?.BindingSource);
+        var recentAction = Assert.Single(actions, action => action.AttributeRouteInfo?.Template == "api/payments/recent");
+        Assert.Equal(typeof(PaymentsController), recentAction.ControllerTypeInfo.AsType());
+        Assert.Equal(nameof(PaymentsController.Recent), recentAction.ActionName);
+        Assert.Equal(new[] { typeof(RecentPaymentRequest), typeof(CancellationToken) },
+            recentAction.Parameters.Select(parameter => parameter.ParameterType));
+        Assert.Equal(BindingSource.Query, recentAction.Parameters[0].BindingInfo?.BindingSource);
         var trainerRoutineActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentRoutinesController)).ToArray();
         Assert.Equal(new[] { nameof(StudentRoutinesController.Publish), nameof(StudentRoutinesController.Read) },
             trainerRoutineActions.Select(action => action.ActionName).Order());
@@ -217,7 +412,8 @@ public sealed class DtoContractTests
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Development")
             .UseSetting("ConnectionStrings:Static-X", "Server=unused;Database=unused;Integrated Security=true")
-            .UseSetting("Activation:KeyRingPath", ""));
+            .UseSetting("Activation:KeyRingPath", "")
+            .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         using var response = await client.GetAsync("/openapi/v1.json");
         response.EnsureSuccessStatusCode();
@@ -266,19 +462,83 @@ public sealed class DtoContractTests
             ["AccountInvitationResponse"] = ["accountId"],
             ["ActivationResponse"] = ["gymId"],
             ["CreateStudentRequest"] = ["apellido", "email", "nombre"],
+            ["StudentImportResult"] = ["email", "firstName", "lastName", "row", "status", "studentId"],
+            ["StudentImportResponse"] = ["previewToken", "rows"],
+            ["AssignTrainerRequest"] = ["trainerAccountId"],
+            ["ExportStudentsRequest"] = ["studentIds"],
+            ["StudentTrainerResponse"] = ["studentId", "trainerAccountId"],
             ["UpdateStudentRequest"] = ["apellido", "email", "nombre"],
             ["StudentResponse"] = ["activo", "apellido", "email", "id", "nombre"],
             ["StudentListResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["StudentRosterResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
+            ["StudentRosterRowResponse"] = ["activo", "apellido", "appAccessState", "email", "id", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus"],
             ["DashboardResponse"] = ["students"],
             ["DashboardStudentsResponse"] = ["active", "activeWithoutAccount", "inactive", "total"],
             ["GymResponse"] = ["id", "isEnabled", "nombre"],
+            ["GymProfileSettingsRequest"] = ["address", "contactEmail", "displayName", "phone"],
+            ["GymProfileSettingsResponse"] = ["address", "contactEmail", "displayName", "effectiveDisplayName", "phone"],
+            ["GymPlanRequest"] = ["description", "name"],
+            ["ScheduleGymPlanPriceRequest"] = ["amountCents", "effectiveFrom"],
+            ["StudentPaymentSettings"] = ["cashDiscountBasisPoints", "enrollmentFeeCents"],
+            ["GymSetupRequest"] = ["step"],
+            ["GymSetupResponse"] = ["step", "updatedAt"],
+            ["GymPlanResponse"] = ["archivedAt", "description", "id", "name"],
+            ["StudentGymPlanResponse"] = ["plan", "studentId"],
             ["GymListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["PendingAdministratorResponse"] = ["accountId", "email"],
             ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["TrainerResponse"] = ["accountId", "email", "emailConfirmed", "isEnabled"],
             ["TrainerListResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["ClassScheduleRequest"] = ["capacity", "endsAt", "name", "room", "startsAt", "trainerAccountId"],
+            ["ClassScheduleResponse"] = ["capacity", "endsAt", "id", "isCancelled", "name", "revision", "room", "startsAt", "trainerAccountId"],
+            ["ClassAgendaResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["StudentClassAgendaResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["StudentClassAgendaItemResponse"] = ["availableSeats", "capacity", "endsAt", "id", "name", "room", "startsAt"],
+            ["ClassBookingListResponse"] = ["hasMore", "items", "page", "pageSize"],
+            ["ClassBookingItemResponse"] = ["classId", "endsAt", "name", "room", "startsAt"],
+            ["ClassWaitlistPositionResponse"] = ["position"],
+            ["ClassWaitlistOfferResponse"] = ["expiresAt", "offerId"],
+            ["ClassWaitlistAdminEntryResponse"] = ["entryId", "firstName", "lastName"],
+            ["ClassWaitlistAdminPageResponse"] = ["hasMore", "items", "nextEligibleEntryId", "page", "pageSize"],
+            ["ClassWaitlistAssignmentRequest"] = ["expectedEntryId"],
+            ["ClassOccupancyResponse"] = ["activeReservationCount", "availableSeats", "capacity", "isCancelled"],
+            ["ClassEnrolleeResponse"] = ["firstName", "lastName"],
+            ["ClassEnrolleePageResponse"] = ["hasMore", "items", "page", "pageSize"],
+            ["ClassAttendanceRequest"] = ["present"],
+            ["ClassAttendanceItemResponse"] = ["firstName", "lastName", "present", "studentId"],
+            ["ClassAttendancePageResponse"] = ["hasMore", "items", "page", "pageSize"],
+            ["ClassAttendanceReportResponse"] = ["activities", "from", "to", "totalPresent"],
+            ["ClassActivityAttendanceResponse"] = ["activity", "presentCount"],
+            ["ReceptionPassRequest"] = ["pass"],
+            ["ReceptionPassResponse"] = ["expiresAt", "pass"],
+            ["ReceptionReceiptResponse"] = ["actorId", "admitted", "businessDate", "gymId", "id", "occurredAt", "reason", "studentId"],
+            ["ReceptionHistoryResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
+            ["ReceptionSummaryResponse"] = ["admittedAttempts", "businessDate", "coverageExpiredDenials", "coverageNotStartedDenials", "currentOccupancy", "doorCollectedCents", "inactiveStudentDenials", "noPaymentDenials", "totalAttempts"],
+            ["ReceptionReportResponse"] = ["admittedVisitsChange", "days", "from", "hours", "previousFrom", "previousTo", "previousTotalAdmittedVisits", "to", "totalAdmittedVisits", "weekdayHours"],
+            ["ReceptionReportDayResponse"] = ["admittedVisits", "businessDate"],
+            ["ReceptionReportHourResponse"] = ["admittedVisits", "hour"],
+            ["ReceptionReportWeekdayHourResponse"] = ["admittedVisits", "averageAdmittedVisits", "dateCount", "hour", "isoWeekday"],
+            ["ReceptionHistoryItemResponse"] = ["actorId", "admitted", "id", "linkedPaymentId", "occurredAt", "reason", "studentId", "studentName"],
+            ["RegisterReceptionDeviceRequest"] = ["name"],
+            ["ReceptionDeviceRegistrationResponse"] = ["id", "token"],
+            ["ReceptionDeviceResponse"] = ["id", "isOnline", "lastContactAt", "name", "revokedAt"],
+            ["ReceptionOccupantResponse"] = ["enteredAt", "studentId", "studentName", "visitId"],
+            ["DayPassPriceSettings"] = ["amountCents"],
+            ["SellDayPassRequest"] = ["expectedAmountCents", "method", "requestId"],
+            ["DayPassReceiptResponse"] = ["amountCents", "businessDate", "currency", "expiresAt", "id", "method", "registeredAt", "studentId"],
+            ["ReceptionOfflineRecordRequest"] = ["capturedAt", "kind", "studentId"],
+            ["ReceptionOfflineReviewRequest"] = ["disposition"],
+            ["ReceptionOfflineRecordResponse"] = ["capturedAt", "deviceId", "disposition", "eventId", "id", "kind", "receivedAt", "reviewedAt", "studentId"],
             ["PaymentTransactionPageResponse"] = ["items", "page", "pageSize", "totalCount"],
-            ["PaymentTransactionResponse"] = ["amountCents", "id", "isVoid", "method", "paidOn", "registeredAt", "studentId", "studentName"]
+            ["PaymentCollectionsReportResponse"] = ["collectedCentsChange", "current", "months", "previous"],
+            ["PaymentCollectionsMonthResponse"] = ["from", "methods", "to", "totalCents"],
+            ["PaymentTransactionResponse"] = ["amountCents", "id", "isVoid", "method", "paidOn", "registeredAt", "studentId", "studentName"],
+            ["RecentPaymentPageResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
+            ["CashPreviewResponse"] = ["businessDate", "expectedCashCents", "methods", "totalCollectedCents"],
+            ["CashClosingRequest"] = ["businessDate", "countedCashCents", "expectedCashCents", "explanation", "requestKey"],
+            ["CashClosingPageResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["CashClosingResponse"] = ["businessDate", "closedAt", "closedBy", "countedCashCents", "differenceCents", "expectedCashCents", "explanation", "methods", "totalCollectedCents"],
+            ["RecentPaymentResponse"] = ["amountCents", "id", "isVoid", "method", "operatorDisplay", "paidOn", "registeredAt", "studentId", "studentName"]
         };
         foreach (var (name, fields) in expected)
         {
@@ -291,6 +551,176 @@ public sealed class DtoContractTests
             .GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order());
         Assert.Equal(new[] { "password", "token" }, schemas.GetProperty("ActivateAccountRequest")
             .GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order());
+        foreach (var (route, method, code, body, revision) in new[]
+        {
+            ("/api/classes", "post", "201", true, false),
+            ("/api/classes/{id}", "put", "200", true, true),
+            ("/api/classes/{id}/cancel", "post", "200", false, true)
+        })
+        {
+            var path = document.RootElement.GetProperty("paths").GetProperty(route);
+            Assert.Equal(route == "/api/classes" ? new[] { "get", "post" } : new[] { method },
+                path.EnumerateObject().Select(property => property.Name).Order());
+            var operation = path.GetProperty(method);
+            Assert.Contains("X-CSRF-TOKEN", operation.GetProperty("description").GetString());
+            Assert.Equal(body, operation.TryGetProperty("requestBody", out var input));
+            if (body)
+                Assert.Equal("#/components/schemas/ClassScheduleRequest", input.GetProperty("content")
+                    .GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+            if (revision)
+                Assert.Contains(operation.GetProperty("parameters").EnumerateArray(),
+                    p => p.GetProperty("in").GetString() == "header" && p.GetProperty("name").GetString() == "X-Class-Revision");
+            Assert.Equal("#/components/schemas/ClassScheduleResponse", operation.GetProperty("responses").GetProperty(code)
+                .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        }
+        foreach (var (route, responseType, itemType) in new[]
+        {
+            ("/api/classes", "ClassAgendaResponse", "ClassScheduleResponse"),
+            ("/api/student/me/classes", "StudentClassAgendaResponse", "StudentClassAgendaItemResponse")
+        })
+        {
+            var operation = document.RootElement.GetProperty("paths").GetProperty(route).GetProperty("get");
+            Assert.False(operation.TryGetProperty("requestBody", out _));
+            var parameters = operation.GetProperty("parameters").EnumerateArray().ToArray();
+            Assert.Equal(new[] { "From", "Page", "PageSize", "To" }, parameters.Select(p => p.GetProperty("name").GetString()).Order());
+            Assert.All(parameters, p => Assert.Equal("query", p.GetProperty("in").GetString()));
+            Assert.Equal("#/components/schemas/" + responseType, operation.GetProperty("responses").GetProperty("200")
+                .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+            Assert.Equal("#/components/schemas/" + itemType, schemas.GetProperty(responseType)
+                .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
+        }
+        foreach (var (detail, responseType) in new[] { ("occupancy", "ClassOccupancyResponse"), ("enrollees", "ClassEnrolleePageResponse") })
+        {
+            var path = document.RootElement.GetProperty("paths").GetProperty("/api/classes/{id}/" + detail);
+            var read = Assert.Single(path.EnumerateObject());
+            Assert.Equal("get", read.Name);
+            Assert.False(read.Value.TryGetProperty("requestBody", out _));
+            var responses = read.Value.GetProperty("responses");
+            Assert.Equal(new[] { "200", "400", "401", "403", "404", "500" }, responses.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal("#/components/schemas/" + responseType, responses.GetProperty("200")
+                .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        }
+        Assert.Equal("#/components/schemas/ClassEnrolleeResponse", schemas.GetProperty("ClassEnrolleePageResponse")
+            .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
+        var paths = document.RootElement.GetProperty("paths");
+        var queueRead = Assert.Single(paths.GetProperty("/api/classes/{id}/waitlist").EnumerateObject());
+        Assert.Equal("get", queueRead.Name);
+        Assert.False(queueRead.Value.TryGetProperty("requestBody", out _));
+        Assert.Equal(new[] { "id", "page", "pageSize" }, queueRead.Value.GetProperty("parameters").EnumerateArray()
+            .Select(p => p.GetProperty("name").GetString()).Order());
+        var queueResponses = queueRead.Value.GetProperty("responses");
+        Assert.Equal(new[] { "200", "400", "401", "403", "404", "500" }, queueResponses.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal("#/components/schemas/ClassWaitlistAdminPageResponse", queueResponses.GetProperty("200")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal("#/components/schemas/ClassWaitlistAdminEntryResponse", schemas.GetProperty("ClassWaitlistAdminPageResponse")
+            .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
+
+        var assignment = Assert.Single(paths.GetProperty("/api/classes/{id}/waitlist/assign").EnumerateObject());
+        Assert.Equal("post", assignment.Name);
+        Assert.Contains("X-CSRF-TOKEN", assignment.Value.GetProperty("description").GetString());
+        Assert.Equal("#/components/schemas/ClassWaitlistAssignmentRequest", assignment.Value.GetProperty("requestBody")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal(new[] { "204", "400", "401", "403", "404", "409", "500" },
+            assignment.Value.GetProperty("responses").EnumerateObject().Select(p => p.Name).Order());
+        var bookingPath = paths.GetProperty("/api/student/me/classes/bookings");
+        var ownBookings = Assert.Single(bookingPath.EnumerateObject());
+        Assert.Equal("get", ownBookings.Name);
+        Assert.False(ownBookings.Value.TryGetProperty("requestBody", out _));
+        var bookingParameters = ownBookings.Value.GetProperty("parameters").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Page", "PageSize" }, bookingParameters.Select(p => p.GetProperty("name").GetString()).Order());
+        Assert.All(bookingParameters, p => Assert.Equal("query", p.GetProperty("in").GetString()));
+        var bookingResponses = ownBookings.Value.GetProperty("responses");
+        Assert.Equal(new[] { "200", "400", "401", "403", "500" }, bookingResponses.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal("#/components/schemas/ClassBookingListResponse", bookingResponses.GetProperty("200")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal("#/components/schemas/ClassBookingItemResponse", schemas.GetProperty("ClassBookingListResponse")
+            .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
+        var waitlist = document.RootElement.GetProperty("paths").GetProperty("/api/student/me/classes/{id}/waitlist");
+        Assert.Equal(new[] { "delete", "get", "post" }, waitlist.EnumerateObject().Select(operation => operation.Name).Order());
+        foreach (var (method, codes) in new[]
+        {
+            ("get", new[] { "200", "400", "401", "403", "404", "500" }),
+            ("post", new[] { "204", "400", "401", "403", "404", "409", "500", "503" }),
+            ("delete", new[] { "204", "400", "401", "403", "404", "409", "500" })
+        })
+        {
+            var operation = waitlist.GetProperty(method);
+            Assert.False(operation.TryGetProperty("requestBody", out _));
+            var parameter = Assert.Single(operation.GetProperty("parameters").EnumerateArray());
+            Assert.Equal("id", parameter.GetProperty("name").GetString());
+            Assert.Equal("path", parameter.GetProperty("in").GetString());
+            Assert.Equal(codes, operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).Order());
+        }
+        Assert.Equal("#/components/schemas/ClassWaitlistPositionResponse", waitlist.GetProperty("get").GetProperty("responses")
+            .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        var gymProfilePath = document.RootElement.GetProperty("paths").GetProperty("/api/gym/settings/profile");
+        Assert.Equal(new[] { "get", "put" }, gymProfilePath.EnumerateObject().Select(operation => operation.Name).Order());
+        foreach (var method in new[] { "get", "put" })
+        {
+            var operation = gymProfilePath.GetProperty(method);
+            Assert.False(operation.TryGetProperty("parameters", out _));
+            Assert.Equal(method == "put", operation.TryGetProperty("requestBody", out var request));
+            if (method == "put")
+            {
+                Assert.Contains("X-CSRF-TOKEN", operation.GetProperty("description").GetString());
+                Assert.Equal("#/components/schemas/GymProfileSettingsRequest", request.GetProperty("content")
+                    .GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+            }
+            Assert.Equal("#/components/schemas/GymProfileSettingsResponse", operation.GetProperty("responses")
+                .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        }
+        var logoPath = document.RootElement.GetProperty("paths").GetProperty("/api/gym/settings/profile/logo");
+        Assert.Equal(new[] { "delete", "get", "put" }, logoPath.EnumerateObject().Select(operation => operation.Name).Order());
+        foreach (var method in new[] { "delete", "get", "put" })
+        {
+            var operation = logoPath.GetProperty(method);
+            Assert.False(operation.TryGetProperty("parameters", out _));
+            Assert.Equal(method == "put", operation.TryGetProperty("requestBody", out var request));
+            var responses = operation.GetProperty("responses");
+            var expectedStatuses = method switch
+            {
+                "get" => new[] { "200", "401", "403", "404", "500" },
+                "put" => new[] { "204", "400", "401", "403", "413", "500" },
+                _ => new[] { "204", "400", "401", "403", "500" }
+            };
+            Assert.Equal(expectedStatuses, responses.EnumerateObject().Select(property => property.Name).Order());
+            if (method == "get")
+            {
+                var binary = responses.GetProperty("200").GetProperty("content");
+                Assert.Equal(new[] { "image/jpeg", "image/png", "image/webp" }, binary.EnumerateObject().Select(media => media.Name).Order());
+                Assert.All(binary.EnumerateObject(), media => Assert.Equal("binary", media.Value.GetProperty("schema").GetProperty("format").GetString()));
+            }
+            else
+            {
+                Assert.Contains("X-CSRF-TOKEN", operation.GetProperty("description").GetString());
+                Assert.False(responses.GetProperty("204").TryGetProperty("content", out _));
+                if (method == "put")
+                {
+                    Assert.True(request.GetProperty("required").GetBoolean());
+                    Assert.Equal("binary", request.GetProperty("content").GetProperty("application/octet-stream")
+                        .GetProperty("schema").GetProperty("format").GetString());
+                }
+            }
+        }
+        var receptionPath = document.RootElement.GetProperty("paths").GetProperty("/api/reception/students/{studentId}/attempts");
+        var reception = Assert.Single(receptionPath.EnumerateObject());
+        Assert.Equal("post", reception.Name);
+        Assert.False(reception.Value.TryGetProperty("requestBody", out _));
+        Assert.Equal(new[] { "200", "400", "401", "403", "404", "500" }, reception.Value.GetProperty("responses")
+            .EnumerateObject().Select(property => property.Name).Order());
+        var historyPath = document.RootElement.GetProperty("paths").GetProperty("/api/reception/attempts");
+        var history = Assert.Single(historyPath.EnumerateObject());
+        Assert.Equal("get", history.Name);
+        Assert.False(history.Value.TryGetProperty("requestBody", out _));
+        Assert.Equal(new[] { "200", "400", "401", "403", "500" }, history.Value.GetProperty("responses")
+            .EnumerateObject().Select(property => property.Name).Order());
+        var historyParameters = history.Value.GetProperty("parameters").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Page", "PageSize" }, historyParameters.Select(parameter => parameter.GetProperty("name").GetString()).Order());
+        Assert.All(historyParameters, parameter => Assert.Equal("query", parameter.GetProperty("in").GetString()));
+        Assert.Equal("#/components/schemas/ReceptionHistoryResponse", history.Value.GetProperty("responses")
+            .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal("#/components/schemas/ReceptionHistoryItemResponse", schemas.GetProperty("ReceptionHistoryResponse")
+            .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
         var transactionPath = document.RootElement.GetProperty("paths").GetProperty("/api/payments/transactions");
         Assert.Equal(new[] { "get" }, transactionPath.EnumerateObject().Select(property => property.Name));
         var transactions = transactionPath.GetProperty("get");
@@ -308,6 +738,7 @@ public sealed class DtoContractTests
         foreach (var (path, responseType, parameters) in new[]
         {
             ("/api/gyms", "GymListResponse", new[] { "Page", "PageSize" }),
+            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Page", "PageSize", "PaymentStatus", "Search" }),
             ("/api/gyms/{gymId}/administrators/pending", "PendingAdministratorListResponse", new[] { "Page", "PageSize", "gymId" })
         })
         {
@@ -319,6 +750,8 @@ public sealed class DtoContractTests
             foreach (var status in new[] { "400", "401", "403", "500" })
                 Assert.True(operation.GetProperty("responses").TryGetProperty(status, out _));
         }
+        Assert.EndsWith("/StudentRosterRowResponse", schemas.GetProperty("StudentRosterResponse").GetProperty("properties")
+            .GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
         var activationResponses = document.RootElement.GetProperty("paths").GetProperty("/api/account/activation")
             .GetProperty("post").GetProperty("responses");
         Assert.False(activationResponses.TryGetProperty("204", out _));

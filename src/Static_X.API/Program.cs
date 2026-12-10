@@ -17,8 +17,14 @@ using Microsoft.AspNetCore.DataProtection;
 using Resend;
 using System.Threading.RateLimiting;
 using System.Globalization;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.OpenApi;
+using Static_X.API.Controllers;
 
 var builder = WebApplication.CreateBuilder(args);
+// Hosting request-start/finish diagnostics include full URLs, including the webhook subscription token.
+// Filtering happens before request middleware; retain warnings/errors without logging raw query strings.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
 // Add services to the container.
 
@@ -120,6 +126,21 @@ builder.Services.AddScoped<IVideoObjectStore, S3VideoObjectStore>();
 builder.Services.AddHostedService<Static_X.API.Integrations.VideoLibrary.VideoCleanupWorker>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddScoped<IReceptionRepository, ReceptionRepository>();
+builder.Services.AddScoped<IReceptionService, ReceptionService>();
+builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
+builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
+builder.Services.AddScoped<IWaitlistWhatsAppRepository, WaitlistWhatsAppRepository>();
+builder.Services.AddScoped<IWaitlistWhatsAppService, WaitlistWhatsAppService>();
+builder.Services.AddScoped<IWaitlistWhatsAppVerifier, WaitlistWhatsAppVerifier>();
+builder.Services.AddSingleton<MetaWhatsAppWebhook>();
+builder.Services.AddSingleton(new Entity.ClassWaitlistReconciliationSettings(
+    builder.Configuration.GetSection("ClassWaitlist:GymIds").GetChildren().Select(section =>
+        int.TryParse(section.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id : throw new InvalidOperationException("ClassWaitlist:GymIds requires positive gym identifiers."))));
+builder.Services.AddScoped<IClassWaitlistReconciler, ClassWaitlistReconciler>();
+builder.Services.AddHostedService<ClassWaitlistWorker>();
+builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -167,7 +188,36 @@ builder.Services.AddControllersWithViews(options => options.Filters.Add(new Auto
             if (options.ClientErrorMapping.TryGetValue(status, out var error)) error.Title = title;
     });
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddOperationTransformer((operation, context, _) =>
+{
+    if (context.Description.ActionDescriptor is not ControllerActionDescriptor action ||
+        action.ControllerTypeInfo.AsType() != typeof(GymLogoController))
+        return Task.CompletedTask;
+
+    // The actions use the raw stream, so MVC cannot infer the binary OpenAPI shapes.
+    static OpenApiMediaType Binary() => new() { Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary" } };
+    if (action.ActionName == nameof(GymLogoController.Put))
+        operation.RequestBody = new OpenApiRequestBody
+        {
+            Required = true,
+            Content = new Dictionary<string, OpenApiMediaType>
+            {
+                ["application/octet-stream"] = Binary(),
+                ["image/png"] = Binary(),
+                ["image/jpeg"] = Binary(),
+                ["image/webp"] = Binary()
+            }
+        };
+    else if (action.ActionName == nameof(GymLogoController.Get) &&
+        operation.Responses?["200"] is OpenApiResponse response)
+        response.Content = new Dictionary<string, OpenApiMediaType>
+        {
+            ["image/png"] = Binary(),
+            ["image/jpeg"] = Binary(),
+            ["image/webp"] = Binary()
+        };
+    return Task.CompletedTask;
+}));
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("password-recovery", context => RateLimitPartition.GetFixedWindowLimiter(
@@ -199,16 +249,21 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/students") ||
-    context.Request.Path.StartsWithSegments("/api/student/me/routine"), branch =>
+    context.Request.Path.StartsWithSegments("/api/student/me/routine") ||
+    context.Request.Path.StartsWithSegments("/api/student/me/reception") ||
+    context.Request.Path.StartsWithSegments("/api/reception") ||
+    context.Request.Path.StartsWithSegments("/api/classes"), branch =>
     branch.UseMiddleware<Static_X.API.Middleware.StudentApiErrorsMiddleware>());
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/accounts/invitations"), branch =>
     branch.UseMiddleware<Static_X.API.Middleware.InvitationApiErrorsMiddleware>());
 
-// Apply only to the new administrative GET endpoints, including authorization short circuits.
+// Prevent caching for marked administrative actions, including authorization short circuits.
 app.Use(async (context, next) =>
 {
     if (context.GetEndpoint()?.Metadata.GetMetadata<Static_X.API.Filters.AdministrativeQueryResponseAttribute>() is not null)
         context.Response.Headers.CacheControl = "no-store";
+    if (context.GetEndpoint()?.Metadata.GetMetadata<GymLogoResponseHeadersAttribute>() is not null)
+        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     await next(context);
 });
 

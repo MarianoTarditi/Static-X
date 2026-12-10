@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Static_X.API.Middleware;
 
-// Registered only on the student API branch; existing account/activation behavior is unchanged.
+// Registered only on the student and reception API branches.
 public sealed class StudentApiErrorsMiddleware
 {
     private readonly RequestDelegate next;

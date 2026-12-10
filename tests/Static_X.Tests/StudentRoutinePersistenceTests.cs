@@ -52,7 +52,7 @@ public sealed class StudentRoutinePersistenceTests
             Assert.Single(results, r => r.Outcome == RoutineWriteOutcome.RevisionConflict);
 
             await using var verification = new StaticXDbContext(options);
-            var current = (await new RoutineRepository(verification).FindForTrainerAsync(1, 1, default))!.Routine!;
+            var current = (await new RoutineRepository(verification).FindForTrainerAsync(1, "trainer", 1, default))!.Routine!;
             Assert.Equal(winner.Revision, current.Revision);
             Assert.Equal(Names(winner), Names(current));
             Assert.Equal(2, await verification.Set<StudentRoutineExercise>().CountAsync());
@@ -93,7 +93,7 @@ public sealed class StudentRoutinePersistenceTests
 
         await using (var verification = new StaticXDbContext(options))
         {
-            var current = (await new RoutineRepository(verification).FindForTrainerAsync(1, 1, default))!.Routine!;
+            var current = (await new RoutineRepository(verification).FindForTrainerAsync(1, "trainer", 1, default))!.Routine!;
             Assert.Equal(revision, current.Revision);
             Assert.Equal(new[] { "Original first", "Original second" }, Names(current));
             Assert.Equal(RoutineWriteOutcome.Published, (await PublishAsync(verification, revision, "Retry")).Outcome);
@@ -306,6 +306,7 @@ public sealed class StudentRoutinePersistenceTests
             NormalizedEmail = "TRAINER@EXAMPLE.INVALID"
         });
         db.GymMemberships.Add(new GymMembership { AccountId = "trainer", GymId = 1, Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true });
+        db.Add(new StudentTrainerAssignment { GymId = 1, StudentId = 1, TrainerAccountId = "trainer" });
         await db.SaveChangesAsync();
     }
 

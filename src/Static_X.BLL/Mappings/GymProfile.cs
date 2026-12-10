@@ -10,6 +10,11 @@ public sealed class GymProfile : Profile
     /// <summary>Configures response constructor parameters without applying business rules.</summary>
     public GymProfile()
     {
+        CreateMap<GymPlan, GymPlanResponse>()
+            .ForCtorParam("id", options => options.MapFrom(source => source.Id))
+            .ForCtorParam("name", options => options.MapFrom(source => source.Name))
+            .ForCtorParam("description", options => options.MapFrom(source => source.Description))
+            .ForCtorParam("archivedAt", options => options.MapFrom(source => source.ArchivedAt));
         CreateMap<GymAdministratorProjection, GymAdministratorResponse>()
             .ForCtorParam("accountId", options => options.MapFrom(source => source.AccountId))
             .ForCtorParam("gymId", options => options.MapFrom(source => source.GymId))
@@ -18,6 +23,15 @@ public sealed class GymProfile : Profile
             .ForCtorParam("isAccepted", options => options.MapFrom(source => source.IsAccepted))
             .ForCtorParam("isEnabled", options => options.MapFrom(source => source.IsEnabled))
             .ForCtorParam("isBlocked", options => options.MapFrom(source => source.IsBlocked));
+        CreateMap<GymLogo, GymLogoResponse>()
+            .ForCtorParam("content", options => options.MapFrom(source => source.Content))
+            .ForCtorParam("mediaType", options => options.MapFrom(source => source.MediaType));
+        CreateMap<Gym, GymProfileSettingsResponse>()
+            .ForCtorParam("displayName", options => options.MapFrom(source => source.DisplayName))
+            .ForCtorParam("effectiveDisplayName", options => options.MapFrom(source => source.DisplayName ?? source.Name))
+            .ForCtorParam("address", options => options.MapFrom(source => source.Address))
+            .ForCtorParam("phone", options => options.MapFrom(source => source.Phone))
+            .ForCtorParam("contactEmail", options => options.MapFrom(source => source.ContactEmail));
         CreateMap<Gym, GymResponse>()
             .ForCtorParam("id", options => options.MapFrom(source => source.Id))
             .ForCtorParam("nombre", options => options.MapFrom(source => source.Name))

@@ -348,8 +348,24 @@ public sealed class PaymentServiceTests
 
 internal sealed class ReplayMissOnceRepository : IPaymentRepository
 {
+    public Task<PaymentReceiptProjection?> ReadReceiptAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
+        long paymentId, CancellationToken cancellationToken) => inner.ReadReceiptAsync(gymId, role, actorId, membershipRevision, paymentId, cancellationToken);
+
+    public Task<(IReadOnlyList<CashClosing> Items, int TotalCount)> CashClosingHistoryAsync(int gymId, string actorId,
+        Guid membershipRevision, int skip, int take, CancellationToken cancellationToken) =>
+        inner.CashClosingHistoryAsync(gymId, actorId, membershipRevision, skip, take, cancellationToken);
+
     public Task<PaymentSummary> SummaryAsync(int gymId, DateOnly today, DateOnly soonEnd, DateOnly nextMonth, CancellationToken cancellationToken) => inner.SummaryAsync(gymId, today, soonEnd, nextMonth, cancellationToken);
     public Task<IReadOnlyList<PaymentCollection>> CollectionsAsync(int gymId, DateOnly from, DateOnly to, CancellationToken cancellationToken) => inner.CollectionsAsync(gymId, from, to, cancellationToken);
+    public Task<IReadOnlyList<PaymentCollection>> CashPreviewAsync(int gymId, string actorId, Guid membershipRevision,
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken) =>
+        inner.CashPreviewAsync(gymId, actorId, membershipRevision, fromUtc, toUtc, cancellationToken);
+    public Task<CashClosing> CloseCashAsync(CashClosing requested, Guid membershipRevision, DateTimeOffset fromUtc,
+        DateTimeOffset toUtc, Action<IReadOnlyList<PaymentCollection>> finalize, CancellationToken cancellationToken) =>
+        inner.CloseCashAsync(requested, membershipRevision, fromUtc, toUtc, finalize, cancellationToken);
+    public Task<IReadOnlyList<PaymentCollectionDay>> CollectionDaysAsync(int gymId, string actorId, Guid membershipRevision,
+        DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        inner.CollectionDaysAsync(gymId, actorId, membershipRevision, from, to, cancellationToken);
     public Task<PaymentTransactionPage> TransactionsAsync(int gymId, DateOnly from, DateOnly to, PaymentMethod? method, bool? isVoid,
         string? studentName, long? paymentId, int skip, int take, CancellationToken cancellationToken) =>
         inner.TransactionsAsync(gymId, from, to, method, isVoid, studentName, paymentId, skip, take, cancellationToken);
