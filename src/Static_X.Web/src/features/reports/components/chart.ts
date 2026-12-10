@@ -1,4 +1,5 @@
 /** Pure helpers for the report charts (no React). Amounts are integer ARS cents. */
+import { formatCount, formatPercent } from '@/lib/format';
 
 export type ChartType = 'bar' | 'line' | 'pie' | 'table';
 
@@ -8,8 +9,26 @@ export interface ChartBucket { short: string; long: string; from: string; to: st
 
 const LOCALE = 'es-AR';
 
-/** Rounds a maximum up to a readable axis top split in four steps; zero data still gets a visible axis. */
-export function niceMax(value: number): number {
+/** Signed percent change: "+6,2 %" / "−3,0 %", or null without a positive base. */
+export function percentChange(current: number, previous: number): { text: string; up: boolean } | null {
+  if (previous <= 0) return null;
+  const change = ((current - previous) / previous) * 100;
+  return { text: `${change >= 0 ? '+' : ''}${formatPercent(change)}`, up: change >= 0 };
+}
+
+/** Signed whole count: "+12", "−3", "0". */
+export const signedCount = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatCount(Math.abs(value))}`;
+
+const averageFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+/** Average with at most one decimal: "4,5", "12". */
+export const formatAverage = (value: number) => averageFormat.format(value);
+
+/**
+ * Rounds a maximum up to a readable axis top split in four steps; zero data still gets a visible axis. With `integer`
+ * the four steps are whole numbers (for counts).
+ */
+export function niceMax(value: number, integer = false): number {
+  if (integer) return Math.max(4, Math.ceil(niceMax(value) / 4) * 4);
   if (!(value > 0)) return 4;
   const quarter = value / 4;
   const power = 10 ** Math.floor(Math.log10(quarter));
@@ -53,3 +72,7 @@ export function slicePath(cx: number, cy: number, outer: number, inner: number, 
   const large = a1 - a0 > Math.PI ? 1 : 0;
   return `M${point(outer, a0)} A${outer} ${outer} 0 ${large} 1 ${point(outer, a1)} L${point(inner, a1)} A${inner} ${inner} 0 ${large} 0 ${point(inner, a0)} Z`;
 }
+
+const pointsFormat = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** Signed percentage-point difference: "+2,5 p. p.", "−1,0 p. p.". */
+export const formatPoints = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${pointsFormat.format(Math.abs(value))} p. p.`;

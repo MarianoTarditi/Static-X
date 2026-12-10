@@ -10,6 +10,9 @@ interface Tip { x: number; y: number; title: string; rows: Array<{ tone: number;
 /** CSS module class for a series tone: fill (bars, slices, points), stroke (lines) or background (keys). */
 export const toneClass = (kind: 'f' | 's' | 'b', tone: number) => styles[`${kind}${tone}`] ?? '';
 
+/** Capitalizes the first letter of a bucket label for headings and table rows. */
+export const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase('es-AR') + text.slice(1);
+
 /** Tracks an element's content width; falls back to a desktop width where ResizeObserver is unavailable. */
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -28,7 +31,7 @@ const activate = (handler: () => void) => (event: KeyboardEvent) => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handler(); }
 };
 
-export interface CollectionsChartProps {
+export interface ReportChartProps {
   type: ChartType;
   buckets: ChartBucket[];
   /** Visible series only, in legend order. */
@@ -38,17 +41,32 @@ export interface CollectionsChartProps {
   onSelect: (index: number) => void;
   onSelectSeries: (id: string) => void;
   title: string;
+  /** Stacked bars with a total (default) or grouped bars side by side. */
+  stacked?: boolean;
+  /** Full value text for tooltips, tables and labels; defaults to pesos from cents. */
+  format?: (value: number) => string;
+  /** Compact value text for axes and the donut center; defaults to compact pesos. */
+  short?: (value: number) => string;
+  /** Text under the donut total. */
+  pieCaption?: string;
+  /** Header of the table's first column. */
+  bucketHeader?: string;
+  /** Whole-number axis steps (counts). */
+  integer?: boolean;
 }
 
 /**
- * ReportsScreen plot: stacked bars, lines, donut or table over the same numbers. One Y axis from zero, 2px gaps
- * between stacked segments, 4px rounded tops, chart-1..3 colors per series and text always in ink colors.
+ * ReportsScreen plot: stacked or grouped bars, lines, donut or table over the same numbers. One Y axis from zero,
+ * 2px gaps between segments, 4px rounded tops, chart-1..3 and chart-other per series and text always in ink colors.
  */
-export function CollectionsChart({ type, buckets, series, selected, selectedSeries, onSelect, onSelectSeries, title }: CollectionsChartProps) {
+export function ReportChart({
+  type, buckets, series, selected, selectedSeries, onSelect, onSelectSeries, title,
+  stacked = true, format = formatMoney, short = shortMoney, pieCaption = 'en el período', bucketHeader = 'Mes', integer = false,
+}: ReportChartProps) {
   const { ref, width } = useWidth<HTMLDivElement>();
   const [tip, setTip] = useState<Tip | null>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const summary = `${title}. ${series.map((item) => `${item.name}: ${item.values.map((value, index) => `${buckets[index]?.long ?? ''} ${formatMoney(value)}`).join(', ')}`).join('. ')}`;
+  const summary = `${title}. ${series.map((item) => `${item.name}: ${item.values.map((value, index) => `${buckets[index]?.long ?? ''} ${format(value)}`).join(', ')}`).join('. ')}`;
 
   if (type === 'table') {
     return (
@@ -56,14 +74,17 @@ export function CollectionsChart({ type, buckets, series, selected, selectedSeri
         <table className="sx-table">
           <caption className="visually-hidden">{title}</caption>
           <thead>
-            <tr><th scope="col">Mes</th>{series.map((item) => <th key={item.id} scope="col" className={styles.n}>{item.name}</th>)}<th scope="col" className={styles.n}>Total</th></tr>
+            <tr>
+              <th scope="col">{bucketHeader}</th>{series.map((item) => <th key={item.id} scope="col" className={styles.n}>{item.name}</th>)}
+              {stacked ? <th scope="col" className={styles.n}>Total</th> : null}
+            </tr>
           </thead>
           <tbody>
             {buckets.map((bucket, index) => (
               <tr key={bucket.from} className={index === selected ? styles.sel : undefined} onClick={() => onSelect(index)}>
-                <th scope="row" className={styles.rowHead}>{bucket.long.charAt(0).toLocaleUpperCase('es-AR') + bucket.long.slice(1)}</th>
-                {series.map((item) => <td key={item.id} className={styles.n}>{formatMoney(item.values[index] ?? 0)}</td>)}
-                <td className={`${styles.n} ${styles.strong}`}>{formatMoney(bucketTotal(series, index))}</td>
+                <th scope="row" className={styles.rowHead}>{capitalize(bucket.long)}</th>
+                {series.map((item) => <td key={item.id} className={styles.n}>{format(item.values[index] ?? 0)}</td>)}
+                {stacked ? <td className={`${styles.n} ${styles.strong}`}>{format(bucketTotal(series, index))}</td> : null}
               </tr>
             ))}
           </tbody>
@@ -74,8 +95,8 @@ export function CollectionsChart({ type, buckets, series, selected, selectedSeri
 
   const W = Math.max(280, width);
   const rowsFor = (index: number) => {
-    const rows: Tip['rows'] = series.map((item) => ({ tone: item.tone, name: item.name, value: formatMoney(item.values[index] ?? 0) }));
-    if (series.length > 1) rows.push({ tone: 0, name: 'Total', value: formatMoney(bucketTotal(series, index)) });
+    const rows: Tip['rows'] = series.map((item) => ({ tone: item.tone, name: item.name, value: format(item.values[index] ?? 0) }));
+    if (stacked && series.length > 1) rows.push({ tone: 0, name: 'Total', value: format(bucketTotal(series, index)) });
     return rows;
   };
 
@@ -105,12 +126,12 @@ export function CollectionsChart({ type, buckets, series, selected, selectedSeri
           if (portion <= 0) return null;
           const show = () => setTip({
             x: cx + dx + Math.cos(mid) * (outer + 12), y: cy + dy + Math.sin(mid) * (outer + 12) - 30, title: item.name, left: Math.cos(mid) < 0,
-            rows: [{ tone: item.tone, name: `${pct} % del total`, value: formatMoney(totals[k] ?? 0) }],
+            rows: [{ tone: item.tone, name: `${pct} % del total`, value: format(totals[k] ?? 0) }],
           });
           return (
             <g key={item.id}>
               <path d={slicePath(cx + dx, cy + dy, outer, inner, start, a1)} className={`${styles.slice} ${toneClass('f', item.tone)}${isSel ? ` ${styles.isSel}` : ''}`} tabIndex={0} role="button" aria-pressed={isSel}
-                aria-label={`${item.name}: ${formatMoney(totals[k] ?? 0)}, ${pct} % del total`}
+                aria-label={`${item.name}: ${format(totals[k] ?? 0)}, ${pct} % del total`}
                 onClick={() => onSelectSeries(item.id)} onKeyDown={activate(() => onSelectSeries(item.id))}
                 onPointerEnter={show} onFocus={show} onPointerLeave={() => setTip(null)} onBlur={() => setTip(null)} />
               {pct >= 6 ? (
@@ -120,8 +141,8 @@ export function CollectionsChart({ type, buckets, series, selected, selectedSeri
             </g>
           );
         })}
-        <text x={cx} y={cy - 4} className={styles.ct1} textAnchor="middle">{shortMoney(sum)}</text>
-        <text x={cx} y={cy + 16} className={styles.ct2} textAnchor="middle">en el período</text>
+        <text x={cx} y={cy - 4} className={styles.ct1} textAnchor="middle">{short(sum)}</text>
+        <text x={cx} y={cy + 16} className={styles.ct2} textAnchor="middle">{pieCaption}</text>
         {!compact ? series.map((item, k) => {
           const y = cy - series.length * 26 + k * 52 + 20;
           const lx = cx + outer + 56;
@@ -129,7 +150,7 @@ export function CollectionsChart({ type, buckets, series, selected, selectedSeri
             <g key={item.id} aria-hidden="true">
               <rect x={lx} y={y - 10} width={12} height={12} rx={3} className={toneClass('f', item.tone)} />
               <text x={lx + 20} y={y} className={styles.pn}>{item.name}</text>
-              <text x={lx + 20} y={y + 20} className={styles.pv}>{formatMoney(totals[k] ?? 0)}, {share(totals[k] ?? 0, sum)} %</text>
+              <text x={lx + 20} y={y + 20} className={styles.pv}>{format(totals[k] ?? 0)}, {share(totals[k] ?? 0, sum)} %</text>
             </g>
           );
         }) : null}
@@ -143,14 +164,50 @@ export function CollectionsChart({ type, buckets, series, selected, selectedSeri
     const innerW = W - left - right;
     const innerH = HEIGHT - top - bottom;
     const count = Math.max(1, buckets.length);
-    const max = niceMax(type === 'bar'
+    const max = niceMax(type === 'bar' && stacked
       ? Math.max(0, ...buckets.map((_, index) => bucketTotal(series, index)))
-      : Math.max(0, ...series.flatMap((item) => item.values)));
+      : Math.max(0, ...series.flatMap((item) => item.values)), integer);
     const y = (value: number) => top + innerH - (innerH * value) / max;
     const step = innerW / count;
     const cx = (index: number) => left + step * index + step / 2;
     const barWidth = Math.min(48, step * 0.56);
     const thin = step < 34;
+    // Grouped bars share the slot: up to 20px each with a 2px gap between neighbours.
+    const groupWidth = Math.min(step * 0.7, series.length * 20 + (series.length - 1) * 2);
+    const groupBar = series.length ? Math.max(1, (groupWidth - (series.length - 1) * 2) / series.length) : 0;
+    let bars;
+    if (type !== 'bar') bars = null;
+    else if (stacked) {
+      bars = buckets.map((bucket, index) => {
+        let acc = 0;
+        const visible = series.filter((item) => (item.values[index] ?? 0) > 0);
+        return (
+          <g key={bucket.from}>
+            {visible.map((item, k) => {
+              const value = item.values[index] ?? 0;
+              const y0 = y(acc);
+              const y1 = y(acc + value);
+              acc += value;
+              const gap = k ? 2 : 0;
+              const height = Math.max(0, y0 - y1 - gap);
+              if (height <= 0) return null;
+              return <path key={item.id} d={barPath(cx(index) - barWidth / 2, y0 - gap - height, barWidth, height, k === visible.length - 1)} className={toneClass('f', item.tone)} />;
+            })}
+          </g>
+        );
+      });
+    } else {
+      bars = buckets.map((bucket, index) => (
+        <g key={bucket.from}>
+          {series.map((item, k) => {
+            const value = item.values[index] ?? 0;
+            const height = y(0) - y(value);
+            if (height <= 0) return null;
+            return <path key={item.id} d={barPath(cx(index) - groupWidth / 2 + k * (groupBar + 2), y(value), groupBar, height, true)} className={toneClass('f', item.tone)} />;
+          })}
+        </g>
+      ));
+    }
     content = (
       <>
         <rect x={left + step * selected} y={top - 8} width={step} height={innerH + 8} rx={6} className={styles.band} />
@@ -159,31 +216,14 @@ export function CollectionsChart({ type, buckets, series, selected, selectedSeri
           return (
             <g key={g}>
               <line x1={left} x2={W - right} y1={y(value)} y2={y(value)} className={g ? styles.grid : styles.base} />
-              <text x={left - 10} y={y(value) + 4} className={styles.axis} textAnchor="end">{shortMoney(value)}</text>
+              <text x={left - 10} y={y(value) + 4} className={styles.axis} textAnchor="end">{short(value)}</text>
             </g>
           );
         })}
         {buckets.map((bucket, index) => (thin && index !== selected && index % 2 === 1) ? null : (
           <text key={bucket.from} x={cx(index)} y={HEIGHT - 8} className={index === selected ? `${styles.axis} ${styles.on}` : styles.axis} textAnchor="middle">{bucket.short}</text>
         ))}
-        {type === 'bar' ? buckets.map((bucket, index) => {
-          let acc = 0;
-          const visible = series.filter((item) => (item.values[index] ?? 0) > 0);
-          return (
-            <g key={bucket.from}>
-              {visible.map((item, k) => {
-                const value = item.values[index] ?? 0;
-                const y0 = y(acc);
-                const y1 = y(acc + value);
-                acc += value;
-                const gap = k ? 2 : 0;
-                const height = Math.max(0, y0 - y1 - gap);
-                if (height <= 0) return null;
-                return <path key={item.id} d={barPath(cx(index) - barWidth / 2, y0 - gap - height, barWidth, height, k === visible.length - 1)} className={toneClass('f', item.tone)} />;
-              })}
-            </g>
-          );
-        }) : series.map((item) => (
+        {type === 'bar' ? bars : series.map((item) => (
           <g key={item.id}>
             <path d={`M${item.values.map((value, index) => `${cx(index).toFixed(1)} ${y(value).toFixed(1)}`).join(' L')}`} className={`${styles.ln} ${toneClass('s', item.tone)}`} />
             {item.values.map((value, index) => (
@@ -194,12 +234,12 @@ export function CollectionsChart({ type, buckets, series, selected, selectedSeri
             ) : null}
           </g>
         ))}
-        {type === 'bar' && buckets.length ? (
-          <text x={cx(selected)} y={y(bucketTotal(series, selected)) - 8} className={styles.val} textAnchor="middle">{shortMoney(bucketTotal(series, selected))}</text>
+        {type === 'bar' && stacked && buckets.length ? (
+          <text x={cx(selected)} y={y(bucketTotal(series, selected)) - 8} className={styles.val} textAnchor="middle">{short(bucketTotal(series, selected))}</text>
         ) : null}
         {type === 'line' && hover !== null ? <line x1={cx(hover)} x2={cx(hover)} y1={top} y2={top + innerH} className={styles.cross} /> : null}
         {buckets.map((bucket, index) => {
-          const show = () => { setHover(index); setTip({ x: cx(index), y: 40, title: bucket.long.charAt(0).toLocaleUpperCase('es-AR') + bucket.long.slice(1), rows: rowsFor(index) }); };
+          const show = () => { setHover(index); setTip({ x: cx(index), y: 40, title: capitalize(bucket.long), rows: rowsFor(index) }); };
           const hide = () => { setHover(null); setTip(null); };
           return (
             <rect key={bucket.from} x={left + step * index} y={top} width={step} height={innerH + bottom} className={styles.hit}

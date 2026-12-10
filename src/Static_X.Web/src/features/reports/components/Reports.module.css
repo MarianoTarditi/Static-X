@@ -8,7 +8,15 @@
 .custom { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .custom > div { display: flex; flex-direction: column; }
 .custom :global(.sx-input) { width: auto; }
-.g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+
+.rtabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.rtab { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 14px var(--font-sans); cursor: pointer; }
+.rtab :global(.sx-icon) { width: 18px; height: 18px; color: var(--text-muted); }
+.rtab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.rtab.active { border-color: var(--primary); background: var(--selected); color: var(--text-strong); box-shadow: inset 0 0 0 1px var(--primary); }
+.rtab.active :global(.sx-icon) { color: var(--primary); }
+.panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
 .rep { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: stretch; }
 .main { padding: 20px 24px 16px; min-width: 0; border-right: 1px solid var(--border); }
@@ -88,12 +96,32 @@
 .detail :global(.sx-btn) { align-self: flex-start; }
 
 @media (max-width: 1024px) {
-  .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rep { grid-template-columns: minmax(0, 1fr); }
   .main { border-right: 0; border-bottom: 1px solid var(--border); }
 }
 @media (max-width: 720px) {
-  .g3 { grid-template-columns: 1fr; gap: 12px; }
+  .g4 { grid-template-columns: 1fr; gap: 12px; }
+  .rtabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .rtab { flex: none; }
   .main { padding: 16px; }
   .filters :global(.sx-segmented) { max-width: 100%; overflow-x: auto; }
 }
+
+/* Riesgo de baja */
+.risk :global(.sx-table) td { white-space: nowrap; }
+.risk :global(.sx-table) td.why { white-space: normal; min-width: 220px; color: var(--text-muted); font-size: 13px; }
+.risk :global(.sx-card-head) { background: var(--surface); }
+.act { text-align: right; width: 1%; }
+.personLink { color: inherit; text-decoration: none; }
+.personLink:hover { text-decoration: underline; }
+.personLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 2px; }
+.lvl { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.lvl :global(.sx-icon) { width: 16px; height: 16px; }
+.hi { color: var(--status-danger-text); }
+.md { color: var(--status-warning-text); }
+.sigc { display: flex; flex-direction: column; gap: 2px; }
+.sig { display: flex; align-items: flex-end; gap: 2px; height: 20px; }
+.sig span { width: 6px; border-radius: 2px; background: var(--chart-1); }
+.sigText { font-size: 11px; }
+.riskLoading { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
