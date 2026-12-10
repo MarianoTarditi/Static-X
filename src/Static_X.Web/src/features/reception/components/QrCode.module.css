@@ -1,0 +1,4 @@
+/* QR on white in both themes so cameras can read it (StudentQRScreen rule). Tokens only. */
+.qr { display: block; width: 100%; height: auto; shape-rendering: crispEdges; }
+.bg { fill: var(--neutral-0); }
+.fg { fill: var(--violet-900); }

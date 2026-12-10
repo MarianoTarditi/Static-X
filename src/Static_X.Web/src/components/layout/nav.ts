@@ -18,6 +18,10 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    label: 'Recepción',
+    items: [{ to: '/recepcion', label: 'Check-in', icon: 'scan', visible: access.staff }],
+  },
+  {
     label: 'Mi entrenamiento',
     items: [
       { to: '/app', label: 'Mi rutina y cuota', icon: 'dumbbell', visible: access.student },

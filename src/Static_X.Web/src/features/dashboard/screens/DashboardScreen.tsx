@@ -12,6 +12,7 @@ import { useStudentActions } from '@/features/students/useStudentActions';
 import { businessToday, longDate, monthName, monthShort, monthStart, monthTitle } from '@/lib/dates';
 import { formatCount, formatMillions, formatMoney, formatPercent, formatTime } from '@/lib/format';
 import { usePageTitle } from '@/lib/usePageTitle';
+import { ReceptionDoorBand } from '@/features/reception/components/ReceptionDoorBand';
 import { useDashboard } from '../api';
 import styles from './Dashboard.module.css';
 
@@ -220,6 +221,8 @@ export function DashboardScreen() {
           </EmptyState>
         </div>
       ) : null}
+
+      <ReceptionDoorBand />
 
       <section className={styles.g4} aria-label="Resumen del gimnasio">
         <MetricCard brand label="Alumnos activos" value={value(Boolean(students), () => formatCount(students!.active))}

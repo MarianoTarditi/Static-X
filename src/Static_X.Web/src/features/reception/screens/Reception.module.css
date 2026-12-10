@@ -1,0 +1,24 @@
+/* AccessControlScreen preview layout (tokens only). */
+.stack { display: flex; flex-direction: column; gap: 24px; }
+.g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.lay { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+.lay > * { min-width: 0; }
+.left { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.side { display: flex; flex-direction: column; gap: 16px; }
+.narrow { max-width: 720px; }
+.table :global(td) { white-space: nowrap; }
+.table td.det { white-space: normal; }
+.det { color: var(--text-muted); font-size: 13px; }
+.muted { color: var(--text-muted); }
+.act { width: 1%; text-align: right; white-space: nowrap; }
+.act :global(.sx-btn--ghost) { color: var(--text-muted); }
+.pagination { padding: 12px 16px; border-top: 1px solid var(--border); }
+.err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
+/* Responsive */
+@media (max-width: 1024px) {
+  .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lay { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .g4 { grid-template-columns: 1fr; gap: 12px; }
+}

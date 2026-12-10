@@ -1,4 +1,4 @@
-/* Screen-specific rules from the DashboardScreen preview (tokens only). The "door" band needs check-in data the API lacks. */
+/* Screen-specific rules from the DashboardScreen preview (tokens only). The "door" band lives in features/reception. */
 .g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .linkButton { color: var(--primary); font-weight: 600; text-decoration: none; }
 .g4 :global(.sx-metric--brand) .linkButton { color: inherit; text-decoration: underline; }

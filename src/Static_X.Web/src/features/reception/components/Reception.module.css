@@ -1,0 +1,51 @@
+/* Shared reception pieces (search results, compact outcome, door band). Tokens only. */
+.search { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.bigSearch :global(.sx-input) { min-height: 52px; font-size: 16px; padding-left: 44px; }
+.results { margin: 0; }
+.results > li { gap: 12px; }
+.results :global(.sx-person) { flex: 1; min-width: 0; }
+.resultEnd { display: flex; align-items: center; gap: 10px; flex: none; }
+.err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
+.skel { display: flex; flex-direction: column; gap: 10px; }
+
+.outcome { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: inset 4px 0 0 var(--tone); }
+.outcome[data-tone='ok'] { --tone: var(--status-success); }
+.outcome[data-tone='warn'] { --tone: var(--status-warning); }
+.outcome[data-tone='bad'] { --tone: var(--status-danger); }
+.outcomeHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.verdict { margin: 0; font: 600 20px/28px var(--font-sans); color: var(--text-strong); }
+.outcome p { margin: 0; }
+
+/* DashboardScreen "La puerta, ahora" band. */
+.door { border-radius: var(--radius-md); background: var(--violet-900); color: var(--neutral-0); padding: 20px 24px 16px; }
+:global([data-theme='dark']) .door { background: var(--violet-800); box-shadow: inset 0 0 0 1px var(--violet-600); }
+.doorHead { display: flex; align-items: center; gap: 16px; }
+.doorHead h2 { margin: 0; font: 600 16px/24px var(--font-sans); color: var(--neutral-0); }
+.doorLive { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--violet-100); }
+.doorLive i { width: 8px; height: 8px; border-radius: 50%; background: var(--status-success); }
+.doorLive i.off { background: var(--neutral-500); }
+.doorLink { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--violet-100); text-decoration: underline; text-underline-offset: 3px; }
+.doorLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 16px 0 0; border-top: 1px solid color-mix(in srgb, var(--violet-100) 16%, transparent); }
+.fig { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 16px 16px 4px 0; min-width: 0; }
+.fig + .fig { padding-left: 20px; border-left: 1px solid color-mix(in srgb, var(--violet-100) 16%, transparent); }
+.fig strong { font: 600 28px/36px var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; color: var(--neutral-0); }
+.fig span { font-size: 14px; line-height: 20px; color: var(--violet-100); }
+.doorNote { margin: 12px 0 0; font-size: 13px; color: var(--violet-100); }
+/* Responsive */
+@media (max-width: 1024px) {
+  .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fig:nth-child(3) { border-left: 0; padding-left: 0; }
+  .fig:nth-child(n + 3) { border-top: 1px solid color-mix(in srgb, var(--violet-100) 16%, transparent); }
+}
+@media (max-width: 720px) {
+  .results > li { flex-wrap: wrap; }
+  .resultEnd { width: 100%; justify-content: space-between; }
+  .door { padding: 16px; }
+  .doorHead { flex-wrap: wrap; gap: 6px 12px; }
+  .doorLink { margin-left: 0; flex-basis: 100%; }
+  .fig { padding: 12px 8px 4px 0; }
+  .fig + .fig { padding-left: 12px; }
+  .fig strong { font-size: 22px; line-height: 28px; }
+  .fig span { font-size: 13px; }
+}

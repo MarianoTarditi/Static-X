@@ -82,6 +82,7 @@ export function StudentHomeScreen() {
       {coverage.data ? <CoverageHero coverage={coverage.data} />
         : coverage.isError ? <Retry title="No pudimos cargar tu cuota" error={coverage.error} onRetry={() => void coverage.refetch()} />
           : <Skeleton width="100%" height={164} />}
+      <Link className={`sx-btn sx-btn--secondary ${styles.start}`} to="/app/pase"><Icon name="scan" />Mi pase de entrada</Link>
 
       <div className={styles.sec}><h2>Tu rutina</h2>{routine.data ? <Link className="sx-link" to="/app/rutina">Ver rutina</Link> : null}</div>
       {routine.isPending ? <Skeleton width="100%" height={132} />

@@ -12,6 +12,10 @@ import { DashboardScreen } from '@/features/dashboard/screens/DashboardScreen';
 import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
 import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGymDetailScreen';
 import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScreen';
+import { CheckInKioskScreen } from '@/features/reception/screens/CheckInKioskScreen';
+import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
+import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
+import { StudentPassScreen } from '@/features/reception/screens/StudentPassScreen';
 import { RoutineBuilderScreen } from '@/features/routines/screens/RoutineBuilderScreen';
 import { StudentAppLayout } from '@/features/student-app/screens/StudentAppLayout';
 import { StudentHomeScreen, StudentPaymentsScreen, StudentRoutineScreen, StudentVideosScreen } from '@/features/student-app/screens/StudentAppScreens';
@@ -39,6 +43,8 @@ const appRoutes: RouteObject[] = [
           { path: '/students', element: <StudentsScreen /> },
           { path: '/students/:id', element: <StudentProfileScreen /> },
           { path: '/payments', element: <PaymentsScreen /> },
+          { path: '/recepcion', element: <ReceptionScreen /> },
+          { path: '/recepcion/tablets', element: <ReceptionDevicesScreen /> },
         ],
       },
       {
@@ -60,6 +66,11 @@ const appRoutes: RouteObject[] = [
     ],
   },
   {
+    // Reception mode is a full-screen tablet surface, outside the staff shell.
+    path: '/recepcion/modo',
+    element: <RequireSession><RequireAccess allow={access.staff}><CheckInKioskScreen /></RequireAccess></RequireSession>,
+  },
+  {
     path: '/app',
     element: <RequireSession><RequireAccess allow={access.student}><StudentAppLayout /></RequireAccess></RequireSession>,
     children: [
@@ -67,6 +78,7 @@ const appRoutes: RouteObject[] = [
       { path: 'rutina', element: <StudentRoutineScreen /> },
       { path: 'pagos', element: <StudentPaymentsScreen /> },
       { path: 'videos', element: <StudentVideosScreen /> },
+      { path: 'pase', element: <StudentPassScreen /> },
     ],
   },
   { path: '*', element: <NotFoundScreen /> },

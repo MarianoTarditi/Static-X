@@ -1,0 +1,252 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '@/app/App';
+import { createSession } from '@/app/session';
+import { newestPaymentSince, parseReceipt } from '@/features/reception/api';
+import { qrPath } from '@/features/reception/components/QrCode';
+import { coverageHeadline, resultBadge } from '@/features/reception/labels';
+import { FeeStatus } from '@/components/ui/Badge';
+import { CSRF_HEADER } from '@/lib/http';
+import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
+
+const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
+const STUDENT = { ...ADMIN, id: 'person-3', email: 'martu@example.com', role: 3 };
+const DEVICE_ID = '5b1f0c8e-2a3d-4e6f-9a1b-3c5d7e9f1a2b';
+
+const receipt = (reason: string, admitted: boolean, id = 42) => ({
+  id, gymId: 7, studentId: 51, actorId: 'person-1', occurredAt: '2026-12-03T14:48:00+00:00', businessDate: '2026-12-03', admitted, reason,
+});
+const HISTORY = {
+  businessDate: '2026-12-03', page: 1, pageSize: 20, totalCount: 3,
+  items: [
+    { id: 3, studentId: 51, studentName: 'Martina Giménez', occurredAt: '2026-12-03T14:48:00+00:00', actorId: 'x', admitted: true, reason: 'PaidCoverage', linkedPaymentId: null },
+    { id: 2, studentId: 52, studentName: 'Julieta Paz', occurredAt: '2026-12-03T14:41:00+00:00', actorId: 'x', admitted: false, reason: 'CoverageExpired', linkedPaymentId: null },
+    { id: 1, studentId: 53, studentName: 'Tomás Aguirre', occurredAt: '2026-12-03T14:30:00+00:00', actorId: 'x', admitted: true, reason: 'CoverageExpiringSoon', linkedPaymentId: null },
+  ],
+};
+const SUMMARY = {
+  businessDate: '2026-12-03', totalAttempts: 3, admittedAttempts: 2, coverageExpiredDenials: 1, inactiveStudentDenials: 0,
+  noPaymentDenials: 0, coverageNotStartedDenials: 0, doorCollectedCents: 4_200_000, currentOccupancy: 2,
+};
+const REPORT = {
+  from: '2026-12-03', to: '2026-12-03', totalAdmittedVisits: 2, previousFrom: '2026-12-02', previousTo: '2026-12-02',
+  previousTotalAdmittedVisits: 1, admittedVisitsChange: 1, days: [{ businessDate: '2026-12-03', admittedVisits: 2 }],
+  hours: Array.from({ length: 24 }, (_, hour) => ({ hour, admittedVisits: hour === 11 ? 2 : 0 })), weekdayHours: [],
+};
+const OCCUPANTS = [{ visitId: 900, studentId: 51, studentName: 'Martina Giménez', enteredAt: '2026-12-03T14:48:00+00:00' }];
+const COVERAGE_ROW = {
+  studentId: 51, fullName: 'Martina Giménez', active: true, pricePer30DaysCents: 4_200_000, lastPayment: null,
+  businessDate: '2026-12-03', paidThrough: null, coverageEndExclusive: null, status: 0,
+};
+
+function staffApi(account: typeof ADMIN, extra: Record<string, (call: RecordedCall) => Response> = {}) {
+  return mockApi({
+    'GET /api/account/me': () => json(account),
+    'GET /api/account/csrf': () => json({ token: 'csrf-staff' }),
+    'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: account.role }]),
+    'GET /api/payments/summary': () => json({
+      businessDate: '2026-12-03', activeStudents: 0, noValidPayment: 0, expired: 0, dueSoon: 0, current: 0, estimatedRenewalCount: 0, estimatedRenewalCents: null,
+    }),
+    'GET /api/reception/attempts': () => json(HISTORY),
+    'GET /api/reception/summary': () => json(SUMMARY),
+    'GET /api/reception/report': () => json(REPORT),
+    'GET /api/reception/occupants': () => json(OCCUPANTS),
+    'GET /api/reception/settings/grace-period': () => json({ graceDays: 0, warningDays: 0 }),
+    'GET /api/reception/devices': () => json([{ id: DEVICE_ID, name: 'Recepción principal', lastContactAt: '2026-12-03T14:50:00+00:00', revokedAt: null, isOnline: true }]),
+    'GET /api/reception/offline-records': () => json([]),
+    'GET /api/payments': () => json({ items: [COVERAGE_ROW], page: 1, pageSize: 6, totalCount: 1 }),
+    'GET /api/students/51': () => json({ id: 51, nombre: 'Martina', apellido: 'Giménez', email: 'm@example.com', activo: true }),
+    'GET /api/payments/students/51': () => json([]),
+    ...extra,
+  });
+}
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe('reception contracts', () => {
+  it('rejects receipts whose admission contradicts the reason and maps history badges', () => {
+    expect(parseReceipt(receipt('PaidCoverage', true)).reason).toBe('PaidCoverage');
+    expect(() => parseReceipt(receipt('CoverageExpired', true))).toThrow();
+    expect(() => parseReceipt(receipt('Unknown', false))).toThrow();
+    expect(resultBadge({ reason: 'CoverageExpired', linkedPaymentId: null })).toEqual({ tone: 'danger', label: 'No entró' });
+    expect(resultBadge({ reason: 'CoverageExpired', linkedPaymentId: 9 }).label).toBe('Pagó en la puerta');
+  });
+
+  it('uses the approved cuota words with covered days', () => {
+    expect(coverageHeadline(FeeStatus.Current, '2026-12-27', '2026-12-03').title).toBe('Al día, 24 días');
+    expect(coverageHeadline(FeeStatus.ExpiringSoon, '2026-12-05', '2026-12-03').title).toBe('Por vencer, 2 días');
+    expect(coverageHeadline(FeeStatus.Expired, '2026-11-29', '2026-12-03').title).toBe('Vencida, hace 5 días');
+    expect(coverageHeadline(FeeStatus.NoPayments, null, '2026-12-03').title).toBe('Sin pagos');
+  });
+
+  it('links only a valid payment registered at or after the denied attempt', () => {
+    const payment = (id: number, registeredAt: string | null, isVoid = false) => ({
+      id, sequence: id, amountCents: 1, paidOn: '2026-12-03', method: 1 as const, extensionStart: '2026-12-03', coverageStart: '2026-12-03',
+      coverageEndExclusive: '2027-01-02', isVoid, registeredAt, audit: null,
+    });
+    const since = '2026-12-03T14:41:00+00:00';
+    expect(newestPaymentSince([payment(3, '2026-12-03T14:45:00Z', true), payment(2, '2026-12-03T14:44:00Z')], since)?.id).toBe(2);
+    expect(newestPaymentSince([payment(1, '2026-12-03T14:00:00Z')], since)).toBeNull();
+  });
+
+  it('encodes QR modules with a quiet zone', () => {
+    const { size, path } = qrPath('pase-opaco');
+    expect(size).toBe(21 + 8);
+    expect(path.startsWith('M4 4h1v1h-1z')).toBe(true);
+  });
+});
+
+describe('ReceptionScreen', () => {
+  it('shows the admin panel with metrics, today history, rules and the tablet state', async () => {
+    window.history.pushState({}, '', '/recepcion');
+    staffApi(ADMIN);
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Check-in y control de acceso' })).toBeInTheDocument();
+    expect(await screen.findByText('Julieta Paz')).toBeInTheDocument();
+    expect(screen.getByText('No entró')).toBeInTheDocument();
+    expect(screen.getByText('Entró con aviso')).toBeInTheDocument();
+    expect(screen.getByText('$ 42.000')).toBeInTheDocument();
+    expect(await screen.findByText(/Conectada, último contacto/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Check-in' })).toHaveAttribute('aria-current', 'page');
+    expect(document.title).toBe('Check-in, Static-X');
+  });
+
+  it('records a manual attempt without a body and shows the server decision', async () => {
+    window.history.pushState({}, '', '/recepcion');
+    const { calls } = staffApi(ADMIN, {
+      'POST /api/reception/students/51/attempts': () => json(receipt('NoPayment', false)),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ingreso manual' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ingreso manual' });
+    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Buscar alumno' }), 'Martina');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Registrar el ingreso de Martina Giménez' }));
+    expect(await within(dialog).findByText('No pasa')).toBeInTheDocument();
+    expect(within(dialog).getByText('Sin pagos')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Cobrar cuota' })).toBeInTheDocument();
+    const post = calls.find((call) => call.method === 'POST' && call.path === '/api/reception/students/51/attempts')!;
+    expect(post.body).toBeUndefined();
+    expect(post.headers.get(CSRF_HEADER)).toBe('csrf-staff');
+  });
+
+  it('saves only the warning days and keeps grace days at zero', async () => {
+    window.history.pushState({}, '', '/recepcion');
+    const { calls } = staffApi(ADMIN, { 'PUT /api/reception/settings/grace-period': () => json({ graceDays: 0, warningDays: 2 }) });
+    render(<App session={createSession()} />);
+    const rules = await screen.findByRole('region', { name: 'Reglas de ingreso' });
+    await userEvent.click(await within(rules).findByRole('button', { name: '2 días' }));
+    await userEvent.click(within(rules).getByRole('button', { name: 'Guardar reglas' }));
+    expect(await screen.findByText('Reglas guardadas')).toBeInTheDocument();
+    expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ graceDays: 0, warningDays: 2 });
+  });
+
+  it('gives trainers entry and exit without the admin-only reads', async () => {
+    window.history.pushState({}, '', '/recepcion');
+    const { calls } = staffApi(TRAINER, { 'PUT /api/reception/visits/900/exit': () => empty(204) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar la salida de Martina Giménez' }));
+    expect(await screen.findByText('Salida registrada')).toBeInTheDocument();
+    const put = calls.find((call) => call.method === 'PUT')!;
+    expect(put.path).toBe('/api/reception/visits/900/exit');
+    expect(put.headers.get(CSRF_HEADER)).toBe('csrf-staff');
+    expect(calls.some((call) => /\/api\/reception\/(attempts|summary|report|devices|settings)/.test(call.path))).toBe(false);
+  });
+});
+
+describe('ReceptionDevicesScreen', () => {
+  it('registers a tablet showing its credential once and revokes after confirmation', async () => {
+    window.history.pushState({}, '', '/recepcion/tablets');
+    const { calls } = staffApi(ADMIN, {
+      'POST /api/reception/devices': () => json({ id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', token: 'tablet-secret-token' }, 201),
+      [`DELETE /api/reception/devices/${DEVICE_ID}`]: () => empty(204),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar tablet' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar tablet' });
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Recepción planta alta');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Registrar tablet' }));
+    expect(await screen.findByText('tablet-secret-token')).toBeInTheDocument();
+    expect(calls.find((call) => call.method === 'POST')!.body).toEqual({ name: 'Recepción planta alta' });
+    await userEvent.click(screen.getByRole('button', { name: 'Listo, ya la guardé' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Revocar Recepción principal' }));
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
+    const confirm = await screen.findByRole('dialog', { name: '¿Revocar Recepción principal?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Revocar tablet' }));
+    expect(await screen.findByText('Tablet revocada')).toBeInTheDocument();
+  });
+
+  it('reviews a pending offline record', async () => {
+    window.history.pushState({}, '', '/recepcion/tablets');
+    const pending = {
+      id: 5, deviceId: DEVICE_ID, eventId: '0e7a2a4c-9b1d-4c2e-8f3a-6b5c4d3e2f1a', studentId: 51, kind: 'Entry',
+      capturedAt: '2026-12-03T13:00:00+00:00', receivedAt: '2026-12-03T13:05:00+00:00', disposition: null, reviewedAt: null,
+    };
+    const { calls } = staffApi(TRAINER, {
+      'GET /api/reception/offline-records': () => json([pending]),
+      'PUT /api/reception/offline-records/5/review': () => json({ ...pending, disposition: 'Discarded', reviewedAt: '2026-12-03T15:00:00+00:00' }),
+    });
+    render(<App session={createSession()} />);
+    expect(await screen.findByText('Martina Giménez')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Registrar tablet' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Descartar el registro 5' }));
+    expect(await screen.findByText('Registro descartado')).toBeInTheDocument();
+    expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ disposition: 'Discarded' });
+  });
+});
+
+describe('CheckInKioskScreen', () => {
+  it('redeems a scanned pass and shows the admitted verdict', async () => {
+    window.history.pushState({}, '', '/recepcion/modo');
+    const { calls } = staffApi(TRAINER, { 'POST /api/reception/qr/attempts': () => json(receipt('PaidCoverage', true)) });
+    render(<App session={createSession()} />);
+    const reader = await screen.findByLabelText('Lector de QR');
+    await userEvent.type(reader, 'opaque-pass{Enter}');
+    expect(await screen.findByText('Adelante')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Martina Giménez' })).toBeInTheDocument();
+    expect(calls.find((call) => call.method === 'POST')!.body).toEqual({ pass: 'opaque-pass' });
+  });
+
+  it('explains an invalid or used pass without recording anything else', async () => {
+    window.history.pushState({}, '', '/recepcion/modo');
+    staffApi(TRAINER, { 'POST /api/reception/qr/attempts': () => json({ title: 'x' }, 400) });
+    render(<App session={createSession()} />);
+    await userEvent.type(await screen.findByLabelText('Lector de QR'), 'used-pass{Enter}');
+    expect(await screen.findByText('Pase inválido')).toBeInTheDocument();
+    expect(screen.getByText('No pasa')).toBeInTheDocument();
+  });
+});
+
+describe('StudentPassScreen', () => {
+  function studentApi(pass: () => Response) {
+    return mockApi({
+      'GET /api/account/me': () => json(STUDENT),
+      'GET /api/account/csrf': () => json({ token: 'csrf-student' }),
+      'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 3 }]),
+      'GET /api/student/me/profile': () => json({ id: 31, nombre: 'Martina', apellido: 'Gómez', email: 'martu@example.com', activo: true }),
+      'GET /api/student/me/coverage': () => json({ ...COVERAGE_ROW, studentId: 31, fullName: 'Martina Gómez' }),
+      'POST /api/student/me/reception/pass': pass,
+    });
+  }
+
+  it('issues a single-use pass with CSRF and renders it as a QR', async () => {
+    window.history.pushState({}, '', '/app/pase');
+    const { calls } = studentApi(() => json({ pass: 'opaque-pass', expiresAt: new Date(Date.now() + 30_000).toISOString() }));
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('img', { name: 'Código QR de tu pase de ingreso' })).toBeInTheDocument();
+    const post = calls.find((call) => call.method === 'POST')!;
+    expect(post.path).toBe('/api/student/me/reception/pass');
+    expect(post.headers.get(CSRF_HEADER)).toBe('csrf-student');
+    expect(screen.getAllByRole('link', { name: 'Inicio' }).every((link) => link.getAttribute('href') === '/app')).toBe(true);
+  });
+
+  it('pauses the pass when the API refuses it for coverage', async () => {
+    window.history.pushState({}, '', '/app/pase');
+    studentApi(() => json({ title: 'x' }, 403));
+    render(<App session={createSession()} />);
+    expect(await screen.findByText('Pase pausado')).toBeInTheDocument();
+    expect(screen.getByText('Sin pagos')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Código QR de tu pase de ingreso' })).not.toBeInTheDocument();
+  });
+});

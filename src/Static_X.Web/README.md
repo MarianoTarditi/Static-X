@@ -68,6 +68,10 @@ On Windows PowerShell 5.1, if npm swallows `--run`, use `npm.cmd --% test -- --r
 | `/dashboard` | GymAdmin panel: `/api/dashboard`, payment summary, monthly collections, overdue and latest payments. |
 | `/payments?vista=cuotas&cuota=vencidas` | Cobros: transactions, collections and tariff (GymAdmin); cuota table and payment registration (staff). |
 | `/trainers` | Trainer access and Trainer invitations (GymAdmin). |
+| `/recepcion` | Check-in panel: manual entry, open visits and exits (GymAdmin/Trainer); today's attempts, summary, hourly report and the expiry warning rule (GymAdmin). |
+| `/recepcion/modo` | Full-screen reception mode for the tablet: QR pass from a keyboard-wedge reader or name search, decision panel and door charge. |
+| `/recepcion/tablets` | Reception tablets: register (credential shown once) and revoke (GymAdmin); offline record review (GymAdmin/Trainer). |
+| `/app/pase` | Student single-use QR pass, re-issued every 30 seconds while the page is visible. |
 | `/students/:id/rutina` | Routine builder (Trainer): `GET/PUT /api/students/{id}/routine` with `expectedRevision`, unsaved-changes guard, video library panel. |
 | `/videos` | Video library: list and play (Trainer, Student with coverage); upload, replace and delete (Trainer, multipart with CSRF). |
 | `/app`, `/app/rutina`, `/app/videos`, `/app/pagos` | Student app (mobile-first): profile, coverage, routine, videos and own payments from `/api/student/me/*`. |

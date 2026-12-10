@@ -1,0 +1,40 @@
+/* StudentQRScreen preview rules (mobile-first, tokens only). The QR always sits on white. */
+.scr { max-width: 480px; margin: 0 auto; box-sizing: border-box; padding: 20px 20px 112px; display: flex; flex-direction: column; gap: 12px; }
+.hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.back { display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font: 600 14px var(--font-sans); text-decoration: none; border-radius: var(--radius-md); }
+.back:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ttl { margin: 0; font: 700 32px/36px var(--font-display); color: var(--text-strong); }
+.pass { padding: 16px; border-radius: 20px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 14px; }
+.pt { display: flex; align-items: center; gap: 10px; }
+.pt > span:nth-child(2) { flex: 1; min-width: 0; }
+.pt strong { display: block; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.pt small { font-size: 12px; color: var(--text-muted); }
+.ring { position: relative; width: 40px; height: 40px; flex: none; }
+.ring svg { width: 40px; height: 40px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3; }
+.rt { stroke: var(--border); }
+.rv { stroke: var(--primary); stroke-linecap: round; transition: stroke-dasharray 0.9s linear; }
+.ring span { position: absolute; inset: 0; display: grid; place-items: center; font: 600 10px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-strong); }
+.qrbox { position: relative; align-self: center; width: 236px; max-width: 100%; box-sizing: border-box; padding: 10px; border-radius: 16px; background: var(--neutral-0); box-shadow: 0 0 0 1px var(--border); }
+.blur { filter: blur(5px); opacity: 0.45; }
+.lockov { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--status-danger-text); }
+.lockov :global(.sx-icon) { width: 44px; height: 44px; padding: 14px; border-radius: 50%; background: var(--neutral-0); box-shadow: var(--shadow-md); }
+.lockov strong { font: 700 22px/1 var(--font-display); text-transform: uppercase; }
+.qrError { min-height: 216px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; color: var(--neutral-900); }
+.qrError p { margin: 0; font-size: 13px; }
+.st { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; }
+.st > :global(.sx-icon) { width: 22px; height: 22px; flex: none; }
+.st strong { display: block; font-weight: 600; }
+.st small { display: block; font-size: 12px; color: var(--text); }
+.ok { background: color-mix(in srgb, var(--status-success) 14%, var(--surface)); color: var(--status-success-text); }
+.warn { background: color-mix(in srgb, var(--status-warning) 18%, var(--surface)); color: var(--status-warning-text); }
+.bad { background: color-mix(in srgb, var(--status-danger) 14%, var(--surface)); color: var(--status-danger-text); }
+.full { width: 100%; min-height: 48px; }
+.c { text-align: center; margin: -4px 0 0; font-size: 12px; line-height: 17px; }
+.tip { display: flex; gap: 8px; margin: 0; font-size: 12px; line-height: 17px; color: var(--text-muted); }
+.tip :global(.sx-icon) { flex: none; width: 16px; height: 16px; color: var(--primary); }
+@media (prefers-reduced-motion: reduce) { .rv { transition: none; } }
+/* Responsive */
+@media (max-width: 720px) {
+  .scr { padding: 16px 16px 112px; }
+}
