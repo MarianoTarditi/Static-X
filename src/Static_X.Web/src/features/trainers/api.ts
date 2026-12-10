@@ -60,6 +60,28 @@ function useIdentityKey() {
   return state.status === 'authenticated' ? accountKey(state.account) : [];
 }
 
+const ALL_PAGE_SIZE = 100;
+const ALL_MAX_PAGES = 10;
+
+/** Every Trainer membership of the gym (bounded pages of 100), used to name and pick a ficha's assigned trainer. */
+export function useAllTrainers(enabled = true) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['trainers', 'all', ...identity],
+    queryFn: async ({ signal }) => {
+      const all: Trainer[] = [];
+      for (let page = 1; page <= ALL_MAX_PAGES; page += 1) {
+        const result = parseTrainerPage(await session.privateGet(`/trainers?page=${page}&pageSize=${ALL_PAGE_SIZE}`, signal));
+        all.push(...result.items);
+        if (result.items.length < ALL_PAGE_SIZE || all.length >= result.totalCount) break;
+      }
+      return all;
+    },
+    enabled,
+  });
+}
+
 export function useTrainers(page: number) {
   const { session } = useSession();
   const identity = useIdentityKey();

@@ -1,0 +1,12 @@
+/* Trainer and plan assignment card on the student ficha. */
+.rows { display: flex; flex-direction: column; gap: 16px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.row + .row { border-top: 1px solid var(--border); padding-top: 16px; }
+.info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.key { font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.value { color: var(--text-strong); font-weight: 600; overflow-wrap: anywhere; }
+.planLine { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.note { font-size: 12px; line-height: 16px; color: var(--text-muted); margin: 0; }
+.muted { color: var(--text-muted); margin: 0; }
+.error { color: var(--status-danger-text); margin: 0; font-size: 13px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }

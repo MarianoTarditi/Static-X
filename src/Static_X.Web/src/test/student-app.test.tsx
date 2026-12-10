@@ -76,7 +76,7 @@ describe('StudentAppScreen', () => {
     mockApi({
       'GET /api/account/me': () => json(ADMIN), 'GET /api/account/csrf': () => json({ token: 't' }),
       'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 1 }]),
-      'GET /api/students': () => json({ items: [], page: 1, pageSize: 20, totalCount: 0 }),
+      'GET /api/students/roster': () => json({ items: [], page: 1, pageSize: 20, totalCount: 0, businessDate: '2026-12-03' }),
       'GET /api/payments/summary': () => json({ businessDate: '2026-12-03', activeStudents: 0, noValidPayment: 0, expired: 0, dueSoon: 0, current: 0, estimatedRenewalCount: 0, estimatedRenewalCents: null }),
     });
     window.history.pushState({}, '', '/app');

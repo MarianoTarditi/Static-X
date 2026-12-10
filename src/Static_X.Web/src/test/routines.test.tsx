@@ -29,7 +29,7 @@ function routineApi(extra: Record<string, (call: RecordedCall) => Response> = {}
     'GET /api/students/31': () => json({ id: 31, nombre: 'Tomás', apellido: 'Aguirre', email: 'TOMAS@GMAIL.COM', activo: true }),
     'GET /api/students/31/routine': () => json(ROUTINE),
     'GET /api/routines/videos': () => json({ items: [{ id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', revision: REVISION, title: 'Fondos en paralelas', category: 'exercise', description: null, length: 18_400_000 }] }),
-    'GET /api/students': () => json({ items: [], page: 1, pageSize: 20, totalCount: 0 }),
+    'GET /api/students/roster': () => json({ items: [], page: 1, pageSize: 20, totalCount: 0, businessDate: '2026-12-03' }),
     ...extra,
   });
 }

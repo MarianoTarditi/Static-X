@@ -35,7 +35,7 @@ describe('LoginScreen', () => {
       'GET /api/account/csrf': () => json({ token: `token-${++csrfCount}` }),
       'POST /api/account/login': () => json(ADMIN),
       'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 1 }]),
-      'GET /api/students': () => json({ items: [], page: 1, pageSize: 20, totalCount: 0 }),
+      'GET /api/students/roster': () => json({ items: [], page: 1, pageSize: 20, totalCount: 0, businessDate: '2026-12-03' }),
     });
     render(<App session={createSession()} />);
     await userEvent.type(await screen.findByLabelText('Correo electrónico'), 'agus@example.com');

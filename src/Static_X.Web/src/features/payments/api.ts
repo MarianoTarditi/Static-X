@@ -337,7 +337,7 @@ export interface RegisterInput { paidOn: string; method: PaymentMethod; previewT
 export function usePaymentMutations() {
   const { session } = useSession();
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['payments'] });
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['payments'] }), queryClient.invalidateQueries({ queryKey: ['students'] })]);
   const preview = useMutation({
     mutationFn: async ({ studentId, paidOn, method }: { studentId: number; paidOn: string; method: PaymentMethod }) =>
       parsePreview(await session.privatePost(`/payments/students/${studentId}/preview`, { paidOn, method })),

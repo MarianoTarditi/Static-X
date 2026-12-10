@@ -1,42 +1,108 @@
 import { Link } from 'react-router-dom';
-import { ActionMenu, Badge, Person, SkeletonRows } from '@/components/ui';
-import { displayEmail, fullName, type Student } from '../api';
+import { ActionMenu, Badge, Button, FeeBadge, FeeStatus, Person, SkeletonRows } from '@/components/ui';
+import { MethodLabel } from '@/features/payments/components/MethodLabel';
+import { formatDate } from '@/lib/format';
+import { displayEmail, fullName, type RosterStudent } from '../api';
+import { AppAccess } from './AppAccess';
 import styles from './Students.module.css';
 
-export interface StudentsTableProps {
-  students: Student[] | undefined;
-  loading: boolean;
-  onEdit: (student: Student) => void;
-  onDeactivate: (student: Student) => void;
-  onReactivate: (student: Student) => void;
+export interface StudentSelection {
+  /** Selected ficha IDs (kept across pages and filters). */
+  ids: ReadonlySet<number>;
+  /** True when the export limit is reached: unselected rows cannot be added. */
+  full: boolean;
+  onToggle: (student: RosterStudent) => void;
+  onTogglePage: (students: RosterStudent[], select: boolean) => void;
 }
 
-/** Presentational student table (StudentsScreen preview), limited to the columns the API provides. */
-export function StudentsTable({ students, loading, onEdit, onDeactivate, onReactivate }: StudentsTableProps) {
+export interface StudentsTableProps {
+  students: RosterStudent[] | undefined;
+  loading: boolean;
+  /** GymAdmin only: selection for the export and ficha actions. */
+  selection?: StudentSelection;
+  onRegister: (student: RosterStudent) => void;
+  onEdit?: (student: RosterStudent) => void;
+  onDeactivate?: (student: RosterStudent) => void;
+  onReactivate?: (student: RosterStudent) => void;
+}
+
+/** Presentational roster table (StudentsScreen preview), limited to the columns the API provides. */
+export function StudentsTable({ students, loading, selection, onRegister, onEdit, onDeactivate, onReactivate }: StudentsTableProps) {
+  const rows = loading || !students ? undefined : students;
+  const selectedOnPage = rows && selection ? rows.filter((student) => selection.ids.has(student.id)).length : 0;
+  const allOnPage = rows !== undefined && rows.length > 0 && selectedOnPage === rows.length;
+  const manage = Boolean(onEdit && onDeactivate && onReactivate);
+  const columns = (selection ? 1 : 0) + 6;
+
   return (
     <div className="sx-table-scroll">
       <table className={`sx-table ${styles.table}`}>
         <thead>
-          <tr><th scope="col">Alumno</th><th scope="col">Ficha</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr>
+          <tr>
+            {selection ? (
+              <th scope="col" className={styles.check}>
+                <input type="checkbox" className="sx-check" aria-label="Seleccionar todos los de esta página" checked={allOnPage}
+                  ref={(node) => { if (node) node.indeterminate = selectedOnPage > 0 && !allOnPage; }}
+                  disabled={!rows || rows.length === 0 || (!allOnPage && selection.full)}
+                  onChange={() => rows && selection.onTogglePage(rows, !allOnPage)} />
+              </th>
+            ) : null}
+            <th scope="col">Alumno</th>
+            <th scope="col">Cuota</th>
+            <th scope="col" className="is-sorted" aria-sort="ascending">Cubierta hasta ↑</th>
+            <th scope="col">Último pago</th>
+            <th scope="col">App</th>
+            <th scope="col"><span className="visually-hidden">Acciones</span></th>
+          </tr>
         </thead>
-        <tbody aria-busy={loading || undefined}>
-          {loading || !students ? <SkeletonRows rows={8} columns={3} /> : students.map((student) => {
+        <tbody aria-busy={!rows || undefined}>
+          {!rows ? <SkeletonRows rows={8} columns={columns} /> : rows.map((student) => {
             const name = fullName(student);
+            const selected = selection?.ids.has(student.id) ?? false;
             return (
-              <tr key={student.id}>
+              <tr key={student.id} className={selected ? 'is-selected' : undefined}>
+                {selection ? (
+                  <td className={styles.check}>
+                    <input type="checkbox" className="sx-check" aria-label={`Seleccionar a ${name}`} checked={selected}
+                      disabled={!selected && selection.full} onChange={() => selection.onToggle(student)} />
+                  </td>
+                ) : null}
                 <td>
-                  <Link to={`/students/${student.id}`} className={styles.personLink} aria-label={`Ver la ficha de ${name}`}>
-                    <Person name={name} detail={displayEmail(student.email)} />
-                  </Link>
+                  <span className={styles.who}>
+                    <Link to={`/students/${student.id}`} className={styles.personLink} aria-label={`Ver la ficha de ${name}`}>
+                      <Person name={name} detail={displayEmail(student.email)} />
+                    </Link>
+                    {student.activo ? null : <Badge>Inactiva</Badge>}
+                  </span>
                 </td>
-                <td>{student.activo ? <Badge tone="success">Activa</Badge> : <Badge>Inactiva</Badge>}</td>
+                <td><FeeBadge status={student.paymentStatus} /></td>
+                <td className="sx-num">
+                  {student.paidThrough ? (
+                    <span className={student.paymentStatus === FeeStatus.Expired ? styles.danger : undefined}>{formatDate(student.paidThrough)}</span>
+                  ) : <span className={styles.muted}>—</span>}
+                </td>
+                <td>
+                  {student.lastPaidOn ? (
+                    <span className={styles.cellstack}>
+                      <span className="sx-num">{formatDate(student.lastPaidOn)}</span>
+                      {student.lastPaymentMethod ? <MethodLabel method={student.lastPaymentMethod} /> : null}
+                    </span>
+                  ) : <span className={styles.muted}>{student.paymentStatus === FeeStatus.NoPayments ? 'Nunca' : '—'}</span>}
+                </td>
+                <td><AppAccess state={student.appAccessState} /></td>
                 <td className={styles.act}>
-                  <ActionMenu label={`Más acciones para ${name}`} actions={[
-                    { label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit(student) },
-                    student.activo
-                      ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate(student) }
-                      : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => onReactivate(student) },
-                  ]} />
+                  {student.activo ? (
+                    <Button variant="ghost" icon="card" iconOnly aria-label={`Registrar pago de ${name}`} title="Registrar pago"
+                      onClick={() => onRegister(student)} />
+                  ) : null}
+                  {manage ? (
+                    <ActionMenu label={`Más acciones para ${name}`} actions={[
+                      { label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) },
+                      student.activo
+                        ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) }
+                        : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => onReactivate!(student) },
+                    ]} />
+                  ) : null}
                 </td>
               </tr>
             );

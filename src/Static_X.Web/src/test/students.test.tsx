@@ -3,63 +3,108 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
-import { studentListPath } from '@/features/students/api';
+import { FeeStatus } from '@/components/ui';
+import { parseRosterPage, rosterPath } from '@/features/students/api';
 import { CSRF_HEADER } from '@/lib/http';
-import { ADMIN, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
 
-const STUDENTS = [
-  { id: 1, nombre: 'Julieta', apellido: 'Paz', email: 'JULIPAZ@GMAIL.COM', activo: true },
-  { id: 2, nombre: 'Bruno', apellido: 'Ledesma', email: 'bruno@hotmail.com', activo: true },
+const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
+const BUSINESS_DATE = '2026-12-03';
+
+const ROWS = [
+  {
+    id: 1, nombre: 'Julieta', apellido: 'Paz', email: 'JULIPAZ@GMAIL.COM', activo: true, paymentStatus: 'Expired',
+    paidThrough: '2026-11-28', lastPaidOn: '2026-10-29', lastPaymentMethod: 'Transfer', appAccessState: 'Active',
+  },
+  {
+    id: 2, nombre: 'Bruno', apellido: 'Ledesma', email: 'bruno@hotmail.com', activo: true, paymentStatus: 'ExpiringSoon',
+    paidThrough: '2026-12-05', lastPaidOn: '2026-11-05', lastPaymentMethod: 'Cash', appAccessState: 'PendingInvitation',
+  },
+  {
+    id: 3, nombre: 'Nicolás', apellido: 'Romero', email: 'nico.romero@gmail.com', activo: true, paymentStatus: 'NoPayments',
+    paidThrough: null, lastPaidOn: null, lastPaymentMethod: null, appAccessState: 'NoAccount',
+  },
 ];
 
-function studentsApi(extra: Record<string, (call: RecordedCall) => Response> = {}) {
+const page = (items: unknown[], totalCount = items.length) => ({ items, page: 1, pageSize: 20, totalCount, businessDate: BUSINESS_DATE });
+
+function rosterHandler(rows = ROWS) {
+  return (call: RecordedCall) => {
+    const params = new URL(call.path, 'https://localhost').searchParams;
+    if (params.get('pageSize') === '1') return json(page([], params.get('activo') === 'true' ? 214 : 23));
+    const search = params.get('search')?.toLowerCase();
+    const items = search ? rows.filter((row) => `${row.nombre} ${row.apellido}`.toLowerCase().includes(search)) : rows;
+    return json(page(items));
+  };
+}
+
+function studentsApi(extra: Record<string, (call: RecordedCall) => Response> = {}, account = ADMIN) {
   return mockApi({
-    'GET /api/account/me': () => json(ADMIN),
+    'GET /api/account/me': () => json(account),
     'GET /api/account/csrf': () => json({ token: 'csrf-admin' }),
-    'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 1 }]),
-    'GET /api/students': (call) => {
-      const params = new URL(call.path, 'https://localhost').searchParams;
-      if (params.get('pageSize') === '1') return json({ items: [], page: 1, pageSize: 1, totalCount: params.get('activo') === 'true' ? 214 : 23 });
-      const search = params.get('search');
-      const items = search ? STUDENTS.filter((student) => student.nombre.toLowerCase().includes(search.toLowerCase())) : STUDENTS;
-      return json({ items, page: 1, pageSize: 20, totalCount: items.length });
-    },
+    'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: account.role }]),
+    'GET /api/students/roster': rosterHandler(),
     ...extra,
   });
 }
 
 beforeEach(() => { window.history.pushState({}, '', '/students'); });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-describe('StudentsScreen', () => {
-  it('builds the English query contract', () => {
-    expect(studentListPath({ page: 2, search: ' ana ', filter: 'inactive' })).toBe('/students?page=2&pageSize=20&search=ana&activo=false');
-    expect(studentListPath({ page: 1, filter: 'all' })).toBe('/students?page=1&pageSize=20');
+describe('roster contract', () => {
+  it('builds the English query contract with single-value state filters', () => {
+    expect(rosterPath({ page: 2, search: ' ana ', filter: 'inactive' })).toBe('/students/roster?page=2&pageSize=20&search=ana&activo=false');
+    expect(rosterPath({ page: 1, filter: 'all', paymentStatus: FeeStatus.Expired, appAccess: 'PendingInvitation' }))
+      .toBe('/students/roster?page=1&pageSize=20&paymentStatus=Expired&appAccessState=PendingInvitation');
   });
 
-  it('lists active fichas with Spanish counts and links to each profile', async () => {
+  it('parses enum names and rejects unknown values', () => {
+    const parsed = parseRosterPage(page(ROWS));
+    expect(parsed.items[0]).toMatchObject({ paymentStatus: FeeStatus.Expired, lastPaymentMethod: 2, appAccessState: 'Active' });
+    expect(() => parseRosterPage(page([{ ...ROWS[0], paymentStatus: 3 }]))).toThrow();
+    expect(() => parseRosterPage(page([{ ...ROWS[0], appAccessState: 'Invited' }]))).toThrow();
+  });
+});
+
+describe('StudentsScreen', () => {
+  it('lists the roster with cuota, coverage, last payment and app columns', async () => {
     studentsApi();
     render(<App session={createSession()} />);
     expect(await screen.findByRole('link', { name: 'Ver la ficha de Julieta Paz' })).toHaveAttribute('href', '/students/1');
     expect(screen.getByText('julipaz@gmail.com')).toBeInTheDocument();
     expect(await screen.findByText('214 fichas activas y 23 inactivas en Fénix Training Club.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Activas 214' })).toHaveAttribute('aria-pressed', 'true');
+    const julieta = screen.getByRole('row', { name: /Julieta Paz/ });
+    expect(within(julieta).getByText('Vencida')).toBeInTheDocument();
+    expect(within(julieta).getByText('28/11/2026')).toBeInTheDocument();
+    expect(within(julieta).getByText('Transferencia')).toBeInTheDocument();
+    expect(within(julieta).getByText('Activa')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /Bruno Ledesma/ })).getByText('Invitación enviada')).toBeInTheDocument();
+    const nicolas = screen.getByRole('row', { name: /Nicolás Romero/ });
+    expect(within(nicolas).getByText('Sin pagos')).toBeInTheDocument();
+    expect(within(nicolas).getByText('Nunca')).toBeInTheDocument();
+    expect(within(nicolas).getByText('Sin cuenta')).toBeInTheDocument();
     expect(document.title).toBe('Alumnos, Static-X');
   });
 
-  it('searches through the API', async () => {
+  it('searches by name and filters by cuota and app through the API', async () => {
     const { calls } = studentsApi();
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
     await userEvent.type(within(screen.getByRole('main')).getByRole('searchbox', { name: 'Buscar alumnos' }), 'bru');
     await waitFor(() => expect(screen.queryByText('Julieta Paz')).not.toBeInTheDocument());
-    expect(screen.getByText('Bruno Ledesma')).toBeInTheDocument();
-    expect(calls.some((call) => call.path.includes('search=bru') && call.path.includes('activo=true'))).toBe(true);
+    expect(calls.some((call) => call.path.includes('/students/roster') && call.path.includes('search=bru') && call.path.includes('activo=true'))).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: /Cuota: Todas/ }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Vencida' }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired'))).toBe(true));
+    await userEvent.click(screen.getByRole('button', { name: /App: Todas/ }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Invitación enviada' }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired') && call.path.includes('appAccessState=PendingInvitation'))).toBe(true));
   });
 
   it('creates a ficha with the CSRF header and shows a Spanish confirmation', async () => {
     const { calls } = studentsApi({
-      'POST /api/students': (call) => json({ id: 3, ...(call.body as object), activo: true }, 201),
+      'POST /api/students': (call) => json({ id: 4, ...(call.body as object), activo: true }, 201),
     });
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
@@ -94,7 +139,7 @@ describe('StudentsScreen', () => {
 
   it('deactivates after confirmation using the PATCH contract', async () => {
     const { calls } = studentsApi({
-      'PATCH /api/students/1/deactivate': () => json({ ...STUDENTS[0], activo: false }),
+      'PATCH /api/students/1/deactivate': () => json({ id: 1, nombre: 'Julieta', apellido: 'Paz', email: 'JULIPAZ@GMAIL.COM', activo: false }),
     });
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
@@ -107,15 +152,151 @@ describe('StudentsScreen', () => {
     expect(calls.some((call) => call.method === 'PATCH' && call.path === '/api/students/1/deactivate')).toBe(true);
   });
 
-  it('shows a Spanish error state when the list fails', async () => {
+  it('exports the selected fichas as an Excel file with the CSRF header and revokes the object URL', async () => {
+    const createObjectURL = vi.fn(() => 'blob:https://localhost/export');
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const { calls } = studentsApi({
+      'POST /api/students/export': () => new Response(new Uint8Array([80, 75, 3, 4]), {
+        status: 200, headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+      }),
+    });
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar a Bruno Ledesma' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar a Julieta Paz' }));
+    expect(screen.getByText('2 seleccionados')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar a Excel' }));
+
+    expect(await screen.findByText('Exportación lista')).toBeInTheDocument();
+    const post = calls.find((call) => call.method === 'POST' && call.path === '/api/students/export')!;
+    expect(post.body).toEqual({ studentIds: [1, 2] });
+    expect(post.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:https://localhost/export'));
+  });
+
+  it('maps a missing ficha in the export to Spanish copy', async () => {
+    studentsApi({ 'POST /api/students/export': () => json({ title: 'Not found' }, 404) });
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar todos los de esta página' }));
+    expect(screen.getByText('3 seleccionados')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar a Excel' }));
+    expect(await screen.findByText('Una o más fichas seleccionadas ya no están disponibles. Revisá la selección y probá de nuevo.')).toBeInTheDocument();
+  });
+
+  it('shows trainers only their assigned students, without admin actions', async () => {
+    studentsApi({ 'GET /api/students/roster': (call) => {
+      const params = new URL(call.path, 'https://localhost').searchParams;
+      return json(page([], params.get('pageSize') === '1' ? 0 : 0));
+    } }, TRAINER);
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('heading', { name: 'Todavía no tenés alumnos asignados' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nueva ficha' })).not.toBeInTheDocument();
+  });
+
+  it('lets trainers register a payment but hides selection and ficha management', async () => {
+    studentsApi({}, TRAINER);
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Más acciones para Julieta Paz' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar pago de Julieta Paz' })).toBeInTheDocument();
+  });
+
+  it('shows a Spanish error state when the roster fails', async () => {
     mockApi({
       'GET /api/account/me': () => json(ADMIN),
       'GET /api/account/csrf': () => json({ token: 't' }),
       'GET /api/account/memberships': () => json([]),
-      'GET /api/students': () => json({ title: 'Server exploded' }, 500),
+      'GET /api/students/roster': () => json({ title: 'Server exploded' }, 500),
     });
     render(<App session={createSession()} />);
     expect(await screen.findByRole('heading', { name: 'No pudimos cargar los alumnos' })).toBeInTheDocument();
     expect(screen.queryByText(/Server exploded/)).not.toBeInTheDocument();
+  });
+});
+
+describe('StudentProfileScreen', () => {
+  const PROFILE = { student: { ...ROWS[0], email: 'julipaz@gmail.com' }, businessDate: BUSINESS_DATE };
+  const TRAINERS = {
+    items: [
+      { accountId: 'trainer-a', email: 'CARLA@EXAMPLE.COM', isEnabled: true, emailConfirmed: true },
+      { accountId: 'trainer-b', email: 'diego@example.com', isEnabled: true, emailConfirmed: true },
+    ],
+    page: 1, pageSize: 100, totalCount: 2,
+  };
+
+  function profileApi(extra: Record<string, (call: RecordedCall) => Response> = {}, account = ADMIN) {
+    return studentsApi({
+      'GET /api/students/1/profile': () => json(PROFILE),
+      'GET /api/payments/students/1': () => json([]),
+      'GET /api/payments/prices': () => json([]),
+      'GET /api/trainers': () => json(TRAINERS),
+      'GET /api/students/1/trainer': () => json({ studentId: 1, trainerAccountId: 'trainer-a' }),
+      'GET /api/students/1/plan': () => json({ studentId: 1, plan: { id: 5, name: 'Pase libre', description: null, archivedAt: '2026-11-01T12:00:00Z' } }),
+      'GET /api/gym/settings/plans': () => json([{ id: 6, name: 'Funcional', description: null, archivedAt: null }]),
+      ...extra,
+    }, account);
+  }
+
+  beforeEach(() => { window.history.pushState({}, '', '/students/1'); });
+
+  it('shows coverage and app badges from the profile, the assigned trainer and the archived plan', async () => {
+    profileApi();
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' })).toBeInTheDocument();
+    expect(screen.getByText('Cuota vencida')).toBeInTheDocument();
+    expect(screen.getByText('Usa la app')).toBeInTheDocument();
+    expect(await screen.findByText('Entrenador: carla@example.com')).toBeInTheDocument();
+    expect(await screen.findByText('Pase libre')).toBeInTheDocument();
+    expect(screen.getByText('Archivado')).toBeInTheDocument();
+  });
+
+  it('reassigns the trainer and the plan with CSRF-protected writes', async () => {
+    const { calls } = profileApi({
+      'PUT /api/students/1/trainer': () => empty(),
+      'PUT /api/students/1/plan/6': () => empty(),
+    });
+    render(<App session={createSession()} />);
+    const trainerRow = await screen.findByRole('region', { name: 'Entrenador' });
+    await within(trainerRow).findByText('carla@example.com');
+    await userEvent.click(within(trainerRow).getByRole('button', { name: 'Cambiar' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Cambiar el entrenador' });
+    await userEvent.selectOptions(within(dialog).getByLabelText('Entrenador'), 'trainer-b');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText('Entrenador asignado')).toBeInTheDocument();
+    const put = calls.find((call) => call.method === 'PUT' && call.path === '/api/students/1/trainer')!;
+    expect(put.body).toEqual({ trainerAccountId: 'trainer-b' });
+    expect(put.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+
+    const planRow = screen.getByRole('region', { name: 'Plan' });
+    await userEvent.click(within(planRow).getByRole('button', { name: 'Cambiar' }));
+    dialog = await screen.findByRole('dialog', { name: 'Cambiar el plan' });
+    await userEvent.selectOptions(await within(dialog).findByLabelText('Plan'), '6');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText('Plan asignado')).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'PUT' && call.path === '/api/students/1/plan/6' && call.headers.get(CSRF_HEADER) === 'csrf-admin')).toBe(true);
+  });
+
+  it('clears the trainer assignment with DELETE', async () => {
+    const { calls } = profileApi({ 'DELETE /api/students/1/trainer': () => empty() });
+    render(<App session={createSession()} />);
+    const trainerRow = await screen.findByRole('region', { name: 'Entrenador' });
+    await within(trainerRow).findByText('carla@example.com');
+    await userEvent.click(within(trainerRow).getByRole('button', { name: 'Quitar' }));
+    expect(await screen.findByText('Entrenador quitado')).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'DELETE' && call.path === '/api/students/1/trainer')).toBe(true);
+  });
+
+  it('tells a trainer when a ficha is not assigned to them and skips admin-only reads', async () => {
+    const { calls } = profileApi({ 'GET /api/students/1/profile': () => json({ title: 'Not found' }, 404) }, TRAINER);
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('heading', { name: 'No podés ver esta ficha' })).toBeInTheDocument();
+    expect(screen.getByText(/pedile al administrador que te lo asigne/)).toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith('/api/students/1/trainer') || call.path.startsWith('/api/students/1/plan'))).toBe(false);
   });
 });

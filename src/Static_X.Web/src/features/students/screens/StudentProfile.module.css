@@ -13,12 +13,16 @@
 .panel { min-width: 0; }
 .skelText { display: flex; flex-direction: column; gap: 8px; }
 /* Responsive */
-@media (max-width: 1024px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1024px) {
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .hero { flex-wrap: wrap; }
+}
+@media (min-width: 721px) and (max-width: 1024px) { .heroMain { flex: 1 1 360px; } }
 @media (max-width: 720px) {
   .hero { flex-direction: column; align-items: stretch; padding: 16px 16px 16px 22px; }
   .heroMain { flex-direction: column; align-items: flex-start; }
   .name { font-size: 28px; line-height: 34px; }
-  .hero :global(.sx-actions) { width: 100%; }
+  .hero :global(.sx-actions) { width: 100%; flex-wrap: wrap; }
   .hero :global(.sx-actions > .sx-btn) { flex: 1 1 auto; }
 }
 .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }

@@ -219,7 +219,8 @@ export function createSession() {
     } finally { locked = false; }
   }
 
-  async function privateWrite(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body: unknown) {
+  /** CSRF-protected JSON write; with `accept`, the successful response body is returned as a Blob (file download). */
+  async function privateWrite(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body: unknown, accept?: string) {
     if (state.status !== 'authenticated' || state.busy || !csrf) throw new Error('Session unavailable');
     const current = epoch;
     if (mutationEpoch === current) throw new Error('An operation is already in flight');
@@ -228,8 +229,9 @@ export function createSession() {
     try {
       const headers: Record<string, string> = { [CSRF_HEADER]: csrf };
       if (body !== undefined) headers['Content-Type'] = 'application/json';
+      if (accept) headers.Accept = accept;
       const response = await request(path, { method, signal, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      const data: unknown = response.status === 204 ? undefined : await response.json();
+      const data: unknown = accept ? await response.blob() : response.status === 204 ? undefined : await response.json();
       if (current !== epoch || signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       return data;
     } catch (error) {
@@ -305,6 +307,10 @@ export function createSession() {
     privatePut: (path: string, body: unknown) => privateWrite(path, 'PUT', body),
     privatePatch: (path: string) => privateWrite(path, 'PATCH', undefined),
     privateDelete: (path: string) => privateWrite(path, 'DELETE', undefined),
+    /** CSRF-protected JSON POST whose successful response is a file (for example an Excel export). */
+    privateDownload: async (path: string, body: unknown, accept: string) =>
+      // With `accept`, privateWrite always resolves to `response.blob()`.
+      (await privateWrite(path, 'POST', body, accept)) as Blob,
     privateUpload,
     getEpoch: () => epoch,
     start: () => { if (!started) { started = true; void restore(); } },
