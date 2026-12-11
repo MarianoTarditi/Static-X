@@ -24,7 +24,7 @@ public interface IStudentRepository
 
     Task<Student> AddAsync(Student student, CancellationToken cancellationToken);
     Task<Student?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken, TrainerStudentScope? trainer = null);
-    Task<StudentRosterRow?> FindRosterRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
+    Task<StudentProfileRow?> FindProfileRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
         DateOnly expiringBefore, CancellationToken cancellationToken, TrainerStudentScope? trainer = null);
     Task<Student?> UpdateAsync(int gymId, int studentId, string firstName, string lastName, string email,
         CancellationToken cancellationToken);

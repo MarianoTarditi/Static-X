@@ -103,9 +103,10 @@ public sealed partial class StudentService : IStudentService
 
         var now = time.GetUtcNow();
         var today = GetBusinessDate(now);
-        var row = await repository.FindRosterRowAsync(gymId, studentId, now.UtcDateTime, today, today.AddDays(7), cancellationToken,
+        var row = await repository.FindProfileRowAsync(gymId, studentId, now.UtcDateTime, today, today.AddDays(7), cancellationToken,
             ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));
-        return row is null ? null : new StudentProfileResponse(mapper.Map<StudentRosterRowResponse>(row), today);
+        return row is null ? null : new StudentProfileResponse(mapper.Map<StudentRosterRowResponse>(row.Student), today,
+            row.TrainerAccountId, row.PlanId, row.PlanName, row.RegisteredOn);
     }
 
     /// <summary>Validates and normalizes filters and page bounds and maps persisted student records to public responses.</summary>

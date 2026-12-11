@@ -4,6 +4,8 @@ namespace BLL.Services.Interfaces;
 
 public interface IActivationService
 {
+    Task<StudentInvitationPreviewResponse> PreviewStudentInvitationsAsync(int gymId, string actorId, Guid revision, BulkStudentInvitationRequest request, CancellationToken ct);
+    Task<IReadOnlyList<BulkStudentInvitationResult>> InviteStudentsAsync(int gymId, string actorId, Guid revision, BulkStudentInvitationRequest request, CancellationToken ct);
     Task<ActivationResponse?> AcceptMembershipAsync(string accountId, string securityStamp, AcceptMembershipRequest request,
         CancellationToken cancellationToken = default);
     Task<InvitationListResponse> ListInvitationsAsync(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole,

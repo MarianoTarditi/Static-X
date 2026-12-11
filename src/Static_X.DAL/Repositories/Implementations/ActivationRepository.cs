@@ -9,7 +9,7 @@ using System.Data;
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Persists gym creation and manages activation invitations through transactions.</summary>
-public sealed class ActivationRepository : IActivationRepository
+public sealed partial class ActivationRepository : IActivationRepository
 {
     /// <summary>Accepts an invitation for the authenticated person and links only the explicit student record without changing credentials.</summary>
     public async Task<Account?> AcceptMembershipAsync(string accountId, string securityStamp, string tokenHash, DateTimeOffset now, CancellationToken cancellationToken)
@@ -176,14 +176,24 @@ public sealed class ActivationRepository : IActivationRepository
     }
 
     /// <summary>Creates or reissues an invitation with request auditing and an explicit link while serializing gym writers.</summary>
-    public async Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash,
-        Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash,
+        Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
+        InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);
+
+    /// <summary>Persists a single invitation and rechecks bulk authority and recipient inside the gym lock.</summary>
+    private async Task<Account?> InviteCoreAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash,
+        Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken,
+        string? bulkActor = null, Guid bulkRevision = default)
     {
         if (gymId <= 0 || role is not (AccountRole.Trainer or AccountRole.Student) ||
             (role == AccountRole.Student ? studentId is null or <= 0 : studentId is not null))
             throw new ArgumentException("Invalid invitation target.");
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = bulkActor is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken)
+            : await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1) return null;
+        if (bulkActor is not null && !await BulkInvitationGym(gymId, bulkActor, bulkRevision).AnyAsync(cancellationToken))
+            throw new UnauthorizedAccessException();
         var normalized = users.NormalizeEmail(email);
         if (!await context.Gimnasios.AnyAsync(g => g.Id == gymId && g.IsEnabled, cancellationToken)) return null;
         if (string.IsNullOrEmpty(normalized) || normalized.Length > 256)
@@ -203,6 +213,9 @@ public sealed class ActivationRepository : IActivationRepository
             student = await context.Alumnos.SingleOrDefaultAsync(s => s.Id == selectedId && s.GymId == gymId, cancellationToken);
             if (student is null) return null;
             if (!student.IsActive) throw new ProvisioningConflictException();
+            if (bulkActor is not null && (student.AccountId is not null || student.Email.Trim() != email ||
+                await context.TenantInvitationRequests.AnyAsync(r => r.GymId == gymId && r.StudentId == selectedId, cancellationToken)))
+                throw new ProvisioningConflictException();
         }
         var account = await context.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized, cancellationToken);
         if (account is null)

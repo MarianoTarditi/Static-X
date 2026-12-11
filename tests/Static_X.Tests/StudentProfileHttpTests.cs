@@ -41,8 +41,10 @@ public sealed partial class StudentHttpTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
             var profile = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal(new[] { "businessDate", "student" }, profile.EnumerateObject().Select(property => property.Name).Order());
+            Assert.Equal(new[] { "businessDate", "planId", "planName", "registeredOn", "student", "trainerAccountId" }, profile.EnumerateObject().Select(property => property.Name).Order());
             Assert.Equal(date, profile.GetProperty("businessDate").GetString());
+            foreach (var field in new[] { "planId", "planName", "registeredOn", "trainerAccountId" })
+                Assert.Equal(JsonValueKind.Null, profile.GetProperty(field).ValueKind);
 
             var row = profile.GetProperty("student");
             Assert.Equal(ficha.Id, row.GetProperty("id").GetInt32());
@@ -59,6 +61,38 @@ public sealed partial class StudentHttpTests
 
         Assert.Equal(basicBefore, await client.GetStringAsync(basicPath));
         Assert.Equal(historyBefore, await client.GetStringAsync(historyPath));
+    }
+
+    [Fact]
+    public async Task StudentProfile_ShowsRecordedDetailsToAdminAndAssignedTrainer()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        const string profilePath = "/api/students/1/profile";
+        using var unassigned = await trainer.GetAsync(profilePath);
+        Assert.Equal(HttpStatusCode.NotFound, unassigned.StatusCode);
+
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var plan = new GymPlan { GymId = 1, Name = "Monthly strength" };
+        db.Add(new StudentGymPlan { GymId = 1, StudentId = 1, Plan = plan });
+        db.Add(new StudentTrainerAssignment { GymId = 1, StudentId = 1, TrainerAccountId = "Trainer" });
+        db.AddRange(
+            new StudentMovement { GymId = 1, StudentId = 1, Kind = StudentMovementKind.Registration,
+                OccurredAt = new DateTimeOffset(2026, 10, 6, 2, 0, 0, TimeSpan.Zero), BusinessDate = new DateOnly(2026, 10, 5) },
+            new StudentMovement { GymId = 1, StudentId = 1, Kind = StudentMovementKind.Reactivation,
+                OccurredAt = new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero), BusinessDate = new DateOnly(2026, 11, 1) });
+        await db.SaveChangesAsync();
+
+        foreach (var client in new[] { admin, trainer })
+        {
+            var profile = await client.GetFromJsonAsync<JsonElement>(profilePath);
+            Assert.Equal("Trainer", profile.GetProperty("trainerAccountId").GetString());
+            Assert.Equal(plan.Id, profile.GetProperty("planId").GetInt64());
+            Assert.Equal("Monthly strength", profile.GetProperty("planName").GetString());
+            Assert.Equal("2026-10-05", profile.GetProperty("registeredOn").GetString());
+        }
     }
 
     [Fact]

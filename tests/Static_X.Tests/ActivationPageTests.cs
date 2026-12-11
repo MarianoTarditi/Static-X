@@ -228,6 +228,9 @@ public sealed class ActivationPageTests
 
     private sealed class ActivationRepositoryStub : IActivationRepository
     {
+        public Task<IReadOnlyDictionary<int, (string Name, string Email, bool AlreadyInvited)>> ReadStudentInvitationPreviewAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<int, string>> ReadBulkInvitationTargetsAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Entity.Account?> InviteBulkStudentAsync(int gymId, string actorId, Guid revision, string key, string email, int studentId, string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct) => throw new NotSupportedException();
         public int Calls { get; private set; }
 
         public Task<Account?> ActivateAsync(string tokenHash, string password, DateTimeOffset now,

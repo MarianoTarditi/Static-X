@@ -14,6 +14,7 @@ const StudentsPage = lazy(() => import('@/pages/students'));
 const GymsPage = lazy(() => import('@/pages/gyms'));
 const VideoLibraryPage = lazy(() => import('@/pages/video-library'));
 const GymSetupPage = lazy(() => import('@/pages/gym-setup'));
+const TrainerAgendaPage = lazy(() => import('@/pages/trainer-agenda'));
 
 function SessionRoutes() {
   const { session, state } = useSession();
@@ -45,6 +46,9 @@ function SessionRoutes() {
           <Suspense fallback={<Loading>Cargando directorio…</Loading>}><StudentsPage /></Suspense>
         ) : <Navigate replace to="/account" />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/trainer/agenda" element={state.account.gymId !== null && state.account.role === 2
+          ? <Suspense fallback={<Loading>Cargando agenda…</Loading>}><TrainerAgendaPage /></Suspense>
+          : <Navigate replace to="/account" />} />
         <Route path="/setup" element={state.account.gymId !== null && state.account.role === 1
           ? <Suspense fallback={<Loading>Cargando configuración…</Loading>}><GymSetupPage /></Suspense>
           : <Navigate replace to="/account" />} />

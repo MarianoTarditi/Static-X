@@ -29,6 +29,16 @@ public sealed partial class ClassScheduleService : IClassScheduleService
         return new ClassAgendaResponse(mapper.Map<ClassScheduleResponse[]>(items), request.Page, request.PageSize, totalCount);
     }
 
+    /// <summary>Returns the classes assigned to the trainer in the selected gym.</summary>
+    public async Task<ClassAgendaResponse?> ReadForTrainerAsync(int gymId, string trainerId, Guid revision,
+        ClassAgendaRequest request, CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || string.IsNullOrWhiteSpace(trainerId) || trainerId.Length > 450 || revision == Guid.Empty) return null;
+        var (fromUtc, toUtc, skip) = ValidateAgenda(gymId, request);
+        var result = await repository.ReadTrainerAgendaAsync(gymId, trainerId, revision, fromUtc, toUtc, skip, request.PageSize, cancellationToken);
+        return result is { } page ? new ClassAgendaResponse(mapper.Map<ClassScheduleResponse[]>(page.Items), request.Page, request.PageSize, page.TotalCount) : null;
+    }
+
     /// <summary>Returns non-cancelled occurrences with their current Student-facing availability.</summary>
     public async Task<StudentClassAgendaResponse> ReadForStudentAsync(int gymId, ClassAgendaRequest request, CancellationToken cancellationToken)
     {

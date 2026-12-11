@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.DataProtection;
 namespace BLL;
 
 /// <summary>Validates accounts and coordinates authentication, recovery and gym-scoped trainer administration.</summary>
-public sealed class AccountService : IAccountService
+public sealed partial class AccountService : IAccountService
 {
     /// <summary>Lists only the authenticated person's eligible memberships through public projections.</summary>
     public async Task<IReadOnlyList<MembershipResponse>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken = default)
@@ -31,13 +31,14 @@ public sealed class AccountService : IAccountService
 
     /// <summary>Receives account persistence, public mapping, protection, configuration and the recovery clock.</summary>
     public AccountService(IAccountRepository repository, IMapper mapper, IDataProtectionProvider protection,
-        IConfiguration configuration, TimeProvider clock)
+        IConfiguration configuration, TimeProvider clock, BLL.Interfaces.ILoginEmailChangeSender? loginEmailChangeSender = null)
     {
         this.repository = repository;
         this.mapper = mapper;
         this.protection = protection;
         this.configuration = configuration;
         this.clock = clock;
+        this.loginEmailChangeSender = loginEmailChangeSender;
     }
 
     /// <summary>Validates the gym, role and credentials before requesting account creation.</summary>

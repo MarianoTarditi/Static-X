@@ -306,7 +306,13 @@ public class ArchitectureTests
         var assignments = assembly.CreateMigration(assembly.Migrations["20261210173235_AddStudentTrainerAssignments"], context.Database.ProviderName!);
         var assignmentsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(assignments.TargetModel, designTime: true);
         Assert.Equal(2, differ.GetDifferences(setupDraft.GetRelationalModel(), assignmentsDraft.GetRelationalModel()).Count);
-        Assert.Empty(differ.GetDifferences(assignmentsDraft.GetRelationalModel(),
+        var personalProfile = assembly.CreateMigration(assembly.Migrations["20261211011157_AddPersonalDisplayName"], context.Database.ProviderName!);
+        var personalProfileDraft = context.GetService<IModelRuntimeInitializer>().Initialize(personalProfile.TargetModel, designTime: true);
+        Assert.Single(differ.GetDifferences(assignmentsDraft.GetRelationalModel(), personalProfileDraft.GetRelationalModel()));
+        var sessions = assembly.CreateMigration(assembly.Migrations["20261211161022_AddAccountSessions"], context.Database.ProviderName!);
+        var sessionsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(sessions.TargetModel, designTime: true);
+        Assert.Equal(2, differ.GetDifferences(personalProfileDraft.GetRelationalModel(), sessionsDraft.GetRelationalModel()).Count);
+        Assert.Empty(differ.GetDifferences(sessionsDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -378,9 +384,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(26, contracts.Length);
+        Assert.Equal(27, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -836,7 +842,9 @@ public class ArchitectureTests
             "20261210015208_AddStudentPaymentAdjustments",
             "20261210020525_AddReceptionDayPasses",
             "20261210124005_AddGymSetupProgress",
-            "20261210173235_AddStudentTrainerAssignments"
+            "20261210173235_AddStudentTrainerAssignments",
+            "20261211011157_AddPersonalDisplayName",
+            "20261211161022_AddAccountSessions"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

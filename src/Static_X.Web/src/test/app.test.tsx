@@ -23,6 +23,126 @@ function setup(handler: Handler, route = '/') {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('closes the selected remote session and keeps the current session visible', async () => {
+  const current = { id: '00000000-0000-4000-8000-000000000001', createdAt: '2026-12-10T13:00:00Z', expiresAt: '2026-12-24T13:00:00Z', isCurrent: true };
+  const remote = { ...current, id: '00000000-0000-4000-8000-000000000002', isCurrent: false };
+  let rows = [current, remote];
+  setup((url, init) => {
+    if (url.endsWith('/account/me')) return json(staff);
+    if (url.endsWith('/account/memberships')) return json([]);
+    if (url.endsWith('/account/profile')) return json({ displayName: null });
+    if (url.endsWith('/account/sessions?page=1')) return json(rows);
+    if (url.endsWith(`/account/sessions/${remote.id}`) && init.method === 'DELETE') {
+      expect(new Headers(init.headers).get('X-CSRF-TOKEN')).toBe('session-token');
+      rows = [current];
+      return new Response(null, { status: 204 });
+    }
+    return json({}, 404);
+  }, '/account');
+  fireEvent.click(await screen.findByRole('button', { name: 'Cerrar esta sesión' }));
+  expect(await screen.findByText('Sesión cerrada.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Cerrar sesión actual' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Cerrar esta sesión' })).not.toBeInTheDocument();
+});
+
+it('updates the personal display name without a selected gym', async () => {
+  setup((url, init) => {
+    if (url.endsWith('/account/me')) return json({ ...staff, role: null, gymId: null, membershipRevision: null });
+    if (url.endsWith('/account/memberships')) return json([]);
+    if (url.endsWith('/account/profile') && init.method === 'PUT') {
+      expect(new Headers(init.headers).get('X-CSRF-TOKEN')).toBe('session-token');
+      expect(JSON.parse(init.body as string)).toEqual({ displayName: 'Alex River' });
+      return json({ displayName: 'Alex River' });
+    }
+    if (url.endsWith('/account/profile')) return json({ displayName: null });
+    return json({}, 404);
+  }, '/account');
+
+  const input = await screen.findByRole('textbox', { name: 'Nombre visible' });
+  expect(input).toHaveValue('');
+  fireEvent.change(input, { target: { value: '  Alex River  ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+  expect(await screen.findByText('Nombre visible guardado.')).toBeVisible();
+  expect(input).toHaveValue('Alex River');
+});
+
+it('downloads only the fichas selected across pages as a gym administrator', async () => {
+  const mediaType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  let filename: string | undefined;
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    filename = this.download;
+  });
+  const createUrl = vi.fn(() => 'blob:students');
+  const revokeUrl = vi.fn();
+  class DownloadURL extends URL {
+    static createObjectURL = createUrl;
+    static revokeObjectURL = revokeUrl;
+  }
+  vi.stubGlobal('URL', DownloadURL);
+  try {
+    const { fetcher } = setup((url, init) => {
+      if (url.endsWith('/me')) return json({ ...staff, role: 1 });
+      if (url.endsWith('/students/export')) {
+        expect(init.method).toBe('POST');
+        expect(new Headers(init.headers).get('X-CSRF-TOKEN')).toBe('session-token');
+        expect(JSON.parse(init.body as string)).toEqual({ studentIds: [12, 19] });
+        const response = new Response();
+        vi.spyOn(response, 'blob').mockResolvedValue(new Blob(['spreadsheet'], { type: mediaType }));
+        return response;
+      }
+      if (url.includes('page=2')) return json({ ...page, page: 2, items: [{ ...page.items[0], id: 19, nombre: 'Sam' }] });
+      return json(page);
+    }, '/students');
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar ficha de Alex River' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar ficha de Sam River' }));
+    expect(screen.getByText('Fichas seleccionadas: 2 de 200')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar a Excel' }));
+    await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+    expect(filename).toBe('alumnos.xlsx');
+    expect(fetcher.mock.calls.filter(([url]) => url === '/api/students/export')).toHaveLength(1);
+  } finally { download.mockRestore(); }
+});
+
+it('previews recipients before confirming only ready invitations and preserves retry identity', async () => {
+  const selected = { ...page, totalCount: 2, items: [page.items[0], { ...page.items[0], id: 19, nombre: 'Sam' }] };
+  const batches: Array<{ batchId: string; studentIds: number[]; previewToken?: string }> = [];
+  let reviewedBatch: string | undefined;
+  setup((url, init) => {
+    if (url.endsWith('/me')) return json({ ...staff, role: 1 });
+    if (url.endsWith('/accounts/invitations/students/bulk/preview')) {
+      const input = JSON.parse(init.body as string);
+      expect(input.studentIds).toEqual([12, 19]);
+      reviewedBatch = input.batchId;
+      return json({ previewToken: 'reviewed-token', rows: [
+        { studentId: 12, name: 'Alex River', email: 'reviewed@example.test', status: 'Ready' },
+        { studentId: 19, name: 'Sam River', email: 'invalid', status: 'InvalidEmail' },
+      ] });
+    }
+    if (url.endsWith('/accounts/invitations/students/bulk')) {
+      expect(new Headers(init.headers).get('X-CSRF-TOKEN')).toBe('session-token');
+      batches.push(JSON.parse(init.body as string));
+      return batches.length === 1 ? json({}, 503) : json([
+        { studentId: 12, status: 'Queued' },
+      ]);
+    }
+    return json(selected);
+  }, '/students');
+
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar ficha de Alex River' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar ficha de Sam River' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Invitar a la app' }));
+  expect(await screen.findByText('reviewed@example.test')).toBeVisible();
+  expect(screen.getByText('Correo electrónico no válido')).toBeVisible();
+  expect(batches).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar envío' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Reintente con la misma selección.');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar envío' }));
+  expect(await screen.findByText('Invitación en cola')).toBeVisible();
+  expect(batches).toEqual([{ batchId: reviewedBatch, studentIds: [12], previewToken: 'reviewed-token' }, batches[0]]);
+});
+
 describe('session boundaries', () => {
   it('restores staff identity before requesting the private student list', async () => {
     let resolve!: (response: Response) => void;
