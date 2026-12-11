@@ -24,6 +24,7 @@ public interface IClassScheduleService
         Guid classId, Guid offerId, CancellationToken cancellationToken);
 
     Task<ClassAgendaResponse> ReadForStaffAsync(int gymId, ClassAgendaRequest request, CancellationToken cancellationToken);
+    Task<ClassAgendaResponse?> ReadForTrainerAsync(int gymId, string trainerId, Guid revision, ClassAgendaRequest request, CancellationToken cancellationToken);
 
     Task<StudentClassAgendaResponse> ReadForStudentAsync(int gymId, ClassAgendaRequest request, CancellationToken cancellationToken);
 

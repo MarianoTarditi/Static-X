@@ -54,9 +54,9 @@ public sealed class StudentRosterQueryTests
         using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
             .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
         var builders = typeof(StudentRepository).Assembly.GetType("DAL.Repositories.Implementation.StudentRosterQueries", throwOnError: true)!;
-        IQueryable Build(string method, params object[] arguments) => (IQueryable)builders.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!
+        IQueryable Build(string method, params object?[] arguments) => (IQueryable)builders.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!
             .Invoke(null, arguments)!;
-        var rows = Build("Filtered", db, 1, Criteria());
+        var rows = Build("Filtered", db, 1, Criteria(), null);
         var sql = Build("Page", rows, 1, 2).ToQueryString();
         Assert.Contains("[GimnasioId] = @", sql);
         Assert.Contains("[GymId] = @", sql);
@@ -81,13 +81,16 @@ public sealed class StudentRosterQueryTests
         using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
             .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
         var builders = typeof(StudentRepository).Assembly.GetType("DAL.Repositories.Implementation.StudentRosterQueries", throwOnError: true)!;
-        var exact = builders.GetMethod("Exact", BindingFlags.Static | BindingFlags.NonPublic)!;
-        var rows = (IQueryable<StudentRosterRow>)exact.Invoke(null, [db, 7, 23, Now, Today, Today.AddDays(7)])!;
+        var exact = builders.GetMethod("ExactProfile", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var rows = (IQueryable<StudentProfileRow>)exact.Invoke(null, [db, 7, 23, Now, Today, Today.AddDays(7), null])!;
         var sql = rows.Take(2).ToQueryString();
         Assert.Matches(@"WHERE \[\w+\]\.\[GimnasioId\] = @\w+ AND \[\w+\]\.\[Id\] = @\w+", sql);
         Assert.Contains("TOP(", sql);
         Assert.Contains("[VoidedAt] IS NULL", sql);
         Assert.Contains("[RevokedAt] IS NULL", sql);
+        Assert.Contains("[StudentTrainerAssignments]", sql);
+        Assert.Contains("[StudentGymPlans]", sql);
+        Assert.Contains("[StudentMovements]", sql);
         Assert.DoesNotContain("OFFSET", sql);
         Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
     }

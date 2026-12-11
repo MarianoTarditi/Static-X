@@ -55,10 +55,12 @@ builder.Services.AddIdentityCore<IdentityAccount>(options =>
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.ProviderName;
+        options.Tokens.ChangeEmailTokenProvider = "LoginEmailChange";
     })
     .AddEntityFrameworkStores<StaticXDbContext>()
     .AddSignInManager()
-    .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProvider.ProviderName);
+    .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProvider.ProviderName)
+    .AddTokenProvider<DataProtectorTokenProvider<IdentityAccount>>("LoginEmailChange");
 builder.Services.Configure<PasswordResetTokenProviderOptions>(_ => { });
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<IdentityAccount>, GymClaimsPrincipalFactory>();
 builder.Services.ConfigureApplicationCookie(options =>
@@ -94,8 +96,15 @@ builder.Services.ConfigureApplicationCookie(options =>
             context.RejectPrincipal();
             return;
         }
-        var account = await context.HttpContext.RequestServices.GetRequiredService<IAccountService>()
-            .FindByIdAsync(gymId, userId, context.HttpContext.RequestAborted);
+        var accounts = context.HttpContext.RequestServices.GetRequiredService<IAccountService>();
+        if (context.Principal?.FindFirstValue("AspNet.Identity.SecurityStamp") is not { } stamp ||
+            !Guid.TryParseExact(context.Principal.FindFirstValue("account_session_id"), "N", out var sessionId) ||
+            !await accounts.IsSessionActiveAsync(userId, stamp, sessionId, context.HttpContext.RequestAborted))
+        {
+            context.RejectPrincipal();
+            return;
+        }
+        var account = await accounts.FindByIdAsync(gymId, userId, context.HttpContext.RequestAborted);
         if (account is null || context.Principal?.FindFirstValue(ClaimTypes.Role) != account.Role?.ToString() ||
             context.Principal?.FindFirstValue("platform_admin") != (account.IsPlatformAdministrator ? "true" : "false") ||
             context.Principal?.FindFirstValue("membership_revision") != account.MembershipRevision?.ToString("N"))
@@ -150,6 +159,7 @@ builder.Services.AddScoped<IActivationDeliveryRepository, ActivationDeliveryRepo
 builder.Services.AddScoped<IActivationDispatcher, ActivationDispatcher>();
 builder.Services.AddScoped<IPasswordRecoveryDispatcher, PasswordRecoveryDispatcher>();
 builder.Services.AddTransient<IPasswordRecoveryEmailSender, ResendPasswordRecoveryEmailSender>();
+builder.Services.AddTransient<ILoginEmailChangeSender, ResendLoginEmailChangeSender>();
 builder.Services.AddHostedService<PasswordRecoveryOutboxWorker>();
 builder.Services.AddHostedService<Static_X.API.Integrations.ActivationOutboxWorker>();
 builder.Services.AddTransient<IActivationEmailSender, ResendActivationEmailSender>();
@@ -220,6 +230,14 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
 }));
 builder.Services.AddRateLimiter(options =>
 {
+    options.AddPolicy("login-email-change", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(15),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
     options.AddPolicy("password-recovery", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         {
@@ -234,7 +252,9 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = 429;
         context.HttpContext.Response.Headers.RetryAfter = Math.Clamp(Math.Ceiling(seconds), 1, 900).ToString(CultureInfo.InvariantCulture);
         context.HttpContext.Response.Headers.CacheControl = "no-store";
-        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = "Se recibieron demasiadas solicitudes de recuperación." }, cancellationToken);
+        var title = context.HttpContext.Request.Path.StartsWithSegments("/api/account/login-email")
+            ? "Se recibieron demasiadas solicitudes de cambio de correo." : "Se recibieron demasiadas solicitudes de recuperación.";
+        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = title }, cancellationToken);
     };
 });
 

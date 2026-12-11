@@ -98,10 +98,10 @@ public sealed partial class StudentRepository : IStudentRepository
         TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer)
             .SingleOrDefaultAsync(s => s.Id == studentId, cancellationToken);
 
-    /// <summary>Reads one roster projection by exact ficha identifier and owning gym.</summary>
-    public Task<StudentRosterRow?> FindRosterRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
+    /// <summary>Reads one authorized ficha and its summary details in a single query.</summary>
+    public Task<StudentProfileRow?> FindProfileRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
         DateOnly expiringBefore, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) =>
-        StudentRosterQueries.Exact(context, gymId, studentId, utcNow, businessDate, expiringBefore, trainer)
+        StudentRosterQueries.ExactProfile(context, gymId, studentId, utcNow, businessDate, expiringBefore, trainer)
             .SingleOrDefaultAsync(cancellationToken);
 
     /// <summary>Counts gym matches and retrieves an ordered untracked page using sequential queries.</summary>

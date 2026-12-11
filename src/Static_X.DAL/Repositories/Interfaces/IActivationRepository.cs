@@ -4,6 +4,10 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IActivationRepository
 {
+    Task<IReadOnlyDictionary<int, (string Name, string Email, bool AlreadyInvited)>> ReadStudentInvitationPreviewAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct);
+    Task<IReadOnlyDictionary<int, string>> ReadBulkInvitationTargetsAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct);
+    Task<Account?> InviteBulkStudentAsync(int gymId, string actorId, Guid revision, string key, string email, int studentId,
+        string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct);
     Task<Account?> AcceptMembershipAsync(string accountId, string securityStamp, string tokenHash, DateTimeOffset now,
         CancellationToken cancellationToken) => throw new NotSupportedException();
     // Fail closed for older implementations; lifecycle support must be implemented explicitly.

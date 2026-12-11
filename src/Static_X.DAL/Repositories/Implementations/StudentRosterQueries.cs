@@ -27,10 +27,25 @@ internal static class StudentRosterQueries
     }
 
     /// <summary>Scopes the exact ficha by both tenant and identifier before projecting its roster fields.</summary>
-    internal static IQueryable<StudentRosterRow> Exact(StaticXDbContext context, int gymId, int studentId,
-        DateTime now, DateOnly today, DateOnly expiringBefore, TrainerStudentScope? trainer = null) =>
-        Project(context, gymId, TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking().Where(s => s.Id == studentId), gymId, trainer),
-            now, today, expiringBefore, trainer is not null);
+    internal static IQueryable<StudentProfileRow> ExactProfile(StaticXDbContext context, int gymId, int studentId,
+        DateTime now, DateOnly today, DateOnly expiringBefore, TrainerStudentScope? trainer)
+    {
+        var students = TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer).Where(row => row.Id == studentId);
+        var roster = Project(context, gymId, students, now, today, expiringBefore, trainer is not null);
+        return from student in roster
+               join assignment in context.Set<StudentGymPlan>().Where(row => row.GymId == gymId)
+                   on student.Id equals assignment.StudentId into plans
+               from assignment in plans.DefaultIfEmpty()
+               join plan in context.Set<GymPlan>().Where(row => row.GymId == gymId)
+                   on (long?)assignment.PlanId equals (long?)plan.Id into matchedPlans
+               from plan in matchedPlans.DefaultIfEmpty()
+               select new StudentProfileRow(student,
+                   context.Set<StudentTrainerAssignment>().Where(row => row.GymId == gymId && row.StudentId == student.Id)
+                       .Select(row => row.TrainerAccountId).FirstOrDefault(),
+                   (long?)plan.Id, plan.Name,
+                   context.Set<StudentMovement>().Where(row => row.GymId == gymId && row.StudentId == student.Id && row.Kind == StudentMovementKind.Registration)
+                       .OrderBy(row => row.BusinessDate).Select(row => (DateOnly?)row.BusinessDate).FirstOrDefault());
+    }
 
     /// <summary>Projects ficha, coverage and admission for the supplied tenant-scoped students.</summary>
     private static IQueryable<StudentRosterRow> Project(StaticXDbContext context, int gymId, IQueryable<Student> students,

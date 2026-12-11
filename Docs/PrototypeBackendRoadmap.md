@@ -38,7 +38,16 @@ Acceptance: the administrator can preview, close even with an explained discrepa
 - [x] 4.1 Administrator-managed trainer assignment (one trainer per student ficha). Migration drafted, not applied.
 - [x] 4.2 Assignment-based trainer access to fichas and routines, with payment registration available to administrators and trainers.
 - [x] 4.3 Export selected fichas to Excel from the roster.
-- [ ] Bulk invitations to the app.
+- [x] 4.4 Bulk invitations to the app with per-ficha results.
+- [x] 4.5 Student ficha summary with current trainer and plan assignments and the recorded registration date.
+- [x] 4.6 Read-only invitation preview with explicit confirmation from the roster.
+- [x] 4.7 Personal display name in Account. Migration drafted, not applied.
+- [x] 4.8 Verified personal sign-in email changes.
+- [x] Individual session revocation in Account. Migration drafted, not applied.
+
+## 5. Training and classes
+
+- [x] Trainer agenda for assigned classes in the selected gym. See [TrainerAgenda.md](TrainerAgenda.md).
 
 ## Subsequent blocks
 

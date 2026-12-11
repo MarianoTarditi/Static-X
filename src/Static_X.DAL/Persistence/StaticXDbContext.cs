@@ -80,6 +80,15 @@ namespace DAL
             WaitlistWhatsAppConsentConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             GymSubscriptionConfiguration.Configure(modelBuilder);
             GymPlanConfiguration.Configure(modelBuilder);
+            modelBuilder.Entity<AccountSession>(session =>
+            {
+                session.ToTable("AccountSessions");
+                session.HasKey(row => row.Id);
+                session.Property(row => row.AccountId).HasMaxLength(450);
+                session.Property(row => row.StampBinding).HasMaxLength(64).IsUnicode(false);
+                session.HasIndex(row => new { row.AccountId, row.CreatedAtUtc });
+                session.HasOne<IdentityAccount>().WithMany().HasForeignKey(row => row.AccountId).OnDelete(DeleteBehavior.Restrict);
+            });
             modelBuilder.Entity<StudentTrainerAssignment>(assignment =>
             {
                 assignment.ToTable("StudentTrainerAssignments");
@@ -104,6 +113,7 @@ namespace DAL
             modelBuilder.Entity<IdentityAccount>(account =>
             {
                 account.Property(a => a.Email).IsRequired();
+                account.Property(a => a.DisplayName).HasMaxLength(100);
                 account.Property(a => a.NormalizedEmail).IsRequired();
                 account.Property(a => a.IsEnabled).HasDefaultValue(true);
                 account.Property(a => a.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
