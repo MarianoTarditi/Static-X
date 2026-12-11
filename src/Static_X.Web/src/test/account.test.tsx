@@ -6,6 +6,9 @@ import { createSession } from '@/app/session';
 import { CSRF_HEADER } from '@/lib/http';
 import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
 
+// The real code is a protected token several hundred characters long.
+const LONG_CODE = 'CfDJ8' + 'x'.repeat(600);
+
 const CURRENT_ID = '0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8';
 const OTHER_ID = '1c2d3e4f-5061-4b72-8c83-a4b5c6d7e8f9';
 const SESSIONS = [
@@ -94,7 +97,7 @@ describe('AccountScreen', () => {
     const api = accountApi({
       'POST /api/account/login-email/request': () => empty(204),
       'POST /api/account/login-email/confirm': (call) => {
-        if ((call.body as { code: string }).code !== '483920') return empty(400);
+        if ((call.body as { code: string }).code !== LONG_CODE) return empty(400);
         api.signOut();
         return empty(204);
       },
@@ -113,7 +116,8 @@ describe('AccountScreen', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar correo' }));
     expect(await within(dialog).findByText('El código no es válido o ya venció. Revisalo o pedí uno nuevo.')).toBeInTheDocument();
     await userEvent.clear(within(dialog).getByLabelText('Código'));
-    await userEvent.type(within(dialog).getByLabelText('Código'), '483920');
+    await userEvent.click(within(dialog).getByLabelText('Código'));
+    await userEvent.paste(LONG_CODE);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar correo' }));
     expect(await screen.findByText('Confirmaste tu nuevo correo. Ingresá con nueva@example.com.')).toBeInTheDocument();
   });

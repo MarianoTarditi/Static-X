@@ -113,8 +113,10 @@ export function confirmEmailError(error: unknown): string {
     if (error.status === 400) return 'El código no es válido o ya venció. Revisalo o pedí uno nuevo.';
     if (error.status === 409) return EMAIL_CONFLICT;
     if (error.status === 503) return 'No pudimos confirmar el cambio en este momento. Probá de nuevo en unos minutos.';
+    if (error.status < 500) return errorMessage(error);
   }
-  return errorMessage(error);
+  // A lost response may hide a confirmed change, which also closes this session.
+  return 'No sabemos si el cambio se confirmó. Si al seguir te pide ingresar, usá tu correo nuevo.';
 }
 
 export function profileError(error: unknown): string {

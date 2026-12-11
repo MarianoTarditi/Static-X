@@ -7,8 +7,8 @@ import { confirmEmailError, EMAIL_MAX, requestEmailError, useRequestLoginEmailCh
 import styles from '../screens/Account.module.css';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** The code is pasted from the new mailbox; bounded so an accidental paste of the whole email is rejected locally. */
-const CODE_MAX = 128;
+/** The emailed code is a long protected token; the server accepts up to 4096 characters. */
+const CODE_MAX = 4096;
 
 type Step = 'request' | 'confirm';
 
