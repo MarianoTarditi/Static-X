@@ -62,7 +62,11 @@ function StudentPicker({ onPick }: { onPick: (student: PaymentStudent) => void }
  * Two-step payment registration (RegisterPaymentScreen): review with a trusted server preview, then the receipt.
  * Every date/method change requests a new protected preview; confirmation reuses one idempotency key per preview.
  */
-export function RegisterPaymentModal({ open, student, onClose }: { open: boolean; student: PaymentStudent | null; onClose: () => void }) {
+export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
+  open: boolean; student: PaymentStudent | null; onClose: () => void;
+  /** Receives the confirmed payment as soon as the API registers it. */
+  onRegistered?: (payment: Payment) => void;
+}) {
   const navigate = useNavigate();
   const account = useAccount();
   const { preview, register } = usePaymentMutations();
@@ -124,6 +128,7 @@ export function RegisterPaymentModal({ open, student, onClose }: { open: boolean
       });
       // Confirmation rechecks the breakdown under the gym lock, so the confirmed payment carries this preview's breakdown.
       setReceipt({ payment, preview: ready });
+      onRegistered?.(payment);
       setStep('done');
     } catch (error) {
       if (isAbort(error)) return;

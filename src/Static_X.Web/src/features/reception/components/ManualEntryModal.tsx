@@ -44,7 +44,7 @@ export function ManualEntryModal({ onClose }: { onClose: () => void }) {
           </>
         )}
       </Modal>
-      {flow.charging ? <RegisterPaymentModal open student={flow.charging} onClose={() => void flow.finishCharge()} /> : null}
+      {flow.charging ? <RegisterPaymentModal open student={flow.charging} onRegistered={flow.noteRegistered} onClose={() => void flow.finishCharge()} /> : null}
     </>
   );
 }

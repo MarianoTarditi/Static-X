@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
-import { newestPaymentSince, parseReceipt } from '@/features/reception/api';
+import { parseReceipt } from '@/features/reception/api';
 import { qrPath } from '@/features/reception/components/QrCode';
 import { coverageHeadline, resultBadge } from '@/features/reception/labels';
 import { FeeStatus } from '@/components/ui/Badge';
@@ -80,15 +80,7 @@ describe('reception contracts', () => {
     expect(coverageHeadline(FeeStatus.NoPayments, null, '2026-12-03').title).toBe('Sin pagos');
   });
 
-  it('links only a valid payment registered at or after the denied attempt', () => {
-    const payment = (id: number, registeredAt: string | null, isVoid = false) => ({
-      id, sequence: id, amountCents: 1, paidOn: '2026-12-03', method: 1 as const, extensionStart: '2026-12-03', coverageStart: '2026-12-03',
-      coverageEndExclusive: '2027-01-02', isVoid, registeredAt, audit: null,
-    });
-    const since = '2026-12-03T14:41:00+00:00';
-    expect(newestPaymentSince([payment(3, '2026-12-03T14:45:00Z', true), payment(2, '2026-12-03T14:44:00Z')], since)?.id).toBe(2);
-    expect(newestPaymentSince([payment(1, '2026-12-03T14:00:00Z')], since)).toBeNull();
-  });
+
 
   it('encodes QR modules with a quiet zone', () => {
     const { size, path } = qrPath('pase-opaco');

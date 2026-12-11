@@ -100,7 +100,8 @@ export function StudentImport({ onImported }: { onImported?: (created: number) =
       onImported?.(created);
     } catch (failure) {
       if (isAbort(failure)) return;
-      setError(importError(failure));
+      const definite = failure instanceof ApiError && failure.status < 500;
+      setError(definite ? importError(failure) : 'No sabemos si la importación se aplicó. Revisá el listado de alumnos antes de confirmar de nuevo.');
       // A mismatch (or any rejection) never reuses the old token: review the same file again for a fresh preview.
       if (failure instanceof ApiError && failure.status === 409) void runPreview(file);
       else setPhase({ kind: 'preview', file, rows, token });

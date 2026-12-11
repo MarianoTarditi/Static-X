@@ -150,7 +150,7 @@ public sealed partial class StudentService : IStudentService
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var now = time.GetUtcNow();
         var today = GetBusinessDate(now);
-        // The last covered day is coverage end minus one. Up to five days remaining means an end before today plus seven.
+        // The last covered day is coverage end minus one. Up to seven days remaining means an end before today plus nine.
         var query = new StudentRosterQuery(request.Activo, search, request.PaymentStatus, request.AppAccessState,
             now.UtcDateTime, today, today.AddDays(9), (int)offset, request.PageSize);
         var result = await repository.ListRosterAsync(gymId, query, cancellationToken, ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));

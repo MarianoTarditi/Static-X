@@ -160,7 +160,7 @@ export function useStudentProfile(id: number) {
 export function useStudentMutations() {
   const { session } = useSession();
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['students'] });
+  const refresh = () => Promise.all(['students', 'dashboard', 'reports'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
   const create = useMutation({
     mutationFn: async (input: StudentInput) => parseStudent(await session.privatePost('/students', input)),
     onSuccess: refresh,

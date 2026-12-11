@@ -140,7 +140,12 @@ export function ClassesScreen() {
         update({ clase: saved.id });
         toast({ tone: 'success', title: 'Cambios guardados', description: `${saved.name} quedó actualizada.` });
       } catch (error) {
-        void agenda.refetch();
+        // Keep the open form on the latest revision so a retry after a conflict or lost response can succeed.
+        const target = editing;
+        void agenda.refetch().then((fresh) => {
+          const latest = fresh.data?.find((item) => item.id === target.id);
+          if (latest) setEditing((current) => (current !== null && current !== 'new' && current.id === latest.id ? latest : current));
+        });
         throw error;
       }
     }

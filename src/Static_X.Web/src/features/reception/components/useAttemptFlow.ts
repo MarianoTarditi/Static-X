@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useToast } from '@/components/ui';
 import type { Payment } from '@/features/payments/api';
 import type { PaymentStudent } from '@/features/payments/components/RegisterPaymentModal';
@@ -22,10 +22,18 @@ export function useAttemptFlow() {
   const [failure, setFailure] = useState<FlowFailure>(null);
   const [charging, setCharging] = useState<PaymentStudent | null>(null);
   const [settling, setSettling] = useState(false);
+  const registeredRef = useRef<Payment | null>(null);
 
   const fail = (error: unknown, title: string) => {
     if (isAbort(error)) return;
     toast({ tone: 'danger', title, description: errorMessage(error) });
+  };
+
+  /** Clears a denied outcome after a charge whose result is unknown and warns staff to check the payment history. */
+  const afterUncertainCharge = (error: unknown, title: string) => {
+    if (isAbort(error)) return;
+    setOutcome(null);
+    toast({ tone: 'danger', title, description: 'Puede que el pago se haya registrado igual. Revisá los pagos del alumno antes de volver a cobrar y registrá el ingreso de nuevo.' });
   };
 
   const recordManual = async (studentId: number, name: string | null) => {
@@ -50,12 +58,18 @@ export function useAttemptFlow() {
     }
   };
 
+  /** Remembers the payment the dialog confirmed so the door flow links exactly that one. */
+  const noteRegistered = (payment: Payment) => { registeredRef.current = payment; };
+
   const startCharge = (name: string) => {
+    registeredRef.current = null;
     if (outcome && isChargeableReason(outcome.receipt.reason)) setCharging({ id: outcome.receipt.studentId, name });
   };
 
   /** Runs when the payment dialog closes, whether or not a payment was registered. */
   const finishCharge = async () => {
+    const registered = registeredRef.current;
+    registeredRef.current = null;
     const current = outcome;
     setCharging(null);
     if (!current) return;
@@ -63,13 +77,14 @@ export function useAttemptFlow() {
     try {
       let link;
       try {
-        link = await linkNewPayment.mutateAsync(current.receipt);
+        if (!registered) {
+          toast({ tone: 'info', title: 'No se registró un pago nuevo', description: 'El intento sigue sin ingreso. Podés cobrar de nuevo o volver al inicio.' });
+          return;
+        }
+        link = await linkNewPayment.mutateAsync({ attempt: current.receipt, payment: registered });
       } catch (error) {
-        fail(error, 'No pudimos confirmar el pago');
-        return;
-      }
-      if (!link) {
-        toast({ tone: 'info', title: 'No se registró un pago nuevo', description: 'El intento sigue sin ingreso. Podés cobrar de nuevo o volver al inicio.' });
+        // The payment may already exist: drop the denied outcome so staff cannot charge twice from it.
+        afterUncertainCharge(error, 'No pudimos confirmar el pago');
         return;
       }
       if (!link.linked) {
@@ -79,7 +94,7 @@ export function useAttemptFlow() {
       const receipt = await recordAttempt.mutateAsync(current.receipt.studentId);
       setOutcome({ receipt, payment: link.payment, name: current.name });
     } catch (error) {
-      fail(error, 'No pudimos registrar el ingreso');
+      afterUncertainCharge(error, 'No pudimos registrar el ingreso');
     } finally {
       setSettling(false);
     }
@@ -88,7 +103,7 @@ export function useAttemptFlow() {
   const reset = () => { setOutcome(null); setFailure(null); };
 
   return {
-    outcome, failure, charging, reset, recordManual, redeem, startCharge, finishCharge,
+    outcome, failure, charging, reset, recordManual, redeem, startCharge, finishCharge, noteRegistered,
     busy: recordAttempt.isPending || redeemPass.isPending || settling,
   };
 }

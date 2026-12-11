@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
-import { parsePayment, type Payment } from '@/features/payments/api';
+import type { Payment } from '@/features/payments/api';
 import { businessToday, isIsoDate } from '@/lib/dates';
 import { ApiError } from '@/lib/http';
 import { GUID } from '@/lib/keys';
@@ -246,12 +246,6 @@ export function useOfflineRecords() {
   });
 }
 
-/** Newest payment in the ficha's ledger registered at or after `since`; the only kind the API can link to an attempt. */
-export function newestPaymentSince(history: Payment[], since: string): Payment | null {
-  const from = Date.parse(since);
-  return history.find((payment) => !payment.isVoid && payment.registeredAt !== null && Date.parse(payment.registeredAt) >= from) ?? null;
-}
-
 /** Reception writes (CSRF via the session). Every success refreshes all reception reads. */
 export function useReceptionMutations() {
   const { session } = useSession();
@@ -265,15 +259,9 @@ export function useReceptionMutations() {
     mutationFn: async (pass: string) => parseReceipt(await session.privatePost('/reception/qr/attempts', { pass })),
     onSuccess: refresh,
   });
-  /**
-   * Finds the payment just registered for a denied attempt and links it (idempotent on the API). Returns null when
-   * no new payment exists; `linked` is false when the API refuses the attribution (409) but the payment exists.
-   */
+  /** Links the payment registered at the door to the denied attempt (idempotent); `linked` is false when the API refuses it (409). */
   const linkNewPayment = useMutation({
-    mutationFn: async (attempt: ReceptionReceipt): Promise<{ payment: Payment; linked: boolean } | null> => {
-      const value = await session.privateGet(`/payments/students/${attempt.studentId}?page=1&pageSize=5`, new AbortController().signal);
-      const payment = newestPaymentSince(list(value, parsePayment), attempt.occurredAt);
-      if (!payment) return null;
+    mutationFn: async ({ attempt, payment }: { attempt: ReceptionReceipt; payment: Payment }): Promise<{ payment: Payment; linked: boolean }> => {
       try {
         await session.privatePut(`/reception/attempts/${attempt.id}/payments/${payment.id}`, undefined);
         return { payment, linked: true };
