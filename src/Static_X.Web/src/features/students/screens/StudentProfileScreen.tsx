@@ -8,6 +8,7 @@ import { RoutineTab } from '@/features/routines/components/RoutineTab';
 import { RegisterPaymentModal } from '@/features/payments/components/RegisterPaymentModal';
 import { CoverageCard, PaymentFactsCard, PaymentHistory, useStudentCoverage } from '@/features/payments/components/StudentPayments';
 import { useAllTrainers } from '@/features/trainers/api';
+import { formatDate } from '@/lib/format';
 import { ApiError } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
@@ -61,7 +62,8 @@ export function StudentProfileScreen() {
   const queryClient = useQueryClient();
   // Payment registration lives in the payments feature; refresh the profile's cuota badge when its dialog closes.
   const closeRegister = () => { setRegistering(false); void queryClient.invalidateQueries({ queryKey: ['students', 'profile'] }); };
-  const student = query.data?.student;
+  const profile = query.data;
+  const student = profile?.student;
   const coverage = useStudentCoverage(studentId);
   usePageTitle(student ? fullName(student) : 'Ficha del alumno');
 
@@ -108,7 +110,9 @@ export function StudentProfileScreen() {
                 <h1 className={styles.name}>{name}</h1>
                 <p className={styles.contact}>
                   <span><Icon name="mail" />{displayEmail(student.email)}</span>
-                  {isAdmin ? <HeroTrainer studentId={studentId} /> : null}
+                  {isAdmin ? <HeroTrainer studentId={studentId} />
+                    : profile?.trainerAccountId === account.id ? <span><Icon name="userCheck" />Entrenador: vos</span> : null}
+                  {profile?.registeredOn ? <span><Icon name="calendar" />Alumno desde {formatDate(profile.registeredOn)}</span> : null}
                 </p>
                 <div className={styles.badges}>
                   {student.activo ? <Badge tone="success">Ficha activa</Badge> : <Badge>Ficha inactiva</Badge>}
@@ -154,6 +158,8 @@ export function StudentProfileScreen() {
                       <dt>Email</dt><dd style={{ overflowWrap: 'anywhere' }}>{displayEmail(student.email)}</dd>
                       <dt>Estado</dt><dd>{student.activo ? 'Activa' : 'Inactiva'}</dd>
                       <dt>App</dt><dd>{APP_ACCESS_LABEL[student.appAccessState]}</dd>
+                      <dt>Alta</dt><dd>{profile?.registeredOn ? formatDate(profile.registeredOn) : 'Sin registro'}</dd>
+                      {isAdmin ? null : <><dt>Plan</dt><dd>{profile?.plan?.name ?? 'Sin plan asignado'}</dd></>}
                     </dl>
                   ) : <div className={styles.skelText}><Skeleton width="100%" height={12} /><Skeleton width="80%" height={12} /><Skeleton width="90%" height={12} /></div>}
                 </div>

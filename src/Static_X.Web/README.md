@@ -63,8 +63,8 @@ On Windows PowerShell 5.1, if npm swallows `--run`, use `npm.cmd --% test -- --r
 | `/forgot-password` | Request a reset link (`POST /api/account/forgot-password`). |
 | `/reset-password#reset-password=<token>` | Set `PasswordRecovery__FrontendUrl` to this page. The token is read once and removed from the URL. |
 | `/activate#activation=<token>` | Set `Activation__FrontendUrl` to this page. New people create a password; signed-in people accept the invitation (`POST /api/account/activation/accept`). |
-| `/memberships`, `/account` | Gym selection; account, password change, gyms and sign-out. |
-| `/students`, `/students/:id?tab=pagos` | Student directory and ficha with payments, coverage and void (GymAdmin/Trainer). |
+| `/memberships`, `/account` | Gym selection; account: display name (`/api/account/profile`), verified sign-in email change with a code (`/api/account/login-email/request` and `/confirm`, then sign in again), password change, active sessions with individual close (`/api/account/sessions`), gyms and sign-out. |
+| `/students`, `/students/:id?tab=pagos` | Student directory and ficha with payments, coverage and void (GymAdmin/Trainer); bulk app invitations from the selection with a preview (`/api/accounts/invitations/students/bulk[/preview]`, GymAdmin). |
 | `/dashboard` | GymAdmin panel: `/api/dashboard`, payment summary, monthly collections, overdue and latest payments. |
 | `/payments?vista=cuotas&cuota=vencidas` | Cobros: transactions, collections, tariff, cash closing (`/api/payments/cash/*`) and closing history (GymAdmin); cuota table and payment registration with the enrollment fee and cash discount breakdown (staff). `?desde=&hasta=` opens a report month's collected payments. |
 | `/payments/:id/recibo`, `/app/pagos/:id/recibo` | Printable receipt for staff and for the Student who owns the payment (`?imprimir=1` opens the print dialog). |
@@ -72,6 +72,7 @@ On Windows PowerShell 5.1, if npm swallows `--run`, use `npm.cmd --% test -- --r
 | `/configuracion?seccion=gimnasio\|planes\|cobros` | Settings (GymAdmin): gym profile and private logo (`/api/gym/settings/profile[/logo]`, the logo is raw image bytes and is only shown through the authorized GET), plan catalog with effective prices keyed to coverage start (`/api/gym/settings/plans`), general tariff, enrollment fee and cash discount (`/api/gym/settings/student-payments`). Check-in rules stay in `/recepcion`. |
 | `/setup` | Resumable setup wizard (GymAdmin), full screen: profile and logo, plans and prices, payments, optional Excel student import (preview, then confirm with the same file and `previewToken`) and the final summary. The shared cursor (`/api/gym/settings/setup`) only moves forward. `/setup?paso=alumnos` reopens the import after completion. |
 | `/trainers` | Trainer access and Trainer invitations (GymAdmin). |
+| `/agenda?semana=&clase=` | Mi agenda (Trainer): assigned classes in seven-day windows (`/api/trainer/me/classes`) and manual attendance from class start (`/api/classes/{id}/attendance`). |
 | `/recepcion` | Check-in panel: manual entry, open visits and exits (GymAdmin/Trainer); today's attempts, summary, hourly report and the expiry warning rule (GymAdmin). |
 | `/recepcion/modo` | Full-screen reception mode for the tablet: QR pass from a keyboard-wedge reader or name search, decision panel and door charge. |
 | `/recepcion/tablets` | Reception tablets: register (credential shown once) and revoke (GymAdmin); offline record review (GymAdmin/Trainer). |

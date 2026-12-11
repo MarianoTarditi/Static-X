@@ -1,11 +1,12 @@
-import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 import { ApiError } from '@/lib/http';
 import { GUID } from '@/lib/keys';
 import { agendaWindow } from './time';
 
-/* Classes, bookings and waitlist: /api/classes (GymAdmin; occupancy also Trainer) and /api/student/me/classes (Student). */
+/* Classes, bookings and waitlist: /api/classes (GymAdmin; occupancy and attendance also Trainer), /api/trainer/me/classes (Trainer) and
+   /api/student/me/classes (Student). */
 
 /** ClassScheduleResponse: staff agenda item and write receipt. */
 export interface StaffClass {
@@ -214,6 +215,69 @@ export function useClassMutations() {
   return { schedule, reschedule, cancel, assign };
 }
 
+
+/* ───────────── Trainer ───────────── */
+
+/** ClassAttendanceItemResponse: `present` is null while the student is unmarked. */
+export interface AttendanceItem extends Person { studentId: number; present: boolean | null }
+export interface AttendancePage { items: AttendanceItem[]; hasMore: boolean }
+
+export function parseAttendancePage(value: unknown): AttendancePage {
+  const p = record(value);
+  return {
+    items: items(p.items).map((item) => {
+      const a = record(item);
+      if (a.present !== null && typeof a.present !== 'boolean') throw new Error('Invalid attendance');
+      return { studentId: count(a.studentId, 1), ...parsePerson(a), present: a.present as boolean | null };
+    }),
+    hasMore: flag(p.hasMore),
+  };
+}
+
+/** Classes assigned to the signed-in Trainer in the selected gym (cancelled ones included), `days` days from `from`. */
+export function useTrainerAgenda(from: string, days: number) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['classes', 'trainer', 'agenda', ...identity, from, days],
+    queryFn: ({ signal }) => readAgenda(
+      (page) => session.privateGet(`/trainer/me/classes?${agendaWindow(from, days)}&page=${page}&pageSize=${AGENDA_PAGE_SIZE}`, signal), parseStaffClass),
+  });
+}
+
+const attendanceKey = (identity: unknown[], id: string) => ['classes', 'trainer', 'attendance', ...identity, id];
+
+/** Booked students of an assigned, non-cancelled class with their current mark, paged with `hasMore`. */
+export function useAttendance(id: string, enabled: boolean) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useInfiniteQuery({
+    queryKey: attendanceKey(identity, id),
+    initialPageParam: 1,
+    queryFn: async ({ pageParam, signal }) =>
+      parseAttendancePage(await session.privateGet(`/classes/${id}/attendance?page=${pageParam}&pageSize=${ROSTER_PAGE_SIZE}`, signal)),
+    getNextPageParam: (last, pages) => (last.hasMore ? pages.length + 1 : undefined),
+    enabled,
+  });
+}
+
+/** Records or corrects one mark (CSRF PUT, allowed from class start); the cached row is updated on success. */
+export function useMarkAttendance(id: string) {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  const identity = useIdentityKey();
+  return useMutation({
+    mutationFn: async ({ studentId, present }: { studentId: number; present: boolean }) => {
+      await session.privatePut(`/classes/${id}/attendance/${studentId}`, { present });
+    },
+    onSuccess: (_, { studentId, present }) => {
+      queryClient.setQueryData<InfiniteData<AttendancePage>>(attendanceKey(identity, id), (data) => data && {
+        ...data,
+        pages: data.pages.map((page) => ({ ...page, items: page.items.map((item) => (item.studentId === studentId ? { ...item, present } : item)) })),
+      });
+    },
+  });
+}
 /* ───────────── Student ───────────── */
 
 /** Student agenda (requires live coverage): non-cancelled classes with hold-aware available seats. */

@@ -25,7 +25,10 @@ export interface RosterStudent extends Student {
   appAccessState: AppAccessState;
 }
 export interface RosterPage { items: RosterStudent[]; page: number; pageSize: number; totalCount: number; businessDate: string }
-export interface StudentProfile { student: RosterStudent; businessDate: string }
+/** StudentProfileResponse: roster fields plus the current trainer and plan assignment and the recorded registration date. */
+export interface StudentProfile {
+  student: RosterStudent; businessDate: string; trainerAccountId: string | null; plan: { id: number; name: string } | null; registeredOn: string | null;
+}
 export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null }
 
 export const STUDENT_PAGE_SIZE = 20;
@@ -89,7 +92,19 @@ export function parseRosterPage(value: unknown): RosterPage {
 export function parseProfile(value: unknown): StudentProfile {
   const p = record(value);
   if (!isIsoDate(p.businessDate)) throw new Error('Invalid profile');
-  return { student: parseRosterStudent(p.student), businessDate: p.businessDate };
+  let trainerAccountId: string | null = null;
+  if (p.trainerAccountId !== null && p.trainerAccountId !== undefined) {
+    if (typeof p.trainerAccountId !== 'string' || !p.trainerAccountId.trim() || p.trainerAccountId.length > 450) throw new Error('Invalid profile');
+    trainerAccountId = p.trainerAccountId;
+  }
+  let plan: StudentProfile['plan'] = null;
+  if (p.planId !== null && p.planId !== undefined) {
+    if (!Number.isSafeInteger(p.planId) || (p.planId as number) <= 0 || typeof p.planName !== 'string') throw new Error('Invalid profile');
+    plan = { id: p.planId as number, name: p.planName };
+  }
+  return {
+    student: parseRosterStudent(p.student), businessDate: p.businessDate, trainerAccountId, plan, registeredOn: optionalDate(p.registeredOn),
+  };
 }
 
 /** Emails are stored normalized (upper case); show them in lower case for readability. */
@@ -267,4 +282,82 @@ export function exportError(error: unknown): string {
   if (error instanceof ApiError && error.status === 400) return `Elegí entre 1 y ${EXPORT_LIMIT} fichas para exportar.`;
   if (error instanceof ApiError && error.status === 404) return 'Una o más fichas seleccionadas ya no están disponibles. Revisá la selección y probá de nuevo.';
   return errorMessage(error);
+}
+
+/* ---- Bulk app invitations (GymAdmin): Docs/BulkStudentInvitations.md ---- */
+
+/** Same bound as the export: at most 200 fichas per batch. */
+export const INVITATION_LIMIT = 200;
+export const PREVIEW_STATUSES = ['Ready', 'AlreadyInvited', 'Unavailable', 'InvalidEmail'] as const;
+export type PreviewStatus = (typeof PREVIEW_STATUSES)[number];
+export const RESULT_STATUSES = ['Queued', 'Unavailable', 'InvalidEmail', 'Conflict'] as const;
+export type InvitationResultStatus = (typeof RESULT_STATUSES)[number];
+
+/** StudentInvitationPreviewRow: name and email are null for unavailable fichas. */
+export interface InvitationPreviewRow { studentId: number; name: string | null; email: string | null; status: PreviewStatus }
+export interface InvitationPreview { rows: InvitationPreviewRow[]; previewToken: string }
+export interface InvitationResult { studentId: number; status: InvitationResultStatus }
+
+const studentId = (value: unknown) => {
+  if (!Number.isSafeInteger(value) || (value as number) <= 0) throw new Error('Invalid student id');
+  return value as number;
+};
+const optionalString = (value: unknown, max: number) => {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string' || value.length > max) throw new Error('Invalid text');
+  return value;
+};
+
+export function parseInvitationPreview(value: unknown): InvitationPreview {
+  const p = record(value);
+  if (!Array.isArray(p.rows) || p.rows.length > INVITATION_LIMIT || typeof p.previewToken !== 'string' || !p.previewToken) throw new Error('Invalid preview');
+  return {
+    previewToken: p.previewToken,
+    rows: p.rows.map((item: unknown) => {
+      const r = record(item);
+      if (typeof r.status !== 'string' || !(PREVIEW_STATUSES as readonly string[]).includes(r.status)) throw new Error('Invalid preview status');
+      return { studentId: studentId(r.studentId), name: optionalString(r.name, 400), email: optionalString(r.email, 320), status: r.status as PreviewStatus };
+    }),
+  };
+}
+
+export function parseInvitationResults(value: unknown): InvitationResult[] {
+  if (!Array.isArray(value) || value.length > INVITATION_LIMIT) throw new Error('Invalid results');
+  return value.map((item: unknown) => {
+    const r = record(item);
+    if (typeof r.status !== 'string' || !(RESULT_STATUSES as readonly string[]).includes(r.status)) throw new Error('Invalid result status');
+    return { studentId: studentId(r.studentId), status: r.status as InvitationResultStatus };
+  });
+}
+
+/**
+ * Read-only preview and confirmation (both CSRF POSTs). The caller keeps one `batchId` for the whole review so a
+ * retried confirmation never queues a ficha twice; confirmation sends only the ready rows with the preview token.
+ */
+export function useBulkInvitations() {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  const preview = useMutation({
+    mutationFn: async (input: { batchId: string; studentIds: number[] }) =>
+      parseInvitationPreview(await session.privatePost('/accounts/invitations/students/bulk/preview', input)),
+  });
+  const confirm = useMutation({
+    mutationFn: async (input: { batchId: string; studentIds: number[]; previewToken: string }) =>
+      parseInvitationResults(await session.privatePost('/accounts/invitations/students/bulk', input)),
+    // Any outcome, including a lost response, may have queued invitations: refresh the app column.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['students'] }),
+  });
+  return { preview, confirm };
+}
+
+export function invitationPreviewError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 400) return `Elegí entre 1 y ${INVITATION_LIMIT} fichas para invitar.`;
+  return errorMessage(error);
+}
+
+export function invitationConfirmError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 400) return `Elegí entre 1 y ${INVITATION_LIMIT} fichas para invitar.`;
+  if (error instanceof ApiError && error.status === 503) return 'El servicio de invitaciones no está disponible. Probá de nuevo en unos minutos: no se van a duplicar las invitaciones.';
+  if (error instanceof ApiError && error.status < 500) return errorMessage(error);
+  return `${errorMessage(error)} Si lo volvés a intentar, no se van a duplicar las invitaciones.`;
 }

@@ -18,6 +18,7 @@ import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScre
 import { ClassesScreen } from '@/features/classes/screens/ClassesScreen';
 import { StudentBookingsScreen } from '@/features/classes/screens/StudentBookingsScreen';
 import { StudentClassesScreen } from '@/features/classes/screens/StudentClassesScreen';
+import { TrainerAgendaScreen } from '@/features/classes/screens/TrainerAgendaScreen';
 import { CheckInKioskScreen } from '@/features/reception/screens/CheckInKioskScreen';
 import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
@@ -64,7 +65,13 @@ const appRoutes: RouteObject[] = [
           { path: '/clases', element: <ClassesScreen /> },
         ],
       },
-      { element: <RequireAccess allow={access.trainer} />, children: [{ path: '/students/:id/rutina', element: <RoutineBuilderScreen /> }] },
+      {
+        element: <RequireAccess allow={access.trainer} />,
+        children: [
+          { path: '/students/:id/rutina', element: <RoutineBuilderScreen /> },
+          { path: '/agenda', element: <TrainerAgendaScreen /> },
+        ],
+      },
       { element: <RequireAccess allow={access.videos} />, children: [{ path: '/videos', element: <VideoLibraryScreen /> }] },
       {
         element: <RequireAccess allow={access.platform} />,

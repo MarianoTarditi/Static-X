@@ -18,6 +18,7 @@ import {
 } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { DeactivateStudentModal } from '../components/DeactivateStudentModal';
+import { BulkInviteModal } from '../components/BulkInviteModal';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { StudentsTable } from '../components/StudentsTable';
 import styles from '../components/Students.module.css';
@@ -83,6 +84,7 @@ export function StudentsScreen() {
   const selection = useExportSelection(accountKey(account).join('|'));
   const exporter = useStudentExport();
   const [registering, setRegistering] = useState<PaymentStudent | null>(null);
+  const [inviting, setInviting] = useState<number[] | null>(null);
   const queryClient = useQueryClient();
   // Payment registration lives in the payments feature; refresh the roster's cuota columns when its dialog closes.
   const closeRegister = () => { setRegistering(null); void queryClient.invalidateQueries({ queryKey: ['students', 'roster'] }); };
@@ -215,7 +217,8 @@ export function StudentsScreen() {
         {isAdmin && selected > 0 ? (
           <div className="sx-bulkbar" role="region" aria-label="Fichas seleccionadas">
             <span aria-live="polite">{formatCount(selected)} {selected === 1 ? 'seleccionado' : 'seleccionados'}</span>
-            {selection.full ? <span className={styles.bulkHint}>Podés exportar hasta {formatCount(EXPORT_LIMIT)} fichas por vez.</span> : null}
+            {selection.full ? <span className={styles.bulkHint}>Podés invitar o exportar hasta {formatCount(EXPORT_LIMIT)} fichas por vez.</span> : null}
+            <Button size="sm" icon="mail" disabled={exporter.isPending} onClick={() => setInviting([...selection.ids].sort((a, b) => a - b))}>Invitar a la app</Button>
             <Button size="sm" icon="sheet" loading={exporter.isPending} onClick={() => void exportSelected()}>
               {exporter.isPending ? 'Exportando…' : 'Exportar a Excel'}
             </Button>
@@ -232,6 +235,7 @@ export function StudentsScreen() {
       <DeactivateStudentModal student={actions.deactivating} busy={actions.deactivateBusy}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
       {registering ? <RegisterPaymentModal open student={registering} onClose={closeRegister} /> : null}
+      {inviting ? <BulkInviteModal studentIds={inviting} onClose={() => setInviting(null)} /> : null}
     </>
   );
 }

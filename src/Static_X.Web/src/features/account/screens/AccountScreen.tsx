@@ -1,40 +1,31 @@
 import { useState } from 'react';
-import { Avatar, Badge, Button, EmptyState, Skeleton } from '@/components/ui';
+import { Badge, Button, EmptyState, Skeleton } from '@/components/ui';
 import { useAccount, useSession } from '@/app/SessionProvider';
 import { roleLabel } from '@/app/roles';
 import { useMemberships } from '@/features/memberships/api';
 import { usePageTitle } from '@/lib/usePageTitle';
+import { ChangeEmailModal } from '../components/ChangeEmailModal';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';
+import { ProfileCard } from '../components/ProfileCard';
+import { SessionsSection } from '../components/SessionsSection';
 import styles from './Account.module.css';
 
-/** My account: identity, password, gym memberships and sign-out (only what the API supports). */
+/** My account: display name, sign-in email change, password, active sessions, gym memberships and sign-out (only what the API supports). */
 export function AccountScreen() {
   usePageTitle('Mi cuenta');
   const account = useAccount();
   const { session, state } = useSession();
   const memberships = useMemberships();
   const [changing, setChanging] = useState(false);
+  const [changingEmail, setChangingEmail] = useState(false);
   const busy = state.status === 'authenticated' && state.busy;
 
   return (
     <>
-      <div className="sx-page-head"><div><h1>Mi cuenta</h1><p>Tu correo, tu contraseña y los gimnasios a los que tenés acceso.</p></div></div>
+      <div className="sx-page-head"><div><h1>Mi cuenta</h1><p>Tus datos, tu contraseña, tus sesiones y los gimnasios a los que tenés acceso.</p></div></div>
       <div className={styles.cols}>
         <div className={styles.col}>
-          <div className="sx-card">
-            <div className="sx-card-head"><div><h3>Tus datos</h3></div></div>
-            <div className="sx-card-body">
-              <div className={styles.prof}>
-                <Avatar name={account.email} size="xl" />
-                <div><strong>{account.email}</strong><p>{roleLabel(account.role)}{account.isPlatformAdministrator && account.role !== 4 ? ', con acceso a la plataforma' : ''}</p></div>
-              </div>
-              <div className={styles.fl}>
-                <label className="sx-label" htmlFor="account-email">Email</label>
-                <input id="account-email" className={`sx-input ${styles.ro}`} value={account.email} readOnly aria-describedby="account-email-hint" />
-                <p className="sx-hint" id="account-email-hint">Es el correo con el que iniciás sesión.</p>
-              </div>
-            </div>
-          </div>
+          <ProfileCard onChangeEmail={() => setChangingEmail(true)} />
           <div className="sx-card">
             <div className="sx-card-head"><div><h3>Seguridad</h3></div></div>
             <div className="sx-card-body">
@@ -43,6 +34,7 @@ export function AccountScreen() {
                 <Button size="sm" icon="lock" onClick={() => setChanging(true)} disabled={busy}>Cambiar contraseña</Button>
               </div>
             </div>
+            <SessionsSection />
           </div>
         </div>
         <div className={styles.col}>
@@ -81,6 +73,7 @@ export function AccountScreen() {
         </div>
       </div>
       <ChangePasswordModal open={changing} onClose={() => setChanging(false)} />
+      <ChangeEmailModal open={changingEmail} onClose={() => setChangingEmail(false)} />
     </>
   );
 }
