@@ -280,7 +280,7 @@ export function DashboardScreen() {
             : !latest.data ? <SkeletonList />
               : latest.data.items.length === 0 ? <p className={styles.empty}>Todavía no hay pagos hoy.</p>
                 : (
-                  <ul className="sx-rows">
+                  <ul className={`sx-rows ${styles.recentRows}`}>
                     {latest.data.items.map((item) => (
                       <li key={item.id}>
                         <Person name={item.studentName} detail={recentDetail(item, latest.data.businessDate)} />

@@ -33,3 +33,7 @@
   .rowsTight :global(.sx-rows > li) { flex-wrap: wrap; }
   .rowsTight :global(.sx-rows .sx-person) { flex-basis: 100%; }
 }
+
+/* Recent payments: the detail line (operator login, date, receipt) wraps instead of overflowing the card. */
+.recentRows :global(.sx-person > span:last-child) { min-width: 0; }
+.recentRows :global(.sx-person small) { white-space: normal; overflow-wrap: anywhere; }
