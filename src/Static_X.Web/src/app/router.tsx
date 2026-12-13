@@ -13,9 +13,12 @@ import { DashboardScreen } from '@/features/dashboard/screens/DashboardScreen';
 import { SettingsScreen } from '@/features/gym-settings/screens/SettingsScreen';
 import { SetupScreen } from '@/features/gym-settings/screens/SetupScreen';
 import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
+import { ReminderPreviewScreen } from '@/features/payments/screens/ReminderPreviewScreen';
 import { ReceiptScreen } from '@/features/payments/screens/ReceiptScreen';
 import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGymDetailScreen';
 import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScreen';
+import { PlatformTrialRequestsScreen } from '@/features/platform/screens/PlatformTrialRequestsScreen';
+import { TrialRequestScreen } from '@/features/platform/screens/TrialRequestScreen';
 import { ClassesScreen } from '@/features/classes/screens/ClassesScreen';
 import { StudentBookingsScreen } from '@/features/classes/screens/StudentBookingsScreen';
 import { StudentClassesScreen } from '@/features/classes/screens/StudentClassesScreen';
@@ -37,6 +40,7 @@ import { HomeRedirect, RequireAccess, RequireAnonymous, RequireSession } from '.
 const appRoutes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
   { path: '/login', element: <LoginScreen /> },
+  { path: '/solicitar-prueba', element: <TrialRequestScreen /> },
   { element: <RequireAnonymous />, children: [{ path: '/forgot-password', element: <ForgotPasswordScreen /> }] },
   { path: '/reset-password', element: <ResetPasswordScreen /> },
   { path: '/activate', element: <ActivationScreen /> },
@@ -61,6 +65,7 @@ const appRoutes: RouteObject[] = [
           { path: '/dashboard', element: <DashboardScreen /> },
           { path: '/trainers', element: <TrainersScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
+          { path: '/recordatorios', element: <ReminderPreviewScreen /> },
           { path: '/notificaciones', element: <NotificationHistoryScreen /> },
           { path: '/configuracion', element: <SettingsScreen /> },
           { path: '/clases', element: <ClassesScreen /> },
@@ -72,6 +77,7 @@ const appRoutes: RouteObject[] = [
         element: <RequireAccess allow={access.platform} />,
         children: [
           { path: '/gyms', element: <PlatformGymsScreen /> },
+          { path: '/gyms/trial-requests', element: <PlatformTrialRequestsScreen /> },
           { path: '/gyms/:id', element: <PlatformGymDetailScreen /> },
         ],
       },

@@ -19,11 +19,15 @@ public sealed class GymSubscriptionResponse
     public int TotalCount { get; }
     public int Page { get; }
     public int PageSize { get; }
+    public int PaymentYear { get; }
+    public long AnnualPaymentCents { get; }
+    public int AnnualPaymentCount { get; }
 
     public GymSubscriptionResponse(int gymId, string status, long monthlyPriceCents, long debtCents,
         DateTimeOffset? effectivePeriodEnd, IReadOnlyList<GymSubscriptionEntryResponse> items, int totalCount, int page, int pageSize,
         DateTimeOffset? suspendedAt = null, string? suspensionActorId = null, int? pausedDays = null, DateTimeOffset? estimatedResumedPeriodEnd = null,
-        bool hasAdmittedAdministrator = false, DateTimeOffset? estimatedInitialPeriodStart = null, DateTimeOffset? estimatedInitialPeriodEnd = null)
+        bool hasAdmittedAdministrator = false, DateTimeOffset? estimatedInitialPeriodStart = null, DateTimeOffset? estimatedInitialPeriodEnd = null,
+        int paymentYear = 0, long annualPaymentCents = 0, int annualPaymentCount = 0)
     {
         GymId = gymId;
         Status = status;
@@ -41,5 +45,8 @@ public sealed class GymSubscriptionResponse
         TotalCount = totalCount;
         Page = page;
         PageSize = pageSize;
+        PaymentYear = paymentYear;
+        AnnualPaymentCents = annualPaymentCents;
+        AnnualPaymentCount = annualPaymentCount;
     }
 }

@@ -40,6 +40,23 @@ function studentApi(extra: Record<string, (call: RecordedCall) => Response> = {}
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('StudentAppScreen', () => {
+  it('grants and withdraws fee reminder consent from My Payments with CSRF', async () => {
+    window.history.replaceState({}, '', '/app/pagos');
+    const path = '/api/student/me/fee-reminder-consent';
+    const { calls } = studentApi({
+      [`GET ${path}`]: () => json({ authorized: false }),
+      [`PUT ${path}`]: () => json({ authorized: true }),
+      [`DELETE ${path}`]: () => json({ authorized: false }),
+    });
+    render(<App session={createSession()} />);
+    const card = within(await screen.findByRole('region', { name: 'Recordatorios de cuota' }));
+    await userEvent.click(await card.findByRole('button', { name: 'Autorizar recordatorios' }));
+    await userEvent.click(await card.findByRole('button', { name: 'Retirar autorización' }));
+    expect(await card.findByText('No has autorizado estos recordatorios.')).toBeVisible();
+    expect(calls.filter((call) => call.path === path && call.method !== 'GET').map((call) => [call.method, call.headers.get('X-CSRF-TOKEN')]))
+      .toEqual([['PUT', 'csrf-student'], ['DELETE', 'csrf-student']]);
+  });
+
   it('restores a saved exercise mark and clears it for the displayed business date', async () => {
     window.history.replaceState({}, '', '/app/rutina');
     let completed = true;

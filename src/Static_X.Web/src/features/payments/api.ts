@@ -230,6 +230,27 @@ export function coveragePath(options: { page?: number; pageSize?: number; search
   return `/payments?${params.toString()}`;
 }
 
+export type ReminderPhase = 'before' | 'due' | 'overdue';
+
+export function useReminderPreview(phase: ReminderPhase, page: number) {
+  const { session, state } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['payments', 'reminder-preview', ...identity, phase, page],
+    enabled: state.status === 'authenticated' && !state.busy,
+    queryFn: async ({ signal }) => {
+      const response = record(await session.privateGet(`/payments/reminders/preview?phase=${phase}&page=${page}&pageSize=20`, signal));
+      return { businessDate: date(response.businessDate), ...parsePage(response, (value) => {
+        const item = record(value);
+        if (typeof item.studentName !== 'string') throw new Error('Invalid reminder name');
+        const status = item.deliveryStatus;
+        if (status !== 'noConsent' && status !== 'unverifiedWhatsApp' && status !== 'eligible') throw new Error('Invalid reminder delivery status');
+        return { studentId: id(item.studentId), studentName: item.studentName, dueOn: date(item.dueOn), deliveryStatus: status };
+      }) };
+    },
+  });
+}
+
 function useIdentityKey() {
   const { state } = useSession();
   return state.status === 'authenticated' ? accountKey(state.account) : [];

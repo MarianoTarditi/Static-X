@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BLL.DTOs.Classes;
+using BLL.DTOs.Payments;
 using BLL.Services.Interfaces;
 
 namespace Static_X.API.Integrations;
@@ -64,9 +65,15 @@ public sealed class MetaWhatsAppWebhook
         await using var scope = scopes.CreateAsyncScope();
         if (candidates.Count != 0)
         {
-            var verifier = scope.ServiceProvider.GetRequiredService<IWaitlistWhatsAppVerifier>();
             foreach (var candidate in candidates)
-                _ = await verifier.VerifyAsync(candidate.Gym, new WaitlistWhatsAppInboundProof(candidate.Sender, candidate.Challenge), cancellationToken);
+            {
+                if (candidate.Challenge.StartsWith(FeeReminderChallengeResponse.Prefix, StringComparison.Ordinal))
+                    _ = await scope.ServiceProvider.GetRequiredService<IPaymentService>().VerifyFeeReminderAsync(candidate.Gym, candidate.Sender,
+                        candidate.Challenge[FeeReminderChallengeResponse.Prefix.Length..], cancellationToken);
+                else
+                    _ = await scope.ServiceProvider.GetRequiredService<IWaitlistWhatsAppVerifier>().VerifyAsync(candidate.Gym,
+                        new WaitlistWhatsAppInboundProof(candidate.Sender, candidate.Challenge), cancellationToken);
+            }
         }
         // No production status service registration: only explicit synthetic composition may consume this evidence.
         var statusService = scope.ServiceProvider.GetService<IClassWaitlistDispatchStatusService>();
@@ -134,10 +141,12 @@ public sealed class MetaWhatsAppWebhook
                     var text = message.GetProperty("text");
                     RequireObject(text);
                     var challenge = Text(text, "body");
+                    var code = challenge?.StartsWith(FeeReminderChallengeResponse.Prefix, StringComparison.Ordinal) == true
+                        ? challenge[FeeReminderChallengeResponse.Prefix.Length..] : challenge;
                     // Meta's sender is digits without '+'. No contact/profile/client scope fields confer authority.
                     if (sender is not { Length: >= 2 and <= 15 } || sender[0] == '0' || !sender.All(c => c is >= '0' and <= '9') ||
-                        challenge is not { Length: 64 } || !challenge.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F')) continue;
-                    if (recipients.TryGetValue((waba!, phone!), out var gym)) candidates.Add((gym, "+" + sender, challenge));
+                        code is not { Length: 64 } || !code.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F')) continue;
+                    if (recipients.TryGetValue((waba!, phone!), out var gym)) candidates.Add((gym, "+" + sender, challenge!));
                 }
             }
         }

@@ -6,6 +6,13 @@ namespace BLL.Services.Interfaces;
 
 public interface IPaymentService
 {
+    Task<FeeReminderConsentResponse> FeeReminderConsentAsync(int gymId, string actorId, Guid revision, bool? authorize,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<FeeReminderChallengeResponse> StartFeeReminderVerificationAsync(int gymId, string actorId, Guid revision,
+        FeeReminderVerificationRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<bool> VerifyFeeReminderAsync(int trustedGymId, string sender, string challenge, CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<PaymentReminderPreviewResponse> ReadReminderPreviewAsync(int gymId, string actorId, Guid revision,
+        PaymentReminderPreviewRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<PaymentReceiptResponse?> ReadReceiptAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         long paymentId, CancellationToken cancellationToken);
 

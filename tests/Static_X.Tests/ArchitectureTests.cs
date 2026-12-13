@@ -333,7 +333,20 @@ public class ArchitectureTests
         var classNotifications = assembly.CreateMigration(assembly.Migrations["20261212183326_AddClassCancellationNotifications"], context.Database.ProviderName!);
         var classNotificationsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(classNotifications.TargetModel, designTime: true);
         Assert.Equal(9, differ.GetDifferences(preferencesDraft.GetRelationalModel(), classNotificationsDraft.GetRelationalModel()).Count);
-        Assert.Empty(differ.GetDifferences(classNotificationsDraft.GetRelationalModel(),
+        var trialMigration = assembly.CreateMigration(assembly.Migrations["20261213014412_AddGymTrialRequests"], context.Database.ProviderName!);
+        var trialDraft = context.GetService<IModelRuntimeInitializer>().Initialize(trialMigration.TargetModel, designTime: true);
+        var trialChanges = differ.GetDifferences(classNotificationsDraft.GetRelationalModel(), trialDraft.GetRelationalModel());
+        Assert.Equal(2, trialChanges.Count);
+        Assert.Equal("GymTrialRequests", Assert.Single(trialChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        var consentMigration = assembly.CreateMigration(assembly.Migrations["20261213020933_AddFeeReminderConsent"], context.Database.ProviderName!);
+        var reminderConsentDraft = context.GetService<IModelRuntimeInitializer>().Initialize(consentMigration.TargetModel, designTime: true);
+        var reminderConsentChanges = differ.GetDifferences(trialDraft.GetRelationalModel(), reminderConsentDraft.GetRelationalModel());
+        Assert.Equal(2, reminderConsentChanges.Count);
+        Assert.Equal("FeeReminderConsents", Assert.Single(reminderConsentChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        var reminderVerification = assembly.CreateMigration(assembly.Migrations["20261213021942_AddFeeReminderVerification"], context.Database.ProviderName!);
+        var reminderVerificationDraft = context.GetService<IModelRuntimeInitializer>().Initialize(reminderVerification.TargetModel, designTime: true);
+        Assert.Equal(5, differ.GetDifferences(reminderConsentDraft.GetRelationalModel(), reminderVerificationDraft.GetRelationalModel()).Count);
+        Assert.Empty(differ.GetDifferences(reminderVerificationDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -668,7 +681,7 @@ public class ArchitectureTests
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
         Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "ClassScheduleProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
-                "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "StudentProfile", "VideoProfile" },
+                "GymProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "StudentProfile", "VideoProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
         Assert.Equal((73, "DI name", "DI surname", "DI@EXAMPLE.COM"),
@@ -869,7 +882,8 @@ public class ArchitectureTests
             "20261212004858_AddRoutineReviewDate",
             "20261212010614_AddStudentExerciseCompletions",
             "20261212011521_AddWeeklyBookingLimit", "20261212181213_AddNotificationInbox", "20261212182705_AddNotificationPreferencesAndPaymentVoids",
-            "20261212183326_AddClassCancellationNotifications"
+            "20261212183326_AddClassCancellationNotifications", "20261213014412_AddGymTrialRequests", "20261213020933_AddFeeReminderConsent",
+            "20261213021942_AddFeeReminderVerification"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

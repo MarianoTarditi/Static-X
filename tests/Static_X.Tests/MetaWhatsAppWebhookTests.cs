@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -115,6 +116,44 @@ public sealed class MetaWhatsAppWebhookTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Empty(app.Fault.Commands);
         await AssertConsent(app, false);
+    }
+
+    [Fact]
+    public async Task FeeReminderCode_RequiresSignedScopedSenderAndIsConsumedOnce()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var student = await app.LoginAsync(AccountRole.Student);
+        const string route = "/api/student/me/fee-reminder-consent";
+        const string phone = "+9990000000001";
+        using var noConsent = await app.PostAsync(student, route + "/verification", new { phone });
+        Assert.Equal(HttpStatusCode.Conflict, noConsent.StatusCode);
+        var csrf = (await student.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
+        using var grant = new HttpRequestMessage(HttpMethod.Put, route);
+        grant.Headers.Add("X-CSRF-TOKEN", csrf);
+        using var consent = await student.SendAsync(grant);
+        consent.EnsureSuccessStatusCode();
+        using var issued = await app.PostAsync(student, route + "/verification", new { phone });
+        issued.EnsureSuccessStatusCode();
+        var proof = (await issued.Content.ReadFromJsonAsync<BLL.DTOs.Payments.FeeReminderChallengeResponse>())!;
+        Assert.StartsWith("CUOTA ", proof.Message);
+
+        await using var factory = Enabled(app);
+        using var webhook = Client(factory);
+        using var wrongSender = await Post(webhook, Payload(proof.Message, sender: "9990000000002"));
+        Assert.Equal(HttpStatusCode.OK, wrongSender.StatusCode);
+        Assert.False((await student.GetFromJsonAsync<BLL.DTOs.Payments.FeeReminderConsentResponse>(route))!.IsVerified);
+        using var verified = await Post(webhook, Payload(proof.Message));
+        Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
+        Assert.True((await student.GetFromJsonAsync<BLL.DTOs.Payments.FeeReminderConsentResponse>(route))!.IsVerified);
+        app.Clock.Now = app.Clock.Now.AddMinutes(1);
+        using var replay = await Post(webhook, Payload(proof.Message));
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var stored = await db.Set<Entity.FeeReminderConsent>().SingleAsync();
+        Assert.Equal(app.Clock.Now.AddMinutes(-1), stored.VerifiedAt);
+        Assert.Null(stored.ChallengeDigest);
+        Assert.Empty(db.WaitlistWhatsAppConsents);
     }
 
     [Fact]

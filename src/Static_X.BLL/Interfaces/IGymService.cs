@@ -6,6 +6,8 @@ namespace BLL.Services.Interfaces;
 
 public interface IGymService
 {
+    Task SubmitTrialRequestAsync(SubmitGymTrialRequest request, CancellationToken cancellationToken);
+    Task<GymTrialRequestPageResponse> ListTrialRequestsAsync(string actorId, bool isPlatformAdministrator, GymListRequest request, CancellationToken cancellationToken);
     Task<GymSetupResponse> ReadSetupAsync(int gymId, string actorId, Guid revision, CancellationToken ct);
     Task<GymSetupResponse> SaveSetupAsync(int gymId, string actorId, Guid revision, GymSetupRequest request, CancellationToken ct);
     Task<StudentPaymentSettings> GetStudentPaymentSettingsAsync(int gymId, string actorId, Guid revision, CancellationToken ct);

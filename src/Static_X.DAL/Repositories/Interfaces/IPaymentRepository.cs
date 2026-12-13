@@ -5,6 +5,12 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IPaymentRepository
 {
+    Task<FeeReminderConsent?> FeeReminderConsentAsync(int gymId, string actorId, Guid revision, bool? authorize, DateTimeOffset now,
+        CancellationToken cancellationToken, string? senderDigest = null, string? challengeDigest = null, TimeSpan? lifetime = null) => throw new NotSupportedException();
+    Task<bool> VerifyFeeReminderAsync(int gymId, string senderDigest, string challengeDigest, TimeProvider clock,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<(PaymentReminderCandidate[] Items, int TotalCount)> ReadReminderPreviewAsync(int gymId, string actorId, Guid revision,
+        DateOnly[] targetDates, int skip, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<PaymentReceiptProjection?> ReadReceiptAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         long paymentId, CancellationToken cancellationToken);
 

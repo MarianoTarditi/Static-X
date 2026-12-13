@@ -139,11 +139,8 @@ export function PlatformGymDetailScreen() {
     }
   };
 
-  const entries = data ? [...data.items].sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt)) : [];
+  const entries = data?.items ?? [];
   const pausedDays = data?.pausedDays ?? null;
-  const year = new Date().getFullYear();
-  const paidThisYear = entries.filter((entry) => entry.kind === 'Payment' && new Date(entry.recordedAt).getFullYear() === year);
-  const complete = data ? data.totalCount <= data.items.length : false;
   const adminCount = admins.data?.totalCount;
 
   return (
@@ -192,9 +189,9 @@ export function PlatformGymDetailScreen() {
               : data.status === 'Suspended' ? (pausedDays !== null ? `${pausedDays === 1 ? '1 día' : `${pausedDays} días`} en pausa, se suman al reanudar` : 'Los días en pausa se suman al reanudar') : 'Empieza al habilitarlo'}</small>
           </div>
           <div className={`sx-card ${styles.st}`}>
-            <span className="sx-meta">Pagado en {year}</span>
-            <strong>{formatMoney(paidThisYear.reduce((sum, entry) => sum + entry.amountCents, 0))}</strong>
-            <small>{paidThisYear.length === 1 ? '1 pago registrado' : `${formatCount(paidThisYear.length)} pagos registrados`}{complete || page > 1 ? '' : ' en los últimos movimientos'}</small>
+            <span className="sx-meta">{data.paymentYear === null ? 'Pagado en el año' : `Pagado en ${data.paymentYear}`}</span>
+            <strong>{data.annualPaymentCents === null ? '—' : formatMoney(data.annualPaymentCents)}</strong>
+            <small>{data.annualPaymentCount === null ? 'Total anual no disponible' : data.annualPaymentCount === 1 ? '1 pago registrado' : `${formatCount(data.annualPaymentCount)} pagos registrados`}</small>
           </div>
         </section>
       ) : <div className={styles.stats}><Skeleton width="100%" height={120} /><Skeleton width="100%" height={120} /><Skeleton width="100%" height={120} /><Skeleton width="100%" height={120} /></div>}

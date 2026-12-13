@@ -70,6 +70,8 @@ namespace DAL
             PaymentConfiguration.Configure(modelBuilder);
             CashClosingConfiguration.Configure(modelBuilder);
             InboxNotificationConfiguration.Configure(modelBuilder);
+            FeeReminderConsentConfiguration.Configure(modelBuilder);
+            GymTrialRequestConfiguration.Configure(modelBuilder);
             ReceptionConfiguration.Configure(modelBuilder);
             GymClassSessionConfiguration.Configure(modelBuilder);
             ClassBookingConfiguration.Configure(modelBuilder);

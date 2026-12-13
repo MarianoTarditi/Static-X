@@ -33,6 +33,9 @@ public sealed class DtoContractTests
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
         typeof(MembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
         typeof(NotificationListRequest), typeof(NotificationResponse), typeof(NotificationPageResponse),
+        typeof(SubmitGymTrialRequest), typeof(GymTrialRequestResponse), typeof(GymTrialRequestPageResponse),
+        typeof(PaymentReminderPreviewRequest), typeof(PaymentReminderCandidateResponse), typeof(PaymentReminderPreviewResponse),
+        typeof(FeeReminderConsentResponse), typeof(FeeReminderVerificationRequest), typeof(FeeReminderChallengeResponse),
         typeof(NotificationPreferencesRequest), typeof(NotificationPreferencesResponse),
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentResponse),
         typeof(StudentImportRow), typeof(StudentImportResult), typeof(StudentImportResponse),
@@ -222,7 +225,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(155, actions.Length);
+        Assert.Equal(162, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);

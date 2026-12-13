@@ -42,6 +42,39 @@ async function recordPayment() {
 
 const posts = (calls: RecordedCall[]) => calls.filter((call) => call.method === 'POST' && call.path === '/api/gyms/7/subscription/operations');
 
+it('accepts a public trial request through the protected form', async () => {
+  window.history.pushState({}, '', '/solicitar-prueba');
+  const { calls } = platformApi({
+    'GET /api/account/me': () => json({}, 401),
+    'POST /api/trial-requests': () => new Response(null, { status: 204 }),
+  });
+  render(<App session={createSession()} />);
+  await userEvent.type(screen.getByLabelText('Nombre del gimnasio'), 'Arena Norte');
+  await userEvent.type(screen.getByLabelText('WhatsApp'), '+54 9 11 5555-0100');
+  await userEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
+  expect(await screen.findByText(/Recibimos su solicitud/)).toBeVisible();
+  const submission = calls.find((call) => call.method === 'POST' && call.path === '/api/trial-requests');
+  expect(submission?.body).toMatchObject({ key: expect.any(String), gymName: 'Arena Norte', whatsApp: '+54 9 11 5555-0100' });
+  expect(submission?.headers.get(CSRF_HEADER)).toBe('csrf-platform');
+});
+
+it('opens private trial requests from the gym list and loads the next page', async () => {
+  window.history.pushState({}, '', '/gyms');
+  const { calls } = platformApi({
+    'GET /api/trial-requests': (call) => {
+      const next = call.path.includes('page=2');
+      return json({ page: next ? 2 : 1, pageSize: 20, totalCount: 21, items: [{ id: next ? 'second' : 'first',
+        gymName: next ? 'Arena Sur' : 'Arena Norte', whatsApp: '+5491155550100', createdAt: '2026-12-04T12:00:00Z' }] });
+    },
+  });
+  render(<App session={createSession()} />);
+  await userEvent.click(await screen.findByRole('link', { name: 'Solicitudes de prueba' }));
+  expect(await screen.findByText('Arena Norte')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+  expect(await screen.findByText('Arena Sur')).toBeVisible();
+  expect(calls.some((call) => call.path === '/api/trial-requests?page=2&pageSize=20')).toBe(true);
+});
+
 beforeEach(() => { window.history.pushState({}, '', '/gyms/7'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 

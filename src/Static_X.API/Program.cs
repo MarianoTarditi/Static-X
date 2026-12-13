@@ -230,13 +230,21 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
+    options.AddPolicy("trial-request", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5, Window = TimeSpan.FromMinutes(15), QueueLimit = 0, AutoReplenishment = true
+        }));
     options.OnRejected = async (context, cancellationToken) =>
     {
         var seconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry.TotalSeconds : 900;
         context.HttpContext.Response.StatusCode = 429;
         context.HttpContext.Response.Headers.RetryAfter = Math.Clamp(Math.Ceiling(seconds), 1, 900).ToString(CultureInfo.InvariantCulture);
         context.HttpContext.Response.Headers.CacheControl = "no-store";
-        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = "Se recibieron demasiadas solicitudes de recuperación." }, cancellationToken);
+        var title = context.HttpContext.Request.Path.StartsWithSegments("/api/trial-requests")
+            ? "Se recibieron demasiadas solicitudes de prueba."
+            : "Se recibieron demasiadas solicitudes de recuperación.";
+        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = title }, cancellationToken);
     };
 });
 

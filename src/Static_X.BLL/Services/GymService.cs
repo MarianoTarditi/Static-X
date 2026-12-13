@@ -122,9 +122,9 @@ public sealed partial class GymService : IGymService
     {
         ValidateOperator(gymId, actorId, isPlatformAdministrator);
         var offset = ValidatePage(request);
-        var snapshot = await repository.ReadSubscriptionAsync(gymId, actorId, offset, request.PageSize, cancellationToken);
-        if (snapshot is null) return null;
         var now = clock.GetUtcNow().UtcDateTime;
+        var snapshot = await repository.ReadSubscriptionAsync(gymId, actorId, offset, request.PageSize, now.Year, cancellationToken);
+        if (snapshot is null) return null;
         var accrued = Accrue(snapshot, now, actorId);
         var state = snapshot.Subscription;
         var end = state.StartedAtUtc is DateTime anchor && state.NextSequence > 0
@@ -139,7 +139,8 @@ public sealed partial class GymService : IGymService
         return new GymSubscriptionResponse(gymId, state.StartedAtUtc is null ? "Pending" :
             state.SuspendedAtUtc is not null ? "Suspended" : "Operational", state.MonthlyPriceCents, checked(PersistedDebt(snapshot) + Debt(accrued)), end,
             mapper.Map<GymSubscriptionEntryResponse[]>(snapshot.Entries), snapshot.TotalCount, request.Page, request.PageSize,
-            suspendedAt, snapshot.SuspensionActorId, elapsedPause?.Days, estimatedEnd, snapshot.HasAdmittedAdministrator, initialStart, initialEnd);
+            suspendedAt, snapshot.SuspensionActorId, elapsedPause?.Days, estimatedEnd, snapshot.HasAdmittedAdministrator, initialStart, initialEnd,
+            now.Year, snapshot.AnnualPaymentCents, snapshot.AnnualPaymentCount);
     }
 
     /// <summary>Validates and commits an idempotent manual operation using a single clock instant.</summary>

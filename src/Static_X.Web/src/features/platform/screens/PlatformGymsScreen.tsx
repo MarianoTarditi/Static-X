@@ -107,7 +107,8 @@ export function PlatformGymsScreen() {
     <>
       <div className="sx-page-head">
         <div><h1>Gimnasios</h1><p>Suscripciones de los gimnasios a Static-X. Los pagos se registran a mano y la deuda nunca suspende sola.</p></div>
-        <div className="sx-actions"><Button variant="primary" icon="plus" onClick={() => setProvisioning(true)}>Alta de gimnasio</Button></div>
+        <div className="sx-actions"><Link className="sx-btn sx-btn--secondary" to="/gyms/trial-requests">Solicitudes de prueba</Link>
+          <Button variant="primary" icon="plus" onClick={() => setProvisioning(true)}>Alta de gimnasio</Button></div>
       </div>
 
       <section className={styles.metrics} aria-label="Resumen">

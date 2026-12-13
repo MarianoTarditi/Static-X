@@ -698,6 +698,56 @@ namespace DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entity.FeeReminderConsent", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ChallengeDigest")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset?>("ChallengeExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("MembershipRevision")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SenderDigest")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("VerifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("AccountId", "GymId");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("AccountId", "GymId"), false);
+
+                    b.HasIndex("GymId", "ChallengeDigest")
+                        .IsUnique()
+                        .HasFilter("[ChallengeDigest] IS NOT NULL");
+
+                    b.HasIndex("GymId", "StudentId");
+
+                    b.ToTable("FeeReminderConsents", (string)null);
+                });
+
             modelBuilder.Entity("Entity.Gym", b =>
                 {
                     b.Property<int>("Id")
@@ -1092,6 +1142,31 @@ namespace DAL.Migrations
 
                             t.HasCheckConstraint("CK_GymSubscriptionEntries_Period", "([Kind] = 'Charge' AND [PeriodSequence] IS NOT NULL AND [PeriodSequence] >= 0 AND [PeriodStartUtc] IS NOT NULL AND [PeriodEndUtc] IS NOT NULL AND [PeriodEndUtc] > [PeriodStartUtc] AND [AmountCents] > 0) OR ([Kind] <> 'Charge' AND [PeriodSequence] IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("Entity.GymTrialRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("GymName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("WhatsApp")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc", "Id");
+
+                    b.ToTable("GymTrialRequests", (string)null);
                 });
 
             modelBuilder.Entity("Entity.InboxNotification", b =>
@@ -2170,6 +2245,22 @@ namespace DAL.Migrations
                         .WithMany()
                         .HasForeignKey("GymId", "ClassId", "StudentId", "EntryId")
                         .HasPrincipalKey("GymId", "ClassId", "StudentId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.FeeReminderConsent", b =>
+                {
+                    b.HasOne("Entity.GymMembership", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId", "GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entity.Student", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "StudentId")
+                        .HasPrincipalKey("GymId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

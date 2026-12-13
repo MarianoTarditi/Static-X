@@ -14,7 +14,7 @@ namespace Static_X.API.Controllers;
 [Route("api/student/me")]
 [Authorize(Roles = "Student")]
 [PaymentApi]
-public sealed class StudentPaymentsController : ControllerBase
+public sealed partial class StudentPaymentsController : ControllerBase
 {
     private readonly IPaymentService payments;
     public StudentPaymentsController(IPaymentService payments) { this.payments = payments; }

@@ -107,17 +107,18 @@ public sealed partial class GymRepository : IGymRepository
     }
 
     /// <summary>Reads financial state separately from student payments for a valid global operator.</summary>
-    public async Task<GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken)
+    public async Task<GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, int paymentYear, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         await RequirePlatformAsync(actorId, cancellationToken);
-        var snapshot = await LoadSubscriptionAsync(gymId, false, offset, pageSize, null, cancellationToken);
+        var snapshot = await LoadSubscriptionAsync(gymId, false, offset, pageSize, null, cancellationToken, paymentYear);
         await transaction.CommitAsync(cancellationToken);
         return snapshot;
     }
 
     /// <summary>Loads the gym, its state and financial facts without inferring admitted administrators.</summary>
-    private async Task<GymSubscriptionSnapshot?> LoadSubscriptionAsync(int gymId, bool tracking, int offset, int pageSize, Guid? requestKey, CancellationToken ct)
+    private async Task<GymSubscriptionSnapshot?> LoadSubscriptionAsync(int gymId, bool tracking, int offset, int pageSize, Guid? requestKey, CancellationToken ct,
+        int? paymentYear = null)
     {
         var gyms = tracking ? context.Gimnasios : context.Gimnasios.AsNoTracking();
         var gym = await gyms.SingleOrDefaultAsync(g => g.Id == gymId, ct);
@@ -130,8 +131,27 @@ public sealed partial class GymRepository : IGymRepository
         var count = await facts.CountAsync(ct);
         var lastRecorded = await facts.MaxAsync(e => (DateTime?)e.RecordedAtUtc, ct);
         var selected = requestKey.HasValue ? facts.Where(e => e.RequestKey == requestKey) : facts;
-        var entries = await selected.OrderBy(e => e.RecordedAtUtc).ThenBy(e => e.PeriodSequence).ThenBy(e => e.Id)
+        var entries = await selected.OrderByDescending(e => e.RecordedAtUtc).ThenByDescending(e => e.PeriodSequence).ThenByDescending(e => e.Id)
             .Skip(offset).Take(pageSize).ToArrayAsync(ct);
+        long annualPaymentCents = 0;
+        int annualPaymentCount = 0;
+        if (paymentYear is { } year)
+        {
+            var start = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var payments = facts.Where(e => e.Kind == "Payment" && e.RecordedAtUtc >= start);
+            if (year < DateTime.MaxValue.Year)
+            {
+                var end = start.AddYears(1);
+                payments = payments.Where(e => e.RecordedAtUtc < end);
+            }
+            var annual = await payments.GroupBy(_ => 1).Select(group => new
+            {
+                AmountCents = group.Sum(e => e.AmountCents),
+                Count = group.Count()
+            }).SingleOrDefaultAsync(ct);
+            annualPaymentCents = annual?.AmountCents ?? 0;
+            annualPaymentCount = annual?.Count ?? 0;
+        }
         string? suspensionActorId = null;
         if (!tracking && state.SuspendedAtUtc is { } suspendedAt)
         {
@@ -142,7 +162,8 @@ public sealed partial class GymRepository : IGymRepository
         var admitted = await context.GymMemberships.AsNoTracking().AnyAsync(m => m.GymId == gymId &&
             m.Role == AccountRole.GymAdmin && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended &&
             context.Users.Any(u => u.Id == m.AccountId && u.IsEnabled && u.EmailConfirmed && u.PasswordHash != null), ct);
-        return new GymSubscriptionSnapshot(gym, state, entries, admitted, chargeTotal, paymentTotal, count, lastRecorded, suspensionActorId);
+        return new GymSubscriptionSnapshot(gym, state, entries, admitted, chargeTotal, paymentTotal, count, lastRecorded, suspensionActorId,
+            annualPaymentCents, annualPaymentCount);
     }
 
     /// <summary>Calculates and commits facts under the gym mutex while revoking only its memberships.</summary>

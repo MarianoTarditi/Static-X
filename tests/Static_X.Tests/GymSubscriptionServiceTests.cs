@@ -108,7 +108,7 @@ public sealed class GymSubscriptionServiceTests
         f.Clock.Now = f.Clock.Now.AddDays(50);
         await f.Apply("Suspend");
         Assert.Equal(revoked.Revision, (await f.Db.GymMemberships.AsNoTracking().SingleAsync(m => m.GymId == 1)).Revision);
-        var paused = (await f.Service.GetSubscriptionAsync(1, "platform", true, new GymListRequest { Page = 2, PageSize = 1 }))!;
+        var paused = (await f.Service.GetSubscriptionAsync(1, "platform", true, new GymListRequest { Page = 3, PageSize = 1 }))!;
         Assert.DoesNotContain(paused.Items, entry => entry.Kind == "Suspend");
         Assert.Equal(10000, paused.DebtCents);
         Assert.Equal(suspendedAt, paused.SuspendedAt);
@@ -208,6 +208,32 @@ public sealed class GymSubscriptionServiceTests
         Assert.Equal(3, empty.TotalCount);
         Assert.Equal(20000, empty.DebtCents);
         Assert.Equal(3, await f.Db.Set<GymSubscriptionEntry>().CountAsync());
+    }
+
+    [Fact]
+    public async Task Ledger_ReturnsNewestPageFirstAndAnnualPaymentsOutsideThePage()
+    {
+        await using var f = await Fixture.CreateAsync();
+        await f.Start();
+        f.Clock.Now = f.Clock.Now.AddDays(1);
+        var payment = await f.Apply("Payment", 1250, received: f.Clock.Now.AddYears(-1));
+        f.Clock.Now = f.Clock.Now.AddDays(1);
+        var price = await f.Apply("Price", 18000);
+        Assert.NotNull(payment);
+        Assert.NotNull(price);
+        var first = (await f.Service.GetSubscriptionAsync(1, "platform", true, new GymListRequest { PageSize = 1 }))!;
+        var second = (await f.Service.GetSubscriptionAsync(1, "platform", true, new GymListRequest { Page = 2, PageSize = 1 }))!;
+        Assert.Equal(price.Id, Assert.Single(first.Items).Id);
+        Assert.Equal(payment.Id, Assert.Single(second.Items).Id);
+        Assert.Equal(f.Clock.Now.Year, first.PaymentYear);
+        Assert.Equal(1250, first.AnnualPaymentCents);
+        Assert.Equal(1, first.AnnualPaymentCount);
+        Assert.Equal(first.AnnualPaymentCents, second.AnnualPaymentCents);
+        Assert.Equal(first.AnnualPaymentCount, second.AnnualPaymentCount);
+        f.Clock.Now = new DateTimeOffset(f.Clock.Now.Year + 1, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var nextYear = await f.Read();
+        Assert.Equal(0, nextYear.AnnualPaymentCents);
+        Assert.Equal(0, nextYear.AnnualPaymentCount);
     }
 
     [Fact]

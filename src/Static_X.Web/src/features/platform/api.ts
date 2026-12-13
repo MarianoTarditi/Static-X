@@ -19,6 +19,7 @@ export interface Subscription extends Page<SubscriptionEntry> {
   gymId: number; status: SubscriptionStatus; monthlyPriceCents: number; debtCents: number; effectivePeriodEnd: string | null;
   suspendedAt: string | null; suspensionActorId: string | null; pausedDays: number | null; estimatedResumedPeriodEnd: string | null;
   hasAdmittedAdministrator: boolean; estimatedInitialPeriodStart: string | null; estimatedInitialPeriodEnd: string | null;
+  paymentYear: number | null; annualPaymentCents: number | null; annualPaymentCount: number | null;
 }
 export interface Administrator { accountId: string; gymId: number; email: string; emailConfirmed: boolean; isAccepted: boolean; isEnabled: boolean; isBlocked: boolean }
 export type OperationAction = 'Price' | 'Enable' | 'Suspend' | 'Resume' | 'Payment';
@@ -80,6 +81,9 @@ export function parseSubscription(value: unknown): Subscription {
     hasAdmittedAdministrator: s.hasAdmittedAdministrator === true,
     estimatedInitialPeriodStart: optionalInstant(s.estimatedInitialPeriodStart),
     estimatedInitialPeriodEnd: optionalInstant(s.estimatedInitialPeriodEnd),
+    paymentYear: s.paymentYear == null ? null : integer(s.paymentYear, 1),
+    annualPaymentCents: s.annualPaymentCents == null ? null : integer(s.annualPaymentCents),
+    annualPaymentCount: s.annualPaymentCount == null ? null : integer(s.annualPaymentCount),
   };
 }
 
@@ -105,6 +109,20 @@ export function useGyms(page: number) {
     queryKey: ['platform', 'gyms', ...identity, page],
     queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms?page=${page}&pageSize=${GYM_PAGE_SIZE}`, signal), parseGym),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useTrialRequests(page: number) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['platform', 'trial-requests', ...identity, page],
+    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/trial-requests?page=${page}&pageSize=20`, signal), (value) => {
+      const item = record(value);
+      const whatsApp = text(item.whatsApp);
+      if (!/^\+[1-9]\d{7,14}$/.test(whatsApp)) throw new Error('Invalid contact number');
+      return { id: text(item.id), gymName: text(item.gymName), whatsApp, createdAt: instant(item.createdAt) };
+    }),
   });
 }
 

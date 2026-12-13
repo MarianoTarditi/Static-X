@@ -12,6 +12,21 @@ const methods = (cash: number, transfer: number, card: number) => [
   { method: 2, validCount: transfer, validCents: transfer * 4_200_000, voidCount: 0, voidCents: 0 },
   { method: 3, validCount: card, validCents: card * 4_200_000, voidCount: 1, voidCents: 4_200_000 },
 ];
+
+it('shows the overdue reminder candidates and their business-date delay', async () => {
+  const { calls } = paymentsApi({
+    'GET /api/payments/reminders/preview': (call) => json({ businessDate: '2026-12-13', page: 1, pageSize: 20,
+      totalCount: call.path.includes('phase=overdue') ? 1 : 0,
+      items: call.path.includes('phase=overdue') ? [{ studentId: 4, studentName: 'Julieta Paz', dueOn: '2026-12-06', deliveryStatus: 'unverifiedWhatsApp' }] : [],
+    }),
+  });
+  window.history.pushState({}, '', '/recordatorios');
+  render(<App session={createSession()} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Después del vencimiento' }));
+  const table = await screen.findByRole('table', { name: 'Candidatos a recordatorio' });
+  expect(within(table).getByRole('row', { name: /Julieta Paz 06\/12\/2026 7 WhatsApp sin verificar/ })).toBeVisible();
+  expect(calls.some((call) => call.path === '/api/payments/reminders/preview?phase=overdue&page=1&pageSize=20')).toBe(true);
+});
 const collections = (from: string, to: string, list: ReturnType<typeof methods>) => ({
   businessDate: to, from, to, currency: 'ARS', methods: list,
   validCount: list.reduce((sum, item) => sum + item.validCount, 0), validCents: list.reduce((sum, item) => sum + item.validCents, 0),

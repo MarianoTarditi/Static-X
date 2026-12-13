@@ -13,10 +13,13 @@ public sealed class GymSubscriptionSnapshot
     public int TotalCount { get; }
     public DateTime? LastRecordedAtUtc { get; }
     public string? SuspensionActorId { get; }
+    public long AnnualPaymentCents { get; }
+    public int AnnualPaymentCount { get; }
 
     public GymSubscriptionSnapshot(Gym gym, GymSubscription subscription,
         IReadOnlyList<GymSubscriptionEntry> entries, bool hasAdmittedAdministrator,
-        long chargeTotalCents, long paymentTotalCents, int totalCount, DateTime? lastRecordedAtUtc, string? suspensionActorId = null)
+        long chargeTotalCents, long paymentTotalCents, int totalCount, DateTime? lastRecordedAtUtc, string? suspensionActorId = null,
+        long annualPaymentCents = 0, int annualPaymentCount = 0)
     {
         Gym = gym;
         Subscription = subscription;
@@ -27,5 +30,7 @@ public sealed class GymSubscriptionSnapshot
         TotalCount = totalCount;
         LastRecordedAtUtc = lastRecordedAtUtc;
         SuspensionActorId = suspensionActorId;
+        AnnualPaymentCents = annualPaymentCents;
+        AnnualPaymentCount = annualPaymentCount;
     }
 }

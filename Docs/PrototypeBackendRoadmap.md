@@ -63,8 +63,17 @@ Acceptance: the administrator can preview, close even with an explained discrepa
 
 - [x] Show the current suspension independently of ledger pagination, with the server-calculated elapsed pause and estimated next charge after resuming.
 - [x] Refresh the initial enablement confirmation with server-calculated billing dates, the current monthly price, and readiness independent of the administrators page.
-- [ ] Complete remaining platform lifecycle confirmation and history details.
-- [ ] Persist public trial requests with validation and abuse controls.
+- [x] Page subscription operations newest first and show annual registered payments independently of ledger pagination.
+- [x] Persist public trial requests with validation and rate limiting, and provide a platform-only paginated list for manual follow-up.
+
+## 8. Online payments and reminders
+
+- [x] Select Mercado Pago as the first provider for students' gym dues.
+- [ ] Connect gym accounts to Mercado Pago. Deferred at the user's request.
+- [x] Preview fee reminders for the selected gym using active students' latest valid coverage and the Buenos Aires business date. No delivery or scheduling is triggered.
+- [x] Students can grant or withdraw fee reminder consent in My Payments without current coverage. The authorization is scoped to their selected gym and separate from waiting-list notices. `AddFeeReminderConsent` drafted, not applied.
+- [x] Verify the reminder-specific WhatsApp number using a prefixed, short-lived one-use code and the existing authenticated Meta webhook. `AddFeeReminderVerification` drafted, not applied.
+- [x] Simulate reminder eligibility in the preview and show missing current consent or unverified WhatsApp. Renewals replace the previous due date. No delivery or scheduling is triggered.
 
 ## Subsequent blocks
 

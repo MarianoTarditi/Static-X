@@ -37,6 +37,9 @@ public sealed class GymProfile : Profile
             .ForCtorParam("id", options => options.MapFrom(source => source.Id))
             .ForCtorParam("nombre", options => options.MapFrom(source => source.Name))
             .ForCtorParam("isEnabled", options => options.MapFrom(source => source.IsEnabled));
+        CreateMap<GymTrialRequest, GymTrialRequestResponse>()
+            .ForCtorParam("createdAt", options => options.MapFrom(row => new DateTimeOffset(DateTime.SpecifyKind(row.CreatedAtUtc, DateTimeKind.Utc))));
+
         CreateMap<GymSubscriptionEntry, GymSubscriptionEntryResponse>()
             .ForCtorParam("id", options => options.MapFrom(source => source.Id))
             .ForCtorParam("kind", options => options.MapFrom(source => source.Kind))
