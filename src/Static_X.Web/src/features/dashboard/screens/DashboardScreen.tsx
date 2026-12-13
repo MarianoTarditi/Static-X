@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, EmptyState, FeeStatus, Icon, MetricCard, Person, Segmented, Skeleton } from '@/components/ui';
+import { Badge, Button, EmptyState, FeeStatus, Icon, MetricCard, Person, Segmented, Skeleton } from '@/components/ui';
 import { useCurrentGymName } from '@/features/memberships/api';
-import { useCollectionRanges, useCollections, useCoverageList, usePaymentSummary, useTransactions, type Collections, type PaymentSummary } from '@/features/payments/api';
+import { useCollectionRanges, useCollections, useCoverageList, usePaymentSummary, useRecentPayments, type Collections, type PaymentSummary, type RecentPayment } from '@/features/payments/api';
 import { MethodLabel } from '@/features/payments/components/MethodLabel';
 import { RegisterPaymentModal, type PaymentStudent } from '@/features/payments/components/RegisterPaymentModal';
 import { feeContext } from '@/features/payments/fees';
@@ -10,7 +10,7 @@ import { changeText, monthRanges, previousStretch } from '@/features/payments/pe
 import { StudentFormModal } from '@/features/students/components/StudentFormModal';
 import { useStudentActions } from '@/features/students/useStudentActions';
 import { businessToday, longDate, monthName, monthShort, monthStart, monthTitle } from '@/lib/dates';
-import { formatCount, formatMillions, formatMoney, formatPercent, formatTime } from '@/lib/format';
+import { formatCount, formatDate, formatMillions, formatMoney, formatPercent, formatTime } from '@/lib/format';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { ReceptionDoorBand } from '@/features/reception/components/ReceptionDoorBand';
 import { useDashboard } from '../api';
@@ -181,7 +181,16 @@ function SkeletonList() {
   );
 }
 
-/** GymAdmin panel: student and payment aggregates from /api/dashboard and /api/payments (summary, collections, lists). */
+/** "Hoy 10:15, registró nico, recibo N° 12": registration time, entitled operator (when the API shares it), backdated paid-on date. */
+function recentDetail(item: RecentPayment, businessDate: string) {
+  const parts = [`Hoy ${formatTime(item.registeredAt)}`];
+  if (item.operatorDisplay) parts.push(`registró ${item.operatorDisplay}`);
+  if (item.paidOn !== businessDate) parts.push(`con fecha ${formatDate(item.paidOn, { short: true })}`);
+  parts.push(`recibo N° ${item.id}`);
+  return parts.join(', ');
+}
+
+/** GymAdmin panel: student and payment aggregates from /api/dashboard and /api/payments (summary, collections, coverage, recent). */
 export function DashboardScreen() {
   usePageTitle('Panel');
   const today = businessToday();
@@ -192,7 +201,7 @@ export function DashboardScreen() {
   const previous = previousStretch(today);
   const previousMonth = useCollections(previous.from, previous.to);
   const overdue = useCoverageList({ status: FeeStatus.Expired, pageSize: 5 });
-  const latest = useTransactions({ from: today, to: today, voidState: 'valid', pageSize: 5 });
+  const latest = useRecentPayments(5);
   const actions = useStudentActions();
   const [registering, setRegistering] = useState<{ student: PaymentStudent | null } | null>(null);
 
@@ -274,8 +283,8 @@ export function DashboardScreen() {
                   <ul className="sx-rows">
                     {latest.data.items.map((item) => (
                       <li key={item.id}>
-                        <Person name={item.studentName} detail={`Hoy ${formatTime(item.registeredAt)}, recibo N° ${item.id}`} />
-                        <MethodLabel method={item.method} />
+                        <Person name={item.studentName} detail={recentDetail(item, latest.data.businessDate)} />
+                        {item.isVoid ? <Badge tone="danger">Anulado</Badge> : <MethodLabel method={item.method} />}
                         <span className={`sx-amount ${styles.amountCell}`}>{formatMoney(item.amountCents)}</span>
                       </li>
                     ))}

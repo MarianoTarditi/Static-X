@@ -19,6 +19,9 @@ export interface Collections {
 export interface PaymentTransaction {
   id: number; studentId: number; studentName: string; paidOn: string; registeredAt: string; method: PaymentMethod; amountCents: number; isVoid: boolean;
 }
+/** Payment registered today (Buenos Aires), voided ones included; operatorDisplay is the entitled staff login name or null. */
+export interface RecentPayment extends PaymentTransaction { operatorDisplay: string | null }
+export interface RecentPayments extends Page<RecentPayment> { businessDate: string }
 export interface Page<T> { items: T[]; page: number; pageSize: number; totalCount: number }
 export interface PaymentAudit { actorId: string; createdAt: string; voidedBy: string | null; voidedAt: string | null; voidReason: string | null }
 export interface Payment {
@@ -92,6 +95,15 @@ export function parseTransaction(value: unknown): PaymentTransaction {
     id: id(t.id), studentId: id(t.studentId), studentName: text(t.studentName), paidOn: date(t.paidOn), registeredAt: timestamp(t.registeredAt),
     method: method(t.method), amountCents: cents(t.amountCents), isVoid: t.isVoid === true,
   };
+}
+
+export function parseRecentPayments(value: unknown): RecentPayments {
+  const page = parsePage(value, (item): RecentPayment => {
+    const r = record(item);
+    if (typeof r.isVoid !== 'boolean') throw new Error('Invalid recent payment');
+    return { ...parseTransaction(r), operatorDisplay: optionalText(r.operatorDisplay) };
+  });
+  return { ...page, businessDate: date(record(value).businessDate) };
 }
 
 export function parsePayment(value: unknown): Payment {
@@ -293,6 +305,17 @@ export function useTransactions(options: Parameters<typeof transactionsPath>[0],
     queryKey: ['payments', 'transactions', ...identity, path],
     queryFn: async ({ signal }) => parsePage(await session.privateGet(path, signal), parseTransaction),
     placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** GymAdmin-only payments registered today (registration instant, not paid-on date), newest first. */
+export function useRecentPayments(pageSize = 5, enabled = true) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['payments', 'recent', ...identity, pageSize],
+    queryFn: async ({ signal }) => parseRecentPayments(await session.privateGet(`/payments/recent?page=1&pageSize=${pageSize}`, signal)),
     enabled,
   });
 }
