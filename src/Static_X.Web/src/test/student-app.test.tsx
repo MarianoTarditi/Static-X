@@ -52,7 +52,7 @@ describe('StudentAppScreen', () => {
     const card = within(await screen.findByRole('region', { name: 'Recordatorios de cuota' }));
     await userEvent.click(await card.findByRole('button', { name: 'Autorizar recordatorios' }));
     await userEvent.click(await card.findByRole('button', { name: 'Retirar autorización' }));
-    expect(await card.findByText('No has autorizado estos recordatorios.')).toBeVisible();
+    expect(await card.findByText('Todavía no autorizaste estos recordatorios.')).toBeVisible();
     expect(calls.filter((call) => call.path === path && call.method !== 'GET').map((call) => [call.method, call.headers.get('X-CSRF-TOKEN')]))
       .toEqual([['PUT', 'csrf-student'], ['DELETE', 'csrf-student']]);
   });

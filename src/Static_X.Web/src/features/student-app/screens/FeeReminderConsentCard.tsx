@@ -56,7 +56,7 @@ function FeeReminderConsentForm() {
       {status.isError ? <p role="alert">No se pudo consultar la autorización. <Button size="sm" onClick={() => void status.refetch()}>Reintentar</Button></p>
         : status.data === undefined ? <p role="status">Consultando autorización…</p> : (
           <>
-            <p role="status">{status.data.authorized ? 'Autorización registrada.' : 'No has autorizado estos recordatorios.'}</p>
+            <p role="status">{status.data.authorized ? 'Autorización registrada.' : 'Todavía no autorizaste estos recordatorios.'}</p>
             {status.data.authorized ? <>
               <p>{status.data.verified ? 'Número de WhatsApp verificado para los recordatorios de cuota.' : 'Número de WhatsApp sin verificar.'}</p>
               {!status.data.verified && challenge && status.data.pending ? <>

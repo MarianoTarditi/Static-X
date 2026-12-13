@@ -39,7 +39,7 @@ export function ReminderPreviewScreen() {
           <p className="sx-hint">Las renovaciones se evalúan con el nuevo vencimiento; el vencimiento anterior deja de aparecer.</p>
           {phase === 'overdue' ? <p className="sx-hint">La vista previa incluye cuotas que vencieron hace 2, 7 o 12 días.</p> : null}
           {preview.isError ? <EmptyState title="No se pudo cargar la vista previa" role="alert"
-            action={<Button onClick={() => void preview.refetch()}>Reintentar</Button>}>Compruebe la conexión y vuelva a intentarlo.</EmptyState>
+            action={<Button onClick={() => void preview.refetch()}>Reintentar</Button>}>Revisá la conexión y probá de nuevo.</EmptyState>
             : !data ? <p role="status">Cargando vista previa…</p> : data.items.length ? (
               <div className="sx-table-scroll"><table className="sx-table" aria-label="Candidatos a recordatorio">
                 <thead><tr><th scope="col">Alumno</th><th scope="col">Vencimiento</th>{phase === 'overdue' ? <th scope="col">Días de atraso</th> : null}<th scope="col">Resultado de la simulación</th></tr></thead>
