@@ -306,6 +306,16 @@ public class ArchitectureTests
         var assignments = assembly.CreateMigration(assembly.Migrations["20261210173235_AddStudentTrainerAssignments"], context.Database.ProviderName!);
         var assignmentsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(assignments.TargetModel, designTime: true);
         Assert.Equal(2, differ.GetDifferences(setupDraft.GetRelationalModel(), assignmentsDraft.GetRelationalModel()).Count);
+        // The two branches below diverged after AddStudentTrainerAssignments and were merged; each migration's target model is
+        // compared with its own branch predecessor because neither branch's Designer models contain the other branch's changes.
+        // Account branch: personal display name and account sessions.
+        var personalProfile = assembly.CreateMigration(assembly.Migrations["20261211011157_AddPersonalDisplayName"], context.Database.ProviderName!);
+        var personalProfileDraft = context.GetService<IModelRuntimeInitializer>().Initialize(personalProfile.TargetModel, designTime: true);
+        Assert.Single(differ.GetDifferences(assignmentsDraft.GetRelationalModel(), personalProfileDraft.GetRelationalModel()));
+        var sessions = assembly.CreateMigration(assembly.Migrations["20261211161022_AddAccountSessions"], context.Database.ProviderName!);
+        var sessionsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(sessions.TargetModel, designTime: true);
+        Assert.Equal(2, differ.GetDifferences(personalProfileDraft.GetRelationalModel(), sessionsDraft.GetRelationalModel()).Count);
+        // Operations branch: routines, bookings and notifications.
         var exerciseVideos = assembly.CreateMigration(assembly.Migrations["20261211203939_AddRoutineExerciseVideo"], context.Database.ProviderName!);
         var exerciseVideosDraft = context.GetService<IModelRuntimeInitializer>().Initialize(exerciseVideos.TargetModel, designTime: true);
         Assert.Equal(3, differ.GetDifferences(assignmentsDraft.GetRelationalModel(), exerciseVideosDraft.GetRelationalModel()).Count);
@@ -346,7 +356,24 @@ public class ArchitectureTests
         var reminderVerification = assembly.CreateMigration(assembly.Migrations["20261213021942_AddFeeReminderVerification"], context.Database.ProviderName!);
         var reminderVerificationDraft = context.GetService<IModelRuntimeInitializer>().Initialize(reminderVerification.TargetModel, designTime: true);
         Assert.Equal(5, differ.GetDifferences(reminderConsentDraft.GetRelationalModel(), reminderVerificationDraft.GetRelationalModel()).Count);
-        Assert.Empty(differ.GetDifferences(reminderVerificationDraft.GetRelationalModel(),
+        // The merged snapshot must contain exactly both branch tips: relative to each tip it adds only the other branch's changes.
+        var snapshot = context.GetService<IModelRuntimeInitializer>().Initialize(assembly.ModelSnapshot!.Model, designTime: true);
+        static string[] Shape(IReadOnlyList<Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation> operations) => operations
+            .Select(operation => operation switch
+            {
+                Microsoft.EntityFrameworkCore.Migrations.Operations.ColumnOperation column => $"{operation.GetType().Name}:{column.Table}.{column.Name}",
+                Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation index => $"{operation.GetType().Name}:{index.Table}.{index.Name}",
+                Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation table => $"{operation.GetType().Name}:{table.Name}",
+                Microsoft.EntityFrameworkCore.Migrations.Operations.AddForeignKeyOperation key => $"{operation.GetType().Name}:{key.Table}.{key.Name}",
+                Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation check => $"{operation.GetType().Name}:{check.Table}.{check.Name}",
+                _ => operation.GetType().Name,
+            }).Order(StringComparer.Ordinal).ToArray();
+        var accountBranch = differ.GetDifferences(assignmentsDraft.GetRelationalModel(), sessionsDraft.GetRelationalModel());
+        var operationsBranch = differ.GetDifferences(assignmentsDraft.GetRelationalModel(), reminderVerificationDraft.GetRelationalModel());
+        Assert.Equal(3, accountBranch.Count);
+        Assert.Equal(Shape(accountBranch), Shape(differ.GetDifferences(reminderVerificationDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
+        Assert.Equal(Shape(operationsBranch), Shape(differ.GetDifferences(sessionsDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
+        Assert.Empty(differ.GetDifferences(snapshot.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -419,9 +446,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(27, contracts.Length);
+        Assert.Equal(28, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -878,6 +905,8 @@ public class ArchitectureTests
             "20261210020525_AddReceptionDayPasses",
             "20261210124005_AddGymSetupProgress",
             "20261210173235_AddStudentTrainerAssignments",
+            "20261211011157_AddPersonalDisplayName",
+            "20261211161022_AddAccountSessions",
             "20261211203939_AddRoutineExerciseVideo",
             "20261212004858_AddRoutineReviewDate",
             "20261212010614_AddStudentExerciseCompletions",

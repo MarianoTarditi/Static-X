@@ -94,7 +94,7 @@ La consulta hace un conteo y una lectura paginada del mismo conjunto filtrado en
 
 ## Perfil de un alumno
 
-`GET /api/students/{id:int}/profile` devuelve `{ student, businessDate }` a GymAdmin y Trainer con un gimnasio seleccionado y validado. `student` tiene exactamente los campos y las reglas de cobertura y admisión de una fila del listado; `businessDate` es la fecha de Buenos Aires en formato ISO. Se consulta el identificador exacto dentro del gimnasio de la sesión, incluso si la ficha está inactiva. No se aplican filtros del listado ni se acepta un gimnasio indicado por el cliente.
+`GET /api/students/{id:int}/profile` devuelve `student`, `businessDate`, `trainerAccountId`, `planId`, `planName` y `registeredOn`. `student` conserva los campos del padrón según el rol; el entrenador solo puede consultar sus fichas asignadas. `businessDate` y `registeredOn` usan fechas de Buenos Aires en formato ISO. La fecha de alta se toma del movimiento de registro y es `null` si no existe ese movimiento. Las asignaciones ausentes también se informan como `null`. Se consulta la ficha exacta dentro del gimnasio de la sesión, incluso si está inactiva.
 
 La respuesta usa `Cache-Control: no-store`. Un identificador no positivo devuelve 400; un identificador inexistente o de otro gimnasio devuelve el mismo 404. El perfil no incluye el historial: se sigue consultando por separado con `GET /api/payments/students/{studentId}` y su paginación existente. No cambia el contrato de la ficha básica (`GET /api/students/{id}`).
 

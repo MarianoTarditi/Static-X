@@ -4,6 +4,8 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IClassScheduleRepository
 {
+    Task<(IReadOnlyList<GymClassSession> Items, int TotalCount)?> ReadTrainerAgendaAsync(int gymId, string trainerId, Guid revision,
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, int skip, int take, CancellationToken cancellationToken);
     Task<IReadOnlyList<ClassAttendanceReportProjection>> ReadAttendanceReportAsync(int gymId, string actorId, Guid revision,
         DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken);
 

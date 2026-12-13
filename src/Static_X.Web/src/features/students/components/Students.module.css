@@ -27,3 +27,9 @@
   .sortMeta { margin-left: 0; }
 }
 .filters :global(.sx-segmented .sx-num) { font-weight: 500; margin-left: 2px; }
+/* Bulk app invitations */
+.inviteModal { max-width: 600px; }
+.inviteSummary { margin: 0 0 12px; font-size: 14px; color: var(--text); }
+.inviteList { display: flex; flex-direction: column; gap: 8px; max-height: min(52vh, 420px); overflow-y: auto; margin: 0 0 12px; }
+.inviteList > li { gap: 12px; flex-wrap: wrap; }
+.inviteWho { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }

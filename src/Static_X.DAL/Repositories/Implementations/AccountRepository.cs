@@ -12,7 +12,7 @@ using System.Security.Claims;
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Persists accounts, authentication, recovery and trainer access with gym isolation.</summary>
-public sealed class AccountRepository : IAccountRepository
+public sealed partial class AccountRepository : IAccountRepository
 {
     /// <summary>Queries only accepted and enabled memberships of a confirmed person in operational gyms.</summary>
     public async Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken)
@@ -34,15 +34,18 @@ public sealed class AccountRepository : IAccountRepository
         if (user is null || !string.Equals(user.SecurityStamp, securityStamp, StringComparison.Ordinal)) return null;
         var session = await FindByIdAsync(gymId, accountId, cancellationToken);
         if (session is null) return null;
+        if (!Guid.TryParseExact(signIn.Context.User.FindFirstValue(SessionClaim), "N", out var currentSessionId)) return null;
+        var currentSession = await ResolveSessionAsync(user, currentSessionId, cancellationToken);
+        if (currentSession is null) return null;
         await transaction.CommitAsync(cancellationToken);
-        await IssueSessionAsync(user, session);
+        await IssueSessionAsync(user, session, currentSession);
         return session;
     }
 
     /// <summary>Issues only person authority, persisted platform authority and the previously revalidated membership context.</summary>
-    private Task IssueSessionAsync(IdentityAccount user, Account session)
+    private Task IssueSessionAsync(IdentityAccount user, Account session, AccountSession loginSession)
     {
-        var claims = new List<Claim>();
+        var claims = new List<Claim> { new(SessionClaim, loginSession.Id.ToString("N")) };
         if (session.GymId is int gym && session.Role is AccountRole role && session.MembershipRevision is Guid revision)
         {
             claims.Add(new Claim("gym_id", gym.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -50,7 +53,7 @@ public sealed class AccountRepository : IAccountRepository
             claims.Add(new Claim(ClaimTypes.Role, role.ToString()));
         }
         if (user.IsPlatformAdministrator) claims.Add(new Claim(ClaimTypes.Role, nameof(AccountRole.SuperAdmin)));
-        return signIn.SignInWithClaimsAsync(user, false, claims);
+        return signIn.SignInWithClaimsAsync(user, SessionProperties(loginSession), claims);
     }
     private readonly StaticXDbContext context;
     private readonly UserManager<IdentityAccount> users;
@@ -177,7 +180,9 @@ public sealed class AccountRepository : IAccountRepository
         var memberships = await ListMembershipsAsync(user.Id, cancellationToken);
         var session = await FindByIdAsync(memberships.Count == 1 ? memberships[0].GymId : null, user.Id, cancellationToken);
         if (session is null) return null;
-        await IssueSessionAsync(user, session);
+        var loginSession = await ResolveSessionAsync(user, null, cancellationToken);
+        if (loginSession is null) return null;
+        await IssueSessionAsync(user, session, loginSession);
         return session;
     }
 

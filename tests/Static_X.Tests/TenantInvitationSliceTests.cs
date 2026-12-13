@@ -299,6 +299,9 @@ public sealed class TenantInvitationSliceTests
 
     private sealed class InvitationRepositorySpy : IActivationRepository
     {
+        public Task<IReadOnlyDictionary<int, (string Name, string Email, bool AlreadyInvited)>> ReadStudentInvitationPreviewAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<int, string>> ReadBulkInvitationTargetsAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Entity.Account?> InviteBulkStudentAsync(int gymId, string actorId, Guid revision, string key, string email, int studentId, string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct) => throw new NotSupportedException();
         public int Calls { get; private set; }
         public (int Gym, string Email, AccountRole Role, int? Student) Target { get; private set; }
         public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash, Guid invitationId,

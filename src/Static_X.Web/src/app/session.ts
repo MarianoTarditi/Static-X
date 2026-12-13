@@ -294,19 +294,36 @@ export function createSession() {
     } finally { if (mutationEpoch === current) mutationEpoch = null; }
   }
 
-  /** Changes the password; the API signs the person out everywhere, so the session ends here too. */
-  async function changePassword(input: ChangePasswordInput) {
-    await privateWrite('/account/change-password', 'POST', input);
+  /** Ends the local session after the server confirmed it revoked this cookie, clearing every identity-bound datum. */
+  async function endRevokedSession(notice: string) {
     locked = true;
     try {
       await boundary();
       try { await freshCsrf(); } catch { csrf = null; }
-      publish({ status: 'anonymous', busy: false, notice: 'Cambiaste tu contraseña. Ingresá con la nueva.' });
+      publish({ status: 'anonymous', busy: false, notice });
     } finally { locked = false; }
   }
 
+  /** Changes the password; the API signs the person out everywhere, so the session ends here too. */
+  async function changePassword(input: ChangePasswordInput) {
+    await privateWrite('/account/change-password', 'POST', input);
+    await endRevokedSession('Cambiaste tu contraseña. Ingresá con la nueva.');
+  }
+
+  /** Closes one own login session (CSRF DELETE); closing the current one also ends the session here. */
+  async function revokeSession(id: string, current: boolean) {
+    await privateWrite(`/account/sessions/${encodeURIComponent(id)}`, 'DELETE', undefined);
+    if (current) await endRevokedSession('Cerraste la sesión de este dispositivo.');
+  }
+
+  /** Confirms the verified sign-in email; the API revokes every earlier session, so the person signs in again. */
+  async function confirmLoginEmail(code: string, newEmail: string) {
+    await privateWrite('/account/login-email/confirm', 'POST', { code });
+    await endRevokedSession(`Confirmaste tu nuevo correo. Ingresá con ${newEmail}.`);
+  }
+
   return {
-    queryClient, restore, login, logout, privateGet, selectMembership, changePassword,
+    queryClient, restore, login, logout, privateGet, selectMembership, changePassword, revokeSession, confirmLoginEmail,
     privatePost: (path: string, body: unknown) => privateWrite(path, 'POST', body),
     privatePut: (path: string, body: unknown) => privateWrite(path, 'PUT', body),
     privatePatch: (path: string) => privateWrite(path, 'PATCH', undefined),

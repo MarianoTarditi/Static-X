@@ -1,0 +1,20 @@
+/* Attendance list from the TrainerAppScreen preview (tokens only). */
+.rl { list-style: none; margin: 0 24px 12px; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.rl > li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.rl > li:last-child { border-bottom: 0; }
+.who { flex: 1; min-width: 0; }
+.who strong { display: block; font-weight: 600; font-size: 14px; color: var(--text-strong); overflow-wrap: anywhere; }
+.who small { display: block; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.off .who small { color: var(--status-danger-text); font-weight: 600; }
+.att { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--border-control); background: var(--surface); color: var(--text-muted); cursor: pointer; }
+.att:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.att:disabled { cursor: not-allowed; opacity: .6; }
+.att :global(.sx-icon) { width: 20px; height: 20px; }
+.on .att { background: var(--status-success); border-color: var(--status-success); color: var(--neutral-0); }
+.off .att { border-color: var(--status-danger); color: var(--status-danger-text); }
+.tip { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 16px; }
+.tip :global(.sx-icon) { width: 14px; height: 14px; flex: none; color: var(--primary); }
+.linkButton { border: 0; background: none; padding: 0; min-height: 0; font: inherit; line-height: inherit; vertical-align: baseline; cursor: pointer; }
+@media (max-width: 720px) {
+  .rl { margin-left: 16px; margin-right: 16px; }
+}

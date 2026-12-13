@@ -254,6 +254,13 @@ public sealed class ServiceDtoTests
 
     private sealed class Accounts : IAccountRepository
     {
+        public Task<bool> IsSessionActiveAsync(string accountId, string stamp, Guid sessionId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Entity.AccountSession>> ListSessionsAsync(string accountId, string stamp, int offset, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> RevokeSessionAsync(string accountId, string stamp, Guid currentId, Guid targetId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<(bool Found, string? DisplayName)> ReadDisplayNameAsync(string accountId, string stamp, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> WriteDisplayNameAsync(string accountId, string stamp, string? displayName, CancellationToken ct) => throw new NotSupportedException();
+        public Task<(Entity.LoginEmailChangeStatus Status, string? Token)> PrepareLoginEmailChangeAsync(string id, string stamp, string email, string password, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Entity.LoginEmailChangeStatus> ConfirmLoginEmailChangeAsync(string id, string stamp, string email, string token, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();

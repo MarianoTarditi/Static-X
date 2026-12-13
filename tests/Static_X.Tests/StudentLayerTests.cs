@@ -744,7 +744,7 @@ public sealed class StudentLayerTests
         public Task<(bool StudentExists, StudentTrainerAssignment? Assignment)> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> SetTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, string? trainerAccountId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<string, int?>> ImportAsync(int gymId, string actorId, Guid revision, IReadOnlyList<Student> candidates, bool confirm, CancellationToken ct) => throw new NotSupportedException();
-        public Task<StudentRosterRow?> FindRosterRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
+        public Task<StudentProfileRow?> FindProfileRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
             DateOnly expiringBefore, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) => throw new NotSupportedException();
         public Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) =>
             throw new NotSupportedException();

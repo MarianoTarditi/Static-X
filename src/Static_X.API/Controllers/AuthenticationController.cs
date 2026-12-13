@@ -13,7 +13,7 @@ namespace Static_X.API.Controllers;
 
 [ApiController]
 [Route("api/account")]
-public sealed class AuthenticationController : ControllerBase
+public sealed partial class AuthenticationController : ControllerBase
 {
     [HttpGet("memberships")]
     [Static_X.API.Filters.AdministrativeQueryResponse]
@@ -92,6 +92,8 @@ public sealed class AuthenticationController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Logout()
     {
+        if (CurrentSession() is not { } session) return Forbid();
+        await accounts.RevokeSessionAsync(session.AccountId, session.Stamp, session.Id, session.Id, HttpContext.RequestAborted);
         await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         Response.Headers.CacheControl = "no-store";
         return NoContent();

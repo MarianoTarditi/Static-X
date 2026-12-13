@@ -52,8 +52,8 @@ public sealed class VideoLibraryPersistenceTests
         var differ = context.GetService<IMigrationsModelDiffer>();
         Assert.Equal(migration.UpOperations.Select(OperationShape).Order(), differ.GetDifferences(before, after).Select(OperationShape).Order());
         // Later approved migrations may extend the model; the frozen video migration still has its exact predecessor delta.
-        var latest = migrations.CreateMigration(migrations.Migrations.Last().Value, context.Database.ProviderName!);
-        var latestModel = initializer.Initialize(latest.TargetModel).GetRelationalModel();
+        // Merged parallel branches leave no single latest Designer model, so the current snapshot is the cumulative model.
+        var latestModel = initializer.Initialize(migrations.ModelSnapshot!.Model).GetRelationalModel();
         Assert.False(differ.HasDifferences(latestModel, context.GetService<IDesignTimeModel>().Model.GetRelationalModel()));
         var script = context.GetService<IMigrator>().GenerateScript(previous, current);
         Assert.Equal(2, script.Split("CREATE TABLE [", StringSplitOptions.None).Length - 1);

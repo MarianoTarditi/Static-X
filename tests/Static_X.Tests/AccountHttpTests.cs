@@ -893,7 +893,8 @@ public sealed partial class AccountHttpTests
         public static async Task<TestApp> CreateAsync(bool activation = false, bool failPersistence = false, bool failQueries = false,
             TimeProvider? clock = null, bool recoveryConcurrency = false, BLL.Interfaces.IPasswordRecoveryEmailSender? recoverySender = null,
             Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor? tenantCommitInterceptor = null,
-            Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor? tenantSaveInterceptor = null)
+            Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor? tenantSaveInterceptor = null,
+            BLL.Interfaces.ILoginEmailChangeSender? loginEmailChangeSender = null)
         {
             var keys = activation
                 ? Path.Combine(Path.GetTempPath(), "static-x-activation-http", Guid.NewGuid().ToString("N"))
@@ -927,6 +928,7 @@ public sealed partial class AccountHttpTests
                     });
                     services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, RecoveryTestAddressFilter>();
                     if (recoverySender is not null) services.AddSingleton(recoverySender);
+                    if (loginEmailChangeSender is not null) services.AddScoped<BLL.Interfaces.ILoginEmailChangeSender>(_ => loginEmailChangeSender);
                     if (clock is not null)
                     {
                         services.AddSingleton(clock);
@@ -1085,6 +1087,9 @@ public sealed partial class AccountHttpTests
 
         private sealed class FaultingActivationRepository : IActivationRepository
         {
+            public Task<IReadOnlyDictionary<int, (string Name, string Email, bool AlreadyInvited)>> ReadStudentInvitationPreviewAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+            public Task<IReadOnlyDictionary<int, string>> ReadBulkInvitationTargetsAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+            public Task<Entity.Account?> InviteBulkStudentAsync(int gymId, string actorId, Guid revision, string key, string email, int studentId, string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct) => throw new NotSupportedException();
             public Task<Entity.Account?> InviteAsync(int gymId, string key, string email, Entity.AccountRole role, int? studentId, string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<int> ProvisionAsync(string key, string gymName, string email, string tokenHash, Guid invitationId,
                 string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>

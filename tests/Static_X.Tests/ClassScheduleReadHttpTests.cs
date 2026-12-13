@@ -19,6 +19,44 @@ public sealed class ClassScheduleReadHttpTests
     private const string Coverage = "Se requiere cobertura de pagos vigente.";
 
     [Fact]
+    public async Task TrainerAgenda_OnlyReturnsAssignedClassesInTheSelectedGym()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        await AddForeignMembershipsAsync(app);
+        const string route = "/api/trainer/me/classes";
+        await AssertEmptyErrorAsync(admin, route, HttpStatusCode.Forbidden);
+        Assert.Empty(await ItemsAsync(trainer, route + Window));
+
+        var own = await SaveAsync(app, admin, "Fuerza", "12:00", "13:00", room: "Sala 1");
+        var cancelled = await SaveAsync(app, admin, "Movilidad", "13:00", "14:00");
+        using var cancel = await ChangeAsync(admin, HttpMethod.Post, $"{Staff}/{Id(cancelled)}/cancel", cancelled, null);
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        db.Users.Add(new IdentityAccount { Id = "OtherTrainer", Email = "other-trainer@example.invalid", NormalizedEmail = "OTHER-TRAINER@EXAMPLE.INVALID" });
+        db.GymMemberships.Add(new GymMembership { GymId = 1, AccountId = "OtherTrainer", Role = AccountRole.Trainer });
+        var start = new DateTimeOffset(2026, 12, 4, 12, 30, 0, TimeSpan.Zero);
+        db.GymClassSessions.AddRange(
+            new GymClassSession { Id = Guid.NewGuid(), Revision = Guid.NewGuid(), GymId = 1, TrainerAccountId = "OtherTrainer", Name = "Other coach", Capacity = 8, StartsAt = start, EndsAt = start.AddHours(1) },
+            new GymClassSession { Id = Guid.NewGuid(), Revision = Guid.NewGuid(), GymId = 2, TrainerAccountId = "Trainer", Name = "Other gym", Capacity = 8, StartsAt = start, EndsAt = start.AddHours(1) });
+        await db.SaveChangesAsync();
+
+        var first = Assert.Single(await ItemsAsync(trainer, route + Window + "&gymId=2&trainerAccountId=OtherTrainer", pageSize: 1, total: 2));
+        Assert.Equal(Id(own), Id(first));
+        Assert.Equal("Sala 1", first.GetProperty("room").GetString());
+        Assert.False(first.GetProperty("isCancelled").GetBoolean());
+        var second = Assert.Single(await ItemsAsync(trainer, route + Window, page: 2, pageSize: 1, total: 2));
+        Assert.Equal(Id(cancelled), Id(second));
+        Assert.True(second.GetProperty("isCancelled").GetBoolean());
+
+        await db.GymMemberships.Where(row => row.GymId == 1 && row.AccountId == "Trainer")
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Revision, Guid.NewGuid()));
+        await AssertEmptyErrorAsync(trainer, route, HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Agendas_RequireTheirOwnSelectedLiveMembership()
     {
         await using var app = await PaymentHttpApp.CreateAsync();

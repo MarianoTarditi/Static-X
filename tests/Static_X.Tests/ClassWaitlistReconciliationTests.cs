@@ -346,7 +346,7 @@ public sealed partial class ClassBookingWriteHttpTests
         var now = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
         var candidates = Query<GymClassSession>("ReconciliationClasses", 1, id, now).OrderBy(s => s.Id).Take(1).ToQueryString();
         var due = Query<ClassWaitlistHold>("DueOffers", 1, id, false, now).ToQueryString();
-        var eligible = Query<ClassWaitlistEntry>("EligibleWaiters", 1, id, new DateOnly(2026, 12, 4)).Take(16).ToQueryString();
+        var eligible = Query<ClassWaitlistEntry>("EligibleWaiters", 1, new GymClassSession { Id = id, GymId = 1, StartsAt = now.AddDays(1) }, new DateOnly(2026, 12, 4)).Take(16).ToQueryString();
         foreach (var sql in new[] { candidates, due, eligible })
         {
             Assert.Contains("TOP(", sql);

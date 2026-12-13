@@ -30,6 +30,9 @@ public sealed class DtoContractTests
     private static readonly Type[] Contracts =
     [
         typeof(LoginRequest), typeof(AccountResponse), typeof(CsrfResponse), typeof(ChangePasswordRequest),
+        typeof(PersonalProfileRequest), typeof(PersonalProfileResponse),
+        typeof(AccountSessionResponse),
+        typeof(RequestLoginEmailChange), typeof(ConfirmLoginEmailChange),
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
         typeof(MembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
         typeof(NotificationListRequest), typeof(NotificationResponse), typeof(NotificationPageResponse),
@@ -58,6 +61,8 @@ public sealed class DtoContractTests
         typeof(StudentPaymentSettings),
         typeof(GymSetupRequest), typeof(GymSetupResponse),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
+        typeof(BulkStudentInvitationRequest), typeof(BulkStudentInvitationResult),
+        typeof(StudentInvitationPreviewRow), typeof(StudentInvitationPreviewResponse),
         typeof(InvitationListRequest), typeof(InvitationListResponse), typeof(InvitationLifecycleResponse),
         typeof(TrainerListRequest), typeof(TrainerListResponse), typeof(TrainerResponse),
         typeof(PaymentPreviewRequest), typeof(RegisterPaymentRequest), typeof(SetPassPriceRequest), typeof(VoidPaymentRequest),
@@ -225,7 +230,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(162, actions.Length);
+        Assert.Equal(171, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -479,9 +484,18 @@ public sealed class DtoContractTests
             ["ForgotPasswordResponse"] = ["message"],
             ["ResetPasswordRequest"] = ["newPassword", "token"],
             ["AccountResponse"] = ["email", "gymId", "id", "isPlatformAdministrator", "membershipRevision", "role"],
+            ["PersonalProfileRequest"] = ["displayName"],
+            ["RequestLoginEmailChange"] = ["currentPassword", "newEmail"],
+            ["ConfirmLoginEmailChange"] = ["code"],
+            ["PersonalProfileResponse"] = ["displayName"],
+            ["AccountSessionResponse"] = ["createdAt", "expiresAt", "id", "isCurrent"],
             ["ActivateAccountRequest"] = ["password", "token"],
             ["InviteAccountRequest"] = ["email", "key", "role", "studentId"],
             ["AccountInvitationResponse"] = ["accountId"],
+            ["BulkStudentInvitationRequest"] = ["batchId", "previewToken", "studentIds"],
+            ["StudentInvitationPreviewRow"] = ["email", "name", "status", "studentId"],
+            ["StudentInvitationPreviewResponse"] = ["previewToken", "rows"],
+            ["BulkStudentInvitationResult"] = ["status", "studentId"],
             ["ActivationResponse"] = ["gymId"],
             ["CreateStudentRequest"] = ["apellido", "email", "nombre"],
             ["StudentImportResult"] = ["email", "firstName", "lastName", "row", "status", "studentId"],

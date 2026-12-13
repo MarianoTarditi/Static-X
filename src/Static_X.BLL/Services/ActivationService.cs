@@ -9,7 +9,7 @@ namespace BLL;
 
 // Validate activation requests and prepare tokens for creation and invitation reissue.
 /// <summary>Validates activation requests and prepares protected invitations for persistence.</summary>
-public sealed class ActivationService : IActivationService
+public sealed partial class ActivationService : IActivationService
 {
     /// <summary>Validates authenticated acceptance of a personal invitation without receiving or replacing passwords.</summary>
     public async Task<ActivationResponse?> AcceptMembershipAsync(string accountId, string securityStamp, AcceptMembershipRequest request, CancellationToken cancellationToken = default)

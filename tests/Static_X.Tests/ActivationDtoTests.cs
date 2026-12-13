@@ -79,6 +79,9 @@ public sealed class ActivationDtoTests
 
     private sealed class Repository : IActivationRepository
     {
+        public Task<IReadOnlyDictionary<int, (string Name, string Email, bool AlreadyInvited)>> ReadStudentInvitationPreviewAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<int, string>> ReadBulkInvitationTargetsAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Entity.Account?> InviteBulkStudentAsync(int gymId, string actorId, Guid revision, string key, string email, int studentId, string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct) => throw new NotSupportedException();
         public Task<Entity.Account?> InviteAsync(int gymId, string key, string email, Entity.AccountRole role, int? studentId, string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Account? ActivatedAccount { get; set; } = new Account("activated-account", 41, "persisted@example.com", AccountRole.GymAdmin);
         public string? Key { get; private set; }

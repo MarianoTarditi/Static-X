@@ -30,6 +30,20 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
         return (items, totalCount);
     }
 
+    /// <summary>Counts and pages classes assigned to the live selected trainer, including cancellations.</summary>
+    public async Task<(IReadOnlyList<GymClassSession> Items, int TotalCount)?> ReadTrainerAgendaAsync(int gymId, string trainerId,
+        Guid revision, DateTimeOffset fromUtc, DateTimeOffset toUtc, int skip, int take, CancellationToken cancellationToken)
+    {
+        var authorized = EligibleMembership(gymId, trainerId, AccountRole.Trainer).Where(member => member.Revision == revision &&
+            context.Gimnasios.Any(gym => gym.Id == member.GymId && gym.IsEnabled) &&
+            context.Users.Any(person => person.Id == member.AccountId && person.IsEnabled && person.EmailConfirmed));
+        var matches = MatchingOccurrences(gymId, fromUtc, toUtc).Where(session => session.TrainerAccountId == trainerId);
+        var total = await authorized.Select(_ => (int?)matches.Count()).SingleOrDefaultAsync(cancellationToken);
+        if (total is null) return null;
+        var items = await PageOccurrences(matches.Where(_ => authorized.Any()), skip, take).ToListAsync(cancellationToken);
+        return (items, total.Value);
+    }
+
     /// <summary>Projects bounded non-cancelled agenda rows and their remaining seats without loading booking records.</summary>
     public async Task<(IReadOnlyList<StudentClassAgendaProjection> Items, int TotalCount)> ReadStudentAgendaAsync(int gymId,
         DateTimeOffset fromUtc, DateTimeOffset toUtc, int skip, int take, CancellationToken cancellationToken)

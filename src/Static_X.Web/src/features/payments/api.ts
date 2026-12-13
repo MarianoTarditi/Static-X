@@ -245,7 +245,7 @@ export function useReminderPreview(phase: ReminderPhase, page: number) {
         if (typeof item.studentName !== 'string') throw new Error('Invalid reminder name');
         const status = item.deliveryStatus;
         if (status !== 'noConsent' && status !== 'unverifiedWhatsApp' && status !== 'eligible') throw new Error('Invalid reminder delivery status');
-        return { studentId: id(item.studentId), studentName: item.studentName, dueOn: date(item.dueOn), deliveryStatus: status };
+        return { studentId: id(item.studentId), studentName: item.studentName, dueOn: date(item.dueOn), deliveryStatus: status as 'noConsent' | 'unverifiedWhatsApp' | 'eligible' };
       }) };
     },
   });

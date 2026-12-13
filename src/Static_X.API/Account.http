@@ -24,6 +24,25 @@ GET {{baseUrl}}/api/account/me
 ### Own eligible memberships. Zero/multiple memberships leave login without tenant context; one auto-enters.
 GET {{baseUrl}}/api/account/memberships
 
+### Read the personal display name using the authenticated session.
+GET {{baseUrl}}/api/account/profile
+
+### List active login sessions owned by the authenticated person.
+GET {{baseUrl}}/api/account/sessions?page=1
+
+### Replace the example GUID with an ID returned by the preceding request.
+DELETE {{baseUrl}}/api/account/sessions/00000000-0000-4000-8000-000000000001
+X-CSRF-TOKEN: {{authenticatedCsrf}}
+
+### Save the personal display name (send null to clear it).
+PUT {{baseUrl}}/api/account/profile
+Content-Type: application/json
+X-CSRF-TOKEN: {{authenticatedCsrf}}
+
+{
+  "displayName": "Julia Pérez"
+}
+
 ### Select only an existing own live membership, using fresh authenticated CSRF. No role/account selector.
 GET {{baseUrl}}/api/account/csrf
 

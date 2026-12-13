@@ -74,6 +74,42 @@ public sealed class AccountInvitationsController : ControllerBase
         return int.TryParse(User.FindFirstValue("gym_id"), NumberStyles.None, CultureInfo.InvariantCulture, out gymId) && gymId > 0;
     }
 
+    [HttpPost("students/bulk")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [Static_X.API.Filters.AdministrativeQueryResponse]
+    [RequestSizeLimit(32768)]
+    [EndpointSummary("Solicitar invitaciones para las fichas seleccionadas")]
+    [ProducesResponseType<IReadOnlyList<BulkStudentInvitationResult>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<IReadOnlyList<BulkStudentInvitationResult>>> InviteStudents([FromBody] BulkStudentInvitationRequest request, CancellationToken ct)
+    {
+        if (!TryGym(out var gymId) || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actor ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        try { return Ok(await activations.InviteStudentsAsync(gymId, actor, revision, request, ct)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "Seleccione entre 1 y 200 fichas válidas para invitar."); }
+        catch (BLL.Exceptions.ProvisioningConflictException) { return Problem(statusCode: 409, title: "La vista previa no coincide con este lote. Vuelva a revisar las invitaciones."); }
+        catch (InvalidOperationException) { return Problem(statusCode: 503, title: "El servicio de invitaciones no está disponible."); }
+    }
+
+    [HttpPost("students/bulk/preview")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [Static_X.API.Filters.AdministrativeQueryResponse]
+    [RequestSizeLimit(8192)]
+    [EndpointSummary("Revisar las invitaciones antes de solicitar su envío")]
+    [ProducesResponseType<StudentInvitationPreviewResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<StudentInvitationPreviewResponse>> PreviewStudents([FromBody] BulkStudentInvitationRequest request, CancellationToken ct)
+    {
+        if (!TryGym(out var gymId) || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actor ||
+            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
+        try { return Ok(await activations.PreviewStudentInvitationsAsync(gymId, actor, revision, request, ct)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "Seleccione entre 1 y 200 fichas válidas para revisar."); }
+    }
+
     /// <summary>Queues a tenant invitation for an explicitly selected pending account target.</summary>
     [HttpPost]
     [ProducesResponseType<AccountInvitationResponse>(StatusCodes.Status200OK)]
