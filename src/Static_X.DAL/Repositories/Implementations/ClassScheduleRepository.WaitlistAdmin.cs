@@ -66,7 +66,7 @@ public sealed partial class ClassScheduleRepository
         while (now < session.StartsAt)
         {
             var date = businessDate(now);
-            var head = await FirstEligibleWaiterAsync(gymId, session.Id, date, cancellationToken);
+            var head = await FirstEligibleWaiterAsync(gymId, session, date, cancellationToken);
             now = clock.GetUtcNow().ToUniversalTime();
             if (now >= session.StartsAt) break;
             if (businessDate(now) == date) return (head, now);

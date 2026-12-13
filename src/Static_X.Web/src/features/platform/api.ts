@@ -17,6 +17,8 @@ export interface SubscriptionEntry {
 }
 export interface Subscription extends Page<SubscriptionEntry> {
   gymId: number; status: SubscriptionStatus; monthlyPriceCents: number; debtCents: number; effectivePeriodEnd: string | null;
+  suspendedAt: string | null; suspensionActorId: string | null; pausedDays: number | null; estimatedResumedPeriodEnd: string | null;
+  hasAdmittedAdministrator: boolean; estimatedInitialPeriodStart: string | null; estimatedInitialPeriodEnd: string | null;
 }
 export interface Administrator { accountId: string; gymId: number; email: string; emailConfirmed: boolean; isAccepted: boolean; isEnabled: boolean; isBlocked: boolean }
 export type OperationAction = 'Price' | 'Enable' | 'Suspend' | 'Resume' | 'Payment';
@@ -71,6 +73,13 @@ export function parseSubscription(value: unknown): Subscription {
   return {
     ...parsePage(s, parseEntry), gymId: integer(s.gymId, 1), status: s.status, monthlyPriceCents: integer(s.monthlyPriceCents),
     debtCents: integer(s.debtCents), effectivePeriodEnd: optionalInstant(s.effectivePeriodEnd),
+    suspendedAt: optionalInstant(s.suspendedAt),
+    suspensionActorId: typeof s.suspensionActorId === 'string' ? s.suspensionActorId : null,
+    pausedDays: s.pausedDays == null ? null : integer(s.pausedDays),
+    estimatedResumedPeriodEnd: optionalInstant(s.estimatedResumedPeriodEnd),
+    hasAdmittedAdministrator: s.hasAdmittedAdministrator === true,
+    estimatedInitialPeriodStart: optionalInstant(s.estimatedInitialPeriodStart),
+    estimatedInitialPeriodEnd: optionalInstant(s.estimatedInitialPeriodEnd),
   };
 }
 

@@ -49,6 +49,23 @@ public sealed partial class ClassBookingWriteHttpTests
         Assert.Equal(new[] { ("Fuerza", 2L), ("Yoga", 1L) }, report.GetProperty("activities").EnumerateArray()
             .Select(item => (item.GetProperty("activity").GetString()!, item.GetProperty("presentCount").GetInt64())).ToArray());
 
+        const string exportPath = "/api/classes/attendance/report/export";
+        var period = new { from = "2026-12-04", to = "2026-12-04" };
+        using var exportDenied = await app.PostAsync(trainer, exportPath, period);
+        Assert.Equal(HttpStatusCode.Forbidden, exportDenied.StatusCode);
+        using var export = await app.PostAsync(admin, exportPath, period);
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        Assert.True(export.Headers.CacheControl?.NoStore);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", export.Content.Headers.ContentType?.MediaType);
+        using var stream = await export.Content.ReadAsStreamAsync();
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        var sheet = workbook.Worksheet("Asistencias");
+        Assert.Equal(new DateTime(2026, 12, 4), sheet.Cell(1, 2).GetDateTime());
+        Assert.Equal(new DateTime(2026, 12, 4), sheet.Cell(1, 4).GetDateTime());
+        Assert.Equal(new[] { ("Fuerza", 2d), ("Yoga", 1d), ("Total", 3d) }, Enumerable.Range(4, 3)
+            .Select(row => (sheet.Cell(row, 1).GetString(), sheet.Cell(row, 2).GetDouble())).ToArray());
+        Assert.Equal(6, sheet.LastRowUsed()!.RowNumber());
+
         using var empty = await admin.GetAsync("/api/classes/attendance/report?from=2026-12-06&to=2026-12-06");
         Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
         Assert.Empty((await empty.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("activities").EnumerateArray());

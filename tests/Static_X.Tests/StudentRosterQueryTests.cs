@@ -72,6 +72,9 @@ public sealed class StudentRosterQueryTests
         Assert.DoesNotContain("APPLY", sql);
         Assert.DoesNotContain("[SentAt]", sql);
         Assert.DoesNotContain("[ProtectedToken]", sql);
+        var dueSql = Build("Filtered", db, 1, Criteria(routineReviewDue: true), null!).ToQueryString();
+        Assert.Contains("[ReviewOn] IS NOT NULL", dueSql);
+        Assert.Contains("[ReviewOn] <= @", dueSql);
         Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
     }
 
@@ -84,7 +87,7 @@ public sealed class StudentRosterQueryTests
         var exact = builders.GetMethod("ExactProfile", BindingFlags.Static | BindingFlags.NonPublic)!;
         var rows = (IQueryable<StudentProfileRow>)exact.Invoke(null, [db, 7, 23, Now, Today, Today.AddDays(7), null])!;
         var sql = rows.Take(2).ToQueryString();
-        Assert.Matches(@"WHERE \[\w+\]\.\[GimnasioId\] = @\w+ AND \[\w+\]\.\[Id\] = @\w+", sql);
+        Assert.Matches(@"WHERE \[(\w+)\]\.(?:\[GimnasioId\] = @\w+ AND \[\1\]\.\[Id\]|\[Id\] = @\w+ AND \[\1\]\.\[GimnasioId\]) = @\w+", sql);
         Assert.Contains("TOP(", sql);
         Assert.Contains("[VoidedAt] IS NULL", sql);
         Assert.Contains("[RevokedAt] IS NULL", sql);
@@ -95,8 +98,8 @@ public sealed class StudentRosterQueryTests
         Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
     }
 
-    private static StudentRosterQuery Criteria() => new(true, "NA%_ SMI", PaymentStatus.NoPayments, StudentRosterAppAccessState.NoAccount,
-        Now, Today, Today.AddDays(7), offset: 1, pageSize: 2);
+    private static StudentRosterQuery Criteria(bool routineReviewDue = false) => new(true, "NA%_ SMI", PaymentStatus.NoPayments, StudentRosterAppAccessState.NoAccount,
+        Now, Today, Today.AddDays(7), offset: 1, pageSize: 2) { RoutineReviewDue = routineReviewDue };
 
     private sealed class RosterCommandCapture : DbCommandInterceptor
     {

@@ -1,9 +1,11 @@
-import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui';
+import { Button, useToast } from '@/components/ui';
 import { businessToday, monthName, monthShort } from '@/lib/dates';
+import { saveBlob } from '@/lib/download';
 import { formatCount, formatDate } from '@/lib/format';
-import type { MovementsReport as Report } from '../api';
+import { isAbort } from '@/lib/http';
+import { useMovementsExport, type MovementsReport as Report } from '../api';
 import { share, signedCount, type ChartBucket, type ChartSeries } from './chart';
+import { MovementDetailsToggle } from './MovementDetails';
 import { ReportCard } from './ReportCard';
 import { capitalize, toneClass } from './ReportChart';
 import styles from './Reports.module.css';
@@ -13,7 +15,8 @@ export const recordingStartDate = (recordingStartedAt: string | null) => (record
 
 /** "Altas y bajas de alumnos": grouped monthly registrations, reactivations and deactivations with the net change. */
 export function MovementsReport({ report }: { report: Report }) {
-  const navigate = useNavigate();
+  const toast = useToast();
+  const exporter = useMovementsExport();
   const buckets: ChartBucket[] = report.months.map((month) => ({
     short: monthShort(month.from), long: `${monthName(month.from)} de ${month.from.slice(0, 4)}`, from: month.from, to: month.to,
   }));
@@ -27,7 +30,20 @@ export function MovementsReport({ report }: { report: Report }) {
     ? { title: 'No hubo altas ni bajas en este período', body: 'Cuando des de alta, des de baja o reactives fichas, aparecen acá por mes.' }
     : { title: 'Todavía no hay historial de altas y bajas', body: 'Los movimientos se cuentan desde que se activa su registro; las fichas anteriores no se cuentan.' };
 
+  const download = async () => {
+    const { from, to } = report;
+    try {
+      saveBlob(await exporter.mutateAsync({ from, to }), `resumen-altas-y-bajas-${from}-${to}.xlsx`);
+    } catch (error) {
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No se pudo descargar el resumen de altas y bajas' });
+    }
+  };
+
   return (
+    <>
+    <div className="sx-actions">
+      <Button size="sm" icon="sheet" loading={exporter.isPending} onClick={() => void download()}>Descargar resumen en Excel</Button>
+    </div>
     <ReportCard title="Altas y bajas de alumnos" subtitle="Fichas nuevas, reactivadas y dadas de baja, por mes"
       buckets={buckets} series={series} stacked={false} format={formatCount} short={formatCount} integer pieCaption="movimientos"
       pieShareText={(pct) => `Total del período, ${pct} % de los movimientos`}
@@ -51,9 +67,10 @@ export function MovementsReport({ report }: { report: Report }) {
                 </li>
               ))}
             </ul>
-            {month.deactivations > 0 ? <Button size="sm" onClick={() => navigate('/students?estado=inactivas')}>Ver alumnos inactivos</Button> : null}
+            {monthTotal > 0 ? <MovementDetailsToggle key={`${bucket.from}:${bucket.to}`} from={bucket.from} to={bucket.to} /> : null}
           </>
         );
       }} />
+    </>
   );
 }

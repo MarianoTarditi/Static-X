@@ -7,6 +7,13 @@ internal static class StudentRoutineConfiguration
 {
     public static void Configure(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<StudentExerciseCompletion>(completion =>
+        {
+            completion.ToTable("StudentExerciseCompletions");
+            completion.HasKey(c => new { c.StudentId, c.RoutineRevision, c.BusinessDate, c.DayPosition, c.ExercisePosition });
+            // The student owns the history; publishing a revision replaces exercise rows.
+            completion.HasOne<Student>().WithMany().HasForeignKey(c => c.StudentId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<StudentRoutine>(routine =>
         {
             routine.HasKey(r => r.StudentId);
@@ -32,6 +39,7 @@ internal static class StudentRoutineConfiguration
             exercise.HasKey(e => new { e.StudentId, e.DayPosition, e.Position });
             exercise.Property(e => e.Name).HasMaxLength(200).IsRequired();
             exercise.Property(e => e.Notes).HasMaxLength(2000);
+            exercise.HasOne<LibraryVideo>().WithMany().HasForeignKey(e => e.VideoId).OnDelete(DeleteBehavior.SetNull);
             exercise.ToTable("StudentRoutineExercises", table => table.HasCheckConstraint("CK_StudentRoutineExercises_Values",
                 "[Position] >= 0 AND [Sets] > 0 AND (([Repetitions] IS NOT NULL AND [Repetitions] > 0 AND [DurationSeconds] IS NULL) OR ([DurationSeconds] IS NOT NULL AND [DurationSeconds] > 0 AND [Repetitions] IS NULL)) AND ([RestSeconds] IS NULL OR [RestSeconds] >= 0)"));
         });

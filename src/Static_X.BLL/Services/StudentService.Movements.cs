@@ -37,4 +37,22 @@ public sealed partial class StudentService
         }
         return new StudentMovementReportResponse(from, to, start, months);
     }
+
+    /// <summary>Validates a selected monthly bucket and maps one page of actual roster movements.</summary>
+    public async Task<StudentMovementDetailPageResponse> ReadMovementDetailsAsync(int gymId, string actorId, Guid revision,
+        StudentMovementDetailRequest request, CancellationToken cancellationToken)
+    {
+        if (gymId <= 0 || !IsAssignmentIdentifier(actorId) || revision == Guid.Empty) throw new UnauthorizedAccessException();
+        ArgumentNullException.ThrowIfNull(request);
+        if (!DateOnly.TryParseExact(request.From, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from) ||
+            !DateOnly.TryParseExact(request.To, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var to) ||
+            to < from || from.Year != to.Year || from.Month != to.Month ||
+            request.Page < 1 || request.PageSize is < 1 or > 100 || (long)(request.Page - 1) * request.PageSize > int.MaxValue)
+            throw new ArgumentException("Invalid student movement detail range or page.", nameof(request));
+
+        var (items, total) = await repository.ReadMovementDetailsAsync(gymId, actorId, revision, from, to,
+            (request.Page - 1) * request.PageSize, request.PageSize, cancellationToken);
+        return new StudentMovementDetailPageResponse(request.Page, request.PageSize, total, items.Select(row =>
+            new StudentMovementDetailResponse(row.StudentId, $"{row.FirstName} {row.LastName}", row.Date, row.Kind)).ToArray());
+    }
 }

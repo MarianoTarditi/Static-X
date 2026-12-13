@@ -1,4 +1,4 @@
-import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 import { FeeStatus } from '@/components/ui/Badge';
@@ -10,6 +10,11 @@ export interface AttendanceReport { from: string; to: string; totalPresent: numb
 export interface MovementMonth { from: string; to: string; registrations: number; deactivations: number; reactivations: number; netActiveChange: number }
 /** GET /api/students/movements/report: monthly registrations, deactivations and reactivations (GymAdmin). */
 export interface MovementsReport { from: string; to: string; recordingStartedAt: string | null; months: MovementMonth[]; netActiveChange: number }
+
+interface MovementDetailPage {
+  page: number; pageSize: number; totalCount: number;
+  items: Array<{ studentId: number; studentName: string; date: string; kind: 1 | 2 | 3 }>;
+}
 
 export interface RetentionPeriod { from: string; to: string; openingActive: number | null; retainedActive: number | null; retentionPercent: number | null }
 /** GET /api/students/retention/report: opening-cohort retention against the previous equal-length period (GymAdmin). */
@@ -72,6 +77,18 @@ export function parseMovementsReport(value: unknown): MovementsReport {
         from: date(m.from), to: date(m.to), registrations: count(m.registrations), deactivations: count(m.deactivations),
         reactivations: count(m.reactivations), netActiveChange: signed(m.netActiveChange),
       };
+    }),
+  };
+}
+
+function parseMovementDetails(value: unknown): MovementDetailPage {
+  const r = record(value);
+  return {
+    page: id(r.page), pageSize: id(r.pageSize), totalCount: count(r.totalCount),
+    items: list(r.items, (value) => {
+      const item = record(value);
+      if (item.kind !== 1 && item.kind !== 2 && item.kind !== 3) throw new Error('Invalid movement kind');
+      return { studentId: id(item.studentId), studentName: text(item.studentName), date: date(item.date), kind: item.kind };
     }),
   };
 }
@@ -147,6 +164,14 @@ export function useAttendanceReport(from: string, to: string, enabled = true) {
 }
 
 /** One attendance report per month bucket, for the monthly chart by activity. */
+export function useAttendanceExport() {
+  const { session } = useSession();
+  return useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) => session.privateDownload('/classes/attendance/report/export',
+      { from, to }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/problem+json'),
+  });
+}
+
 export function useAttendanceMonths(ranges: Array<{ from: string; to: string }>, enabled = true) {
   const { session, identity } = useIdentity();
   return useQueries({
@@ -168,6 +193,23 @@ export function useMovementsReport(from: string, to: string, enabled = true) {
   });
 }
 
+export function useMovementDetails(from: string, to: string, page: number) {
+  const { session, identity } = useIdentity();
+  return useQuery({
+    queryKey: ['reports', 'movement-detail', ...identity, from, to, page],
+    queryFn: async ({ signal }) => parseMovementDetails(await session.privateGet(
+      `/students/movements/report/detail?${range(from, to)}&page=${page}&pageSize=20`, signal)),
+  });
+}
+
+export function useMovementsExport() {
+  const { session } = useSession();
+  return useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) => session.privateDownload('/students/movements/report/export',
+      { from, to }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/problem+json'),
+  });
+}
+
 /** Opening-cohort retention for an inclusive range of completed days. */
 export function useRetentionReport(from: string, to: string, enabled = true) {
   const { session, identity } = useIdentity();
@@ -178,6 +220,14 @@ export function useRetentionReport(from: string, to: string, enabled = true) {
   });
 }
 
+export function useRetentionExport() {
+  const { session } = useSession();
+  return useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) => session.privateDownload('/students/retention/report/export',
+      { from, to }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/problem+json'),
+  });
+}
+
 /** Admitted reception visits by weekday and hour for an inclusive range (1–366 days). */
 export function usePeakHoursReport(from: string, to: string, enabled = true) {
   const { session, identity } = useIdentity();
@@ -185,6 +235,14 @@ export function usePeakHoursReport(from: string, to: string, enabled = true) {
     queryKey: ['reports', 'peak-hours', ...identity, from, to],
     queryFn: async ({ signal }) => parsePeakHoursReport(await session.privateGet(`/reception/report?${range(from, to)}`, signal)),
     enabled,
+  });
+}
+
+export function usePeakHoursExport() {
+  const { session } = useSession();
+  return useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) => session.privateDownload('/reception/report/export',
+      { from, to }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/problem+json'),
   });
 }
 

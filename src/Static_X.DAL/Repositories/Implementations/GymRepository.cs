@@ -132,10 +132,17 @@ public sealed partial class GymRepository : IGymRepository
         var selected = requestKey.HasValue ? facts.Where(e => e.RequestKey == requestKey) : facts;
         var entries = await selected.OrderBy(e => e.RecordedAtUtc).ThenBy(e => e.PeriodSequence).ThenBy(e => e.Id)
             .Skip(offset).Take(pageSize).ToArrayAsync(ct);
+        string? suspensionActorId = null;
+        if (!tracking && state.SuspendedAtUtc is { } suspendedAt)
+        {
+            var actors = await facts.Where(e => e.Kind == "Suspend" && e.RecordedAtUtc == suspendedAt)
+                .Select(e => e.ActorId).Distinct().Take(2).ToArrayAsync(ct);
+            if (actors.Length == 1) suspensionActorId = actors[0];
+        }
         var admitted = await context.GymMemberships.AsNoTracking().AnyAsync(m => m.GymId == gymId &&
             m.Role == AccountRole.GymAdmin && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended &&
             context.Users.Any(u => u.Id == m.AccountId && u.IsEnabled && u.EmailConfirmed && u.PasswordHash != null), ct);
-        return new GymSubscriptionSnapshot(gym, state, entries, admitted, chargeTotal, paymentTotal, count, lastRecorded);
+        return new GymSubscriptionSnapshot(gym, state, entries, admitted, chargeTotal, paymentTotal, count, lastRecorded, suspensionActorId);
     }
 
     /// <summary>Calculates and commits facts under the gym mutex while revoking only its memberships.</summary>

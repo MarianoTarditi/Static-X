@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
-import { ADMIN, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
 
 const STUDENT = { ...ADMIN, id: 'person-3', email: 'martu@example.com', role: 3 };
 const PAYMENT = (id: number, paidOn: string, isVoid = false) => ({
@@ -20,6 +20,8 @@ const ROUTINE = {
   },
 };
 
+const PROGRESS_PATH = `/api/student/me/routine/${ROUTINE.routine.revision}/progress`;
+
 function studentApi(extra: Record<string, (call: RecordedCall) => Response> = {}) {
   return mockApi({
     'GET /api/account/me': () => json(STUDENT),
@@ -29,6 +31,7 @@ function studentApi(extra: Record<string, (call: RecordedCall) => Response> = {}
     'GET /api/student/me/coverage': () => json(COVERAGE),
     'GET /api/student/me/payments': () => json([PAYMENT(12, '2026-11-21'), PAYMENT(11, '2026-10-22', true)]),
     'GET /api/student/me/routine': () => json(ROUTINE),
+    [`GET ${PROGRESS_PATH}`]: () => json({ businessDate: '2026-12-03', completedByDay: {} }),
     'GET /api/routines/videos': () => json({ items: [{ id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', revision: '7d6c5b4a-3e2f-4a1b-9c8d-7e6f5a4b3c2d', title: 'Sentadilla', category: 'exercise', description: null, length: 1_000_000 }] }),
     ...extra,
   });
@@ -37,6 +40,42 @@ function studentApi(extra: Record<string, (call: RecordedCall) => Response> = {}
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('StudentAppScreen', () => {
+  it('restores a saved exercise mark and clears it for the displayed business date', async () => {
+    window.history.replaceState({}, '', '/app/rutina');
+    let completed = true;
+    const { calls } = studentApi({
+      [`GET ${PROGRESS_PATH}`]: () => json({ businessDate: '2026-12-03', completedByDay: completed ? { 0: [0] } : {} }),
+      [`PUT ${PROGRESS_PATH}/0/0`]: (call) => {
+        completed = (call.body as { completed: boolean }).completed;
+        return empty();
+      },
+    });
+    render(<App session={createSession()} />);
+    const exercise = await screen.findByRole('button', { name: /Sentadilla/, pressed: true });
+    expect(screen.getByRole('progressbar', { name: 'Ejercicios hechos' })).toHaveAttribute('aria-valuenow', '100');
+    await userEvent.click(exercise);
+    await waitFor(() => expect(exercise).toHaveAttribute('aria-pressed', 'false'));
+    expect(calls.find((call) => call.path === `${PROGRESS_PATH}/0/0`)?.body).toEqual({ businessDate: '2026-12-03', completed: false });
+    expect(screen.getByRole('progressbar', { name: 'Ejercicios hechos' })).toHaveAttribute('aria-valuenow', '0');
+  });
+
+  it('opens a linked exercise demonstration from the private video endpoint', async () => {
+    const videoId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    const day = ROUTINE.routine.days[0]!;
+    studentApi({ 'GET /api/student/me/routine': () => json({ routine: { ...ROUTINE.routine,
+      days: [{ ...day, exercises: [{ ...day.exercises[0], videoId }] }],
+    } }) });
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+    window.history.pushState({}, '', '/app/rutina');
+    const view = render(<App session={createSession()} />);
+    try {
+      await userEvent.click(await screen.findByRole('button', { name: 'Ver demostración' }));
+      const player = within(await screen.findByRole('dialog', { name: 'Sentadilla' })).getByLabelText('Video: Sentadilla');
+      expect(player).toHaveAttribute('src', `/api/routines/videos/${videoId}/content`);
+    } finally { view.unmount(); pause.mockRestore(); load.mockRestore(); }
+  });
+
   it('lands a Student on /app with profile, coverage, routine and videos', async () => {
     const { calls } = studentApi();
     window.history.pushState({}, '', '/');

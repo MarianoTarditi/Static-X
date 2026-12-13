@@ -68,6 +68,7 @@ export function RiskList() {
           <p>{data
             ? total ? `${formatCount(total)} ${total === 1 ? 'alumno viene' : 'alumnos vienen'} menos o dejaron de venir. ` : ''
             : ''}Compara los ingresos de los últimos 14 días completos con los 14 anteriores.</p>
+          {data ? <p>Período evaluado: del {formatDate(data.from)} al {formatDate(data.to)}.</p> : null}
         </div>
       </div>
       {query.isError && !data ? (

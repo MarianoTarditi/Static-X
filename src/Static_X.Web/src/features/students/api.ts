@@ -29,7 +29,7 @@ export interface RosterPage { items: RosterStudent[]; page: number; pageSize: nu
 export interface StudentProfile {
   student: RosterStudent; businessDate: string; trainerAccountId: string | null; plan: { id: number; name: string } | null; registeredOn: string | null;
 }
-export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null }
+export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean }
 
 export const STUDENT_PAGE_SIZE = 20;
 /** Maximum fichas per Excel export (Docs/StudentRosterExport.md). */
@@ -120,6 +120,7 @@ export function rosterPath(options: RosterFilters) {
   if (options.filter !== 'all') params.set('activo', String(options.filter === 'active'));
   if (options.paymentStatus !== null && options.paymentStatus !== undefined) params.set('paymentStatus', STATUS_NAME[options.paymentStatus]);
   if (options.appAccess) params.set('appAccessState', options.appAccess);
+  if (options.routineReviewDue) params.set('routineReviewDue', 'true');
   return `/students/roster?${params.toString()}`;
 }
 
@@ -133,7 +134,7 @@ export function useRoster(options: RosterFilters) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page],
+    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false],
     queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath(options), signal)),
     placeholderData: keepPreviousData,
   });

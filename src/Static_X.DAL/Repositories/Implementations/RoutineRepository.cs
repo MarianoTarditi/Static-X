@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DAL.Repositories.Implementation;
 
 /// <summary>Queries and publishes student record routines within the authorized gym.</summary>
-public sealed class RoutineRepository : IRoutineRepository
+public sealed partial class RoutineRepository : IRoutineRepository
 {
     private readonly StaticXDbContext context;
 
@@ -54,6 +54,13 @@ public sealed class RoutineRepository : IRoutineRepository
         if (!await target.AnyAsync(cancellationToken))
             return new RoutineWriteResult(RoutineWriteOutcome.NotFound);
 
+        // Video publication and deletion use the same gym lock as routine publication.
+        var videoIds = publication.Days.SelectMany(day => day.Exercises).Select(exercise => exercise.VideoId)
+            .OfType<Guid>().Distinct().ToArray();
+        if (videoIds.Length > 0 && await context.Set<LibraryVideo>()
+            .CountAsync(video => video.GymId == gymId && video.Category == "exercise" && videoIds.Contains(video.Id), cancellationToken) != videoIds.Length)
+            return new RoutineWriteResult(RoutineWriteOutcome.VideoUnavailable);
+
         var existing = context.StudentRoutines.Where(r => target.Any(s => s.Id == r.StudentId));
         publication.Revision = Guid.NewGuid();
         if (expectedRevision is null)
@@ -68,6 +75,7 @@ public sealed class RoutineRepository : IRoutineRepository
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(r => r.Revision, publication.Revision)
                     .SetProperty(r => r.Title, publication.Title)
+                    .SetProperty(r => r.ReviewOn, publication.ReviewOn)
                     .SetProperty(r => r.Instructions, publication.Instructions), cancellationToken);
             if (updated == 0)
                 return new RoutineWriteResult(RoutineWriteOutcome.RevisionConflict);

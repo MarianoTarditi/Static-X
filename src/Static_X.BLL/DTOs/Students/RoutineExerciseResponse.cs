@@ -1,9 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace BLL.DTOs.Students;
 
 /// <summary>Represents a published exercise prescription.</summary>
 public sealed class RoutineExerciseResponse
 {
-    public RoutineExerciseResponse(string name, int sets, int? repetitions, int? restSeconds, string? notes, int? durationSeconds = null)
+    public RoutineExerciseResponse(string name, int sets, int? repetitions, int? restSeconds, string? notes, int? durationSeconds = null, Guid? videoId = null)
     {
         Name = name;
         Sets = sets;
@@ -11,6 +13,7 @@ public sealed class RoutineExerciseResponse
         DurationSeconds = durationSeconds;
         RestSeconds = restSeconds;
         Notes = notes;
+        VideoId = videoId;
     }
 
     public string Name { get; }
@@ -19,4 +22,6 @@ public sealed class RoutineExerciseResponse
     public int? DurationSeconds { get; }
     public int? RestSeconds { get; }
     public string? Notes { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? VideoId { get; }
 }

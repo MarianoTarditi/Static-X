@@ -69,6 +69,7 @@ namespace DAL
             GymLogoConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             PaymentConfiguration.Configure(modelBuilder);
             CashClosingConfiguration.Configure(modelBuilder);
+            InboxNotificationConfiguration.Configure(modelBuilder);
             ReceptionConfiguration.Configure(modelBuilder);
             GymClassSessionConfiguration.Configure(modelBuilder);
             ClassBookingConfiguration.Configure(modelBuilder);

@@ -70,6 +70,8 @@ public sealed partial class ClassScheduleRepository
         {
             if (!await CoveredStudents(gymId, businessDate(now)).AnyAsync(s => s.Id == fichaId, cancellationToken))
                 return ClassWaitlistOfferStatus.CoverageRequired;
+            if (await StudentsAtWeeklyLimit(gymId, session.StartsAt).ContainsAsync(fichaId, cancellationToken))
+                return ClassWaitlistOfferStatus.WeeklyLimitReached;
             var occupied = await ActiveBookings(gymId, classId).CountAsync(cancellationToken) +
                 await LiveHolds(gymId, now).CountAsync(h => h.ClassId == classId, cancellationToken);
             if (ownBooking || occupied > session.Capacity) return ClassWaitlistOfferStatus.Conflict;

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ClosedXML.Excel;
 using Entity;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -58,10 +59,37 @@ public sealed partial class ClassBookingWriteHttpTests
         var partialReport = await partial.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, partialReport.GetProperty("current").GetProperty("retentionPercent").ValueKind);
         Assert.Equal(JsonValueKind.Null, partialReport.GetProperty("changePercentagePoints").ValueKind);
+
+        const string exportPath = "/api/students/retention/report/export";
+        var range = new { from = "2026-11-15", to = "2026-11-16" };
+        using var deniedExport = await app.PostAsync(trainer, exportPath, range);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedExport.StatusCode);
+        using var export = await app.PostAsync(admin, exportPath, range);
+        export.EnsureSuccessStatusCode();
+        Assert.True(export.Headers.CacheControl?.NoStore);
+        using var stream = await export.Content.ReadAsStreamAsync();
+        using var workbook = new XLWorkbook(stream);
+        var sheet = Assert.Single(workbook.Worksheets);
+        Assert.Equal(new DateTime(2026, 11, 13), sheet.Cell("B3").GetDateTime());
+        Assert.Equal(2, sheet.Cell("D2").GetValue<int>());
+        Assert.Equal(1, sheet.Cell("E2").GetValue<int>());
+        Assert.Equal(0.5m, sheet.Cell("F2").GetValue<decimal>());
+        Assert.Equal(1m, sheet.Cell("F3").GetValue<decimal>());
+        Assert.Equal(-50m, sheet.Cell("B5").GetValue<decimal>());
+        Assert.DoesNotContain(sheet.CellsUsed(), cell => cell.GetString().Contains("Test Before", StringComparison.Ordinal));
+
+        using var unavailable = await app.PostAsync(admin, exportPath, new { from = "2026-11-12", to = "2026-11-13" });
+        unavailable.EnsureSuccessStatusCode();
+        using var unavailableStream = await unavailable.Content.ReadAsStreamAsync();
+        using var unavailableWorkbook = new XLWorkbook(unavailableStream);
+        var unavailableSheet = Assert.Single(unavailableWorkbook.Worksheets);
+        Assert.True(unavailableSheet.Cell("D2").IsEmpty());
+        Assert.True(unavailableSheet.Cell("F2").IsEmpty());
+        Assert.True(unavailableSheet.Cell("B5").IsEmpty());
     }
 
     [Fact]
-    public async Task StudentMovements_ReportCountsRealTransitionsAndOmitsUncoveredMonths()
+    public async Task StudentMovements_ReportAndExcelSummarizeRecordedHistoryAndDetailPagesShowActualTransitions()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
         var cutoff = new DateTimeOffset(2026, 11, 12, 12, 0, 0, TimeSpan.Zero);
@@ -95,5 +123,44 @@ public sealed partial class ClassBookingWriteHttpTests
             report.GetProperty("months").EnumerateArray().Select(month => (month.GetProperty("from").GetString()!,
                 month.GetProperty("registrations").GetInt64(), month.GetProperty("deactivations").GetInt64(),
                 month.GetProperty("reactivations").GetInt64())).ToArray());
+
+        const string detailPath = "/api/students/movements/report/detail?from=2026-11-01&to=2026-11-30&pageSize=1";
+        using var deniedDetail = await trainer.GetAsync(detailPath);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedDetail.StatusCode);
+        using var detail = await admin.GetAsync(detailPath);
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        Assert.True(detail.Headers.CacheControl?.NoStore);
+        var detailPage = await detail.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, detailPage.GetProperty("totalCount").GetInt64());
+        var drop = Assert.Single(detailPage.GetProperty("items").EnumerateArray());
+        Assert.Equal(id, drop.GetProperty("studentId").GetInt32());
+        Assert.Equal("Test Student", drop.GetProperty("studentName").GetString());
+        Assert.Equal("2026-11-13", drop.GetProperty("date").GetString());
+        Assert.Equal((int)StudentMovementKind.Deactivation, drop.GetProperty("kind").GetInt32());
+        using var next = await admin.GetAsync(detailPath + "&page=2");
+        next.EnsureSuccessStatusCode();
+        var nextPage = await next.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal((int)StudentMovementKind.Registration, Assert.Single(nextPage.GetProperty("items").EnumerateArray()).GetProperty("kind").GetInt32());
+        using var badRange = await admin.GetAsync("/api/students/movements/report/detail?from=2026-11-30&to=2026-12-01");
+        Assert.Equal(HttpStatusCode.BadRequest, badRange.StatusCode);
+
+        const string exportPath = "/api/students/movements/report/export";
+        var range = new { from = "2026-10-01", to = "2027-01-07" };
+        using var deniedExport = await app.PostAsync(trainer, exportPath, range);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedExport.StatusCode);
+        using var export = await app.PostAsync(admin, exportPath, range);
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        Assert.True(export.Headers.CacheControl?.NoStore);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", export.Content.Headers.ContentType?.MediaType);
+        using var stream = await export.Content.ReadAsStreamAsync();
+        using var workbook = new XLWorkbook(stream);
+        var sheet = Assert.Single(workbook.Worksheets);
+        Assert.Equal(new DateTime(2026, 11, 12), sheet.Cell("A5").GetDateTime());
+        Assert.Equal(new DateTime(2027, 1, 7), sheet.Cell("B7").GetDateTime());
+        Assert.Equal(new[] { 1, 1, 0, 0 }, sheet.Range("C5:F5").Cells().Select(cell => cell.GetValue<int>()).ToArray());
+        Assert.Equal(new[] { 0, 0, 1, 1 }, sheet.Range("C6:F6").Cells().Select(cell => cell.GetValue<int>()).ToArray());
+        Assert.Equal("Total", sheet.Cell("A8").GetString());
+        Assert.Equal(new[] { 1, 1, 1, 1 }, sheet.Range("C8:F8").Cells().Select(cell => cell.GetValue<int>()).ToArray());
+        Assert.DoesNotContain(sheet.CellsUsed(), cell => cell.GetString().Contains("Test Student", StringComparison.Ordinal));
     }
 }

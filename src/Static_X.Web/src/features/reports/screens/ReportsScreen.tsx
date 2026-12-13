@@ -14,6 +14,7 @@ import { IncomeReport } from '../components/IncomeReport';
 import { MovementsReport } from '../components/MovementsReport';
 import { PeakHoursReport } from '../components/PeakHoursReport';
 import { RiskList } from '../components/RiskList';
+import { RetentionComparison } from '../components/RetentionComparison';
 import { formatPoints, percentChange, shortMoney, signedCount } from '../components/chart';
 import { MAX_DAYS, MONTH_OPTIONS, completedRange, monthRanges, periodFromParams, type Period } from '../period';
 import styles from '../components/Reports.module.css';
@@ -220,6 +221,7 @@ export function ReportsScreen() {
               : `${formatCount(kept.retainedActive ?? 0)} de ${formatCount(kept.openingActive ?? 0)} siguen activos al ${formatDate(kept.to, { short: true })}${points !== null ? `, ${formatPoints(points)} vs. el período anterior` : ''}`}</small>
               : retention.isError ? FAILED : undefined} />
       </section>
+      {completed && retention.data ? <RetentionComparison report={retention.data} /> : null}
       {data ? <p className="sx-meta">Los cobros se comparan con el período anterior de igual duración: del {formatDate(data.previous.from)} al {formatDate(data.previous.to)}.</p> : null}
 
       <ReportTabs active={tab} idFor={idFor} onChange={(id) => choose({ reporte: id === 'ingresos' ? null : id })} />

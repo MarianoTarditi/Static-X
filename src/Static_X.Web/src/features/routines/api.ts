@@ -6,11 +6,12 @@ import { GUID } from '@/lib/keys';
 /* Contracts from BLL/DTOs/Students: RoutineEnvelopeResponse, RoutineResponse, RoutineDay*, RoutineExercise*, PublishRoutineRequest. */
 
 export interface RoutineExercise {
+  videoId?: string;
   name: string; sets: number; repetitions: number | null; durationSeconds: number | null; restSeconds: number | null; notes: string | null;
 }
 export interface RoutineDay { name: string | null; instructions: string | null; exercises: RoutineExercise[] }
-export interface Routine { revision: string; title: string | null; instructions: string | null; days: RoutineDay[] }
-export interface PublishRoutine { expectedRevision: string | null; title: string | null; instructions: string | null; days: RoutineDay[] }
+export interface Routine { revision: string; title: string | null; instructions: string | null; days: RoutineDay[]; reviewOn?: string }
+export interface PublishRoutine { expectedRevision: string | null; title: string | null; instructions: string | null; days: RoutineDay[]; reviewOn?: string }
 
 export const LIMITS = { title: 200, instructions: 2000, days: 31, exercises: 50, name: 200, notes: 2000 } as const;
 
@@ -35,6 +36,7 @@ function parseExercise(value: unknown): RoutineExercise {
   return {
     name: e.name, sets: e.sets as number, repetitions: optionalCount(e.repetitions, 1), durationSeconds: optionalCount(e.durationSeconds, 1),
     restSeconds: optionalCount(e.restSeconds, 0), notes: optionalText(e.notes),
+    ...(typeof e.videoId === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(e.videoId) ? { videoId: e.videoId } : {}),
   };
 }
 
@@ -46,6 +48,7 @@ export function parseRoutineEnvelope(value: unknown): Routine | null {
   if (typeof r.revision !== 'string' || !GUID.test(r.revision) || !Array.isArray(r.days)) throw new Error('Invalid routine');
   return {
     revision: r.revision, title: optionalText(r.title), instructions: optionalText(r.instructions),
+    ...(typeof r.reviewOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.reviewOn) ? { reviewOn: r.reviewOn } : {}),
     days: r.days.map((item: unknown) => {
       const d = record(item);
       if (!Array.isArray(d.exercises)) throw new Error('Invalid day');
@@ -81,6 +84,38 @@ export function useMyRoutine() {
   });
 }
 
+export function useRoutineProgress(revision: string) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  const queryClient = useQueryClient();
+  const queryKey = ['routines', 'progress', ...identity, revision];
+  const path = `/student/me/routine/${revision}/progress`;
+  const progress = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const value = record(await session.privateGet(path, signal));
+      const completedByDay = record(value.completedByDay);
+      if (typeof value.businessDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.businessDate)) throw new Error('Invalid progress date');
+      const marks = Object.entries(completedByDay).flatMap(([day, exercises]) => {
+        if (!/^\d+$/.test(day) || !Array.isArray(exercises) || exercises.some((position) => !Number.isSafeInteger(position) || position < 0))
+          throw new Error('Invalid exercise marks');
+        return exercises.map((position: number) => `${day}-${position}`);
+      });
+      return { businessDate: value.businessDate, marks: new Set(marks) };
+    },
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+  });
+  const setCompletion = useMutation({
+    mutationFn: async ({ day, exercise, businessDate, completed }: { day: number; exercise: number; businessDate: string; completed: boolean }) => {
+      await session.privatePut(`${path}/${day}/${exercise}`, { businessDate, completed });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey, exact: true }),
+  });
+  return { progress, setCompletion };
+}
+
 /** Publishes the whole routine with the expected revision (PUT); a stale revision returns 409 and nothing is overwritten. */
 export function usePublishRoutine(studentId: number) {
   const { session } = useSession();
@@ -92,7 +127,10 @@ export function usePublishRoutine(studentId: number) {
       if (!routine) throw new Error('Missing routine');
       return routine;
     },
-    onSuccess: (routine) => { queryClient.setQueryData(['routines', 'student', ...identity, studentId], routine); },
+    onSuccess: (routine) => {
+      queryClient.setQueryData(['routines', 'student', ...identity, studentId], routine);
+      void queryClient.invalidateQueries({ queryKey: ['students', 'roster'] });
+    },
   });
 }
 

@@ -1,8 +1,10 @@
-import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui';
+import { Link, useNavigate } from 'react-router-dom';
+import { Button, useToast } from '@/components/ui';
 import { monthName, monthShort } from '@/lib/dates';
+import { saveBlob } from '@/lib/download';
+import { isAbort } from '@/lib/http';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { CollectionsReport } from '@/features/payments/api';
+import { useCollectionsExport, type CollectionsReport } from '@/features/payments/api';
 import { PaymentMethod, methodLabel, type PaymentMethod as Method } from '@/features/payments/fees';
 import { bucketTotal, percentChange, seriesTotal, share, type ChartBucket, type ChartSeries } from './chart';
 import { ReportCard } from './ReportCard';
@@ -13,6 +15,15 @@ import styles from './Reports.module.css';
 const SERIES: Array<{ method: Method; tone: 1 | 2 | 3 }> = [
   { method: PaymentMethod.Transfer, tone: 1 }, { method: PaymentMethod.Cash, tone: 2 }, { method: PaymentMethod.Card, tone: 3 },
 ];
+const METHOD_FILTER: Record<string, string> = {
+  [PaymentMethod.Cash]: 'cash', [PaymentMethod.Transfer]: 'transfer', [PaymentMethod.Card]: 'card',
+};
+
+function paymentsPath(bucket: ChartBucket, methodId?: string) {
+  const params = new URLSearchParams({ desde: bucket.from, hasta: bucket.to });
+  if (methodId) params.set('medio', METHOD_FILTER[methodId]!);
+  return `/payments?${params}`;
+}
 
 /** Builds the chart buckets and per-method series from the report's monthly buckets. */
 function chartData(report: CollectionsReport) {
@@ -29,11 +40,27 @@ function chartData(report: CollectionsReport) {
 /** "Ingresos por medio de pago": monthly collected cents per method, with a drill-down to the month's payments. */
 export function IncomeReport({ report }: { report: CollectionsReport }) {
   const navigate = useNavigate();
+  const toast = useToast();
+  const exporter = useCollectionsExport();
   const { buckets, series } = chartData(report);
   const periodTotal = series.reduce((sum, item) => sum + seriesTotal(item), 0);
   const leader = [...series].sort((a, b) => seriesTotal(b) - seriesTotal(a))[0];
 
+  const download = async () => {
+    try {
+      const { from, to } = report.current;
+      const file = await exporter.mutateAsync({ from, to });
+      saveBlob(file, `resumen-ingresos-${from}-${to}.xlsx`);
+    } catch (error) {
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No se pudo descargar el resumen de ingresos' });
+    }
+  };
+
   return (
+    <>
+    <div className="sx-actions">
+      <Button size="sm" icon="sheet" loading={exporter.isPending} onClick={() => void download()}>Descargar resumen en Excel</Button>
+    </div>
     <ReportCard title="Ingresos por medio de pago" subtitle="Cuotas cobradas por mes según la fecha de pago, en pesos, sin anulados"
       buckets={buckets} series={series} pieShareText={(pct) => `Total del período, ${pct} % de lo cobrado`}
       empty={{ title: 'No hay cobros en este período', body: 'Cuando registres pagos con fecha dentro del período, aparecen acá por mes y por medio.', detail: 'Sin cobros para detallar.' }}
@@ -52,14 +79,19 @@ export function IncomeReport({ report }: { report: CollectionsReport }) {
             <ul className={styles.rows}>
               {visible.map((item) => (
                 <li key={item.id}>
-                  <i className={toneClass('b', item.tone)} /><span>{item.name}</span>
+                  <i className={toneClass('b', item.tone)} /><Link className="sx-link" to={paymentsPath(bucket, item.id)}>{item.name}</Link>
                   <strong>{formatMoney(item.values[index] ?? 0)}</strong><small>{total ? `${share(item.values[index] ?? 0, total)} %` : ''}</small>
                 </li>
               ))}
             </ul>
-            <Button size="sm" onClick={() => navigate(`/payments?desde=${bucket.from}&hasta=${bucket.to}`)}>Ver los pagos de {monthName(bucket.from)}</Button>
+            {visible.length === 1 || visible.length === SERIES.length ? (
+              <Button size="sm" onClick={() => navigate(paymentsPath(bucket, visible.length === 1 ? visible[0]?.id : undefined))}>
+                Ver los pagos de {monthName(bucket.from)}
+              </Button>
+            ) : null}
           </>
         );
       }} />
+    </>
   );
 }

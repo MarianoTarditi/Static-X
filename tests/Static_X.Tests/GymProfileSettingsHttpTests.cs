@@ -170,11 +170,16 @@ public sealed class GymProfileSettingsHttpTests
         var price = new { action = "Price", key = Guid.NewGuid(), amountCents = 10000 };
         var subscription = $"/api/gyms/{gym}/subscription";
         Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(client, subscription + "/operations", price)).StatusCode);
-        var subscriptionBefore = await client.GetStringAsync(subscription);
+        var subscriptionBefore = await client.GetFromJsonAsync<JsonElement>(subscription);
         var platformListBefore = await client.GetStringAsync("/api/gyms");
         var sessionBefore = await client.GetStringAsync("/api/account/me");
         await AssertProfileAsync(await PutAsync(client, new { displayName = "Visible" }), "Visible", "Visible");
-        Assert.Equal(subscriptionBefore, await client.GetStringAsync(subscription));
+        var subscriptionAfter = await client.GetFromJsonAsync<JsonElement>(subscription);
+        // The enablement estimate follows the server clock; compare the stable subscription data.
+        static IEnumerable<string> StableSubscriptionData(JsonElement response) => response.EnumerateObject()
+            .Where(property => property.Name is not ("estimatedInitialPeriodStart" or "estimatedInitialPeriodEnd"))
+            .Select(property => property.ToString());
+        Assert.Equal(StableSubscriptionData(subscriptionBefore), StableSubscriptionData(subscriptionAfter));
         Assert.Equal(platformListBefore, await client.GetStringAsync("/api/gyms"));
         Assert.Equal(sessionBefore, await client.GetStringAsync("/api/account/me"));
     }

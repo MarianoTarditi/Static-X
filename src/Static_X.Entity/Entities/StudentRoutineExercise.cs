@@ -13,4 +13,5 @@ public sealed class StudentRoutineExercise
     public int? DurationSeconds { get; set; }
     public int? RestSeconds { get; set; }
     public string? Notes { get; set; }
+    public Guid? VideoId { get; set; }
 }

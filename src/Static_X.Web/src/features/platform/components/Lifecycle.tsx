@@ -1,20 +1,11 @@
 import type { ReactNode } from 'react';
 import { Button, Icon, Modal } from '@/components/ui';
-import { displayEmail } from '@/features/students/api';
-import { formatDate, formatMoney, formatTime } from '@/lib/format';
-import type { Administrator, Subscription, SubscriptionOperation } from '../api';
-import { ACTION_LABEL, isReadyAdmin } from '../labels';
+import { formatDate, formatMoney } from '@/lib/format';
+import type { Subscription, SubscriptionOperation } from '../api';
+import { ACTION_LABEL } from '../labels';
 import styles from '../screens/Platform.module.css';
 
-/** Same calendar day `months` later, clamped to the destination month's last day (Jan 31 → Feb 28/29). */
-export function addMonthsClamped(date: Date, months: number): Date {
-  const target = new Date(date.getFullYear(), date.getMonth() + months, 1, date.getHours(), date.getMinutes());
-  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-  target.setDate(Math.min(date.getDate(), last));
-  return target;
-}
-
-const dayBefore = (value: Date) => new Date(value.getTime() - 86_400_000);
+const billingTime = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' });
 
 /** Warning banner while an operation's outcome is unknown; only the exact same request can be retried. */
 export function RetryBanner({ operation, busy, onRetry }: { operation: SubscriptionOperation; busy: boolean; onRetry: () => void }) {
@@ -49,18 +40,16 @@ export function SuspendedBanner({ since, byYou }: { since: string | null; byYou:
 }
 
 /** "Antes de habilitar" checklist: the server rechecks every requirement on confirmation. */
-export function EnableChecklist({ subscription, admins, onEnable, disabled }: {
-  subscription: Subscription; admins: Administrator[] | undefined; onEnable: () => void; disabled: boolean;
+export function EnableChecklist({ subscription, onEnable, disabled }: {
+  subscription: Subscription; onEnable: () => void; disabled: boolean;
 }) {
-  const ready = admins?.find(isReadyAdmin) ?? null;
-  const waiting = admins?.find((admin) => !isReadyAdmin(admin)) ?? null;
+  const ready = subscription.hasAdmittedAdministrator;
   const steps = [
     { ok: true, title: 'Alta del gimnasio', detail: 'Creado, todavía sin acceso y sin cobros' },
     {
-      ok: ready !== null,
-      title: ready ? 'Administrador aceptado' : 'Administrador sin aceptar',
-      detail: ready ? `${displayEmail(ready.email)}, correo confirmado`
-        : waiting ? `${displayEmail(waiting.email)} todavía no aceptó la invitación o no confirmó su correo` : admins ? 'No hay administradores' : 'Cargando…',
+      ok: ready,
+      title: ready ? 'Administrador admitido' : 'Falta un administrador admitido',
+      detail: ready ? 'Hay un administrador habilitado con correo confirmado' : 'Se requiere una membresía aceptada y habilitada, con correo confirmado',
     },
     {
       ok: subscription.monthlyPriceCents > 0,
@@ -89,34 +78,40 @@ export function EnableChecklist({ subscription, admins, onEnable, disabled }: {
   );
 }
 
-function ConfirmModal({ open, title, busy, onCancel, onConfirm, verb, icon, danger, children }: {
-  open: boolean; title: string; busy: boolean; onCancel: () => void; onConfirm: () => void; verb: string; icon: 'checkBold' | 'play' | 'close'; danger?: boolean; children: ReactNode;
+function ConfirmModal({ open, title, busy, onCancel, onConfirm, verb, icon, danger, disabled, children }: {
+  open: boolean; title: string; busy: boolean; onCancel: () => void; onConfirm: () => void; verb: string; icon: 'checkBold' | 'play' | 'close'; danger?: boolean; disabled?: boolean; children: ReactNode;
 }) {
   return (
     <Modal open={open} onClose={onCancel} busy={busy} title={title}
       footer={<>
         <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancelar</Button>
-        <Button variant={danger ? 'danger' : 'primary'} icon={icon} loading={busy} onClick={onConfirm}>{verb}</Button>
+        <Button variant={danger ? 'danger' : 'primary'} icon={icon} loading={busy} disabled={disabled} onClick={onConfirm}>{verb}</Button>
       </>}>
       {children}
     </Modal>
   );
 }
 
-export function EnableModal({ open, gymName, priceCents, busy, onCancel, onConfirm }: {
-  open: boolean; gymName: string; priceCents: number; busy: boolean; onCancel: () => void; onConfirm: () => void;
+export function EnableModal({ open, gymName, subscription, previewPending, previewFailed, onRetry, busy, onCancel, onConfirm }: {
+  open: boolean; gymName: string; subscription: Subscription; previewPending: boolean; previewFailed: boolean;
+  onRetry: () => void; busy: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
-  const now = new Date();
-  const next = addMonthsClamped(now, 1);
+  const { estimatedInitialPeriodStart: start, estimatedInitialPeriodEnd: end } = subscription;
+  const canConfirm = !previewPending && !previewFailed && subscription.status === 'Pending' && start !== null && end !== null;
   return (
-    <ConfirmModal open={open} title={`¿Habilitar ${gymName}?`} busy={busy} onCancel={onCancel} onConfirm={onConfirm} verb="Habilitar e iniciar cobro" icon="checkBold">
-      <p className={styles.lead}>Se habilita el gimnasio e inicia ahora su primer cargo mensual.</p>
-      <dl className={`sx-summary ${styles.sumbox}`}>
-        <dt>Primer cargo</dt><dd>{formatMoney(priceCents)}</dd>
-        <dt>Período</dt><dd>{formatDate(now)} al {formatDate(dayBefore(next))}</dd>
-        <dt>Próximo cargo</dt><dd>{formatDate(next)}</dd>
-      </dl>
-      <p className={styles.note}><Icon name="infoCircle" />Los períodos se cuentan desde hoy a las {formatTime(now)}, no por mes calendario.</p>
+    <ConfirmModal open={open} title={`¿Habilitar ${gymName}?`} busy={busy} disabled={!canConfirm} onCancel={onCancel} onConfirm={onConfirm} verb="Habilitar e iniciar cobro" icon="checkBold">
+      {previewPending ? <p role="status">Consultando el cargo y las fechas…</p> : previewFailed ? (
+        <p role="alert">No se pudo consultar la habilitación. <Button size="sm" onClick={onRetry}>Reintentar</Button></p>
+      ) : canConfirm ? (
+        <>
+          <dl className={`sx-summary ${styles.sumbox}`}>
+            <dt>Primer cargo</dt><dd>{formatMoney(subscription.monthlyPriceCents)}</dd>
+            <dt>Inicio estimado del período</dt><dd>{billingTime.format(new Date(start))}</dd>
+            <dt>Fin estimado y próximo cargo</dt><dd>{billingTime.format(new Date(end))}</dd>
+          </dl>
+          <p className={styles.note}><Icon name="infoCircle" />Horario de Buenos Aires. El servidor verifica los requisitos y calcula las fechas definitivas al confirmar.</p>
+        </>
+      ) : <p>El gimnasio no está disponible para la habilitación en este momento.</p>}
     </ConfirmModal>
   );
 }
@@ -135,17 +130,16 @@ export function SuspendModal({ open, gymName, debtCents, busy, onCancel, onConfi
   );
 }
 
-export function ResumeModal({ open, gymName, debtCents, pausedDays, currentEnd, busy, onCancel, onConfirm }: {
-  open: boolean; gymName: string; debtCents: number; pausedDays: number | null; currentEnd: string | null; busy: boolean; onCancel: () => void; onConfirm: () => void;
+export function ResumeModal({ open, gymName, debtCents, pausedDays, estimatedEnd, busy, onCancel, onConfirm }: {
+  open: boolean; gymName: string; debtCents: number; pausedDays: number | null; estimatedEnd: string | null; busy: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
-  const shifted = pausedDays !== null && currentEnd ? new Date(Date.parse(currentEnd) + (pausedDays - 1) * 86_400_000) : null;
   return (
     <ConfirmModal open={open} title={`¿Reanudar ${gymName}?`} busy={busy} onCancel={onCancel} onConfirm={onConfirm} verb="Reanudar gimnasio" icon="play">
       <ul className={styles.checks}>
         <li><Icon name="checkBold" /><span>El gimnasio vuelve a estar operativo y su equipo puede elegirlo al iniciar sesión.</span></li>
         <li><Icon name="checkBold" /><span>{pausedDays !== null
-          ? `El período sigue donde quedó: el fin se corre ${pausedDays === 1 ? '1 día' : `${pausedDays} días`}${shifted ? `, al ${formatDate(shifted)}` : ''}.`
-          : 'El período sigue donde quedó: el fin se corre los días que estuvo en pausa.'}</span></li>
+          ? `El período se extiende por el tiempo de pausa (${pausedDays} ${pausedDays === 1 ? 'día completo' : 'días completos'} hasta la última consulta).`
+          : 'El período se extiende por el tiempo que estuvo en pausa.'}{estimatedEnd ? ` Próximo cargo estimado: ${formatDate(estimatedEnd)}.` : ''}</span></li>
         <li className={styles.warn}><Icon name="warning" /><span>{debtCents > 0 ? <>La deuda de <strong>{formatMoney(debtCents)}</strong> se mantiene. Reanudar no la perdona.</> : 'No tiene deuda pendiente.'}</span></li>
         <li className={styles.info}><Icon name="infoCircle" /><span>Las sesiones que se cerraron al suspender no vuelven: cada persona tiene que iniciar sesión de nuevo.</span></li>
       </ul>

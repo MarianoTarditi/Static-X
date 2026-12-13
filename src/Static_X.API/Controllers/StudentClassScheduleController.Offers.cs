@@ -73,6 +73,7 @@ public sealed partial class StudentClassScheduleController
                 ClassWaitlistOfferStatus.NotFound => Problem(statusCode: 404, title: "No se encontró una oferta para esta clase."),
                 ClassWaitlistOfferStatus.Closed => Problem(statusCode: 409, title: "La oferta ya no está disponible."),
                 ClassWaitlistOfferStatus.Conflict => Problem(statusCode: 409, title: "El cupo de la clase cambió. Actualice la información."),
+                ClassWaitlistOfferStatus.WeeklyLimitReached => Problem(statusCode: 409, title: "Alcanzó el límite de reservas de su plan para la semana de esta clase.", type: "urn:static-x:weekly-booking-limit"),
                 _ => throw new InvalidOperationException("The class offer result is invalid.")
             };
         }

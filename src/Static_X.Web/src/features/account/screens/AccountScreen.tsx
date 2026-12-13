@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui';
 import { useAccount, useSession } from '@/app/SessionProvider';
 import { roleLabel } from '@/app/roles';
+import { access } from '@/app/access';
+import { NotificationPreferences } from '@/features/notifications/NotificationPreferences';
 import { useMemberships } from '@/features/memberships/api';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { ChangeEmailModal } from '../components/ChangeEmailModal';
@@ -18,7 +21,11 @@ export function AccountScreen() {
   const memberships = useMemberships();
   const [changing, setChanging] = useState(false);
   const [changingEmail, setChangingEmail] = useState(false);
+  const location = useLocation();
   const busy = state.status === 'authenticated' && state.busy;
+  useEffect(() => {
+    if (location.hash === '#notification-preferences') document.getElementById('notification-preferences')?.scrollIntoView?.();
+  }, [location.key, location.hash]);
 
   return (
     <>
@@ -36,6 +43,7 @@ export function AccountScreen() {
             </div>
             <SessionsSection />
           </div>
+          {access.gymAdmin(account) ? <NotificationPreferences account={account} /> : null}
         </div>
         <div className={styles.col}>
           <div className="sx-card">

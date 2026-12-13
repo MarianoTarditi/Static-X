@@ -1,9 +1,9 @@
 import { LIMITS, secondsLabel, type PublishRoutine, type Routine } from './api';
 
 /** Editable text state of one exercise row; parsed into the API contract only on save. */
-export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string }
+export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string; videoId?: string }
 export interface DraftDay { key: string; name: string; instructions: string; exercises: DraftExercise[] }
-export interface Draft { title: string; instructions: string; days: DraftDay[] }
+export interface Draft { title: string; instructions: string; days: DraftDay[]; reviewOn?: string }
 
 let sequence = 0;
 const nextKey = () => `k${++sequence}`;
@@ -17,12 +17,14 @@ export function toDraft(routine: Routine | null): Draft {
   return {
     title: routine.title ?? '',
     instructions: routine.instructions ?? '',
+    reviewOn: routine.reviewOn,
     days: routine.days.map((day) => ({
       key: nextKey(), name: day.name ?? '', instructions: day.instructions ?? '',
       exercises: day.exercises.map((exercise) => ({
         key: nextKey(), name: exercise.name, sets: String(exercise.sets),
         target: exercise.repetitions !== null ? `${exercise.repetitions} reps` : exercise.durationSeconds !== null ? secondsLabel(exercise.durationSeconds) : '',
         rest: exercise.restSeconds !== null ? secondsLabel(exercise.restSeconds) : '', notes: exercise.notes ?? '',
+        videoId: exercise.videoId,
       })),
     })),
   };
@@ -30,8 +32,8 @@ export function toDraft(routine: Routine | null): Draft {
 
 /** Comparable form of a draft (row keys excluded) to detect unsaved changes. */
 export const fingerprint = (draft: Draft) => JSON.stringify({
-  t: draft.title.trim(), i: draft.instructions.trim(),
-  d: draft.days.map((day) => [day.name.trim(), day.instructions.trim(), day.exercises.map((e) => [e.name.trim(), e.sets.trim(), e.target.trim().toLowerCase(), e.rest.trim().toLowerCase(), e.notes.trim()])]),
+  t: draft.title.trim(), i: draft.instructions.trim(), reviewOn: draft.reviewOn || null,
+  d: draft.days.map((day) => [day.name.trim(), day.instructions.trim(), day.exercises.map((e) => [e.name.trim(), e.sets.trim(), e.target.trim().toLowerCase(), e.rest.trim().toLowerCase(), e.notes.trim(), e.videoId ?? null])]),
 });
 
 const MAX = 2_147_483_647;
@@ -91,10 +93,12 @@ export function toPublish(draft: Draft, expectedRevision: string | null): { body
       return {
         name, sets, repetitions: target?.repetitions ?? null, durationSeconds: target?.durationSeconds ?? null,
         restSeconds: rest, notes: notes || null,
+        ...(row.videoId ? { videoId: row.videoId } : {}),
       };
     });
     return { name: day.name.trim() || null, instructions: day.instructions.trim() || null, exercises };
   });
   if (issues.length > 0) return { issues };
-  return { body: { expectedRevision, title: draft.title.trim() || null, instructions: draft.instructions.trim() || null, days } };
+  return { body: { expectedRevision, title: draft.title.trim() || null, instructions: draft.instructions.trim() || null, days,
+    ...(draft.reviewOn ? { reviewOn: draft.reviewOn } : {}) } };
 }

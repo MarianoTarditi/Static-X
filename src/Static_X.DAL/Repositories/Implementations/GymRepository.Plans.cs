@@ -33,6 +33,7 @@ public sealed partial class GymRepository
 
         plan.Name = details.Name;
         plan.Description = details.Description;
+        plan.WeeklyBookingLimit = details.WeeklyBookingLimit;
         if (planId is null) plans.Add(plan);
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

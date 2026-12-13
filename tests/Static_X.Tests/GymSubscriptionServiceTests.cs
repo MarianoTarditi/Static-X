@@ -17,20 +17,36 @@ public sealed class GymSubscriptionServiceTests
         await using var fixture = await Fixture.CreateAsync(false);
         var pending = await fixture.Read();
         Assert.Equal("Pending", pending.Status);
+        Assert.False(pending.HasAdmittedAdministrator);
+        Assert.Null(pending.EstimatedInitialPeriodStart);
         Assert.Equal(0, pending.DebtCents);
         Assert.Empty(pending.Items);
         await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Apply("Enable"));
         await using var admittedWithoutPrice = await Fixture.CreateAsync();
+        Assert.Null((await admittedWithoutPrice.Read()).EstimatedInitialPeriodEnd);
         await Assert.ThrowsAsync<InvalidOperationException>(() => admittedWithoutPrice.Apply("Enable"));
         await fixture.Apply("Price", 10000);
         await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Apply("Enable"));
         Assert.Empty(await fixture.Db.Set<GymSubscriptionEntry>().Where(e => e.Kind == "Charge").ToArrayAsync());
         await fixture.Db.GymMemberships.Where(m => m.GymId == 1).ExecuteUpdateAsync(s => s.SetProperty(m => m.IsAccepted, true).SetProperty(m => m.IsEnabled, true));
         fixture.Db.ChangeTracker.Clear();
+        fixture.Clock.Now = new DateTimeOffset(2028, 1, 31, 23, 30, 0, TimeSpan.Zero);
+        var preview = await fixture.Read();
+        Assert.True(preview.HasAdmittedAdministrator);
+        Assert.Equal(10000, preview.MonthlyPriceCents);
+        Assert.Equal(0, preview.DebtCents);
+        Assert.Equal(fixture.Clock.Now, preview.EstimatedInitialPeriodStart);
+        Assert.Equal(new DateTimeOffset(2028, 2, 29, 23, 30, 0, TimeSpan.Zero), preview.EstimatedInitialPeriodEnd);
+        Assert.False(await fixture.Db.Set<GymSubscriptionEntry>().AnyAsync(e => e.Kind == "Charge"));
+        fixture.Clock.Now = fixture.Clock.Now.AddMinutes(10);
         await fixture.Apply("Enable");
         Assert.True((await fixture.Db.Gimnasios.FindAsync(1))!.IsEnabled);
-        Assert.Equal(10000, (await fixture.Read()).DebtCents);
-        Assert.Single(await fixture.Db.Set<GymSubscriptionEntry>().Where(e => e.Kind == "Charge").ToArrayAsync());
+        var enabled = await fixture.Read();
+        Assert.Equal(10000, enabled.DebtCents);
+        Assert.Null(enabled.EstimatedInitialPeriodEnd);
+        var charge = Assert.Single(await fixture.Db.Set<GymSubscriptionEntry>().Where(e => e.Kind == "Charge").ToArrayAsync());
+        Assert.Equal(fixture.Clock.Now.UtcDateTime, charge.PeriodStartUtc);
+        Assert.Equal(preview.EstimatedInitialPeriodEnd!.Value.AddMinutes(10).UtcDateTime, charge.PeriodEndUtc);
     }
 
     [Fact]
@@ -83,6 +99,7 @@ public sealed class GymSubscriptionServiceTests
         var other = await f.Db.GymMemberships.AsNoTracking().SingleAsync(m => m.GymId == 2);
         var person = await f.Db.Users.AsNoTracking().SingleAsync(u => u.Id == "admin");
         f.Clock.Now = f.Clock.Now.AddDays(10);
+        var suspendedAt = f.Clock.Now;
         await f.Apply("Suspend");
         var revoked = await f.Db.GymMemberships.AsNoTracking().SingleAsync(m => m.GymId == 1);
         Assert.NotEqual(membership.Revision, revoked.Revision);
@@ -91,10 +108,18 @@ public sealed class GymSubscriptionServiceTests
         f.Clock.Now = f.Clock.Now.AddDays(50);
         await f.Apply("Suspend");
         Assert.Equal(revoked.Revision, (await f.Db.GymMemberships.AsNoTracking().SingleAsync(m => m.GymId == 1)).Revision);
-        Assert.Equal(10000, (await f.Read()).DebtCents);
+        var paused = (await f.Service.GetSubscriptionAsync(1, "platform", true, new GymListRequest { Page = 2, PageSize = 1 }))!;
+        Assert.DoesNotContain(paused.Items, entry => entry.Kind == "Suspend");
+        Assert.Equal(10000, paused.DebtCents);
+        Assert.Equal(suspendedAt, paused.SuspendedAt);
+        Assert.Equal("platform", paused.SuspensionActorId);
+        Assert.Equal(50, paused.PausedDays);
+        Assert.Equal(new DateTimeOffset(original.PeriodEndUtc!.Value, TimeSpan.Zero).AddDays(50), paused.EstimatedResumedPeriodEnd);
         await f.Apply("Resume");
         await f.Apply("Resume");
         var response = await f.Read();
+        Assert.Null(response.SuspendedAt);
+        Assert.Null(response.EstimatedResumedPeriodEnd);
         Assert.Equal(new DateTimeOffset(original.PeriodEndUtc!.Value, TimeSpan.Zero).AddDays(50), response.EffectivePeriodEnd);
         Assert.Equal(10000, response.DebtCents);
         Assert.Equal(other.Revision, (await f.Db.GymMemberships.AsNoTracking().SingleAsync(m => m.GymId == 2)).Revision);

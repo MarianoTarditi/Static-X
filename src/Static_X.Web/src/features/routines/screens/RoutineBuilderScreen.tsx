@@ -114,9 +114,9 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       return { ...current, exercises };
     });
   };
-  const addExercise = (exerciseName = '') => {
+  const addExercise = (exerciseName = '', videoId?: string) => {
     if (day.exercises.length >= LIMITS.exercises) { toast({ tone: 'warning', title: `Cada día admite hasta ${LIMITS.exercises} ejercicios` }); return; }
-    const row = emptyExercise(exerciseName);
+    const row = { ...emptyExercise(exerciseName), videoId };
     updateDay(dayIndex, (current) => ({ ...current, exercises: [...current.exercises, row] }));
     setSelected(row.key);
     if (exerciseName) toast({ tone: 'info', title: 'Ejercicio agregado', description: `${exerciseName} quedó al final de ${dayTitle(day, dayIndex)}. Completá series y repeticiones.` });
@@ -154,7 +154,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     } catch (error) {
       if (isAbort(error)) return false;
       if (error instanceof ApiError && error.status === 409) setConflict(true);
-      else setSaveError(error instanceof ApiError && error.status === 400 ? 'El servidor no aceptó la rutina. Revisá que cada ejercicio tenga nombre, series y repeticiones o tiempo.' : errorMessage(error));
+      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No se pudo guardar la rutina. Revise los datos de los ejercicios y que los videos sigan disponibles.' : errorMessage(error));
       return false;
     }
   };
@@ -281,7 +281,11 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
                         </button>
                       </td>
                       <td className={styles.num0}>{index + 1}</td>
-                      <td>{cell('name', styles.cellStrong, `Ejercicio ${index + 1}`, 'Nombre del ejercicio')}</td>
+                      <td>{cell('name', styles.cellStrong, `Ejercicio ${index + 1}`, 'Nombre del ejercicio')}
+                        {row.videoId ? <Button size="sm" variant="ghost" onClick={() => updateDay(dayIndex, current => ({
+                          ...current, exercises: current.exercises.map(item => item.key === row.key ? { ...item, videoId: undefined } : item),
+                        }))}>Quitar video</Button> : null}
+                      </td>
                       <td>{cell('sets', `${styles.cellC}`, `Series del ejercicio ${index + 1}`, '3')}</td>
                       <td>{cell('target', `${styles.cellC}`, `Repeticiones o tiempo del ejercicio ${index + 1}`, '10 reps')}</td>
                       <td>{cell('rest', `${styles.cellC}`, `Descanso del ejercicio ${index + 1}`, '60 s')}</td>
@@ -307,6 +311,12 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
                 aria-invalid={issues.some((issue) => issue.field === 'title') || undefined} onChange={(event) => update((current) => ({ ...current, title: event.target.value }))} />
             </div>
             <div>
+              <label className="sx-label" htmlFor="routine-review-on">Fecha de revisión (opcional)</label>
+              <input id="routine-review-on" className="sx-input" type="date" value={draft.reviewOn ?? ''}
+                onChange={(event) => update((current) => ({ ...current, reviewOn: event.target.value }))} />
+              <p className="sx-meta">La rutina seguirá disponible hasta que publique una actualización.</p>
+            </div>
+            <div>
               <label className="sx-label" htmlFor="routine-instructions">Indicaciones generales</label>
               <textarea id="routine-instructions" className="sx-input" rows={2} value={draft.instructions} maxLength={LIMITS.instructions}
                 placeholder="Por ejemplo: entrada en calor de 10 minutos en bici."
@@ -315,7 +325,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           </div>
         </div>
 
-        <LibraryPanel onAdd={(video) => addExercise(video.title)} />
+        <LibraryPanel onAdd={(video) => addExercise(video.title, video.category === 'exercise' ? video.id : undefined)}
+          onLink={day.exercises.some(row => row.key === selected) ? (video) => updateDay(dayIndex, current => ({
+            ...current, exercises: current.exercises.map(row => row.key === selected ? { ...row, videoId: video.id } : row),
+          })) : undefined} />
       </div>
 
       {previewing ? (
@@ -349,8 +362,8 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
   );
 }
 
-/** Gym video catalog beside the builder: preview a video or add an exercise named after it (the API has no video link field). */
-function LibraryPanel({ onAdd }: { onAdd: (video: LibraryVideo) => void }) {
+/** Previews gym videos and adds exercises with optional demonstrations. */
+function LibraryPanel({ onAdd, onLink }: { onAdd: (video: LibraryVideo) => void; onLink?: (video: LibraryVideo) => void }) {
   const videos = useVideos();
   const [filter, setFilter] = useState<'all' | VideoCategory>('all');
   const [search, setSearch] = useState('');
@@ -362,7 +375,7 @@ function LibraryPanel({ onAdd }: { onAdd: (video: LibraryVideo) => void }) {
   }, [videos.data, filter, search]);
   return (
     <aside className="sx-card" aria-label="Biblioteca de videos">
-      <div className="sx-card-head"><div><h3>Biblioteca de videos</h3><p>Sumá un ejercicio con el nombre del video</p></div></div>
+      <div className="sx-card-head"><div><h3>Biblioteca de videos</h3><p>Agregue un ejercicio con su video de demostración.</p></div></div>
       <div className={styles.libSearch}><SearchField label="Buscar video" placeholder="Buscar video" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={200} /></div>
       <div className={styles.libSeg}>
         <Segmented label="Categoría de video" value={filter} onChange={setFilter}
@@ -381,6 +394,8 @@ function LibraryPanel({ onAdd }: { onAdd: (video: LibraryVideo) => void }) {
               <button type="button" className={`${styles.thumb} ${tones[index % 3]}`} aria-label={`Ver ${video.title}`} onClick={() => setPlaying(video)}><Icon name="play" /></button>
               <span className={styles.lt}><strong>{video.title}</strong><small>{CATEGORY_LABEL[video.category]}</small></span>
               <Button variant="ghost" iconOnly icon="plus" aria-label={`Agregar ${video.title}`} onClick={() => onAdd(video)} />
+              {onLink && video.category === 'exercise' ? <Button size="sm" variant="ghost"
+                aria-label={`Vincular ${video.title} al ejercicio seleccionado`} onClick={() => onLink(video)}>Vincular</Button> : null}
             </li>
           ))}
         </ul>

@@ -37,6 +37,7 @@ const COVERAGE = 'Para reservar o anotarte necesitás la cuota al día. Pagá en
 
 function message(error: unknown, conflict: string, notFound?: string): string {
   if (error instanceof ApiError) {
+    if (error.code === 'weekly-booking-limit') return 'Alcanzaste el límite de reservas de tu plan para la semana de esta clase.';
     if (error.status === 409) return conflict;
     if (error.status === 403) return COVERAGE;
     if (error.status === 404 && notFound) return notFound;

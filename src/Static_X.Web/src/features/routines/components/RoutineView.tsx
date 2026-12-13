@@ -1,18 +1,24 @@
 import { useState } from 'react';
-import { Icon } from '@/components/ui';
+import { Button, Icon } from '@/components/ui';
+import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
 import { dayTitle, exerciseSummary, type Routine } from '../api';
 import styles from './RoutineView.module.css';
 
 /**
  * Student-facing routine: day selector, progress and exercises with a "done" mark.
- * Done marks are local to this screen only; the API does not store workout progress.
+ * The trainer preview uses local marks; the student app supplies saved progress.
  */
-export function RoutineView({ routine, initialDay = 0 }: { routine: Pick<Routine, 'days' | 'instructions'>; initialDay?: number }) {
+export function RoutineView({ routine, initialDay = 0, progress }: {
+  routine: Pick<Routine, 'days' | 'instructions'>; initialDay?: number;
+  progress?: { marks?: ReadonlySet<string>; disabled: boolean; onSet: (day: number, exercise: number, completed: boolean) => void };
+}) {
   const [active, setActive] = useState(Math.min(initialDay, Math.max(0, routine.days.length - 1)));
   const [done, setDone] = useState<Record<string, boolean>>({});
+  const [playing, setPlaying] = useState<{ id: string; title: string } | null>(null);
   const day = routine.days[active];
   if (!day) return null;
-  const doneCount = day.exercises.filter((_, index) => done[`${active}-${index}`]).length;
+  const isCompleted = (key: string) => progress ? progress.marks?.has(key) ?? false : Boolean(done[key]);
+  const doneCount = day.exercises.filter((_, index) => isCompleted(`${active}-${index}`)).length;
   const percent = day.exercises.length ? Math.round((doneCount / day.exercises.length) * 100) : 0;
   return (
     <div className={styles.view}>
@@ -34,10 +40,13 @@ export function RoutineView({ routine, initialDay = 0 }: { routine: Pick<Routine
       <ul className={styles.exl}>
         {day.exercises.map((exercise, index) => {
           const key = `${active}-${index}`;
-          const isDone = Boolean(done[key]);
+          const isDone = isCompleted(key);
           return (
             <li key={key} className={isDone ? styles.done : undefined}>
-              <button type="button" className={styles.row} aria-pressed={isDone} onClick={() => setDone((current) => ({ ...current, [key]: !isDone }))}>
+              <button type="button" className={styles.row} aria-pressed={isDone} disabled={progress?.disabled} onClick={() => {
+                if (progress) progress.onSet(active, index, !isDone);
+                else setDone((current) => ({ ...current, [key]: !isDone }));
+              }}>
                 <span className={styles.ck} aria-hidden="true">{isDone ? <Icon name="checkBold" /> : null}</span>
                 <span className={styles.et}>
                   <strong>{exercise.name}</strong>
@@ -45,12 +54,15 @@ export function RoutineView({ routine, initialDay = 0 }: { routine: Pick<Routine
                   {exercise.notes ? <small className={styles.note}>{exercise.notes}</small> : null}
                 </span>
               </button>
+              {exercise.videoId ? <Button size="sm" variant="ghost" icon="play"
+                onClick={() => setPlaying({ id: exercise.videoId!, title: exercise.name })}>Ver demostración</Button> : null}
             </li>
           );
         })}
       </ul>
       {day.instructions ? <p className={styles.tip}><Icon name="infoCircle" /><span>{day.instructions}</span></p> : null}
       {routine.instructions ? <p className={styles.tip}><Icon name="infoCircle" /><span>{routine.instructions}</span></p> : null}
+      {playing ? <VideoPlayerModal video={playing} onClose={() => setPlaying(null)} /> : null}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+using DAL.Repositories.Models;
 using Entity;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,6 +34,29 @@ public sealed partial class StudentRepository
         return (startedAt, rows.Where(row => row.Year.HasValue).Select(row => new StudentMovementMonth(row.Year.GetValueOrDefault(),
             row.Month.GetValueOrDefault(), row.Registrations.GetValueOrDefault(), row.Deactivations.GetValueOrDefault(),
             row.Reactivations.GetValueOrDefault())).ToArray());
+    }
+
+    /// <summary>Reads a stable page of recorded movements with same-gym student names.</summary>
+    public async Task<(IReadOnlyList<StudentMovementDetailRow> Items, long TotalCount)> ReadMovementDetailsAsync(int gymId,
+        string actorId, Guid revision, DateOnly from, DateOnly to, int skip, int take, CancellationToken cancellationToken)
+    {
+        if (await ReadMovementCoverageAsync(gymId, actorId, revision, cancellationToken) is not { } startedAt) return ([], 0);
+        var coverageDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(startedAt, BusinessZone).DateTime);
+        var effectiveFrom = coverageDate > from ? coverageDate : from;
+        if (effectiveFrom > to) return ([], 0);
+
+        var authority = AuthorizedMovementGym(gymId, actorId, revision);
+        var movements = context.Set<StudentMovement>()
+            .Where(row => row.GymId == gymId && row.BusinessDate >= effectiveFrom && row.BusinessDate <= to);
+        var total = await authority.Select(authorizedGym => (long?)movements.LongCount(row => row.GymId == authorizedGym))
+            .SingleOrDefaultAsync(cancellationToken) ?? throw new UnauthorizedAccessException();
+        if (skip >= total) return ([], total);
+
+        var items = await movements.Where(row => authority.Contains(row.GymId))
+            .OrderByDescending(row => row.BusinessDate).ThenByDescending(row => row.Id).Skip(skip).Take(take)
+            .Select(row => new StudentMovementDetailRow(row.StudentId, row.Student.FirstName, row.Student.LastName, row.BusinessDate, row.Kind))
+            .ToArrayAsync(cancellationToken);
+        return (items, total);
     }
 
     /// <summary>Reads the cutoff and distinguishes missing history from missing gym authority.</summary>

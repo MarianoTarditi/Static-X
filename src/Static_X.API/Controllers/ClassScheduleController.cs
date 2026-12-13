@@ -17,7 +17,7 @@ namespace Static_X.API.Controllers;
 [ProducesResponseType(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType(StatusCodes.Status403Forbidden)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-public sealed class ClassScheduleController : ControllerBase
+public sealed partial class ClassScheduleController : ControllerBase
 {
     private const string RevisionHeader = "X-Class-Revision";
     private const string Invalid = "Los datos de la clase no son válidos.";

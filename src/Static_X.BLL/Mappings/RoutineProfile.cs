@@ -14,7 +14,8 @@ public sealed class RoutineProfile : Profile
             .ForCtorParam("revision", value => value.MapFrom(r => r.Revision))
             .ForCtorParam("title", value => value.MapFrom(r => r.Title))
             .ForCtorParam("instructions", value => value.MapFrom(r => r.Instructions))
-            .ForCtorParam("days", value => value.MapFrom(r => r.Days.OrderBy(d => d.Position)));
+            .ForCtorParam("days", value => value.MapFrom(r => r.Days.OrderBy(d => d.Position)))
+            .ForCtorParam("reviewOn", value => value.MapFrom(r => r.ReviewOn));
         CreateMap<StudentRoutineDay, RoutineDayResponse>()
             .ForCtorParam("name", value => value.MapFrom(d => d.Name))
             .ForCtorParam("instructions", value => value.MapFrom(d => d.Instructions))
@@ -25,6 +26,7 @@ public sealed class RoutineProfile : Profile
             .ForCtorParam("repetitions", value => value.MapFrom(e => e.Repetitions))
             .ForCtorParam("durationSeconds", value => value.MapFrom(e => e.DurationSeconds))
             .ForCtorParam("restSeconds", value => value.MapFrom(e => e.RestSeconds))
-            .ForCtorParam("notes", value => value.MapFrom(e => e.Notes));
+            .ForCtorParam("notes", value => value.MapFrom(e => e.Notes))
+            .ForCtorParam("videoId", value => value.MapFrom(e => e.VideoId));
     }
 }

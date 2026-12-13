@@ -134,6 +134,8 @@ builder.Services.Configure<VideoStorageOptions>(builder.Configuration.GetSection
 builder.Services.AddScoped<IVideoObjectStore, S3VideoObjectStore>();
 builder.Services.AddHostedService<Static_X.API.Integrations.VideoLibrary.VideoCleanupWorker>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IReceptionRepository, ReceptionRepository>();
 builder.Services.AddScoped<IReceptionService, ReceptionService>();

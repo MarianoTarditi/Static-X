@@ -46,6 +46,38 @@ public sealed partial class ClassBookingWriteHttpTests
     }
 
     [Fact]
+    public async Task PlanLimit_HoldDoesNotCountAndConfirmationRechecksTheWeeklyQuota()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var waiter = await CreateSecondStudentAsync(app);
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = Scope(app, out var db))
+        {
+            var plan = new GymPlan { GymId = 1, Name = "One class", WeeklyBookingLimit = 1 };
+            db.Add(plan);
+            await db.SaveChangesAsync();
+            db.Add(new StudentGymPlan { GymId = 1, StudentId = 3, PlanId = plan.Id });
+            await db.SaveChangesAsync();
+        }
+
+        var offered = await ScheduleAsync(app, admin);
+        var hold = await SeedOfferAsync(app, offered.Id, 3);
+        using var scheduled = await app.PostAsync(admin, Classes, Input("2026-12-05T12:00:00Z", "2026-12-05T13:00:00Z"));
+        Assert.Equal(HttpStatusCode.Created, scheduled.StatusCode);
+        var other = (await scheduled.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var otherBooking = $"/api/student/me/classes/{other}/booking";
+        var confirm = OfferAction(offered.Id, hold.Id, "confirm");
+
+        await ExpectAsync(SendAsync(waiter, HttpMethod.Post, otherBooking), HttpStatusCode.NoContent);
+        using var denied = await SendAsync(waiter, HttpMethod.Post, confirm);
+        Assert.Equal(HttpStatusCode.Conflict, denied.StatusCode);
+        Assert.Equal("urn:static-x:weekly-booking-limit", (await denied.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("type").GetString());
+        await ExpectAsync(SendAsync(waiter, HttpMethod.Delete, otherBooking), HttpStatusCode.NoContent);
+        await ExpectAsync(SendAsync(waiter, HttpMethod.Post, confirm), HttpStatusCode.NoContent);
+        await ExpectAsync(SendAsync(waiter, HttpMethod.Post, confirm), HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task Offer_LastSeatIsHeld_NotEnrolled_AndConfirmationIsExactAndRepeatSafe()
     {
         await using var app = await PaymentHttpApp.CreateAsync();

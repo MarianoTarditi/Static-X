@@ -94,6 +94,7 @@ public sealed partial class StudentClassScheduleController
                 ClassBookingWriteStatus.NotFound => Problem(statusCode: 404, title: notFound),
                 ClassBookingWriteStatus.Closed => Problem(statusCode: 409, title: "Ya no se puede cambiar la reserva de esta clase."),
                 ClassBookingWriteStatus.Full => Problem(statusCode: 409, title: "La clase no tiene cupos disponibles."),
+                ClassBookingWriteStatus.WeeklyLimitReached => Problem(statusCode: 409, title: "Alcanzó el límite de reservas de su plan para la semana de esta clase.", type: "urn:static-x:weekly-booking-limit"),
                 ClassBookingWriteStatus.WaitlistPriority => Problem(statusCode: 409, title: "La lista de espera tiene prioridad para los cupos disponibles."),
                 _ => throw new InvalidOperationException("The class booking write result is invalid.")
             };
