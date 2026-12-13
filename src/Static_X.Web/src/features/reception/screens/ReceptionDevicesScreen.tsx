@@ -11,6 +11,7 @@ import {
   SERVER_PAGE_SIZE, useDevices, useOfflineRecords, useReceptionMutations,
   type OfflineDisposition, type OfflineRecord, type ReceptionDevice, type ReceptionDeviceRegistration,
 } from '../api';
+import { parseDeviceLink, saveDeviceLink } from '../deviceLink';
 import { kindLabel } from '../labels';
 import styles from './ReceptionDevices.module.css';
 
@@ -28,6 +29,7 @@ function RegisterDeviceModal({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReceptionDeviceRegistration | null>(null);
   const [copied, setCopied] = useState(false);
+  const [linkedHere, setLinkedHere] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const value = name.trim();
@@ -45,16 +47,22 @@ function RegisterDeviceModal({ onClose }: { onClose: () => void }) {
     try { await navigator.clipboard.writeText(result.token); setCopied(true); } catch { setCopied(false); }
   };
   if (result) {
+    const local = parseDeviceLink(result.id, result.token);
     return (
       <Modal open title="Tablet registrada" onClose={onClose}
-        description="Configurá la tablet con esta credencial. Por seguridad no se vuelve a mostrar: si la perdés, revocá la tablet y registrala de nuevo."
+        description="En la tablet, abrí Modo recepción, tocá Vincular tablet y pegá estos datos. Por seguridad la credencial no se vuelve a mostrar: si la perdés, revocá la tablet y registrala de nuevo."
         footer={<Button variant="primary" onClick={onClose}>Listo, ya la guardé</Button>}>
         <div className={styles.secret}>
           <span className="sx-label">Identificador</span>
           <code className={styles.code}>{result.id}</code>
           <span className="sx-label">Credencial</span>
           <code className={styles.code}>{result.token}</code>
-          <Button size="sm" icon="file" onClick={() => void copy()}>{copied ? 'Credencial copiada' : 'Copiar credencial'}</Button>
+          <span className={styles.secretActions}>
+            <Button size="sm" icon="file" onClick={() => void copy()}>{copied ? 'Credencial copiada' : 'Copiar credencial'}</Button>
+            {local ? <Button size="sm" icon="tablet" disabled={linkedHere} onClick={() => { saveDeviceLink(local); setLinkedHere(true); }}>
+              {linkedHere ? 'Vinculada a este dispositivo' : 'Usar en este dispositivo'}
+            </Button> : null}
+          </span>
         </div>
       </Modal>
     );

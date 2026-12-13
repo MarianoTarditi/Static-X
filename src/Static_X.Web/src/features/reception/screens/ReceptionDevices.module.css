@@ -17,3 +17,4 @@
 @media (max-width: 720px) {
   .skel, .tip { padding-left: 16px; padding-right: 16px; }
 }
+.secretActions { display: flex; flex-wrap: wrap; gap: 8px; }

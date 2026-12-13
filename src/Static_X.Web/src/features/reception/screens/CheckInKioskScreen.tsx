@@ -11,7 +11,9 @@ import { formatCount, formatMoney, formatTime } from '@/lib/format';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { isChargeableReason, useReceptionHistory, useReceptionSummary } from '../api';
 import type { CoverageTone } from '../labels';
+import { DeviceLinkControl } from '../components/DeviceLinkControl';
 import { StudentSearch } from '../components/StudentSearch';
+import { useDeviceHeartbeat } from '../deviceLink';
 import { useAttemptFlow } from '../components/useAttemptFlow';
 import { useOutcomeView } from '../components/useOutcomeView';
 import styles from './CheckInKiosk.module.css';
@@ -77,6 +79,7 @@ export function CheckInKioskScreen() {
   const isAdmin = access.gymAdmin(account);
   const gymName = useCurrentGymName();
   const now = useClock();
+  const device = useDeviceHeartbeat();
   const flow = useAttemptFlow();
   const view = useOutcomeView(flow.outcome);
   const [pass, setPass] = useState('');
@@ -105,6 +108,7 @@ export function CheckInKioskScreen() {
         <span className={styles.brand}><img src="/brand/static-x-mark.svg" alt="" />{gymName ?? 'Static-X'}</span>
         <span className={styles.tbr}>
           <span className={styles.live} aria-hidden="true" />Recepción, {formatTime(now)}
+          <DeviceLinkControl link={device.link} state={device.state} onChange={device.setLink} />
           <Link className="sx-btn sx-btn--ghost sx-btn--sm" to="/recepcion"><Icon name="logout" />Salir del modo recepción</Link>
         </span>
       </header>

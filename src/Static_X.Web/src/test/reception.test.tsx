@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { parseReceipt } from '@/features/reception/api';
+import { DEVICE_LINK_KEY, parseDeviceLink, readDeviceLink } from '@/features/reception/deviceLink';
 import { qrPath } from '@/features/reception/components/QrCode';
 import { coverageHeadline, resultBadge } from '@/features/reception/labels';
 import { FeeStatus } from '@/components/ui/Badge';
@@ -240,5 +241,67 @@ describe('StudentPassScreen', () => {
     expect(await screen.findByText('Pase pausado')).toBeInTheDocument();
     expect(screen.getByText('Sin pagos')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Código QR de tu pase de ingreso' })).not.toBeInTheDocument();
+  });
+});
+
+describe('reception tablet link', () => {
+  const TOKEN = 'A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90';
+  afterEach(() => { window.localStorage.clear(); });
+
+  it('normalizes pasted values and refuses malformed credentials', () => {
+    expect(parseDeviceLink(` ${DEVICE_ID.toUpperCase()} `, `${TOKEN.slice(0, 32)} ${TOKEN.slice(32)}`)).toEqual({ id: DEVICE_ID, token: TOKEN });
+    expect(parseDeviceLink(DEVICE_ID, 'tablet-secret-token')).toBeNull();
+    expect(parseDeviceLink('not-a-guid', TOKEN)).toBeNull();
+  });
+
+  it('links the kiosk and sends the bearer heartbeat without cookies or CSRF', async () => {
+    window.history.pushState({}, '', '/recepcion/modo');
+    const { calls, fetchMock } = staffApi(TRAINER, { [`POST /api/reception/devices/${DEVICE_ID}/heartbeat`]: () => empty(204) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Vincular tablet' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Vincular esta tablet' });
+    await userEvent.type(within(dialog).getByLabelText('Identificador'), DEVICE_ID);
+    await userEvent.type(within(dialog).getByLabelText('Credencial'), 'corta');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Vincular' }));
+    expect(within(dialog).getByText(/Revisá el identificador y la credencial/)).toBeInTheDocument();
+    expect(calls.some((call) => call.path.endsWith('/heartbeat'))).toBe(false);
+
+    await userEvent.clear(within(dialog).getByLabelText('Credencial'));
+    await userEvent.type(within(dialog).getByLabelText('Credencial'), TOKEN);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Vincular' }));
+    expect(await screen.findByRole('button', { name: 'Tablet conectada' })).toBeInTheDocument();
+    const beat = calls.find((call) => call.path === `/api/reception/devices/${DEVICE_ID}/heartbeat`)!;
+    expect(beat.method).toBe('POST');
+    expect(beat.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(beat.headers.has(CSRF_HEADER)).toBe(false);
+    const init = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/heartbeat'))![1] as RequestInit;
+    expect(init.credentials).toBe('omit');
+    expect(JSON.parse(window.localStorage.getItem(DEVICE_LINK_KEY)!)).toEqual({ id: DEVICE_ID, token: TOKEN });
+  });
+
+  it('reports a revoked credential and lets staff unlink the tablet', async () => {
+    window.localStorage.setItem(DEVICE_LINK_KEY, JSON.stringify({ id: DEVICE_ID, token: TOKEN }));
+    window.history.pushState({}, '', '/recepcion/modo');
+    staffApi(TRAINER, { [`POST /api/reception/devices/${DEVICE_ID}/heartbeat`]: () => empty(401) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Credencial rechazada' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tablet vinculada' });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('La credencial no es válida o la tablet fue revocada.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Desvincular' }));
+    expect(await screen.findByRole('button', { name: 'Vincular tablet' })).toBeInTheDocument();
+    expect(window.localStorage.getItem(DEVICE_LINK_KEY)).toBeNull();
+  });
+
+  it('stores a freshly registered tablet on this device from the registration dialog', async () => {
+    window.history.pushState({}, '', '/recepcion/tablets');
+    staffApi(ADMIN, { 'POST /api/reception/devices': () => json({ id: DEVICE_ID, token: TOKEN }, 201) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar tablet' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar tablet' });
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Recepción');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Registrar tablet' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Usar en este dispositivo' }));
+    expect(screen.getByRole('button', { name: 'Vinculada a este dispositivo' })).toBeDisabled();
+    expect(readDeviceLink()).toEqual({ id: DEVICE_ID, token: TOKEN });
   });
 });
