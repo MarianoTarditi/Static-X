@@ -122,17 +122,24 @@ public sealed partial class GymService : IGymService
     {
         ValidateOperator(gymId, actorId, isPlatformAdministrator);
         var offset = ValidatePage(request);
-        var now = clock.GetUtcNow().UtcDateTime;
         var snapshot = await repository.ReadSubscriptionAsync(gymId, actorId, offset, request.PageSize, cancellationToken);
         if (snapshot is null) return null;
+        var now = clock.GetUtcNow().UtcDateTime;
         var accrued = Accrue(snapshot, now, actorId);
         var state = snapshot.Subscription;
         var end = state.StartedAtUtc is DateTime anchor && state.NextSequence > 0
             ? GymSubscriptionCalendar.EffectiveBoundary(Utc(anchor), state.NextSequence, TimeSpan.FromTicks(state.PausedTicks))
             : (DateTimeOffset?)null;
+        var suspendedAt = state.SuspendedAtUtc is { } pausedAt ? Utc(pausedAt) : (DateTimeOffset?)null;
+        var elapsedPause = suspendedAt is { } since && now >= since.UtcDateTime ? now - since.UtcDateTime : (TimeSpan?)null;
+        var estimatedEnd = end is { } boundary && elapsedPause is { } elapsed ? boundary.Add(elapsed) : (DateTimeOffset?)null;
+        DateTimeOffset? initialStart = state.StartedAtUtc is null && snapshot.HasAdmittedAdministrator && state.MonthlyPriceCents > 0 &&
+            !(snapshot.LastRecordedAtUtc > now) ? Utc(now) : null;
+        var initialEnd = initialStart is { } start ? GymSubscriptionCalendar.EffectiveBoundary(start, 1, TimeSpan.Zero) : (DateTimeOffset?)null;
         return new GymSubscriptionResponse(gymId, state.StartedAtUtc is null ? "Pending" :
             state.SuspendedAtUtc is not null ? "Suspended" : "Operational", state.MonthlyPriceCents, checked(PersistedDebt(snapshot) + Debt(accrued)), end,
-            mapper.Map<GymSubscriptionEntryResponse[]>(snapshot.Entries), snapshot.TotalCount, request.Page, request.PageSize);
+            mapper.Map<GymSubscriptionEntryResponse[]>(snapshot.Entries), snapshot.TotalCount, request.Page, request.PageSize,
+            suspendedAt, snapshot.SuspensionActorId, elapsedPause?.Days, estimatedEnd, snapshot.HasAdmittedAdministrator, initialStart, initialEnd);
     }
 
     /// <summary>Validates and commits an idempotent manual operation using a single clock instant.</summary>

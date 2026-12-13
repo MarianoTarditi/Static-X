@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui';
+import { Button, useToast } from '@/components/ui';
 import { monthName, monthShort } from '@/lib/dates';
+import { saveBlob } from '@/lib/download';
 import { formatCount, formatDate } from '@/lib/format';
-import type { AttendanceReport as Report } from '../api';
+import { isAbort } from '@/lib/http';
+import { useAttendanceExport, type AttendanceReport as Report } from '../api';
 import { bucketTotal, percentChange, seriesTotal, share, type ChartBucket, type ChartSeries } from './chart';
 import { ReportCard } from './ReportCard';
 import { capitalize, toneClass } from './ReportChart';
@@ -36,6 +38,8 @@ export function attendanceSeries(months: Report[]): ChartSeries[] {
 /** "Asistencias por actividad": present marks per month and class name, with a drill-down to that month's agenda. */
 export function AttendanceReport({ months }: { months: Report[] }) {
   const navigate = useNavigate();
+  const toast = useToast();
+  const exporter = useAttendanceExport();
   const buckets: ChartBucket[] = months.map((month) => ({
     short: monthShort(month.from), long: `${monthName(month.from)} de ${month.from.slice(0, 4)}`, from: month.from, to: month.to,
   }));
@@ -43,7 +47,22 @@ export function AttendanceReport({ months }: { months: Report[] }) {
   const total = series.reduce((sum, item) => sum + seriesTotal(item), 0);
   const leader = series.filter((item) => item.id !== OTHER_ID).sort((a, b) => seriesTotal(b) - seriesTotal(a))[0];
 
+  const download = async () => {
+    const from = months[0]?.from;
+    const to = months.at(-1)?.to;
+    if (!from || !to) return;
+    try {
+      saveBlob(await exporter.mutateAsync({ from, to }), `resumen-asistencias-${from}-${to}.xlsx`);
+    } catch (error) {
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No se pudo descargar el resumen de asistencias' });
+    }
+  };
+
   return (
+    <>
+    <div className="sx-actions">
+      <Button size="sm" icon="sheet" loading={exporter.isPending} onClick={() => void download()}>Descargar resumen en Excel</Button>
+    </div>
     <ReportCard title="Asistencias por actividad" subtitle="Presentes marcados en clases, por mes y actividad"
       buckets={buckets} series={series} format={formatCount} short={formatCount} integer pieCaption="asistencias"
       pieShareText={(pct) => `Asistencias del período, ${pct} % del total`}
@@ -68,9 +87,20 @@ export function AttendanceReport({ months }: { months: Report[] }) {
                 </li>
               ))}
             </ul>
-            <Button size="sm" onClick={() => navigate(`/clases?semana=${bucket.from}`)}>Ver las clases de {monthName(bucket.from)}</Button>
+            <details key={bucket.from}>
+              <summary>Desglose completo del mes</summary>
+              {months[index]!.activities.length ? (
+                <ul className={styles.rows}>
+                  {months[index]!.activities.map((item) => (
+                    <li key={item.activity}><span>{item.activity}</span><strong>{formatCount(item.presentCount)}</strong></li>
+                  ))}
+                </ul>
+              ) : <p>No hay asistencias registradas en este mes.</p>}
+            </details>
+            <Button size="sm" onClick={() => navigate(`/clases?semana=${bucket.from}`)}>Abrir agenda en la semana del {formatDate(bucket.from)}</Button>
           </>
         );
       }} />
+    </>
   );
 }

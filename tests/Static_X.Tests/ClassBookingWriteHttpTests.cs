@@ -26,6 +26,43 @@ public sealed partial class ClassBookingWriteHttpTests
     private static readonly DateTimeOffset StartInstant = new(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task PlanLimit_UsesLocalClassWeekAndReleasesQuotaOnCancellation()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        await SeedCoverageAsync(app, 1);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = Scope(app, out var db))
+        {
+            var plan = new GymPlan { GymId = 1, Name = "One class", WeeklyBookingLimit = 1 };
+            db.Add(plan);
+            await db.SaveChangesAsync();
+            db.Add(new StudentGymPlan { GymId = 1, StudentId = 1, PlanId = plan.Id });
+            await db.SaveChangesAsync();
+        }
+
+        async Task<string> SchedulePathAsync(string startsAt, string endsAt)
+        {
+            using var response = await app.PostAsync(admin, Classes, Input(startsAt, endsAt));
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            return $"/api/student/me/classes/{id}/booking";
+        }
+
+        var friday = Booking(await ScheduleAsync(app, admin));
+        var sunday = await SchedulePathAsync("2026-12-07T02:00:00Z", "2026-12-07T03:00:00Z");
+        var monday = await SchedulePathAsync("2026-12-07T03:00:00Z", "2026-12-07T04:00:00Z");
+        await ExpectAsync(SendAsync(student, HttpMethod.Post, friday), HttpStatusCode.NoContent);
+        await ExpectAsync(SendAsync(student, HttpMethod.Post, friday), HttpStatusCode.NoContent);
+        using var overLimit = await SendAsync(student, HttpMethod.Post, sunday);
+        Assert.Equal(HttpStatusCode.Conflict, overLimit.StatusCode);
+        Assert.Equal("urn:static-x:weekly-booking-limit", (await overLimit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("type").GetString());
+        await ExpectAsync(SendAsync(student, HttpMethod.Post, monday), HttpStatusCode.NoContent);
+        await ExpectAsync(SendAsync(student, HttpMethod.Delete, friday), HttpStatusCode.NoContent);
+        await ExpectAsync(SendAsync(student, HttpMethod.Post, sunday), HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task Writes_RequireSelectedStudentAndCsrf_AndDoNotTrustSelectors()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
@@ -164,11 +201,40 @@ public sealed partial class ClassBookingWriteHttpTests
         using var cancelled = await SendAsync(admin, HttpMethod.Post, adminPath + "/cancel", revision: newRevision);
         Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
         Assert.True((await cancelled.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("isCancelled").GetBoolean());
+        var cancelledRevision = Guid.Parse(Assert.Single(cancelled.Headers.GetValues("X-Class-Revision")));
+        using var repeatedCancellation = await SendAsync(admin, HttpMethod.Post, adminPath + "/cancel", revision: cancelledRevision);
+        Assert.Equal(HttpStatusCode.OK, repeatedCancellation.StatusCode);
+        var inbox = await admin.GetFromJsonAsync<JsonElement>("/api/notifications");
+        var notice = Assert.Single(inbox.GetProperty("items").EnumerateArray());
+        Assert.Equal("classCancelled", notice.GetProperty("kind").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(notice.GetProperty("className").GetString()));
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero), notice.GetProperty("classStartsAt").GetDateTimeOffset());
+        Assert.Equal(2, notice.GetProperty("releasedBookings").GetInt32());
         foreach (var owner in new[] { student, other })
         {
             await ExpectAsync(SendAsync(owner, HttpMethod.Delete, path), HttpStatusCode.NotFound, BookingMissing);
             await ExpectAsync(SendAsync(owner, HttpMethod.Post, path), HttpStatusCode.Conflict, BookingClosed);
         }
+    }
+
+    [Fact]
+    public async Task ClassCancellationPreference_SuppressesFutureNoticesAndSurvivesLegacyPreferenceSave()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        const string preferencesPath = "/api/notifications/preferences";
+        var initial = await admin.GetFromJsonAsync<JsonElement>(preferencesPath);
+        Assert.True(initial.GetProperty("classCancelled").GetBoolean());
+        await ExpectAsync(SendAsync(admin, HttpMethod.Put, preferencesPath,
+            new { cashClosingDiscrepancy = true, paymentVoided = true, classCancelled = false }), HttpStatusCode.NoContent);
+        await ExpectAsync(SendAsync(admin, HttpMethod.Put, preferencesPath,
+            new { cashClosingDiscrepancy = false, paymentVoided = true }), HttpStatusCode.NoContent);
+        var updated = await admin.GetFromJsonAsync<JsonElement>(preferencesPath);
+        Assert.False(updated.GetProperty("classCancelled").GetBoolean());
+        var session = await ScheduleAsync(app, admin);
+        using var cancelled = await SendAsync(admin, HttpMethod.Post, $"{Classes}/{session.Id}/cancel", revision: session.Revision);
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+        Assert.Empty((await admin.GetFromJsonAsync<JsonElement>("/api/notifications")).GetProperty("items").EnumerateArray());
     }
 
     [Fact]
@@ -191,6 +257,7 @@ public sealed partial class ClassBookingWriteHttpTests
         var adminPath = $"{Classes}/{session.Id}";
         await ExpectAsync(SendAsync(conflictingAdmin, HttpMethod.Post, adminPath + "/cancel", revision: session.Revision),
             HttpStatusCode.Conflict, "La clase cambió o ya fue cancelada.");
+        Assert.Empty((await admin.GetFromJsonAsync<JsonElement>("/api/notifications")).GetProperty("items").EnumerateArray());
         using var unchanged = await SendAsync(admin, HttpMethod.Put, adminPath, Input(), session.Revision);
         Assert.Equal(HttpStatusCode.OK, unchanged.StatusCode);
         Assert.Equal(session.Revision.ToString("N"), Assert.Single(unchanged.Headers.GetValues("X-Class-Revision")));

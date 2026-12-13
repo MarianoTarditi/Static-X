@@ -22,6 +22,9 @@ public interface IStudentRepository
     Task<(DateTimeOffset? StartedAt, IReadOnlyList<StudentMovementMonth> Months)> ReadMovementsAsync(int gymId, string actorId,
         Guid revision, DateOnly from, DateOnly to, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+    Task<(IReadOnlyList<StudentMovementDetailRow> Items, long TotalCount)> ReadMovementDetailsAsync(int gymId, string actorId,
+        Guid revision, DateOnly from, DateOnly to, int skip, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     Task<Student> AddAsync(Student student, CancellationToken cancellationToken);
     Task<Student?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken, TrainerStudentScope? trainer = null);
     Task<StudentRosterRow?> FindRosterRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,

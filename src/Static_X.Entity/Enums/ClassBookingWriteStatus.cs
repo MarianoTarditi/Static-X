@@ -9,5 +9,6 @@ public enum ClassBookingWriteStatus
     NotFound,
     Closed,
     Full,
+    WeeklyLimitReached,
     WaitlistPriority
 }

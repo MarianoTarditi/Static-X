@@ -61,3 +61,12 @@ X-CSRF-TOKEN: {{csrf.response.body.$.token}}
 Content-Type: application/json
 
 {"disposition":"Acknowledged"}
+### Peak hours workbook (GymAdmin, inclusive range with a representable previous period).
+POST {{baseUrl}}/api/reception/report/export
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.$.token}}
+
+{
+  "from": "2026-11-01",
+  "to": "2026-11-30"
+}

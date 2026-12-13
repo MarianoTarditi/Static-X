@@ -54,7 +54,7 @@ public sealed partial class ClassScheduleRepository
             var available = Math.Clamp(session.Capacity - occupied, 0, 16);
             if (available > 0)
             {
-                var candidates = await EligibleWaiters(gymId, classId, businessDate(now)).Take(available).ToListAsync(cancellationToken);
+                var candidates = await EligibleWaiters(gymId, session, businessDate(now)).Take(available).ToListAsync(cancellationToken);
                 var deadline = now.AddMinutes(30);
                 foreach (var entry in candidates)
                 {

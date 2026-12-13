@@ -13,7 +13,8 @@ export interface GymProfile {
   displayName: string | null; effectiveDisplayName: string; address: string | null; phone: string | null; contactEmail: string | null;
 }
 export type GymProfileInput = Omit<GymProfile, 'effectiveDisplayName'>;
-export interface GymPlan { id: number; name: string; description: string | null; archivedAt: string | null }
+export interface GymPlan { id: number; name: string; description: string | null; archivedAt: string | null; weeklyBookingLimit?: number }
+interface PlanInput { name: string; description: string | null; weeklyBookingLimit?: number | null }
 export interface StudentPaymentSettings { enrollmentFeeCents: number; cashDiscountBasisPoints: number }
 
 /** Setup cursor values, in order (machine contract, English). */
@@ -73,7 +74,10 @@ export function parsePlan(value: unknown): GymPlan {
   if (!Number.isSafeInteger(p.id) || (p.id as number) <= 0 || typeof p.name !== 'string' || !p.name.trim() || p.name.length > LIMITS.planName) {
     throw new Error('Invalid plan');
   }
-  return { id: p.id as number, name: p.name, description: optionalText(p.description, LIMITS.planDescription), archivedAt: optionalTimestamp(p.archivedAt) };
+  const limit = p.weeklyBookingLimit;
+  if (limit != null && (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 2_147_483_647)) throw new Error('Invalid booking limit');
+  return { id: p.id as number, name: p.name, description: optionalText(p.description, LIMITS.planDescription), archivedAt: optionalTimestamp(p.archivedAt),
+    ...(limit == null ? {} : { weeklyBookingLimit: limit }) };
 }
 
 export function parseStudentPayments(value: unknown): StudentPaymentSettings {
@@ -211,11 +215,11 @@ export function useSettingsMutations() {
     },
   });
   const createPlan = useMutation({
-    mutationFn: async (input: { name: string; description: string | null }) => parsePlan(await session.privatePost(PLANS_PATH, input)),
+    mutationFn: async (input: PlanInput) => parsePlan(await session.privatePost(PLANS_PATH, input)),
     onSuccess: refresh,
   });
   const updatePlan = useMutation({
-    mutationFn: async ({ planId, input }: { planId: number; input: { name: string; description: string | null } }) =>
+    mutationFn: async ({ planId, input }: { planId: number; input: PlanInput }) =>
       parsePlan(await session.privatePut(`${PLANS_PATH}/${planId}`, input)),
     onSuccess: refresh,
   });

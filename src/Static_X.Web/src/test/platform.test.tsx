@@ -46,6 +46,24 @@ beforeEach(() => { window.history.pushState({}, '', '/gyms/7'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Platform gym subscription operations', () => {
+  it('refreshes the server enablement preview and starts billing only after confirmation', async () => {
+    let reads = 0;
+    const { calls } = platformApi({
+      'GET /api/gyms/7/subscription': () => json({ ...SUBSCRIPTION, status: 'Pending', debtCents: 0, items: [], totalCount: 0,
+        effectivePeriodEnd: null, hasAdmittedAdministrator: true, monthlyPriceCents: ++reads === 1 ? 12_000_000 : 14_000_000,
+        estimatedInitialPeriodStart: '2028-01-31T23:30:00Z', estimatedInitialPeriodEnd: '2028-02-29T23:30:00Z' }),
+      'GET /api/gyms/7/administrators': () => json({ items: [], totalCount: 21, page: 1, pageSize: 20 }),
+      'POST /api/gyms/7/subscription/operations': () => json(ENTRY('Enable', 0, 14_000_000, '2028-01-31T23:30:00Z')),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Habilitar gimnasio' }));
+    const dialog = within(await screen.findByRole('dialog', { name: '¿Habilitar Bulldog Box?' }));
+    expect(await dialog.findByText('$ 140.000')).toBeVisible();
+    expect(dialog.getByText(/29\/2\/28.*20:30/)).toBeVisible();
+    expect(posts(calls)).toHaveLength(0);
+    await userEvent.click(dialog.getByRole('button', { name: 'Habilitar e iniciar cobro' }));
+    expect(posts(calls)[0]?.body).toMatchObject({ action: 'Enable', amountCents: 0 });
+  });
   it('offers "Reintentar la operación" after a network failure and resends the exact same request', async () => {
     let attempt = 0;
     const { calls } = platformApi({

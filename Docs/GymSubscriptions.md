@@ -23,6 +23,10 @@ All routes require persisted platform authority. Existing `GET /api/gyms` lists 
 
 Pages are 1-based with 1–100 items. BLL independently validates positive gym IDs, bounded opaque authenticated actor IDs, trusted platform authority and business input. DAL rechecks persisted platform eligibility. Missing gyms return 404, invalid input 400, forbidden authority 403, state/key/overpayment conflicts 409, and unexpected failures sanitized 500. Cancellation propagates.
 
+While suspended, `suspendedAt`, `suspensionActorId`, `pausedDays`, and `estimatedResumedPeriodEnd` describe the active pause independently of ledger pagination. The actor is omitted when matching audit facts do not identify one unique actor. The estimate uses the full server-side elapsed duration at read time; confirmation recalculates the boundary at the actual resume instant.
+
+For initial enablement, `hasAdmittedAdministrator` reflects the same admission predicate as the write. For an eligible pending gym, `monthlyPriceCents` is the estimated first charge and `estimatedInitialPeriodStart` and `estimatedInitialPeriodEnd` show the server-calculated period and next charge boundary. The preview is read-only; confirming `Enable` rechecks eligibility and uses the operation's UTC instant and applicable price.
+
 Each concrete action bypasses Student coverage **only for that global operation**. There is no platform tenant-data bypass. Responses are no-store, including administrative short circuits. POST requires the existing CSRF cookie/header pair.
 
 ```json

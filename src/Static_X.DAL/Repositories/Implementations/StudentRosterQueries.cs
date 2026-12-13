@@ -10,6 +10,9 @@ internal static class StudentRosterQueries
     internal static IQueryable<StudentRosterRow> Filtered(StaticXDbContext context, int gymId, StudentRosterQuery criteria, TrainerStudentScope? trainer = null)
     {
         var students = TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer);
+        if (criteria.RoutineReviewDue)
+            students = students.Where(student => context.StudentRoutines.Any(routine => routine.StudentId == student.Id &&
+                routine.ReviewOn != null && routine.ReviewOn <= criteria.BusinessDate));
         if (criteria.Active is bool active)
             students = students.Where(s => s.IsActive == active);
         if (criteria.Name is string name)

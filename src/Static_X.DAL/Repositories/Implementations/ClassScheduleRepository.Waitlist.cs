@@ -87,7 +87,7 @@ public sealed partial class ClassScheduleRepository
             if (own is not null) return ClassWaitlistStatus.Saved;
             if (await bookings.CountAsync(cancellationToken) +
                 await LiveHolds(gymId, now).CountAsync(h => h.ClassId == classId, cancellationToken) < session.Capacity &&
-                await FirstEligibleWaiterAsync(gymId, classId, today, cancellationToken) is null)
+                await FirstEligibleWaiterAsync(gymId, session, today, cancellationToken) is null)
                 return ClassWaitlistStatus.SeatAvailable;
 
             var lastSequence = await context.ClassWaitlistEntries.Where(e => e.GymId == gymId && e.ClassId == classId)
@@ -104,17 +104,20 @@ public sealed partial class ClassScheduleRepository
     }
 
     /// <summary>Finds the first eligible never-offered entry under the gym lock without consuming ineligible entries.</summary>
-    private Task<ClassWaitlistEntry?> FirstEligibleWaiterAsync(int gymId, Guid classId, DateOnly today,
-        CancellationToken cancellationToken) => EligibleWaiters(gymId, classId, today).FirstOrDefaultAsync(cancellationToken);
+    private Task<ClassWaitlistEntry?> FirstEligibleWaiterAsync(int gymId, GymClassSession session, DateOnly today,
+        CancellationToken cancellationToken) => EligibleWaiters(gymId, session, today).FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Orders never-offered, covered, explicitly linked Student candidates without consuming ineligible entries.</summary>
-    private IQueryable<ClassWaitlistEntry> EligibleWaiters(int gymId, Guid classId, DateOnly today)
+    private IQueryable<ClassWaitlistEntry> EligibleWaiters(int gymId, GymClassSession session, DateOnly today)
     {
+        var classId = session.Id;
         var memberships = EligibleMembership(gymId, AccountRole.Student);
         var bookings = ActiveBookings(gymId, classId);
+        var atLimit = StudentsAtWeeklyLimit(gymId, session.StartsAt);
         return (from entry in ActiveWaitlist(gymId, classId)
                 join student in CoveredStudents(gymId, today) on entry.StudentId equals student.Id
                 where memberships.Any(m => m.AccountId == student.AccountId) &&
+                    !atLimit.Contains(student.Id) &&
                     !bookings.Any(b => b.StudentId == entry.StudentId) &&
                     !context.ClassWaitlistHolds.Any(h => h.GymId == gymId && h.EntryId == entry.Id)
                 orderby entry.Sequence

@@ -288,6 +288,12 @@ public sealed partial class PaymentRepository : IPaymentRepository
             throw new InvalidOperationException("Payment state changed.");
         await context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.PaymentRevision, x => x.PaymentRevision + 1), cancellationToken);
+        var recipients = await NotificationRecipientsAsync(gymId, paymentVoided: true, cancellationToken);
+        context.Set<InboxNotification>().AddRange(recipients.Select(accountId => new InboxNotification
+        {
+            GymId = gymId, AccountId = accountId, StudentId = studentId, PaymentId = paymentId
+        }));
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

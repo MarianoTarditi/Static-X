@@ -110,7 +110,7 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
             current.IsCancelled = true;
             current.Revision = Guid.NewGuid();
             var releasedAt = clock.GetUtcNow().ToUniversalTime();
-            await ActiveBookings(gymId, current.Id).ExecuteUpdateAsync(
+            var releasedBookings = await ActiveBookings(gymId, current.Id).ExecuteUpdateAsync(
                 update => update.SetProperty(booking => booking.ReleasedAt, releasedAt), cancellationToken);
             await ActiveWaitlist(gymId, current.Id).ExecuteUpdateAsync(update => update
                 .SetProperty(entry => entry.ClosedAt, releasedAt)
@@ -118,6 +118,14 @@ public sealed partial class ClassScheduleRepository : IClassScheduleRepository
             await context.ClassWaitlistHolds.Where(h => h.GymId == gymId && h.ClassId == current.Id && h.ClosedAt == null)
                 .ExecuteUpdateAsync(update => update.SetProperty(h => h.ClosedAt, releasedAt)
                     .SetProperty(h => h.ClosureReason, ClassWaitlistHoldClosureReason.ClassCancelled), cancellationToken);
+            var recipients = await EligibleMembership(gymId, AccountRole.GymAdmin)
+                .Where(member => !context.Set<NotificationPreference>().Any(preference => preference.GymId == gymId &&
+                    preference.AccountId == member.AccountId && !preference.ClassCancelled))
+                .Select(member => member.AccountId).ToArrayAsync(cancellationToken);
+            context.Set<InboxNotification>().AddRange(recipients.Select(accountId => new InboxNotification
+            {
+                GymId = gymId, AccountId = accountId, ClassId = current.Id, ClassCancelledAt = releasedAt, ReleasedBookings = releasedBookings
+            }));
         }
 
         try

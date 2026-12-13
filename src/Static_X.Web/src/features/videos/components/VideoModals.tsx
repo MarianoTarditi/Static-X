@@ -140,7 +140,7 @@ export function DeleteVideoModal({ video, busy, onCancel, onConfirm }: { video: 
 }
 
 /** Streams the private MP4 from the same-origin content endpoint; the source is released on close. */
-export function VideoPlayerModal({ video, onClose }: { video: LibraryVideo; onClose: () => void }) {
+export function VideoPlayerModal({ video, onClose }: { video: Pick<LibraryVideo, 'id' | 'title'> & Partial<Pick<LibraryVideo, 'description' | 'category' | 'length'>>; onClose: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -161,7 +161,7 @@ export function VideoPlayerModal({ video, onClose }: { video: LibraryVideo; onCl
         <video ref={ref} className={styles.video} src={contentUrl(video)} controls playsInline preload="metadata"
           aria-label={`Video: ${video.title}`} onError={() => setFailed(true)} />
       )}
-      <p className={`sx-meta ${styles.playerHint}`}>{CATEGORY_LABEL[video.category]}, {formatBytes(video.length)}</p>
+      {video.category && video.length !== undefined ? <p className={`sx-meta ${styles.playerHint}`}>{CATEGORY_LABEL[video.category]}, {formatBytes(video.length)}</p> : null}
     </Modal>
   );
 }

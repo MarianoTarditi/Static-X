@@ -28,6 +28,50 @@ public sealed class PaymentHttpTests
     private const string TransactionPeriod = "?from=2026-11-13&to=2026-11-15";
 
     [Fact]
+    public async Task IncomeExport_ReturnsMonthlyMethodTotalsWithoutVoidsOrStudentDetails()
+    {
+        const string path = "/api/payments/collections/report/export";
+        var period = new { from = "2026-10-25", to = "2026-11-15" };
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        using var forbidden = await app.PostAsync(trainer, path, period);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        using var noCsrf = await admin.PostAsJsonAsync(path, period);
+        Assert.Equal(HttpStatusCode.BadRequest, noCsrf.StatusCode);
+        using var reversed = await app.PostAsync(admin, path, new { from = period.to, to = period.from });
+        Assert.Equal(HttpStatusCode.BadRequest, reversed.StatusCode);
+
+        async Task<PaymentResponse> RegisterAsync()
+        {
+            using var response = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<PaymentResponse>())!;
+        }
+
+        var valid = await RegisterAsync();
+        var second = await RegisterAsync();
+        using var voided = await app.PostAsync(admin, $"/api/payments/students/1/{second.Id}/void", new { reason = "Correction" });
+        Assert.Equal(HttpStatusCode.NoContent, voided.StatusCode);
+        using var export = await app.PostAsync(admin, path, period);
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        Assert.True(export.Headers.CacheControl?.NoStore);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", export.Content.Headers.ContentType?.MediaType);
+        using var stream = await export.Content.ReadAsStreamAsync();
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        var sheet = workbook.Worksheet("Ingresos");
+        Assert.Equal(7, sheet.LastRowUsed()!.RowNumber());
+        Assert.Equal(6, sheet.LastColumnUsed()!.ColumnNumber());
+        var nonzero = Assert.Single(Enumerable.Range(2, 6), row => sheet.Cell(row, 5).GetDouble() != 0);
+        Assert.Equal("01/11/2026", sheet.Cell(nonzero, 2).GetString());
+        Assert.Equal("15/11/2026", sheet.Cell(nonzero, 3).GetString());
+        Assert.Equal("Efectivo", sheet.Cell(nonzero, 4).GetString());
+        Assert.Equal(1, sheet.Cell(nonzero, 5).GetDouble());
+        Assert.Equal(valid.AmountCents / 100d, sheet.Cell(nonzero, 6).GetDouble());
+        Assert.DoesNotContain(sheet.CellsUsed(), cell => cell.GetString().Contains("Ana Own", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Receipt_UsesSelectedGymAndExplicitStudentOwnershipEvenAfterVoid()
     {
         await using var app = await PaymentHttpApp.CreateAsync();

@@ -9,7 +9,7 @@ internal static class GymPlanConfiguration
     {
         modelBuilder.Entity<GymPlan>(plan =>
         {
-            plan.ToTable("GymPlans");
+            plan.ToTable("GymPlans", table => table.HasCheckConstraint("CK_GymPlans_WeeklyBookingLimit", "[WeeklyBookingLimit] > 0"));
             plan.HasKey(row => row.Id);
             plan.Property(row => row.Name).HasMaxLength(100);
             plan.Property(row => row.Description).HasMaxLength(500);

@@ -21,4 +21,5 @@ public sealed class StudentRosterRequest
     public bool? Activo { get; init; }
     public PaymentStatus? PaymentStatus { get; init; }
     public StudentRosterAppAccessState? AppAccessState { get; init; }
+    public bool RoutineReviewDue { get; init; }
 }

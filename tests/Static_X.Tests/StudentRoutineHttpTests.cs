@@ -16,6 +16,118 @@ public sealed class StudentRoutineHttpTests
 {
     private const string TrainerPath = "/api/students/1/routine";
 
+    [Fact]
+    public async Task DailyProgress_PersistsAcrossSessionsAndSeparatesDatesAndRevisions()
+    {
+        await using var app = await CreateAssignedAppAsync();
+        app.Clock.Now = new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var payment = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
+        using var publication = await PutAsync(trainer, TrainerPath, Publication(null));
+        Assert.Equal(HttpStatusCode.Created, publication.StatusCode);
+        var revision = (await ReadAsync(student, StudentPath)).GetProperty("revision").GetGuid();
+        var progress = $"{StudentPath}/{revision}/progress";
+        var mark = new { businessDate = "2026-11-15", completed = true };
+
+        using var csrfMissing = await student.PutAsJsonAsync(progress + "/0/0", mark);
+        Assert.Equal(HttpStatusCode.BadRequest, csrfMissing.StatusCode);
+        using var trainerRead = await trainer.GetAsync(progress);
+        Assert.Equal(HttpStatusCode.Forbidden, trainerRead.StatusCode);
+        using var missing = await PutAsync(student, progress + "/0/42", mark);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var marked = await PutAsync(student, progress + "/0/0", mark);
+            Assert.Equal(HttpStatusCode.NoContent, marked.StatusCode);
+        }
+
+        app.Clock.Now = new DateTimeOffset(2026, 11, 16, 2, 59, 59, TimeSpan.Zero);
+        using var anotherSession = await app.LoginAsync(AccountRole.Student);
+        var saved = await anotherSession.GetFromJsonAsync<JsonElement>(progress);
+        Assert.Equal("2026-11-15", saved.GetProperty("businessDate").GetString());
+        Assert.Equal(0, Assert.Single(saved.GetProperty("completedByDay").GetProperty("0").EnumerateArray()).GetInt32());
+
+        app.Clock.Now = app.Clock.Now.AddSeconds(1);
+        saved = await anotherSession.GetFromJsonAsync<JsonElement>(progress);
+        Assert.Equal("2026-11-16", saved.GetProperty("businessDate").GetString());
+        Assert.Empty(saved.GetProperty("completedByDay").EnumerateObject());
+        using var staleDate = await PutAsync(student, progress + "/0/0", mark with { completed = false });
+        Assert.Equal(HttpStatusCode.Conflict, staleDate.StatusCode);
+        var today = mark with { businessDate = "2026-11-16" };
+        using var markedToday = await PutAsync(student, progress + "/0/0", today);
+        Assert.Equal(HttpStatusCode.NoContent, markedToday.StatusCode);
+        using var cleared = await PutAsync(student, progress + "/0/0", today with { completed = false });
+        Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+        Assert.Empty((await student.GetFromJsonAsync<JsonElement>(progress)).GetProperty("completedByDay").EnumerateObject());
+        using var markedAgain = await PutAsync(student, progress + "/0/0", today);
+        Assert.Equal(HttpStatusCode.NoContent, markedAgain.StatusCode);
+
+        using var replacement = await PutAsync(trainer, TrainerPath, Publication(revision, "Row"));
+        Assert.Equal(HttpStatusCode.OK, replacement.StatusCode);
+        using var staleRoutine = await PutAsync(student, progress + "/0/0", today);
+        Assert.Equal(HttpStatusCode.Conflict, staleRoutine.StatusCode);
+        var newRevision = (await ReadAsync(student, StudentPath)).GetProperty("revision").GetGuid();
+        Assert.Empty((await student.GetFromJsonAsync<JsonElement>($"{StudentPath}/{newRevision}/progress"))
+            .GetProperty("completedByDay").EnumerateObject());
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        Assert.Equal(new[] { new DateOnly(2026, 11, 15), new DateOnly(2026, 11, 16) },
+            await db.Set<StudentExerciseCompletion>().Where(c => c.StudentId == 1 && c.RoutineRevision == revision)
+                .OrderBy(c => c.BusinessDate).Select(c => c.BusinessDate).ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task RoutineReview_FiltersAssignedStudentsWithoutExpiringThePublishedRoutine()
+    {
+        await using var app = await CreateAssignedAppAsync();
+        app.Clock.Now = new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var payment = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
+
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Unassigned", LastName = "Student", Email = "UNASSIGNED@EXAMPLE.INVALID", IsActive = true });
+        db.StudentRoutines.AddRange(new StudentRoutine { StudentId = 2, Revision = Guid.NewGuid(), ReviewOn = new DateOnly(2026, 11, 15) },
+            new StudentRoutine { StudentId = 3, Revision = Guid.NewGuid(), ReviewOn = new DateOnly(2026, 11, 15) });
+        await db.SaveChangesAsync();
+
+        const string duePath = "/api/students/roster?routineReviewDue=true";
+        async Task<int> DueCountAsync() => (await trainer.GetFromJsonAsync<JsonElement>(duePath)).GetProperty("totalCount").GetInt32();
+        object WithDate(Guid? expectedRevision, string reviewOn) => new
+        {
+            expectedRevision, reviewOn, days = new[] { new { exercises = new[] { Exercise("Squat") } } }
+        };
+
+        using var first = await PutAsync(trainer, TrainerPath, WithDate(null, "2026-11-16"));
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(0, await DueCountAsync());
+        app.Clock.Now = new DateTimeOffset(2026, 11, 16, 2, 59, 59, TimeSpan.Zero);
+        Assert.Equal(0, await DueCountAsync());
+        app.Clock.Now = app.Clock.Now.AddSeconds(1);
+        var roster = await trainer.GetFromJsonAsync<JsonElement>(duePath);
+        Assert.Equal(1, roster.GetProperty("totalCount").GetInt32());
+        Assert.Equal(1, Assert.Single(roster.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
+        var routine = await ReadAsync(student, StudentPath);
+        Assert.Equal("2026-11-16", routine.GetProperty("reviewOn").GetString());
+        Assert.Equal("Squat", routine.GetProperty("days")[0].GetProperty("exercises")[0].GetProperty("name").GetString());
+
+        using var renewed = await PutAsync(trainer, TrainerPath, WithDate(routine.GetProperty("revision").GetGuid(), "2026-11-30"));
+        Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
+        Assert.Equal(0, await DueCountAsync());
+        Assert.Equal("2026-11-30", (await ReadAsync(student, StudentPath)).GetProperty("reviewOn").GetString());
+        var revision = (await ReadAsync(trainer, TrainerPath)).GetProperty("revision").GetGuid();
+        using var cleared = await PutAsync(trainer, TrainerPath, Publication(revision));
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        Assert.False((await ReadAsync(student, StudentPath)).TryGetProperty("reviewOn", out _));
+        Assert.Equal(0, await DueCountAsync());
+    }
+
     private static async Task<PaymentHttpApp> CreateAssignedAppAsync()
     {
         var app = await PaymentHttpApp.CreateAsync();

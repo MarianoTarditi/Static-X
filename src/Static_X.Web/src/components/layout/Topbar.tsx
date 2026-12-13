@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SearchField } from '@/components/ui';
 import { access } from '@/app/access';
-import type { Account } from '@/app/session';
+import { accountKey, type Account } from '@/app/session';
+import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { UserMenu } from './UserMenu';
 
 /** 64 px bar: student search for staff (Ctrl K) and the user menu. */
@@ -36,6 +37,7 @@ export function Topbar({ account }: { account: Account }) {
         </form>
       ) : null}
       <div className="sx-topbar-actions">
+        {access.gymAdmin(account) ? <NotificationBell key={JSON.stringify(accountKey(account))} account={account} /> : null}
         <UserMenu account={account} />
       </div>
     </header>

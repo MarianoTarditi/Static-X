@@ -40,6 +40,32 @@ Acceptance: the administrator can preview, close even with an explained discrepa
 - [x] 4.3 Export selected fichas to Excel from the roster.
 - [ ] Bulk invitations to the app.
 
+## 5. Training and classes
+
+- [x] Optional private demonstration videos on routine exercises. See [RoutineExerciseVideos.md](RoutineExerciseVideos.md).
+- [x] Optional routine review date (`reviewOn`, `YYYY-MM-DD`; omit or send `null` to clear) and trainer roster filter (`routineReviewDue=true`), which includes assigned students whose date is today or earlier in Buenos Aires. The published routine stays available to the student. Migration drafted, not applied.
+- [x] Student exercise marks persist by Buenos Aires business date and routine revision. Today’s marks are restored across sessions; earlier marks remain stored. See [StudentRoutineProgress.md](StudentRoutineProgress.md).
+- [x] Optional weekly class booking limits by plan. The limit follows the class start in Buenos Aires (Monday through Sunday). Only confirmed, unreleased bookings for non-cancelled classes count. Migration drafted, not applied.
+
+## 6. Reports and notifications
+
+- [x] Income summary Excel by month and payment method for the selected date range; drill-down links open valid payments by month and method.
+- [x] Attendance summary Excel by activity for the selected date range, with a complete monthly breakdown on screen.
+- [x] Roster movements: paginated historical registrations, deactivations and reactivations for the selected month, plus monthly aggregate Excel for the selected period.
+- [x] Peak hours: complete hourly breakdown for the selected weekday and aggregate Excel by weekday and hour, with prior-period comparison.
+- [x] Retention: side-by-side period comparison and aggregate Excel; dropout risk: explicit evaluation dates and historical admitted day passes included. WhatsApp follow-up belongs to block 8.
+- [x] Initial administrator inbox: bell, unread count, filters, personal read state and alerts for confirmed cash discrepancies. `AddNotificationInbox` drafted, not applied.
+- [x] Personal notification preferences in My Account for cash discrepancies and confirmed payment voids, enabled by default and effective for future events. `AddNotificationPreferencesAndPaymentVoids` drafted, not applied.
+- [x] Confirmed class cancellations notify administrators with the scheduled time and exact released-booking count, subject to personal preferences. `AddClassCancellationNotifications` drafted, not applied.
+- [x] Notification history: the bell links to a dedicated page grouped by business date, reusing cursor pagination, filters and personal read actions.
+
+## 7. Platform gym management
+
+- [x] Show the current suspension independently of ledger pagination, with the server-calculated elapsed pause and estimated next charge after resuming.
+- [x] Refresh the initial enablement confirmation with server-calculated billing dates, the current monthly price, and readiness independent of the administrators page.
+- [ ] Complete remaining platform lifecycle confirmation and history details.
+- [ ] Persist public trial requests with validation and abuse controls.
+
 ## Subsequent blocks
 
 | Block and screens | Implement in this order |

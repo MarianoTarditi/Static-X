@@ -56,6 +56,10 @@ public sealed class StudentRoutinesController : ControllerBase
         {
             return Problem(statusCode: StatusCodes.Status409Conflict, title: "La rutina cambió. Vuelva a cargarla antes de publicar.");
         }
+        catch (RoutineVideoUnavailableException)
+        {
+            return Problem(statusCode: 400, title: "Uno o más videos de ejercicios ya no están disponibles en este gimnasio.");
+        }
         catch (UnauthorizedAccessException)
         {
             return Forbid();

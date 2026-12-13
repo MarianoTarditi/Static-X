@@ -1,8 +1,8 @@
-/** Error raised for any non-success HTTP status. Server bodies are never read or displayed. */
+/** Error raised for any non-success status, with an allowlisted code when recognized. */
 export class ApiError extends Error {
   readonly status: number;
 
-  constructor(status: number) {
+  constructor(status: number, readonly code?: 'weekly-booking-limit') {
     super(`HTTP ${status}`);
     this.name = 'ApiError';
     this.status = status;
@@ -22,8 +22,14 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
     redirect: 'error',
     headers,
   });
-  // Deliberately do not consume or display server error bodies.
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    if (response.status === 409 && path.startsWith('/student/me/classes/') && response.headers.get('Content-Type')?.startsWith('application/problem+json')) {
+      const problem: unknown = await response.json().catch(() => null);
+      if (problem && typeof problem === 'object' && 'type' in problem && problem.type === 'urn:static-x:weekly-booking-limit')
+        throw new ApiError(409, 'weekly-booking-limit');
+    }
+    throw new ApiError(response.status);
+  }
   return response;
 }
 

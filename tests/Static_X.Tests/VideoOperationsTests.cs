@@ -14,6 +14,56 @@ namespace Static_X.Tests;
 
 public sealed class VideoOperationsTests
 {
+    [Fact]
+    public async Task RoutineDemonstration_ReplaysPrivatelyAndRejectsForeignVideos()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        var store = new MemoryVideos();
+        await using var factory = app.Factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        { services.RemoveAll<IVideoObjectStore>(); services.AddSingleton<IVideoObjectStore>(store); }));
+        using var trainer = await LoginAsync(app, factory, AccountRole.Trainer);
+        using var student = await LoginAsync(app, factory, AccountRole.Student);
+        using var admin = await LoginAsync(app, factory, AccountRole.GymAdmin);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var foreign = new LibraryVideo { Id = Guid.NewGuid(), Revision = Guid.NewGuid(), GymId = 2, Title = "Foreign", Category = "exercise", Length = 12, ObjectKey = $"video/2/{Guid.NewGuid():N}" };
+        db.Add(new VideoObject { Key = foreign.ObjectKey, GymId = 2, State = "Active" });
+        db.Add(foreign);
+        db.Add(new StudentTrainerAssignment { GymId = 1, StudentId = 1, TrainerAccountId = "Trainer" });
+        await db.SaveChangesAsync();
+
+        async Task<HttpResponseMessage> PublishAsync(Guid videoId)
+        {
+            var csrf = await trainer.GetFromJsonAsync<JsonElement>("/api/account/csrf");
+            using var request = new HttpRequestMessage(HttpMethod.Put, "/api/students/1/routine")
+            {
+                Content = JsonContent.Create(new { expectedRevision = (Guid?)null, days = new[] { new { exercises = new[] { new { name = "Squat", sets = 3, repetitions = 8, videoId } } } } })
+            };
+            request.Headers.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
+            return await trainer.SendAsync(request);
+        }
+        using var rejected = await PublishAsync(foreign.Id);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        using var upload = await SendAsync(trainer, HttpMethod.Post, "/api/routines/videos", Mp4());
+        Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
+        var video = await upload.Content.ReadFromJsonAsync<JsonElement>();
+        var id = video.GetProperty("id").GetGuid();
+        using var published = await PublishAsync(id);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        var content = $"/api/routines/videos/{id}/content";
+        using var unpaid = await student.GetAsync(content);
+        Assert.Equal(HttpStatusCode.Forbidden, unpaid.StatusCode);
+        using var payment = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
+        async Task<JsonElement> ExerciseAsync() => (await student.GetFromJsonAsync<JsonElement>("/api/student/me/routine"))
+            .GetProperty("routine").GetProperty("days")[0].GetProperty("exercises")[0];
+        Assert.Equal(id, (await ExerciseAsync()).GetProperty("videoId").GetGuid());
+        Assert.Equal(Mp4(), await student.GetByteArrayAsync(content));
+        using var deleted = await SendAsync(trainer, HttpMethod.Delete, $"/api/routines/videos/{id}?expectedRevision={video.GetProperty("revision").GetGuid()}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.False((await ExerciseAsync()).TryGetProperty("videoId", out _));
+    }
+
     // A minimal ISO BMFF container with a video track, not a filename/MIME assertion.
     internal static byte[] Mp4(byte marker = 1)
     {

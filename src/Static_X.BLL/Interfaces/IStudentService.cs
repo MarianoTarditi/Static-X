@@ -19,6 +19,9 @@ public interface IStudentService
     Task<StudentMovementReportResponse> ReadMovementsAsync(int gymId, string actorId, Guid revision,
         StudentMovementReportRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+    Task<StudentMovementDetailPageResponse> ReadMovementDetailsAsync(int gymId, string actorId, Guid revision,
+        StudentMovementDetailRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     Task<StudentResponse> AddAsync(int gymId, CreateStudentRequest request,
         CancellationToken cancellationToken = default);
     Task<StudentResponse?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null);

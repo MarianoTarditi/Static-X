@@ -1,5 +1,28 @@
 @baseUrl = https://localhost:7226
 
+### Compare retention in Excel (GymAdmin, completed dates, no student-level data).
+POST {{baseUrl}}/api/students/retention/report/export
+Content-Type: application/json
+X-CSRF-TOKEN: <token-from-post-login-csrf-response>
+
+{
+  "from": "2026-11-15",
+  "to": "2026-11-30"
+}
+
+### Historical movements (GymAdmin, inclusive dates within one month).
+GET {{baseUrl}}/api/students/movements/report/detail?from=2026-11-01&to=2026-11-30&page=1&pageSize=20
+
+### Monthly movement totals (GymAdmin, current CSRF token, no individual student data).
+POST {{baseUrl}}/api/students/movements/report/export
+Content-Type: application/json
+X-CSRF-TOKEN: <token-from-post-login-csrf-response>
+
+{
+  "from": "2026-10-01",
+  "to": "2026-12-31"
+}
+
 ### First log in with a confirmed GymAdmin or Trainer using Account.http.
 ### Keep the same cookie session. Fetch a NEW CSRF token after login.
 GET {{baseUrl}}/api/account/csrf

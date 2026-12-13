@@ -18,7 +18,8 @@ public sealed partial class StudentRepository
         var week4Start = today.AddDays(-7);
         var visits = context.ReceptionAttempts.Where(row => row.GymId == gymId &&
             (row.Reason == ReceptionReason.PaidCoverage || row.Reason == ReceptionReason.GracePeriod ||
-                row.Reason == ReceptionReason.CoverageExpiringSoon || row.Reason == ReceptionReason.AuthorizedException) && row.BusinessDate <= today);
+                row.Reason == ReceptionReason.CoverageExpiringSoon || row.Reason == ReceptionReason.AuthorizedException ||
+                row.Reason == ReceptionReason.DayPass) && row.BusinessDate <= today);
         var weekly = visits.Where(row => row.BusinessDate >= week1Start && row.BusinessDate < today).GroupBy(row => row.StudentId)
             .Select(group => new
             {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -59,6 +59,21 @@ describe('routine draft rules', () => {
 });
 
 describe('RoutineBuilderScreen', () => {
+  it('loads and publishes a changed review date with the current revision', async () => {
+    const { calls } = routineApi({
+      'GET /api/students/31/routine': () => json({ routine: { ...ROUTINE.routine, reviewOn: '2026-12-05' } }),
+      'PUT /api/students/31/routine': (call) => json({ routine: { ...(call.body as object), revision: NEXT_REVISION } }),
+    });
+    render(<App session={createSession()} />);
+    const date = await screen.findByLabelText('Fecha de revisión (opcional)');
+    expect(date).toHaveValue('2026-12-05');
+    fireEvent.change(date, { target: { value: '2026-12-20' } });
+    expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }));
+    expect(await screen.findByText('Rutina guardada')).toBeInTheDocument();
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({ expectedRevision: REVISION, reviewOn: '2026-12-20' });
+  });
+
   it('publishes the edited routine with the expected revision and CSRF token', async () => {
     const { calls } = routineApi({
       'PUT /api/students/31/routine': (call) => json({ routine: { ...(call.body as object), revision: NEXT_REVISION } }),
@@ -133,4 +148,18 @@ describe('RoutineBuilderScreen', () => {
     const put = calls.find((call) => call.method === 'PUT')!;
     expect((put.body as { days: Array<{ exercises: Array<{ notes: string | null }> }> }).days[0]!.exercises[1]!.notes).toBe('Codos pegados');
   });
+});
+
+it('requests due routines from the trainer roster and resets pagination', async () => {
+  window.history.replaceState({}, '', '/students?page=2');
+  const { calls } = routineApi();
+  render(<App session={createSession()} />);
+  const filter = await screen.findByRole('button', { name: 'Rutinas por revisar' });
+  await userEvent.click(filter);
+  expect(filter).toHaveAttribute('aria-pressed', 'true');
+  expect(window.location.search).toBe('?rutinas=por-revisar');
+  await waitFor(() => expect(calls.some(({ path }) => {
+    const url = new URL(path, window.location.origin);
+    return url.pathname === '/api/students/roster' && url.searchParams.get('routineReviewDue') === 'true' && url.searchParams.get('page') === '1';
+  })).toBe(true));
 });

@@ -32,6 +32,8 @@ public sealed class DtoContractTests
         typeof(LoginRequest), typeof(AccountResponse), typeof(CsrfResponse), typeof(ChangePasswordRequest),
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
         typeof(MembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
+        typeof(NotificationListRequest), typeof(NotificationResponse), typeof(NotificationPageResponse),
+        typeof(NotificationPreferencesRequest), typeof(NotificationPreferencesResponse),
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentResponse),
         typeof(StudentImportRow), typeof(StudentImportResult), typeof(StudentImportResponse),
         typeof(AssignTrainerRequest), typeof(StudentTrainerResponse),
@@ -39,6 +41,7 @@ public sealed class DtoContractTests
         typeof(CreateAccountRequest), typeof(ProvisionGymRequest), typeof(CreateGymRequest), typeof(GymResponse),
         typeof(StudentListRequest), typeof(StudentListResponse), typeof(ActivationResponse),
         typeof(StudentMovementReportRequest), typeof(StudentMovementReportResponse), typeof(StudentMovementMonthResponse),
+        typeof(StudentMovementDetailRequest), typeof(StudentMovementDetailResponse), typeof(StudentMovementDetailPageResponse),
         typeof(StudentRetentionReportResponse), typeof(StudentRetentionPeriodResponse),
         typeof(StudentVisitDeclineRequest), typeof(StudentVisitDeclineResponse), typeof(StudentVisitDeclinePageResponse),
         typeof(StudentRosterRequest), typeof(StudentRosterResponse), typeof(StudentRosterRowResponse), typeof(StudentProfileResponse),
@@ -85,6 +88,7 @@ public sealed class DtoContractTests
         typeof(ClassAttendanceReportRequest), typeof(ClassAttendanceReportResponse), typeof(ClassActivityAttendanceResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
+        typeof(RoutineCompletionRequest), typeof(RoutineProgressResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),
         typeof(VideoRangeRequest), typeof(VideoResponse)
     ];
@@ -218,7 +222,17 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(142, actions.Length);
+        Assert.Equal(155, actions.Length);
+        var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
+            action.ActionName == nameof(StudentsController.MovementDetails));
+        Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
+        Assert.Equal(BindingSource.Query, Assert.Single(movementDetail.Parameters,
+            parameter => parameter.ParameterType == typeof(StudentMovementDetailRequest)).BindingInfo?.BindingSource);
+        var movementExport = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
+            action.ActionName == nameof(StudentsController.ExportMovementsReport));
+        Assert.Equal("api/students/movements/report/export", movementExport.AttributeRouteInfo?.Template);
+        Assert.Equal(BindingSource.Body, Assert.Single(movementExport.Parameters,
+            parameter => parameter.ParameterType == typeof(StudentMovementReportRequest)).BindingInfo?.BindingSource);
         var webhook = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(MetaWhatsAppWebhookController)).ToArray();
         Assert.Equal(new[] { "Get", "Post" }, webhook.Select(action => action.ActionName).Order());
         Assert.All(webhook, action =>
@@ -252,13 +266,14 @@ public sealed class DtoContractTests
             else Assert.Empty(bodies);
         }
         var classes = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ClassScheduleController)).ToArray();
-        Assert.Equal(new[] { "AttendanceReport", "Cancel", "Read", "Reschedule", "Schedule" }, classes.Select(action => action.ActionName).Order());
+        Assert.Equal(new[] { "AttendanceReport", "Cancel", "ExportAttendanceReport", "Read", "Reschedule", "Schedule" }, classes.Select(action => action.ActionName).Order());
         foreach (var action in classes)
         {
             var body = action.Parameters.Where(parameter => parameter.BindingInfo?.BindingSource == BindingSource.Body).ToArray();
             if (action.ActionName is nameof(ClassScheduleController.Cancel) or nameof(ClassScheduleController.Read) or
                 nameof(ClassScheduleController.AttendanceReport)) Assert.Empty(body);
-            else Assert.Equal(typeof(ClassScheduleRequest), Assert.Single(body).ParameterType);
+            else Assert.Equal(action.ActionName == nameof(ClassScheduleController.ExportAttendanceReport)
+                ? typeof(ClassAttendanceReportRequest) : typeof(ClassScheduleRequest), Assert.Single(body).ParameterType);
         }
         var attendanceReport = Assert.Single(classes, action => action.ActionName == nameof(ClassScheduleController.AttendanceReport));
         Assert.Equal("api/classes/attendance/report", attendanceReport.AttributeRouteInfo?.Template);
@@ -337,11 +352,14 @@ public sealed class DtoContractTests
             settingsWrite.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Body, settingsWrite.Parameters[0].BindingInfo?.BindingSource);
         var receptionActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController)).ToArray();
-        Assert.Equal(23, receptionActions.Length);
+        Assert.Equal(24, receptionActions.Length);
         Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/attempts/{attemptId:long}/payments/{paymentId:long}");
         var receptionReport = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/report");
         Assert.Equal(new[] { typeof(ReceptionReportRequest), typeof(CancellationToken) }, receptionReport.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Query, receptionReport.Parameters[0].BindingInfo?.BindingSource);
+        var receptionExport = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/report/export");
+        Assert.Equal(typeof(ReceptionReportRequest), receptionExport.Parameters[0].ParameterType);
+        Assert.Equal(BindingSource.Body, receptionExport.Parameters[0].BindingInfo?.BindingSource);
         var receptionSummary = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/summary");
         Assert.Equal(typeof(CancellationToken), Assert.Single(receptionSummary.Parameters).ParameterType);
         var scan = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/qr/attempts");
@@ -383,8 +401,9 @@ public sealed class DtoContractTests
             trainerRoutineActions.Select(action => action.ActionName).Order());
         Assert.Contains(trainerRoutineActions.Single(action => action.ActionName == nameof(StudentRoutinesController.Publish)).Parameters,
             parameter => parameter.ParameterType == typeof(PublishRoutineRequest));
-        var selfRoutineAction = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(MyRoutineController));
-        Assert.Equal(nameof(MyRoutineController.Read), selfRoutineAction.ActionName);
+        var selfRoutineActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(MyRoutineController)).ToArray();
+        Assert.Equal(new[] { nameof(MyRoutineController.Read), nameof(MyRoutineController.ReadProgress), nameof(MyRoutineController.SetCompletion) },
+            selfRoutineActions.Select(action => action.ActionName).Order());
         var videoActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(VideoLibraryController)).ToArray();
         Assert.Equal(new[] { nameof(VideoLibraryController.Content), nameof(VideoLibraryController.Delete), nameof(VideoLibraryController.List),
             nameof(VideoLibraryController.Replace), nameof(VideoLibraryController.Upload) }, videoActions.Select(action => action.ActionName).Order());
@@ -477,12 +496,12 @@ public sealed class DtoContractTests
             ["GymResponse"] = ["id", "isEnabled", "nombre"],
             ["GymProfileSettingsRequest"] = ["address", "contactEmail", "displayName", "phone"],
             ["GymProfileSettingsResponse"] = ["address", "contactEmail", "displayName", "effectiveDisplayName", "phone"],
-            ["GymPlanRequest"] = ["description", "name"],
+            ["GymPlanRequest"] = ["description", "name", "weeklyBookingLimit"],
             ["ScheduleGymPlanPriceRequest"] = ["amountCents", "effectiveFrom"],
             ["StudentPaymentSettings"] = ["cashDiscountBasisPoints", "enrollmentFeeCents"],
             ["GymSetupRequest"] = ["step"],
             ["GymSetupResponse"] = ["step", "updatedAt"],
-            ["GymPlanResponse"] = ["archivedAt", "description", "id", "name"],
+            ["GymPlanResponse"] = ["archivedAt", "description", "id", "name", "weeklyBookingLimit"],
             ["StudentGymPlanResponse"] = ["plan", "studentId"],
             ["GymListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["PendingAdministratorResponse"] = ["accountId", "email"],
@@ -738,7 +757,7 @@ public sealed class DtoContractTests
         foreach (var (path, responseType, parameters) in new[]
         {
             ("/api/gyms", "GymListResponse", new[] { "Page", "PageSize" }),
-            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Page", "PageSize", "PaymentStatus", "Search" }),
+            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Page", "PageSize", "PaymentStatus", "RoutineReviewDue", "Search" }),
             ("/api/gyms/{gymId}/administrators/pending", "PendingAdministratorListResponse", new[] { "Page", "PageSize", "gymId" })
         })
         {

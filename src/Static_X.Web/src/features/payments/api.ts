@@ -351,7 +351,7 @@ export function usePaymentMutations() {
     mutationFn: async ({ studentId, paymentId, reason }: { studentId: number; paymentId: number; reason: string }) => {
       await session.privatePost(`/payments/students/${studentId}/${paymentId}/void`, { reason });
     },
-    onSuccess: refresh,
+    onSuccess: () => Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ['notifications'] })]),
   });
   const setPrice = useMutation({
     mutationFn: async (input: { amountCents: number; initialEffectiveFrom?: string }) =>
@@ -395,7 +395,10 @@ export function useCloseCash() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: CloseCashInput) => parseCashClosing(await session.privatePost('/payments/cash/close', input)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['payments', 'cash'] }),
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['payments', 'cash'] }),
+      queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+    ]),
   });
 }
 
@@ -415,6 +418,14 @@ export function useReceipt(scope: ReceiptScope, paymentId: number) {
 }
 
 /** Monthly paid-on collections report for an inclusive range (selected GymAdmin only, 1..366 days). */
+export function useCollectionsExport() {
+  const { session } = useSession();
+  return useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) => session.privateDownload('/payments/collections/report/export',
+      { from, to }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/problem+json'),
+  });
+}
+
 export function useCollectionsReport(from: string, to: string, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();

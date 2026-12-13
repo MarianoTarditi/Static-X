@@ -306,7 +306,34 @@ public class ArchitectureTests
         var assignments = assembly.CreateMigration(assembly.Migrations["20261210173235_AddStudentTrainerAssignments"], context.Database.ProviderName!);
         var assignmentsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(assignments.TargetModel, designTime: true);
         Assert.Equal(2, differ.GetDifferences(setupDraft.GetRelationalModel(), assignmentsDraft.GetRelationalModel()).Count);
-        Assert.Empty(differ.GetDifferences(assignmentsDraft.GetRelationalModel(),
+        var exerciseVideos = assembly.CreateMigration(assembly.Migrations["20261211203939_AddRoutineExerciseVideo"], context.Database.ProviderName!);
+        var exerciseVideosDraft = context.GetService<IModelRuntimeInitializer>().Initialize(exerciseVideos.TargetModel, designTime: true);
+        Assert.Equal(3, differ.GetDifferences(assignmentsDraft.GetRelationalModel(), exerciseVideosDraft.GetRelationalModel()).Count);
+        var routineReview = assembly.CreateMigration(assembly.Migrations["20261212004858_AddRoutineReviewDate"], context.Database.ProviderName!);
+        var routineReviewDraft = context.GetService<IModelRuntimeInitializer>().Initialize(routineReview.TargetModel, designTime: true);
+        Assert.Single(differ.GetDifferences(exerciseVideosDraft.GetRelationalModel(), routineReviewDraft.GetRelationalModel()));
+        var completions = assembly.CreateMigration(assembly.Migrations["20261212010614_AddStudentExerciseCompletions"], context.Database.ProviderName!);
+        var completionsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(completions.TargetModel, designTime: true);
+        Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>(Assert.Single(
+            differ.GetDifferences(routineReviewDraft.GetRelationalModel(), completionsDraft.GetRelationalModel())));
+        var weeklyLimit = assembly.CreateMigration(assembly.Migrations["20261212011521_AddWeeklyBookingLimit"], context.Database.ProviderName!);
+        var weeklyLimitDraft = context.GetService<IModelRuntimeInitializer>().Initialize(weeklyLimit.TargetModel, designTime: true);
+        Assert.Equal(2, differ.GetDifferences(completionsDraft.GetRelationalModel(), weeklyLimitDraft.GetRelationalModel()).Count);
+        var inbox = assembly.CreateMigration(assembly.Migrations["20261212181213_AddNotificationInbox"], context.Database.ProviderName!);
+        var inboxDraft = context.GetService<IModelRuntimeInitializer>().Initialize(inbox.TargetModel, designTime: true);
+        var inboxChanges = differ.GetDifferences(weeklyLimitDraft.GetRelationalModel(), inboxDraft.GetRelationalModel());
+        Assert.Equal("InboxNotifications", Assert.Single(inboxChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal(5, inboxChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>().Count());
+        Assert.Equal(6, inboxChanges.Count);
+        var preferences = assembly.CreateMigration(assembly.Migrations["20261212182705_AddNotificationPreferencesAndPaymentVoids"], context.Database.ProviderName!);
+        var preferencesDraft = context.GetService<IModelRuntimeInitializer>().Initialize(preferences.TargetModel, designTime: true);
+        var preferenceChanges = differ.GetDifferences(inboxDraft.GetRelationalModel(), preferencesDraft.GetRelationalModel());
+        Assert.Equal("NotificationPreferences", Assert.Single(preferenceChanges.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        Assert.Equal(10, preferenceChanges.Count);
+        var classNotifications = assembly.CreateMigration(assembly.Migrations["20261212183326_AddClassCancellationNotifications"], context.Database.ProviderName!);
+        var classNotificationsDraft = context.GetService<IModelRuntimeInitializer>().Initialize(classNotifications.TargetModel, designTime: true);
+        Assert.Equal(9, differ.GetDifferences(preferencesDraft.GetRelationalModel(), classNotificationsDraft.GetRelationalModel()).Count);
+        Assert.Empty(differ.GetDifferences(classNotificationsDraft.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -321,6 +348,7 @@ public class ArchitectureTests
         (typeof(IStudentService), typeof(StudentService)),
         (typeof(IDashboardService), typeof(DashboardService)),
         (typeof(IPaymentService), typeof(PaymentService)),
+        (typeof(INotificationService), typeof(NotificationService)),
         (typeof(IReceptionService), typeof(ReceptionService)),
         (typeof(IClassScheduleService), typeof(ClassScheduleService)),
         (typeof(IClassWaitlistReconciler), typeof(ClassWaitlistReconciler)),
@@ -378,7 +406,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(26, contracts.Length);
+        Assert.Equal(27, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
                 .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport) })
                 .OrderBy(type => type.FullName),
@@ -687,7 +715,7 @@ public class ArchitectureTests
         Assert.Equal(typeof(IReadOnlyList<Gym>), typeof(global::DAL.Repositories.Models.GymPage).GetProperty("Items")!.PropertyType);
         Assert.Equal(typeof(IReadOnlyList<Account>), typeof(global::DAL.Repositories.Models.PendingAdministratorPage).GetProperty("Items")!.PropertyType);
         var ports = new[] { typeof(IAccountRepository), typeof(IGymRepository),
-            typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository),
+            typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository), typeof(INotificationRepository),
             typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository), typeof(IClassScheduleRepository), typeof(IWaitlistWhatsAppRepository) };
         Assert.All(ports, port => Assert.Equal("DAL.Repositories.Interfaces", port.Namespace));
         Assert.Equal("BLL.Interfaces", typeof(IActivationEmailSender).Namespace);
@@ -719,7 +747,7 @@ public class ArchitectureTests
             type => type.GetConstructors().SelectMany(ctor => ctor.GetParameters())
                 .Any(parameter => parameter.ParameterType.Namespace?.StartsWith("BLL", StringComparison.Ordinal) == true));
         Assert.Equal("DAL.Repositories.Interfaces", typeof(ActivationDelivery).Namespace);
-        var repositories = new[] { typeof(AccountRepository), typeof(GymRepository), typeof(StudentRepository), typeof(DashboardRepository),
+        var repositories = new[] { typeof(AccountRepository), typeof(GymRepository), typeof(StudentRepository), typeof(DashboardRepository), typeof(NotificationRepository),
             typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository), typeof(VideoLibraryRepository), typeof(ClassScheduleRepository), typeof(WaitlistWhatsAppRepository) };
         Assert.All(repositories, repository => Assert.Equal("DAL.Repositories.Implementation", repository.Namespace));
         Assert.All(repositories.Concat(ports), type => Assert.Same(dataAssembly, type.Assembly));
@@ -836,7 +864,12 @@ public class ArchitectureTests
             "20261210015208_AddStudentPaymentAdjustments",
             "20261210020525_AddReceptionDayPasses",
             "20261210124005_AddGymSetupProgress",
-            "20261210173235_AddStudentTrainerAssignments"
+            "20261210173235_AddStudentTrainerAssignments",
+            "20261211203939_AddRoutineExerciseVideo",
+            "20261212004858_AddRoutineReviewDate",
+            "20261212010614_AddStudentExerciseCompletions",
+            "20261212011521_AddWeeklyBookingLimit", "20261212181213_AddNotificationInbox", "20261212182705_AddNotificationPreferencesAndPaymentVoids",
+            "20261212183326_AddClassCancellationNotifications"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

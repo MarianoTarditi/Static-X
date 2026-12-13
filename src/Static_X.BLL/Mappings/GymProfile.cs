@@ -14,7 +14,8 @@ public sealed class GymProfile : Profile
             .ForCtorParam("id", options => options.MapFrom(source => source.Id))
             .ForCtorParam("name", options => options.MapFrom(source => source.Name))
             .ForCtorParam("description", options => options.MapFrom(source => source.Description))
-            .ForCtorParam("archivedAt", options => options.MapFrom(source => source.ArchivedAt));
+            .ForCtorParam("archivedAt", options => options.MapFrom(source => source.ArchivedAt))
+            .ForCtorParam("weeklyBookingLimit", options => options.MapFrom(source => source.WeeklyBookingLimit));
         CreateMap<GymAdministratorProjection, GymAdministratorResponse>()
             .ForCtorParam("accountId", options => options.MapFrom(source => source.AccountId))
             .ForCtorParam("gymId", options => options.MapFrom(source => source.GymId))

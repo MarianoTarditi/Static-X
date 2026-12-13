@@ -140,8 +140,7 @@ export function PlatformGymDetailScreen() {
   };
 
   const entries = data ? [...data.items].sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt)) : [];
-  const lastSuspend = entries.find((entry) => entry.kind === 'Suspend') ?? null;
-  const pausedDays = data?.status === 'Suspended' && lastSuspend ? Math.max(0, Math.floor((now - Date.parse(lastSuspend.recordedAt)) / DAY_MS)) : null;
+  const pausedDays = data?.pausedDays ?? null;
   const year = new Date().getFullYear();
   const paidThisYear = entries.filter((entry) => entry.kind === 'Payment' && new Date(entry.recordedAt).getFullYear() === year);
   const complete = data ? data.totalCount <= data.items.length : false;
@@ -172,7 +171,7 @@ export function PlatformGymDetailScreen() {
       </section>
 
       {pending ? <RetryBanner operation={pending} busy={ops.busy} onRetry={() => void retry()} /> : null}
-      {data?.status === 'Suspended' ? <SuspendedBanner since={lastSuspend?.recordedAt ?? null} byYou={lastSuspend ? lastSuspend.actorId === account.id : null} /> : null}
+      {data?.status === 'Suspended' ? <SuspendedBanner since={data.suspendedAt} byYou={data.suspensionActorId === null ? null : data.suspensionActorId === account.id} /> : null}
 
       {data ? (
         <section className={styles.stats} aria-label="Cifras">
@@ -202,7 +201,7 @@ export function PlatformGymDetailScreen() {
 
       <section className={styles.cols}>
         <div className={styles.left}>
-          {data?.status === 'Pending' ? <EnableChecklist subscription={data} admins={admins.data?.items} disabled={disabled} onEnable={() => setConfirm('enable')} /> : null}
+           {data?.status === 'Pending' ? <EnableChecklist subscription={data} disabled={disabled} onEnable={() => { void subscription.refetch(); setConfirm('enable'); }} /> : null}
           {data && data.status !== 'Pending' ? <PaymentCard key={`pay-${data.debtCents}`} subscription={data} disabled={disabled}
             onSubmit={(operation) => run(operation, { title: 'Pago registrado', description: `Se registró un pago de ${formatMoney(operation.amountCents)}. No cambia el acceso de los alumnos.` })} /> : null}
           {data ? <PriceCard key={`price-${data.monthlyPriceCents}`} subscription={data} disabled={disabled}
@@ -280,9 +279,10 @@ export function PlatformGymDetailScreen() {
 
       {data ? (
         <>
-          <EnableModal open={confirm === 'enable'} gymName={gymName} priceCents={data.monthlyPriceCents} busy={ops.busy} onCancel={() => setConfirm(null)} onConfirm={() => lifecycle('Enable')} />
+          <EnableModal open={confirm === 'enable'} gymName={gymName} subscription={data} previewPending={subscription.isFetching} previewFailed={subscription.isError}
+            onRetry={() => void subscription.refetch()} busy={ops.busy} onCancel={() => setConfirm(null)} onConfirm={() => lifecycle('Enable')} />
           <SuspendModal open={confirm === 'suspend'} gymName={gymName} debtCents={data.debtCents} busy={ops.busy} onCancel={() => setConfirm(null)} onConfirm={() => lifecycle('Suspend')} />
-          <ResumeModal open={confirm === 'resume'} gymName={gymName} debtCents={data.debtCents} pausedDays={pausedDays} currentEnd={data.effectivePeriodEnd} busy={ops.busy}
+          <ResumeModal open={confirm === 'resume'} gymName={gymName} debtCents={data.debtCents} pausedDays={pausedDays} estimatedEnd={data.estimatedResumedPeriodEnd} busy={ops.busy}
             onCancel={() => setConfirm(null)} onConfirm={() => lifecycle('Resume')} />
         </>
       ) : null}

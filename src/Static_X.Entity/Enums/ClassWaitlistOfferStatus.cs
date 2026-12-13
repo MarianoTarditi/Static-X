@@ -8,5 +8,6 @@ public enum ClassWaitlistOfferStatus
     NotFound,
     Closed,
     CoverageRequired,
-    Conflict
+    Conflict,
+    WeeklyLimitReached
 }

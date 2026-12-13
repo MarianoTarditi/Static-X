@@ -9,16 +9,18 @@ using Entity;
 namespace BLL;
 
 /// <summary>Validates access, prepares publications and returns persisted routines.</summary>
-public sealed class RoutineService : IRoutineService
+public sealed partial class RoutineService : IRoutineService
 {
     private readonly IRoutineRepository repository;
     private readonly IMapper mapper;
+    private readonly TimeProvider time;
 
     /// <summary>Receives the routine repository and response mapper.</summary>
-    public RoutineService(IRoutineRepository repository, IMapper mapper)
+    public RoutineService(IRoutineRepository repository, IMapper mapper, TimeProvider? time = null)
     {
         this.repository = repository;
         this.mapper = mapper;
+        this.time = time ?? TimeProvider.System;
     }
 
     /// <summary>Authorizes the trainer and queries the requested record within their gym.</summary>
@@ -55,6 +57,7 @@ public sealed class RoutineService : IRoutineService
             RoutineWriteOutcome.NotFound => null,
             RoutineWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
             RoutineWriteOutcome.RevisionConflict => throw new RoutineRevisionConflictException(),
+            RoutineWriteOutcome.VideoUnavailable => throw new RoutineVideoUnavailableException(),
             _ => throw new InvalidOperationException("Unknown routine publication outcome.")
         };
     }
@@ -75,6 +78,7 @@ public sealed class RoutineService : IRoutineService
         var routine = new StudentRoutine
         {
             StudentId = studentId,
+            ReviewOn = request.ReviewOn,
             Title = NormalizeMetadata(request.Title, PublishRoutineRequest.TitleMaxLength, "Routine title"),
             Instructions = NormalizeMetadata(request.Instructions, PublishRoutineRequest.InstructionsMaxLength, "Routine instructions")
         };
@@ -109,7 +113,8 @@ public sealed class RoutineService : IRoutineService
                     Repetitions = exercise.Repetitions,
                     DurationSeconds = exercise.DurationSeconds,
                     RestSeconds = exercise.RestSeconds,
-                    Notes = exercise.Notes
+                    Notes = exercise.Notes,
+                    VideoId = exercise.VideoId
                 });
             }
             routine.Days.Add(targetDay);

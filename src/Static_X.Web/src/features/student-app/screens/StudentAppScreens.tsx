@@ -5,7 +5,7 @@ import { useAccount } from '@/app/SessionProvider';
 import { useCurrentGymName } from '@/features/memberships/api';
 import type { Coverage } from '@/features/payments/api';
 import { methodLabel } from '@/features/payments/fees';
-import { countLabel, dayTitle, useMyRoutine } from '@/features/routines/api';
+import { countLabel, dayTitle, useMyRoutine, useRoutineProgress, type Routine } from '@/features/routines/api';
 import { RoutineView } from '@/features/routines/components/RoutineView';
 import { useVideos, type LibraryVideo } from '@/features/videos/api';
 import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
@@ -116,6 +116,28 @@ export function StudentHomeScreen() {
 }
 
 /** Mi rutina: day selector, progress and exercises. */
+function StudentRoutineWithProgress({ routine, reload }: { routine: Routine; reload: () => void }) {
+  const { progress, setCompletion } = useRoutineProgress(routine.revision);
+  const stale = progress.error instanceof ApiError && progress.error.status === 409;
+  return (
+    <>
+      {progress.isPending ? <p role="status">Cargando el progreso de hoy…</p> : null}
+      {progress.isError ? <div role="alert">
+        <p>{stale ? 'La rutina cambió. Actualízala para ver tu progreso.' : 'No se pudo cargar el progreso de hoy.'}</p>
+        <button type="button" className="sx-btn sx-btn--secondary" onClick={() => { reload(); void progress.refetch(); }}>Actualizar</button>
+      </div> : null}
+      {setCompletion.isError ? <p role="alert">No se pudo confirmar el cambio. Revisa el estado e inténtalo de nuevo.</p> : null}
+      <RoutineView routine={routine} progress={{
+        marks: progress.data?.marks,
+        disabled: !progress.data || progress.isError || setCompletion.isPending,
+        onSet: (day, exercise, completed) => {
+          if (progress.data) setCompletion.mutate({ day, exercise, completed, businessDate: progress.data.businessDate });
+        },
+      }} />
+    </>
+  );
+}
+
 export function StudentRoutineScreen() {
   usePageTitle('Mi rutina');
   const routine = useMyRoutine();
@@ -131,7 +153,7 @@ export function StudentRoutineScreen() {
               </EmptyState>
             </div>
           ) : <Retry title="No pudimos cargar tu rutina" error={routine.error} onRetry={() => void routine.refetch()} />)
-          : routine.data ? <RoutineView routine={routine.data} />
+          : routine.data ? <StudentRoutineWithProgress key={routine.data.revision} routine={routine.data} reload={() => void routine.refetch()} />
             : (
               <div className="sx-card">
                 <EmptyState title="Todavía no tenés rutina">Tu entrenador te la arma desde su panel. Cuando la guarde, la vas a ver acá.</EmptyState>

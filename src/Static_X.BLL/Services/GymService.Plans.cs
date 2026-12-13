@@ -31,8 +31,9 @@ public sealed partial class GymService
         ArgumentNullException.ThrowIfNull(request);
         var name = NormalizeProfileField(request.Name, 100) ?? throw new ArgumentException("A plan name is required.", nameof(request));
         var description = NormalizeProfileField(request.Description, 500);
+        if (request.WeeklyBookingLimit is <= 0) throw new ArgumentOutOfRangeException(nameof(request));
         var (status, plan) = await repository.SavePlanAsync(gymId, actorId, revision, planId,
-            new GymPlan { Name = name, Description = description }, ct);
+            new GymPlan { Name = name, Description = description, WeeklyBookingLimit = request.WeeklyBookingLimit }, ct);
         return (status, plan is null ? null : mapper.Map<GymPlanResponse>(plan));
     }
 

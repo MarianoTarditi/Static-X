@@ -203,7 +203,7 @@ export function useClassMutations() {
   const cancel = useMutation({
     mutationFn: async (target: StaffClass) =>
       parseStaffClass(await session.privateWriteWithHeaders(`/classes/${target.id}/cancel`, 'POST', undefined, revisionHeader(target.revision))),
-    onSuccess: refresh,
+    onSuccess: () => Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ['notifications'] })]),
   });
   const assign = useMutation({
     mutationFn: async ({ classId, entryId }: { classId: string; entryId: string }) => {

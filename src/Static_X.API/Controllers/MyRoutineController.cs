@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BLL.DTOs.Students;
+using BLL.Exceptions;
 using BLL.Services.Interfaces;
 using Entity;
 using Microsoft.AspNetCore.Authorization;
@@ -31,4 +32,50 @@ public sealed class MyRoutineController : ControllerBase
         var result = await routines.ReadForStudentAsync(gym.Value, AccountRole.Student, actor, cancellationToken);
         return result is null ? Forbid() : Ok(result);
     }
+
+    /// <summary>Reads today's marks for the student's displayed routine revision.</summary>
+    [HttpGet("{revision:guid}/progress")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoutineProgressResponse>> ReadProgress(Guid revision, CancellationToken cancellationToken)
+    {
+        var scope = ProgressScope();
+        if (scope is not { } student) return Forbid();
+        var result = await routines.ReadProgressAsync(student.Gym, AccountRole.Student, student.Actor, student.Membership, revision, cancellationToken);
+        return result is null ? StaleProgress() : Ok(result);
+    }
+
+    /// <summary>Sets or clears one mark on the student's current routine.</summary>
+    [HttpPut("{revision:guid}/progress/{day:int:min(0)}/{exercise:int:min(0)}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SetCompletion(Guid revision, int day, int exercise, RoutineCompletionRequest request, CancellationToken cancellationToken)
+    {
+        var scope = ProgressScope();
+        if (scope is not { } student) return Forbid();
+        try
+        {
+            return await routines.SetCompletionAsync(student.Gym, AccountRole.Student, student.Actor, student.Membership,
+                revision, day, exercise, request, cancellationToken)
+                ? NoContent() : Problem(statusCode: 404, title: "Ejercicio no encontrado.");
+        }
+        catch (RoutineRevisionConflictException) { return StaleProgress(); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "Los datos de progreso no son válidos."); }
+    }
+
+    private (int Gym, string Actor, Guid Membership)? ProgressScope()
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return AccountScope.TryGetGymId(User, out var gym) && gym is int id && !string.IsNullOrWhiteSpace(actor) &&
+            Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var membership) && membership != Guid.Empty
+            ? (id, actor, membership) : null;
+    }
+
+    private ObjectResult StaleProgress() => Problem(statusCode: 409, title: "La fecha o la rutina cambió. Actualice la rutina.");
 }

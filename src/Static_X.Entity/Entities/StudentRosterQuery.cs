@@ -26,4 +26,5 @@ public sealed class StudentRosterQuery
     public DateOnly ExpiringBefore { get; }
     public int Offset { get; }
     public int PageSize { get; }
+    public bool RoutineReviewDue { get; init; }
 }

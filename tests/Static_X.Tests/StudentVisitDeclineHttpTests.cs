@@ -23,7 +23,7 @@ public sealed partial class ClassBookingWriteHttpTests
                 db.ReceptionAttempts.Add(new ReceptionAttempt { GymId = 1, StudentId = id, BusinessDate = today.AddDays(-daysAgo),
                     OccurredAt = app.Clock.Now.AddDays(-daysAgo), ActorId = "Trainer", Reason = reason });
             Visit(1, 28); Visit(1, 14 + 1); Visit(1, 1, ReceptionReason.NoPayment); Visit(1, 0);
-            Visit(31, 21); Visit(31, 15); Visit(31, 14);
+            Visit(31, 21); Visit(31, 15); Visit(31, 14, ReceptionReason.DayPass);
             Visit(32, 15);
             Visit(33, 20); Visit(33, 15); Visit(33, 14); Visit(33, 1);
             await db.SaveChangesAsync();

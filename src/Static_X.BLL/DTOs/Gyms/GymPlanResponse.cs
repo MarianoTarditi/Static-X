@@ -7,7 +7,8 @@ public sealed class GymPlanResponse
     public string Name { get; }
     public string? Description { get; }
     public DateTimeOffset? ArchivedAt { get; }
+    public int? WeeklyBookingLimit { get; }
 
-    public GymPlanResponse(long id, string name, string? description, DateTimeOffset? archivedAt)
-    { Id = id; Name = name; Description = description; ArchivedAt = archivedAt; }
+    public GymPlanResponse(long id, string name, string? description, DateTimeOffset? archivedAt, int? weeklyBookingLimit = null)
+    { Id = id; Name = name; Description = description; ArchivedAt = archivedAt; WeeklyBookingLimit = weeklyBookingLimit; }
 }

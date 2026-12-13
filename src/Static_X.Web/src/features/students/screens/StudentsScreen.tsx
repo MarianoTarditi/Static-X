@@ -72,11 +72,13 @@ export function StudentsScreen() {
   const filter = FILTERS[params.get('estado') ?? ''] ?? 'active';
   const fee = FEE_FROM_PARAM[params.get('cuota') ?? ''] ?? 'all';
   const app = APP_FROM_PARAM[params.get('app') ?? ''] ?? 'all';
+  const isTrainer = access.trainer(account);
+  const routineReviewDue = isTrainer && params.get('rutinas') === 'por-revisar';
   const search = params.get('search') ?? '';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [draft, setDraft] = useState(search);
   const gymName = useCurrentGymName();
-  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app });
+  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue });
   const active = useRosterCount('active');
   const inactive = useRosterCount('inactive');
   const actions = useStudentActions();
@@ -125,7 +127,7 @@ export function StudentsScreen() {
       ? `${formatCount(counts.active)} ${counts.active === 1 ? 'ficha activa' : 'fichas activas'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'inactiva' : 'inactivas'}${where}.`
       : `Tenés ${formatCount(counts.active)} ${counts.active === 1 ? 'alumno asignado activo' : 'alumnos asignados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'inactivo' : 'inactivos'}${where}.`;
 
-  const filtered = Boolean(search) || fee !== 'all' || app !== 'all';
+  const filtered = Boolean(search) || fee !== 'all' || app !== 'all' || routineReviewDue;
   const data = list.data;
   let body;
   if (list.isError && !data) {
@@ -147,7 +149,7 @@ export function StudentsScreen() {
   } else if (data && data.totalCount === 0) {
     body = filtered ? (
       <EmptyState title="Sin resultados" art="search"
-        action={<Button onClick={() => { setDraft(''); update({ search: null, cuota: null, app: null, page: null }); }}>Limpiar filtros</Button>}>
+        action={<Button onClick={() => { setDraft(''); update({ search: null, cuota: null, app: null, rutinas: null, page: null }); }}>Limpiar filtros</Button>}>
         {search ? `No encontramos alumnos con “${search}” y esos filtros. La búsqueda usa el nombre y el apellido.` : 'No encontramos alumnos con esos filtros.'}
       </EmptyState>
     ) : !isAdmin && filter !== 'inactive' ? (
@@ -210,6 +212,8 @@ export function StudentsScreen() {
               { value: 'all', label: 'Todas' },
               ...(['Active', 'PendingInvitation', 'NoAccount', 'Unavailable'] as const).map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
             ]} />
+          {isTrainer ? <Button size="sm" aria-pressed={routineReviewDue}
+            onClick={() => update({ rutinas: routineReviewDue ? null : 'por-revisar', page: null })}>Rutinas por revisar</Button> : null}
           <span className={`sx-meta ${styles.sortMeta}`}>Ordenado por vencimiento</span>
         </div>
         {isAdmin && selected > 0 ? (

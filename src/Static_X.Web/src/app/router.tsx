@@ -8,6 +8,7 @@ import { ResetPasswordScreen } from '@/features/auth/screens/ResetPasswordScreen
 import { NotFoundScreen } from '@/features/errors/screens/NotFoundScreen';
 import { RouteErrorScreen } from '@/features/errors/screens/RouteErrorScreen';
 import { MembershipSelectionScreen } from '@/features/memberships/screens/MembershipSelectionScreen';
+import { NotificationHistoryScreen } from '@/features/notifications/NotificationHistoryScreen';
 import { DashboardScreen } from '@/features/dashboard/screens/DashboardScreen';
 import { SettingsScreen } from '@/features/gym-settings/screens/SettingsScreen';
 import { SetupScreen } from '@/features/gym-settings/screens/SetupScreen';
@@ -60,6 +61,7 @@ const appRoutes: RouteObject[] = [
           { path: '/dashboard', element: <DashboardScreen /> },
           { path: '/trainers', element: <TrainersScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
+          { path: '/notificaciones', element: <NotificationHistoryScreen /> },
           { path: '/configuracion', element: <SettingsScreen /> },
           { path: '/clases', element: <ClassesScreen /> },
         ],

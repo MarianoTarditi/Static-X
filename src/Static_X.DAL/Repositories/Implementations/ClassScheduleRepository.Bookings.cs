@@ -55,6 +55,9 @@ public sealed partial class ClassScheduleRepository
         var occupied = !release && own is null ? await active.CountAsync(cancellationToken) +
             await LiveHolds(gymId, now).CountAsync(h => h.ClassId == classId, cancellationToken) : 0;
         var status = decide(session, own is not null, occupied, coverage?.CoverageStart, coverage?.CoverageEndExclusive, now);
+        if (!release && own is null && status is ClassBookingWriteStatus.Saved or ClassBookingWriteStatus.Full &&
+            await StudentsAtWeeklyLimit(gymId, session.StartsAt).ContainsAsync(student.Id, cancellationToken))
+            return ClassBookingWriteStatus.WeeklyLimitReached;
         if (status != ClassBookingWriteStatus.Saved) return status;
 
         if (release && own is not null)
@@ -65,7 +68,7 @@ public sealed partial class ClassScheduleRepository
         else if (!release && own is null)
         {
             if (await LiveHolds(gymId, now).AnyAsync(h => h.ClassId == classId && h.StudentId == student.Id, cancellationToken) ||
-                await FirstEligibleWaiterAsync(gymId, classId, businessDate(now), cancellationToken) is not null)
+                await FirstEligibleWaiterAsync(gymId, session, businessDate(now), cancellationToken) is not null)
                 return ClassBookingWriteStatus.WaitlistPriority;
 
             StageBooking(gymId, classId, student.Id, now);

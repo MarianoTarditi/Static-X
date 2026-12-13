@@ -19,6 +19,7 @@ public sealed class PublishRoutineRequest
 
     [MaxLength(InstructionsMaxLength)]
     public string? Instructions { get; init; }
+    public DateOnly? ReviewOn { get; init; }
 
     [Required, MinLength(1), MaxLength(31)]
     public RoutineDayRequest?[] Days { get; init; } = [];
