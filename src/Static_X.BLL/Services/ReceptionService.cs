@@ -1,5 +1,6 @@
 using System.Globalization;
 using BLL.DTOs.Reception;
+using BLL.Exceptions;
 using BLL.Services.Interfaces;
 using DAL.Repositories.Interfaces;
 using Entity;
@@ -12,13 +13,15 @@ public sealed partial class ReceptionService : IReceptionService
     private readonly IReceptionRepository repository;
     private readonly TimeProvider time;
     private readonly IReceptionPassProtector passes;
+    private readonly StudentDniLookup? dniLookup;
 
     /// <summary>Receives the transactional repository, audit clock and pass protector.</summary>
-    public ReceptionService(IReceptionRepository repository, TimeProvider time, IReceptionPassProtector passes)
+    public ReceptionService(IReceptionRepository repository, TimeProvider time, IReceptionPassProtector passes, StudentDniLookup? dniLookup = null)
     {
         this.repository = repository;
         this.time = time;
         this.passes = passes;
+        this.dniLookup = dniLookup;
     }
 
     /// <summary>Validates the report range and maps daily, hourly and preceding-period admission counts.</summary>
@@ -117,6 +120,20 @@ public sealed partial class ReceptionService : IReceptionService
         return await AppendAsync(gymId, role, actorId, membershipRevision, studentId, null, cancellationToken);
     }
 
+    /// <summary>Records a DNI admission attempt and returns only whether admission succeeded.</summary>
+    public async Task<bool> RecordDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, ReceptionDniRequest request,
+        CancellationToken cancellationToken)
+    {
+        ValidateStaff(gymId, role, actorId, membershipRevision);
+        ArgumentNullException.ThrowIfNull(request);
+        if (dniLookup is not { IsConfigured: true }) throw new StudentDniUnavailableException();
+        var lookup = dniLookup.Compute(gymId, request.Dni);
+        if (lookup is null) return false;
+        var attempt = await repository.AppendByDniAsync(gymId, role, actorId, membershipRevision, lookup,
+            (active, start, end, _, warningDays) => DecideAtReception(active, start, end, warningDays, null), cancellationToken);
+        return attempt is not null && IsAdmitted(attempt.Reason);
+    }
+
     /// <summary>Issues a short-lived pass only for the selected Student's active and covered ficha.</summary>
     public async Task<ReceptionPassResponse?> IssuePassAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         CancellationToken cancellationToken)
@@ -155,18 +172,23 @@ public sealed partial class ReceptionService : IReceptionService
         int studentId, ReceptionPassPayload? pass, CancellationToken cancellationToken)
     {
         var binding = pass is null ? null : new ReceptionPassBinding(pass.Id, pass.GymId, pass.StudentId, pass.AccountId, pass.MembershipRevision);
-        var attempt = await repository.AppendAsync(gymId, role, actorId, membershipRevision, studentId, (active, start, end, _, warningDays) =>
-        {
-            var now = time.GetUtcNow().ToUniversalTime();
-            if (pass is not null && now >= pass.ExpiresAt) return null;
-            var today = PaymentCoveragePolicy.BusinessDate(now);
-            var reason = Decide(active, start, end, today);
-            if (reason == ReceptionReason.PaidCoverage && end is { } coverageEnd && coverageEnd.DayNumber - today.DayNumber <= warningDays)
-                reason = ReceptionReason.CoverageExpiringSoon;
-            return (reason, now, today);
-        }, cancellationToken, binding);
+        var attempt = await repository.AppendAsync(gymId, role, actorId, membershipRevision, studentId,
+            (active, start, end, _, warningDays) => DecideAtReception(active, start, end, warningDays, pass?.ExpiresAt), cancellationToken, binding);
         return attempt is null ? null : new ReceptionReceiptResponse(attempt.Id, attempt.GymId, attempt.StudentId,
             attempt.ActorId, attempt.OccurredAt, attempt.BusinessDate, IsAdmitted(attempt.Reason), attempt.Reason.ToString());
+    }
+
+    /// <summary>Applies the same clock and coverage policy to every reception entry method.</summary>
+    private (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)? DecideAtReception(bool active,
+        DateOnly? start, DateOnly? end, int warningDays, DateTimeOffset? passExpiresAt)
+    {
+        var now = time.GetUtcNow().ToUniversalTime();
+        if (passExpiresAt is { } expires && now >= expires) return null;
+        var today = PaymentCoveragePolicy.BusinessDate(now);
+        var reason = Decide(active, start, end, today);
+        if (reason == ReceptionReason.PaidCoverage && end is { } coverageEnd && coverageEnd.DayNumber - today.DayNumber <= warningDays)
+            reason = ReceptionReason.CoverageExpiringSoon;
+        return (reason, now, today);
     }
 
     /// <summary>Rejects missing or untrusted selected staff authority.</summary>

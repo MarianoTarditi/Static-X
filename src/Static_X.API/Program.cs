@@ -124,6 +124,7 @@ builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IStudentRepository, StudentRepository>();
 builder.Services.AddScoped<IStudentService, StudentService>();
+builder.Services.AddSingleton(services => new StudentDniLookup(services.GetRequiredService<IConfiguration>()["StudentDni:LookupKey"]));
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IRoutineRepository, RoutineRepository>();
@@ -151,6 +152,8 @@ builder.Services.AddSingleton(new Entity.ClassWaitlistReconciliationSettings(
             ? id : throw new InvalidOperationException("ClassWaitlist:GymIds requires positive gym identifiers."))));
 builder.Services.AddScoped<IClassWaitlistReconciler, ClassWaitlistReconciler>();
 builder.Services.AddHostedService<ClassWaitlistWorker>();
+builder.Services.AddHostedService<FeeReminderSimulationWorker>();
+builder.Services.AddSingleton<IFeeReminderDeliverySimulator, LocalFeeReminderDeliverySimulator>();
 builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();

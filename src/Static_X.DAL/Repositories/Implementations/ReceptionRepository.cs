@@ -209,22 +209,37 @@ public sealed partial class ReceptionRepository : IReceptionRepository
     }
 
     /// <summary>Serializes the admission decision and consumes a QR pass in the same append, when provided.</summary>
-    public async Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
+    public Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
         Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
-        CancellationToken cancellationToken, ReceptionPassBinding? pass = null)
+        CancellationToken cancellationToken, ReceptionPassBinding? pass = null) =>
+        AppendCoreAsync(gymId, role, actorId, membershipRevision, studentId, null, decide, cancellationToken, pass);
+
+    /// <summary>Resolves a gym-bound DNI lookup inside the same locked admission operation.</summary>
+    public Task<ReceptionAttempt?> AppendByDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, string lookup,
+        Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
+        CancellationToken cancellationToken) =>
+        AppendCoreAsync(gymId, role, actorId, membershipRevision, null, lookup, decide, cancellationToken, null);
+
+    /// <summary>Authorizes, resolves the student, and persists the decision and occupancy atomically.</summary>
+    private async Task<ReceptionAttempt?> AppendCoreAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
+        int? requestedStudentId, string? dniLookup,
+        Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
+        CancellationToken cancellationToken, ReceptionPassBinding? pass)
     {
         // The gym lock orders cooperative writers; serializable protects the ficha from direct unlinked updates.
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await LockAndAuthorizeAsync(gymId, role, actorId, membershipRevision, cancellationToken);
 
-        if (pass is not null && (pass.GymId != gymId || pass.StudentId != studentId ||
+        if (pass is not null && (pass.GymId != gymId || pass.StudentId != requestedStudentId ||
             !await HasLiveMembershipAsync(gymId, AccountRole.Student, pass.AccountId, pass.MembershipRevision, cancellationToken) ||
             await ConsumedPassQuery(pass.Id).AnyAsync(cancellationToken)))
             return null;
 
-        var student = await context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId)
-            .Select(s => new { s.IsActive, s.AccountId }).SingleOrDefaultAsync(cancellationToken);
+        var students = context.Alumnos.Where(s => s.GymId == gymId);
+        students = dniLookup is null ? students.Where(s => s.Id == requestedStudentId) : students.Where(s => s.DniLookup == dniLookup);
+        var student = await students.Select(s => new { s.Id, s.IsActive, s.AccountId }).SingleOrDefaultAsync(cancellationToken);
         if (student is null || (pass is not null && student.AccountId != pass.AccountId)) return null;
+        var studentId = student.Id;
 
         var coverage = await ReadLatestCoverageAsync(gymId, studentId, cancellationToken);
         var settings = await context.Gimnasios.Where(gym => gym.Id == gymId)

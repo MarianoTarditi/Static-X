@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.DataProtection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -153,6 +154,27 @@ public sealed class MetaWhatsAppWebhookTests
         var stored = await db.Set<Entity.FeeReminderConsent>().SingleAsync();
         Assert.Equal(app.Clock.Now.AddMinutes(-1), stored.VerifiedAt);
         Assert.Null(stored.ChallengeDigest);
+        var ciphertext = Assert.IsType<string>(stored.ProtectedRecipient);
+        var protector = factory.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("Static-X.FeeReminderRecipient.v1");
+        Microsoft.AspNetCore.DataProtection.IDataProtector ForGym(string gym) => protector.CreateProtector(gym)
+            .CreateProtector(stored.AccountId).CreateProtector(stored.StudentId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .CreateProtector(stored.MembershipRevision.ToString("N"));
+        Assert.Equal(phone, ForGym("1").Unprotect(ciphertext));
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => ForGym("2").Unprotect(ciphertext));
+        Assert.DoesNotContain(ciphertext, await student.GetStringAsync(route), StringComparison.Ordinal);
+
+        using var replacement = await app.PostAsync(student, route + "/verification", new { phone });
+        replacement.EnsureSuccessStatusCode();
+        Assert.Null((await db.Set<Entity.FeeReminderConsent>().AsNoTracking().SingleAsync()).ProtectedRecipient);
+        var replacementProof = (await replacement.Content.ReadFromJsonAsync<BLL.DTOs.Payments.FeeReminderChallengeResponse>())!;
+        using var reverified = await Post(webhook, Payload(replacementProof.Message));
+        reverified.EnsureSuccessStatusCode();
+        Assert.NotNull((await db.Set<Entity.FeeReminderConsent>().AsNoTracking().SingleAsync()).ProtectedRecipient);
+        using var revoke = new HttpRequestMessage(HttpMethod.Delete, route);
+        revoke.Headers.Add("X-CSRF-TOKEN", csrf);
+        using var revoked = await student.SendAsync(revoke);
+        revoked.EnsureSuccessStatusCode();
+        Assert.Null((await db.Set<Entity.FeeReminderConsent>().AsNoTracking().SingleAsync()).ProtectedRecipient);
         Assert.Empty(db.WaitlistWhatsAppConsents);
     }
 

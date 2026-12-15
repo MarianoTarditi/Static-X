@@ -1,5 +1,7 @@
 # Recepción
 
+For computer check-in by DNI, see the [rollout guide](ReceptionDniRollout.md).
+
 ## Monthly coverage and expiry warnings
 
 The existing `GET` and `PUT /api/reception/settings/grace-period` contract includes `warningDays` (0–3, default 0). Omit it on `PUT` to leave it unchanged. With a nonzero setting, a covered ficha in the last configured days before the exclusive end is admitted with `CoverageExpiringSoon`. Both manual and QR attempts record the reason.

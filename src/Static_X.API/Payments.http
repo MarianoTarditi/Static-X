@@ -1,5 +1,8 @@
 @baseUrl = https://localhost:7226
 
+### Local reminder activity for the selected GymAdmin; omit status to include every result.
+GET {{baseUrl}}/api/payments/reminders/activity?page=1&pageSize=20&status=omitted
+
 ### Fetch a request token after authenticating with the existing account workflow.
 GET {{baseUrl}}/api/account/csrf
 

@@ -255,7 +255,9 @@ public sealed partial class AccountHttpTests
         var identity = services.GetRequiredService<IOptions<IdentityOptions>>().Value;
         Assert.Equal(PasswordResetTokenProvider.ProviderName, identity.Tokens.PasswordResetTokenProvider);
         Assert.Equal(typeof(PasswordResetTokenProvider), identity.Tokens.ProviderMap[PasswordResetTokenProvider.ProviderName].ProviderType);
-        Assert.Single(identity.Tokens.ProviderMap);
+        Assert.Equal("LoginEmailChange", identity.Tokens.ChangeEmailTokenProvider);
+        Assert.Equal(typeof(DataProtectorTokenProvider<IdentityAccount>), identity.Tokens.ProviderMap["LoginEmailChange"].ProviderType);
+        Assert.Equal(2, identity.Tokens.ProviderMap.Count);
     }
 
     [Fact]

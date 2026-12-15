@@ -14,4 +14,5 @@ public sealed class FeeReminderConsent
     public string? ChallengeDigest { get; set; }
     public DateTimeOffset? ChallengeExpiresAt { get; set; }
     public DateTimeOffset? VerifiedAt { get; set; }
+    public string? ProtectedRecipient { get; set; }
 }

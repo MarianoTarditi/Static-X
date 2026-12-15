@@ -16,14 +16,16 @@ public sealed partial class StudentService : IStudentService
     private readonly IStudentRepository repository;
     private readonly IMapper mapper;
     private readonly TimeProvider time;
+    private readonly StudentDniLookup? dniLookup;
     private static readonly TimeZoneInfo RosterBusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
     /// <summary>Receives student persistence, response mapping and the roster clock.</summary>
-    public StudentService(IStudentRepository repository, IMapper mapper, TimeProvider? time = null)
+    public StudentService(IStudentRepository repository, IMapper mapper, TimeProvider? time = null, StudentDniLookup? dniLookup = null)
     {
         this.repository = repository;
         this.mapper = mapper;
         this.time = time ?? TimeProvider.System;
+        this.dniLookup = dniLookup;
     }
 
     // Validate the gym and required fields, uppercase the email and request student persistence.

@@ -11,6 +11,10 @@ internal static class PaymentCoveragePolicy
     internal static DateOnly BusinessDate(DateTimeOffset instant) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, BusinessZone).DateTime);
 
+    /// <summary>Converts the supplied instant to Buenos Aires local time.</summary>
+    internal static TimeOnly BusinessTime(DateTimeOffset instant) =>
+        TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, BusinessZone).DateTime);
+
     /// <summary>Converts the start of a Buenos Aires business date to its UTC instant.</summary>
     internal static DateTimeOffset BusinessDayStartUtc(DateOnly date) =>
         new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified), BusinessZone));

@@ -21,6 +21,7 @@ Acceptance: the administrator can preview, close even with an explained discrepa
 - [x] 2.3 Device registration, revocation and independent heartbeat. Migration drafted, not applied. Unattended QR redemption remains separate.
 - [x] 2.4 Manual exits and current occupancy. Migration drafted, not applied.
 - [x] 2.5 Offline reconciliation backend: idempotent synchronization and staff review. Tablet-side queue and UI still require frontend integration. Migration drafted, not applied.
+- [x] Reception computer check-in by DNI. Staff enter the optional DNI manually in each student record. The computer uses the existing online admission and occupancy rules. The student-facing QR workflow and tablet-side offline queue are not used for this delivery. `AddStudentDniLookup` drafted, not applied. See the [DNI rollout guide](ReceptionDniRollout.md) for schema, key setup, and the on-site acceptance check.
 
 ## 3. Gym settings and onboarding
 
@@ -83,6 +84,13 @@ Acceptance: the administrator can preview, close even with an explained discrepa
 - [x] Students can grant or withdraw fee reminder consent in My Payments without current coverage. The authorization is scoped to their selected gym and separate from waiting-list notices. `AddFeeReminderConsent` drafted, not applied.
 - [x] Verify the reminder-specific WhatsApp number using a prefixed, short-lived one-use code and the existing authenticated Meta webhook. `AddFeeReminderVerification` drafted, not applied.
 - [x] Simulate reminder eligibility in the preview and show missing current consent or unverified WhatsApp. Renewals replace the previous due date. No delivery or scheduling is triggered.
+- [x] Save manual reminder simulation outcomes and list their history. The first result is retained per gym, student, stage and Buenos Aires business date, including an exclusion when newer coverage superseded the matching due date. `AddFeeReminderSimulations` drafted, not applied.
+- [x] Configure enabled reminder stages and local times per gym. Simulations use saved settings and retain the scheduled time; existing outcomes keep their original data. `AddFeeReminderSchedule` drafted, not applied.
+- [x] Run automatic simulations for opted-in gyms with a saved calendar. Set `FeeReminderSimulations:GymIds` at startup (for example, `FeeReminderSimulations__GymIds__0=7`); an empty list keeps the worker idle. The worker checks the current Buenos Aires day on startup and once per minute after each sweep. It can catch up after the configured time on the same day; it does not backfill previous days. Manual and automatic simulations share deduplication and history. No messages are delivered.
+
+- [x] Store the verified WhatsApp recipient encrypted for the exact reminder consent scope. Revocation and replacement clear the saved destination; earlier digest-only verifications require a new challenge. `AddProtectedFeeReminderRecipient` drafted, not applied.
+- [x] Record local delivery attempts separately from eligibility, without contact data in the attempt ledger or the eligibility history. Enable processing with `FeeReminderSimulations__SimulateDelivery=true` for the worker's opted-in gyms with a saved calendar (default: off). Before starting, recheck the original payment, verified consent and local schedule. An interrupted start remains uncertain and is not retried. The simulator has no network transport; historical eligibility rows are not backfilled. `AddFeeReminderAttempts` drafted, not applied.
+- [x] Review local reminder attempts in the selected gym's reminders panel. The read-only activity endpoint pages and filters pending, simulated, omitted and uncertain attempts. Omitted attempts include a public reason; phone numbers and verification evidence are excluded.
 
 ## Subsequent blocks
 

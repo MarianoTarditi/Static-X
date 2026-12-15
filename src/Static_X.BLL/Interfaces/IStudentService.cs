@@ -5,6 +5,9 @@ namespace BLL.Services.Interfaces;
 
 public interface IStudentService
 {
+    Task<bool?> ReadStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
+    Task<bool?> SetStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, StudentDniRequest request,
+        CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
     Task<IReadOnlyList<StudentResponse>?> ExportSelectedAsync(int gymId, string actorId, Guid revision, ExportStudentsRequest request, CancellationToken ct);
     Task<StudentTrainerResponse?> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct);
     Task<bool> AssignTrainerAsync(int gymId, string actorId, Guid revision, int studentId, AssignTrainerRequest request, CancellationToken ct);

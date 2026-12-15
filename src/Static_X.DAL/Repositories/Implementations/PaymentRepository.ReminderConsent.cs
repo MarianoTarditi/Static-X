@@ -22,10 +22,10 @@ public sealed partial class PaymentRepository
         if (challengeDigest is not null)
         {
             if (!active || consent is null) throw new InvalidOperationException("Fee reminder authorization is required.");
+            ClearFeeReminderVerification(consent);
             consent.SenderDigest = senderDigest;
             consent.ChallengeDigest = challengeDigest;
             consent.ChallengeExpiresAt = now.Add(lifetime!.Value);
-            consent.VerifiedAt = null;
             await context.SaveChangesAsync(cancellationToken);
         }
         else if (authorize == true && !active)
@@ -56,7 +56,7 @@ public sealed partial class PaymentRepository
 
     /// <summary>Consumes unexpired proof from the bound sender and gym only while the authorization remains live.</summary>
     public async Task<bool> VerifyFeeReminderAsync(int gymId, string senderDigest, string challengeDigest, TimeProvider clock,
-        CancellationToken cancellationToken)
+        Func<FeeReminderConsent, string> protectRecipient, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1) return false;
@@ -70,6 +70,7 @@ public sealed partial class PaymentRepository
             consent.ChallengeExpiresAt is not { } expires || now >= expires ||
             !await OwnFeeReminderStudent(gymId, consent.AccountId, consent.MembershipRevision).AnyAsync(id => id == consent.StudentId, cancellationToken))
             return false;
+        consent.ProtectedRecipient = protectRecipient(consent);
         consent.ChallengeDigest = null;
         consent.ChallengeExpiresAt = null;
         consent.VerifiedAt = now;
@@ -95,5 +96,6 @@ public sealed partial class PaymentRepository
         consent.ChallengeDigest = null;
         consent.ChallengeExpiresAt = null;
         consent.VerifiedAt = null;
+        consent.ProtectedRecipient = null;
     }
 }

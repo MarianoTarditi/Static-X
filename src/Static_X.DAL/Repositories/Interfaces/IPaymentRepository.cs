@@ -5,10 +5,27 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IPaymentRepository
 {
+    Task<(FeeReminderActivityProjection[] Items, int TotalCount)> ReadReminderActivityAsync(int gymId, string actorId, Guid revision,
+        FeeReminderAttemptState[]? states, int skip, int take, CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
+    Task<(bool Found, long? StartedId)> ClaimReminderAttemptAsync(int gymId, TimeProvider clock,
+        Func<DateTimeOffset, (DateOnly Day, TimeOnly Time)> businessClock, Func<FeeReminderSchedule, string, TimeOnly?> stageTime,
+        Func<FeeReminderConsent, bool> canUseRecipient, CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<bool> CompleteReminderAttemptAsync(int gymId, long simulationId, DateTimeOffset completedAt,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<int?> RecordScheduledReminderSimulationAsync(int gymId, DateOnly businessDate, string phase,
+        DateOnly[] targetDates, Func<PaymentReminderCandidate, string> classify, Func<FeeReminderSchedule, TimeOnly?> dueTime,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<FeeReminderSchedule> ReadReminderScheduleAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task SaveReminderScheduleAsync(FeeReminderSchedule schedule, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<int?> RecordReminderSimulationAsync(int gymId, string actorId, Guid revision, DateOnly businessDate, string phase,
+        DateOnly[] targetDates, Func<PaymentReminderCandidate, string> classify, Func<FeeReminderSchedule, TimeOnly?> scheduledTime,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<(FeeReminderSimulation[] Items, int TotalCount)> ReadReminderSimulationHistoryAsync(int gymId, string actorId, Guid revision,
+        int skip, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<FeeReminderConsent?> FeeReminderConsentAsync(int gymId, string actorId, Guid revision, bool? authorize, DateTimeOffset now,
         CancellationToken cancellationToken, string? senderDigest = null, string? challengeDigest = null, TimeSpan? lifetime = null) => throw new NotSupportedException();
     Task<bool> VerifyFeeReminderAsync(int gymId, string senderDigest, string challengeDigest, TimeProvider clock,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
+        Func<FeeReminderConsent, string> protectRecipient, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<(PaymentReminderCandidate[] Items, int TotalCount)> ReadReminderPreviewAsync(int gymId, string actorId, Guid revision,
         DateOnly[] targetDates, int skip, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<PaymentReceiptProjection?> ReadReceiptAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,

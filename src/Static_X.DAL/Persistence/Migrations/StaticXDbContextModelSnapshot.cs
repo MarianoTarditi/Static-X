@@ -735,6 +735,36 @@ namespace DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entity.FeeReminderAttempt", b =>
+                {
+                    b.Property<long>("SimulationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("PaymentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VerificationBinding")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("SimulationId");
+
+                    b.HasIndex("State", "SimulationId");
+
+                    b.ToTable("FeeReminderAttempts", (string)null);
+                });
+
             modelBuilder.Entity("Entity.FeeReminderConsent", b =>
                 {
                     b.Property<string>("AccountId")
@@ -757,6 +787,9 @@ namespace DAL.Migrations
 
                     b.Property<Guid>("MembershipRevision")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProtectedRecipient")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("datetimeoffset");
@@ -783,6 +816,83 @@ namespace DAL.Migrations
                     b.HasIndex("GymId", "StudentId");
 
                     b.ToTable("FeeReminderConsents", (string)null);
+                });
+
+            modelBuilder.Entity("Entity.FeeReminderSchedule", b =>
+                {
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("BeforeEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<TimeOnly>("BeforeTime")
+                        .HasColumnType("time");
+
+                    b.Property<bool>("DueEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<TimeOnly>("DueTime")
+                        .HasColumnType("time");
+
+                    b.Property<bool>("OverdueEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<TimeOnly>("OverdueTime")
+                        .HasColumnType("time");
+
+                    b.HasKey("GymId");
+
+                    b.ToTable("FeeReminderSchedules", (string)null);
+                });
+
+            modelBuilder.Entity("Entity.FeeReminderSimulation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DeliveryStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateOnly>("DueOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<TimeOnly?>("ScheduledTime")
+                        .HasColumnType("time");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StudentName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GymId", "Id");
+
+                    b.HasIndex("GymId", "StudentId");
+
+                    b.HasIndex("GymId", "BusinessDate", "Phase", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("FeeReminderSimulations", (string)null);
                 });
 
             modelBuilder.Entity("Entity.Gym", b =>
@@ -1742,6 +1852,11 @@ namespace DAL.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("DniLookup")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(320)
@@ -1784,6 +1899,10 @@ namespace DAL.Migrations
                     b.HasIndex("GymId", "AccountId")
                         .IsUnique()
                         .HasFilter("[AccountId] IS NOT NULL");
+
+                    b.HasIndex("GymId", "DniLookup")
+                        .IsUnique()
+                        .HasFilter("[DniLookup] IS NOT NULL");
 
                     b.HasIndex("GymId", "Email")
                         .IsUnique()
@@ -2295,6 +2414,17 @@ namespace DAL.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Entity.FeeReminderAttempt", b =>
+                {
+                    b.HasOne("Entity.FeeReminderSimulation", "Simulation")
+                        .WithOne()
+                        .HasForeignKey("Entity.FeeReminderAttempt", "SimulationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Simulation");
+                });
+
             modelBuilder.Entity("Entity.FeeReminderConsent", b =>
                 {
                     b.HasOne("Entity.GymMembership", null)
@@ -2303,6 +2433,25 @@ namespace DAL.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Entity.Student", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "StudentId")
+                        .HasPrincipalKey("GymId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.FeeReminderSchedule", b =>
+                {
+                    b.HasOne("Entity.Gym", null)
+                        .WithOne()
+                        .HasForeignKey("Entity.FeeReminderSchedule", "GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.FeeReminderSimulation", b =>
+                {
                     b.HasOne("Entity.Student", null)
                         .WithMany()
                         .HasForeignKey("GymId", "StudentId")

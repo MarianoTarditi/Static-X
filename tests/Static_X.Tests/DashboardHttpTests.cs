@@ -134,12 +134,30 @@ public sealed class DashboardHttpTests
         Assert.Empty(app.Commands.StudentReads);
     }
 
+    [Fact]
+    public async Task Get_PersonOnlySessionIsForbiddenWithoutQueryingStudents()
+    {
+        await using var app = await TestApp.CreateAsync();
+        var gym = await app.GymAsync();
+        using var client = await app.LoginAsync(null, AccountRole.GymAdmin);
+        using var current = await client.GetAsync("/api/account/me");
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        var identity = await current.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, identity.GetProperty("gymId").ValueKind);
+        app.Commands.Clear();
+
+        using var response = await client.GetAsync($"/api/dashboard?gymId={gym}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Empty(app.Commands.StudentReads);
+    }
+
     [Theory]
-    [InlineData(null)]
     [InlineData("0")]
     [InlineData("-1")]
     [InlineData("invalid")]
-    public async Task Get_PersonOnlyOrInvalidGymClaimNeverGrantsDashboardAccess(string? claim)
+    public async Task Get_InvalidGymClaimNeverGrantsDashboardAccess(string claim)
     {
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
@@ -149,7 +167,7 @@ public sealed class DashboardHttpTests
         var principal = await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<IdentityAccount>>().CreateAsync(user);
         var identity = Assert.IsType<ClaimsIdentity>(principal.Identity);
         foreach (var existing in identity.FindAll("gym_id").ToArray()) identity.RemoveClaim(existing);
-        if (claim is not null) identity.AddClaim(new Claim("gym_id", claim));
+        identity.AddClaim(new Claim("gym_id", claim));
         var options = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
             .Get(IdentityConstants.ApplicationScheme);
         var ticket = new AuthenticationTicket(principal, new AuthenticationProperties
@@ -168,7 +186,7 @@ public sealed class DashboardHttpTests
 
         using var response = await client.GetAsync($"/api/dashboard?gymId={gym}");
 
-        Assert.Equal(claim is null ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Empty(app.Commands.StudentReads);
     }

@@ -39,8 +39,11 @@ public sealed class DtoContractTests
         typeof(SubmitGymTrialRequest), typeof(GymTrialRequestResponse), typeof(GymTrialRequestPageResponse),
         typeof(PaymentReminderPreviewRequest), typeof(PaymentReminderCandidateResponse), typeof(PaymentReminderPreviewResponse),
         typeof(FeeReminderConsentResponse), typeof(FeeReminderVerificationRequest), typeof(FeeReminderChallengeResponse),
+        typeof(RecordReminderSimulationRequest), typeof(ReminderSimulationItemResponse), typeof(ReminderSimulationHistoryResponse),
+        typeof(ReminderActivityRequest), typeof(ReminderActivityItemResponse), typeof(ReminderActivityResponse),
+        typeof(FeeReminderScheduleSettings),
         typeof(NotificationPreferencesRequest), typeof(NotificationPreferencesResponse),
-        typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentResponse),
+        typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentDniRequest), typeof(StudentResponse),
         typeof(StudentImportRow), typeof(StudentImportResult), typeof(StudentImportResponse),
         typeof(AssignTrainerRequest), typeof(StudentTrainerResponse),
         typeof(ExportStudentsRequest),
@@ -81,7 +84,7 @@ public sealed class DtoContractTests
         typeof(ReceptionOccupantResponse),
         typeof(DayPassPriceSettings), typeof(SellDayPassRequest), typeof(DayPassReceiptResponse),
         typeof(ReceptionOfflineRecordRequest), typeof(ReceptionOfflineReviewRequest), typeof(ReceptionOfflineRecordResponse),
-        typeof(ReceptionPassRequest), typeof(ReceptionPassResponse), typeof(ReceptionPassPayload), typeof(ReceptionSummaryResponse),
+        typeof(ReceptionPassRequest), typeof(ReceptionDniRequest), typeof(ReceptionPassResponse), typeof(ReceptionPassPayload), typeof(ReceptionSummaryResponse),
         typeof(ReceptionGraceSettingsRequest), typeof(ReceptionGraceSettingsResponse),
         typeof(ReceptionReportRequest), typeof(ReceptionReportResponse), typeof(ReceptionReportDayResponse), typeof(ReceptionReportHourResponse),
         typeof(ReceptionReportWeekdayHourResponse),
@@ -230,7 +233,12 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(171, actions.Length);
+        Assert.Equal(179, actions.Length);
+        var reminderActivity = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(PaymentsController) &&
+            action.ActionName == nameof(PaymentsController.ReminderActivity));
+        Assert.Equal("api/payments/reminders/activity", reminderActivity.AttributeRouteInfo?.Template);
+        Assert.Equal(BindingSource.Query, Assert.Single(reminderActivity.Parameters,
+            parameter => parameter.ParameterType == typeof(ReminderActivityRequest)).BindingInfo?.BindingSource);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -360,7 +368,10 @@ public sealed class DtoContractTests
             settingsWrite.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Body, settingsWrite.Parameters[0].BindingInfo?.BindingSource);
         var receptionActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController)).ToArray();
-        Assert.Equal(24, receptionActions.Length);
+        Assert.Equal(25, receptionActions.Length);
+        var dni = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/dni/attempts");
+        Assert.Equal(typeof(ReceptionDniRequest), dni.Parameters[0].ParameterType);
+        Assert.Equal(BindingSource.Body, dni.Parameters[0].BindingInfo?.BindingSource);
         Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/attempts/{attemptId:long}/payments/{paymentId:long}");
         var receptionReport = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/report");
         Assert.Equal(new[] { typeof(ReceptionReportRequest), typeof(CancellationToken) }, receptionReport.Parameters.Select(parameter => parameter.ParameterType));

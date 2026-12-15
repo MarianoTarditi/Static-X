@@ -714,16 +714,19 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
     private PaymentHttpApp(SqliteConnection connection, WebApplicationFactory<Program> factory, PaymentClock clock, PaymentFault fault)
     { this.connection = connection; Factory = factory; Clock = clock; Fault = fault; }
 
-    public static async Task<PaymentHttpApp> CreateAsync()
+    public static async Task<PaymentHttpApp> CreateAsync(IFeeReminderDeliverySimulator? reminderSimulator = null, bool enableDni = false)
     {
         var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True"); await connection.OpenAsync();
         var clock = new PaymentClock(); var fault = new PaymentFault();
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:Static-X", "Server=unused;Database=unused;Integrated Security=true")
             .UseSetting("Activation:KeyRingPath", "")
+            .UseSetting("StudentDni:LookupKey", enableDni ? Convert.ToBase64String(Enumerable.Repeat((byte)81, 32).ToArray()) : "")
             .ConfigureServices(services =>
             {
                 services.RemoveAll<IHostedService>();
+                if (reminderSimulator is not null)
+                    services.AddSingleton(reminderSimulator);
                 services.RemoveAll<DbContextOptions<StaticXDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
                 services.AddDbContext<StaticXDbContext>(options => options.UseSqlite(connection).AddInterceptors(fault));

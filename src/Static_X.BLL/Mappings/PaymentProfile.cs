@@ -10,6 +10,9 @@ public sealed class PaymentProfile : Profile
     /// <summary>Configures payment, transaction and price response constructors.</summary>
     public PaymentProfile()
     {
+        CreateMap<FeeReminderActivityProjection, ReminderActivityItemResponse>()
+            .ForCtorParam("status", options => options.MapFrom(row => ActivityStatus(row.State)))
+            .ForCtorParam("omissionReason", options => options.MapFrom(row => ActivityOmissionReason(row.State)));
         CreateMap<PaymentReceiptProjection, PaymentReceiptResponse>()
             .ForCtorParam("registeredAt", options => options.MapFrom(row => row.RegisteredAt.ToUniversalTime()));
         CreateMap<RecentPaymentProjection, RecentPaymentResponse>()
@@ -49,4 +52,25 @@ public sealed class PaymentProfile : Profile
             .ForCtorParam("amountCents", o => o.MapFrom(p => p.AmountCents))
             .ForCtorParam("effectiveFrom", o => o.MapFrom(p => p.EffectiveFrom));
     }
+
+    /// <summary>Maps persisted attempt states to the four activity statuses.</summary>
+    private static string ActivityStatus(FeeReminderAttemptState state) => state switch
+    {
+        FeeReminderAttemptState.Pending => "pending",
+        FeeReminderAttemptState.Simulated => "simulated",
+        FeeReminderAttemptState.Uncertain => "uncertain",
+        _ when ActivityOmissionReason(state) is not null => "omitted",
+        _ => throw new ArgumentOutOfRangeException(nameof(state))
+    };
+
+    /// <summary>Returns a public reason code only for an omitted attempt.</summary>
+    private static string? ActivityOmissionReason(FeeReminderAttemptState state) => state switch
+    {
+        FeeReminderAttemptState.ScheduleChanged => "scheduleChanged",
+        FeeReminderAttemptState.CoverageChanged => "coverageChanged",
+        FeeReminderAttemptState.VerificationChanged => "verificationChanged",
+        FeeReminderAttemptState.RecipientUnavailable => "recipientUnavailable",
+        FeeReminderAttemptState.Expired => "expired",
+        _ => null
+    };
 }

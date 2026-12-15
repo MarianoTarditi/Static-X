@@ -19,12 +19,17 @@ public sealed partial class PaymentService : IPaymentService
     private readonly TimeProvider time;
     private readonly IMapper mapper;
     private readonly IDataProtector protector;
+    private readonly IDataProtector reminderRecipientProtector;
+    private readonly IFeeReminderDeliverySimulator? reminderDeliverySimulator;
 
     /// <summary>Receives persistence, clock, mapping and durable confirmation protection.</summary>
-    public PaymentService(IPaymentRepository repository, TimeProvider time, IMapper mapper, IDataProtectionProvider protection)
+    public PaymentService(IPaymentRepository repository, TimeProvider time, IMapper mapper, IDataProtectionProvider protection,
+        IFeeReminderDeliverySimulator? reminderDeliverySimulator = null)
     {
         this.repository = repository; this.time = time; this.mapper = mapper;
         protector = protection.CreateProtector("Static-X.PaymentPreview.v1");
+        reminderRecipientProtector = protection.CreateProtector("Static-X.FeeReminderRecipient.v1");
+        this.reminderDeliverySimulator = reminderDeliverySimulator;
     }
 
     /// <summary>Gets the business date independently of the server time zone.</summary>

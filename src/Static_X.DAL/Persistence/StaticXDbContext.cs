@@ -71,6 +71,8 @@ namespace DAL
             CashClosingConfiguration.Configure(modelBuilder);
             InboxNotificationConfiguration.Configure(modelBuilder);
             FeeReminderConsentConfiguration.Configure(modelBuilder);
+            FeeReminderSimulationConfiguration.Configure(modelBuilder);
+            FeeReminderScheduleConfiguration.Configure(modelBuilder);
             GymTrialRequestConfiguration.Configure(modelBuilder);
             ReceptionConfiguration.Configure(modelBuilder);
             GymClassSessionConfiguration.Configure(modelBuilder);
@@ -168,6 +170,8 @@ namespace DAL
                 student.Property(s => s.AccountId).IsConcurrencyToken();
                 student.HasOne<IdentityAccount>().WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Restrict);
                 student.HasIndex(s => new { s.GymId, s.AccountId }).IsUnique().HasFilter("[AccountId] IS NOT NULL");
+                student.Property(s => s.DniLookup).HasMaxLength(64).IsUnicode(false);
+                student.HasIndex(s => new { s.GymId, s.DniLookup }).IsUnique().HasFilter("[DniLookup] IS NOT NULL");
                 student.HasOne<Gym>().WithMany().HasForeignKey(s => s.GymId)
                     .OnDelete(DeleteBehavior.Restrict);
                 student.HasIndex(s => new { s.GymId, s.Email }).IsUnique().HasDatabaseName("IX_Alumnos_GimnasioId_Email");

@@ -22,6 +22,15 @@ public sealed class ReceptionHttpTests
         using var admin = await app.LoginAsync(AccountRole.GymAdmin);
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync("/api/students/roster")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await trainer.GetAsync("/api/students/1/profile")).StatusCode);
+        var assignmentToken = (await admin.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
+        using var assignmentRequest = new HttpRequestMessage(HttpMethod.Put, "/api/students/1/trainer")
+        {
+            Content = JsonContent.Create(new { trainerAccountId = "Trainer" })
+        };
+        assignmentRequest.Headers.Add("X-CSRF-TOKEN", assignmentToken);
+        using var assigned = await admin.SendAsync(assignmentRequest);
+        Assert.Equal(HttpStatusCode.NoContent, assigned.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync("/api/students/1/profile")).StatusCode);
 
         using var denied = await app.PostAsync(trainer, Attempt + "?gymId=2&actorId=forged&role=GymAdmin",
@@ -126,10 +135,10 @@ public sealed class ReceptionHttpTests
         var renewalId = (await paidAgain.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
         using var renewed = await app.PostAsync(staff, Attempt, null);
         await AssertReceiptAsync(renewed, true, "PaidCoverage", "Trainer", app.Clock.Now, new DateOnly(2026, 12, 15));
-        var token = (await staff.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
+        var token = (await admin.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
         using var deactivateRequest = new HttpRequestMessage(HttpMethod.Patch, "/api/students/1/deactivate");
         deactivateRequest.Headers.Add("X-CSRF-TOKEN", token);
-        using var deactivate = await staff.SendAsync(deactivateRequest);
+        using var deactivate = await admin.SendAsync(deactivateRequest);
         Assert.Equal(HttpStatusCode.OK, deactivate.StatusCode);
         using var inactive = await app.PostAsync(staff, Attempt, null);
         await AssertReceiptAsync(inactive, false, "InactiveStudent", "Trainer", app.Clock.Now, new DateOnly(2026, 12, 15));
