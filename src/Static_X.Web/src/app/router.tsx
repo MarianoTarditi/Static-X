@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { AccountScreen } from '@/features/account/screens/AccountScreen';
 import { ActivationScreen } from '@/features/auth/screens/ActivationScreen';
@@ -26,7 +26,6 @@ import { TrainerAgendaScreen } from '@/features/classes/screens/TrainerAgendaScr
 import { CheckInKioskScreen } from '@/features/reception/screens/CheckInKioskScreen';
 import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
-import { StudentPassScreen } from '@/features/reception/screens/StudentPassScreen';
 import { ReportsScreen } from '@/features/reports/screens/ReportsScreen';
 import { RoutineBuilderScreen } from '@/features/routines/screens/RoutineBuilderScreen';
 import { StudentAppLayout } from '@/features/student-app/screens/StudentAppLayout';
@@ -117,7 +116,7 @@ const appRoutes: RouteObject[] = [
       { path: 'rutina', element: <StudentRoutineScreen /> },
       { path: 'pagos', element: <StudentPaymentsScreen /> },
       { path: 'videos', element: <StudentVideosScreen /> },
-      { path: 'pase', element: <StudentPassScreen /> },
+      { path: 'pase', element: <Navigate to="/app" replace /> },
       { path: 'clases', element: <StudentClassesScreen /> },
       { path: 'clases/reservas', element: <StudentBookingsScreen /> },
     ],

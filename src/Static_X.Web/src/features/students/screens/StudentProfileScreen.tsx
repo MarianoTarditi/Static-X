@@ -16,6 +16,7 @@ import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { AssignmentsCard } from '../components/AssignmentsCard';
 import { DeactivateStudentModal } from '../components/DeactivateStudentModal';
 import { StudentFormModal } from '../components/StudentFormModal';
+import { StudentDniCard } from '../components/StudentDniCard';
 import { useStudentActions } from '../useStudentActions';
 import styles from './StudentProfile.module.css';
 
@@ -165,6 +166,7 @@ export function StudentProfileScreen() {
                 </div>
               </div>
               {isAdmin && student ? <AssignmentsCard studentId={studentId} studentName={name} /> : null}
+              {isAdmin && student ? <StudentDniCard key={studentId} studentId={studentId} /> : null}
             </div>
             <div className={styles.side}>
               <CoverageCard latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} />

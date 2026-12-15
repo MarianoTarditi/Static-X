@@ -233,6 +233,7 @@ describe('StudentProfileScreen', () => {
   function profileApi(extra: Record<string, (call: RecordedCall) => Response> = {}, account = ADMIN) {
     return studentsApi({
       'GET /api/students/1/profile': () => json(PROFILE),
+      'GET /api/students/1/dni': () => json(false),
       'GET /api/payments/students/1': () => json([]),
       'GET /api/payments/prices': () => json([]),
       'GET /api/trainers': () => json(TRAINERS),
@@ -244,6 +245,20 @@ describe('StudentProfileScreen', () => {
   }
 
   beforeEach(() => { window.history.pushState({}, '', '/students/1'); });
+
+  it('assigns and removes the reception DNI without displaying the saved number', async () => {
+    const { calls } = profileApi({ 'PUT /api/students/1/dni': () => empty() });
+    render(<App session={createSession()} />);
+    const card = await screen.findByRole('region', { name: 'DNI para recepción' });
+    await userEvent.type(await within(card).findByLabelText('DNI'), '12345678');
+    await userEvent.click(within(card).getByRole('button', { name: 'Guardar DNI' }));
+    expect(await within(card).findByText('DNI registrado')).toBeInTheDocument();
+    expect(within(card).getByLabelText('Nuevo DNI')).toHaveValue('');
+    await userEvent.click(within(card).getByRole('button', { name: 'Quitar DNI' }));
+    expect(await within(card).findByText('Sin DNI registrado')).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'PUT' && call.path === '/api/students/1/dni').map((call) => call.body))
+      .toEqual([{ dni: '12345678' }, { dni: null }]);
+  });
 
   it('shows coverage and app badges from the profile, the assigned trainer and the archived plan', async () => {
     profileApi();

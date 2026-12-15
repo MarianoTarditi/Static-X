@@ -11,7 +11,8 @@ import {
   SERVER_PAGE_SIZE, useDevices, useOfflineRecords, useReceptionMutations,
   type OfflineDisposition, type OfflineRecord, type ReceptionDevice, type ReceptionDeviceRegistration,
 } from '../api';
-import { parseDeviceLink, saveDeviceLink } from '../deviceLink';
+import { parseDeviceLink, saveDeviceLink, useDeviceHeartbeat } from '../deviceLink';
+import { DeviceLinkControl } from '../components/DeviceLinkControl';
 import { kindLabel } from '../labels';
 import styles from './ReceptionDevices.module.css';
 
@@ -50,7 +51,7 @@ function RegisterDeviceModal({ onClose }: { onClose: () => void }) {
     const local = parseDeviceLink(result.id, result.token);
     return (
       <Modal open title="Tablet registrada" onClose={onClose}
-        description="En la tablet, abrí Modo recepción, tocá Vincular tablet y pegá estos datos. Por seguridad la credencial no se vuelve a mostrar: si la perdés, revocá la tablet y registrala de nuevo."
+        description="En la tablet, abra esta pantalla, seleccione Vincular tablet e ingrese estos datos. La credencial solo se muestra una vez."
         footer={<Button variant="primary" onClick={onClose}>Listo, ya la guardé</Button>}>
         <div className={styles.secret}>
           <span className="sx-label">Identificador</span>
@@ -220,6 +221,7 @@ export function ReceptionDevicesScreen() {
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
   const devices = useDevices(1, isAdmin);
+  const link = useDeviceHeartbeat();
   const deviceNames = new Map((devices.data ?? []).map((device) => [device.id, device.name]));
   return (
     <>
@@ -231,6 +233,7 @@ export function ReceptionDevicesScreen() {
         </div>
       </div>
       <div className={styles.stack}>
+        <DeviceLinkControl link={link.link} state={link.state} onChange={link.setLink} />
         {isAdmin ? <DevicesCard /> : null}
         <OfflineCard deviceNames={deviceNames} />
       </div>

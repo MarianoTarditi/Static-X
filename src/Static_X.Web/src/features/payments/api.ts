@@ -243,6 +243,99 @@ export function coveragePath(options: { page?: number; pageSize?: number; search
 }
 
 export type ReminderPhase = 'before' | 'due' | 'overdue';
+export interface ReminderSchedule {
+  beforeEnabled: boolean; beforeTime: string;
+  dueEnabled: boolean; dueTime: string;
+  overdueEnabled: boolean; overdueTime: string;
+}
+
+const reminderTime = (value: unknown) => {
+  if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new Error('Invalid reminder time');
+  return value;
+};
+
+export function useReminderSchedule() {
+  const { session, state } = useSession();
+  const identity = useIdentityKey();
+  const client = useQueryClient();
+  const key = ['payments', 'reminder-schedule', ...identity];
+  const schedule = useQuery({
+    queryKey: key,
+    enabled: state.status === 'authenticated' && !state.busy,
+    queryFn: async ({ signal }): Promise<ReminderSchedule> => {
+      const data = record(await session.privateGet('/payments/reminders/schedule', signal));
+      if (typeof data.beforeEnabled !== 'boolean' || typeof data.dueEnabled !== 'boolean' || typeof data.overdueEnabled !== 'boolean')
+        throw new Error('Invalid reminder stage flag');
+      return { beforeEnabled: data.beforeEnabled, beforeTime: reminderTime(data.beforeTime),
+        dueEnabled: data.dueEnabled, dueTime: reminderTime(data.dueTime), overdueEnabled: data.overdueEnabled, overdueTime: reminderTime(data.overdueTime) };
+    },
+  });
+  const save = useMutation({
+    mutationFn: (settings: ReminderSchedule) => session.privatePut('/payments/reminders/schedule', settings),
+    onSuccess: (_, settings) => {
+      client.setQueryData(key, settings);
+      return client.invalidateQueries({ queryKey: ['payments', 'reminder-preview', ...identity] });
+    },
+  });
+  return { schedule, save };
+}
+type ReminderSimulationStatus = 'eligible' | 'noConsent' | 'unverifiedWhatsApp' | 'renewed';
+export type ReminderActivityStatus = 'pending' | 'simulated' | 'omitted' | 'uncertain';
+
+export function useReminderActivity(page: number, status: ReminderActivityStatus | '') {
+  const { session, state } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['payments', 'reminder-activity', ...identity, page, status],
+    enabled: state.status === 'authenticated' && !state.busy,
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ page: String(page), pageSize: '20' });
+      if (status) params.set('status', status);
+      return parsePage(await session.privateGet(`/payments/reminders/activity?${params}`, signal), (value) => {
+        const row = record(value);
+        const { phase, status, omissionReason, studentName } = row;
+        if (typeof studentName !== 'string' || (phase !== 'before' && phase !== 'due' && phase !== 'overdue') ||
+            (status !== 'pending' && status !== 'simulated' && status !== 'omitted' && status !== 'uncertain'))
+          throw new Error('Invalid reminder activity item');
+        if (status === 'omitted' ? omissionReason !== 'scheduleChanged' && omissionReason !== 'coverageChanged' &&
+            omissionReason !== 'verificationChanged' && omissionReason !== 'recipientUnavailable' && omissionReason !== 'expired' : omissionReason !== null)
+          throw new Error('Invalid reminder omission reason');
+        return { studentId: id(row.studentId), studentName, businessDate: date(row.businessDate), phase, status, omissionReason } as const;
+      });
+    },
+  });
+}
+
+export function useReminderSimulation(historyPage: number, showHistory: boolean) {
+  const { session, state } = useSession();
+  const identity = useIdentityKey();
+  const client = useQueryClient();
+  const key = ['payments', 'reminder-simulations', ...identity];
+  const history = useQuery({
+    queryKey: [...key, historyPage],
+    enabled: showHistory && state.status === 'authenticated' && !state.busy,
+    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/payments/reminders/simulations?page=${historyPage}&pageSize=20`, signal), (value) => {
+      const item = record(value);
+      if (typeof item.studentName !== 'string') throw new Error('Invalid reminder name');
+      const phase = item.phase;
+      const deliveryStatus = item.deliveryStatus;
+      if (phase !== 'before' && phase !== 'due' && phase !== 'overdue') throw new Error('Invalid reminder phase');
+      if (deliveryStatus !== 'eligible' && deliveryStatus !== 'noConsent' && deliveryStatus !== 'unverifiedWhatsApp' && deliveryStatus !== 'renewed')
+        throw new Error('Invalid reminder delivery status');
+      return { studentId: id(item.studentId), studentName: item.studentName, businessDate: date(item.businessDate), dueOn: date(item.dueOn),
+        scheduledTime: item.scheduledTime == null ? null : reminderTime(item.scheduledTime),
+        phase, deliveryStatus: deliveryStatus satisfies ReminderSimulationStatus } as const;
+    }),
+  });
+  const run = useMutation({
+    mutationFn: async (input: { phase: ReminderPhase; businessDate: string }) => count(await session.privatePost('/payments/reminders/simulations', input)),
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: key }),
+      client.invalidateQueries({ queryKey: ['payments', 'reminder-activity', ...identity] }),
+    ]),
+  });
+  return { history, run };
+}
 
 export function useReminderPreview(phase: ReminderPhase, page: number) {
   const { session, state } = useSession();
@@ -252,7 +345,7 @@ export function useReminderPreview(phase: ReminderPhase, page: number) {
     enabled: state.status === 'authenticated' && !state.busy,
     queryFn: async ({ signal }) => {
       const response = record(await session.privateGet(`/payments/reminders/preview?phase=${phase}&page=${page}&pageSize=20`, signal));
-      return { businessDate: date(response.businessDate), ...parsePage(response, (value) => {
+      return { businessDate: date(response.businessDate), scheduledTime: response.scheduledTime === null ? null : reminderTime(response.scheduledTime), ...parsePage(response, (value) => {
         const item = record(value);
         if (typeof item.studentName !== 'string') throw new Error('Invalid reminder name');
         const status = item.deliveryStatus;

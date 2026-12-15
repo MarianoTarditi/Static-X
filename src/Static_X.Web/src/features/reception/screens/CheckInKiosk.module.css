@@ -72,3 +72,16 @@
   .rr { padding: 20px 16px; max-width: none; }
   .lbl { font-size: 36px; line-height: 40px; }
 }
+.dni {
+  width: min(100% - 2rem, 30rem);
+  margin: clamp(2rem, 12vh, 8rem) auto;
+}
+
+.dni form {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1.5rem;
+}
+
+.dni input { font-size: 1.5rem; }
+.dniResult { min-height: 1.5em; font-size: 1.25rem; font-weight: 700; }

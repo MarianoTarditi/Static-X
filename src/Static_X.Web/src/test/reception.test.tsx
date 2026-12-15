@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -190,24 +190,26 @@ describe('ReceptionDevicesScreen', () => {
 });
 
 describe('CheckInKioskScreen', () => {
-  it('redeems a scanned pass and shows the admitted verdict', async () => {
+  it('submits a DNI with Enter, clears the field, and shows only the verdict', async () => {
     window.history.pushState({}, '', '/recepcion/modo');
-    const { calls } = staffApi(TRAINER, { 'POST /api/reception/qr/attempts': () => json(receipt('PaidCoverage', true)) });
+    const { calls } = staffApi(TRAINER, { 'POST /api/reception/dni/attempts': () => json(true) });
     render(<App session={createSession()} />);
-    const reader = await screen.findByLabelText('Lector de QR');
-    await userEvent.type(reader, 'opaque-pass{Enter}');
-    expect(await screen.findByText('Adelante')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Martina Giménez' })).toBeInTheDocument();
-    expect(calls.find((call) => call.method === 'POST')!.body).toEqual({ pass: 'opaque-pass' });
+    const input = await screen.findByLabelText('DNI');
+    await userEvent.type(input, '12345678{Enter}');
+    expect(await screen.findByText('Ingreso registrado')).toBeInTheDocument();
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+    expect(calls.find((call) => call.path === '/api/reception/dni/attempts')?.body).toEqual({ dni: '12345678' });
+    expect(screen.queryByLabelText('Lector de QR')).not.toBeInTheDocument();
   });
 
-  it('explains an invalid or used pass without recording anything else', async () => {
+  it('does not confirm admission when the request fails', async () => {
     window.history.pushState({}, '', '/recepcion/modo');
-    staffApi(TRAINER, { 'POST /api/reception/qr/attempts': () => json({ title: 'x' }, 400) });
+    staffApi(TRAINER, { 'POST /api/reception/dni/attempts': () => empty(503) });
     render(<App session={createSession()} />);
-    await userEvent.type(await screen.findByLabelText('Lector de QR'), 'used-pass{Enter}');
-    expect(await screen.findByText('Pase inválido')).toBeInTheDocument();
-    expect(screen.getByText('No pasa')).toBeInTheDocument();
+    await userEvent.type(await screen.findByLabelText('DNI'), '12345678{Enter}');
+    expect(await screen.findByText('Consulte en recepción')).toBeInTheDocument();
+    expect(screen.queryByText('Ingreso registrado')).not.toBeInTheDocument();
   });
 });
 
@@ -223,23 +225,12 @@ describe('StudentPassScreen', () => {
     });
   }
 
-  it('issues a single-use pass with CSRF and renders it as a QR', async () => {
+  it('redirects an old pass bookmark without requesting a QR', async () => {
     window.history.pushState({}, '', '/app/pase');
     const { calls } = studentApi(() => json({ pass: 'opaque-pass', expiresAt: new Date(Date.now() + 30_000).toISOString() }));
     render(<App session={createSession()} />);
-    expect(await screen.findByRole('img', { name: 'Código QR de tu pase de ingreso' })).toBeInTheDocument();
-    const post = calls.find((call) => call.method === 'POST')!;
-    expect(post.path).toBe('/api/student/me/reception/pass');
-    expect(post.headers.get(CSRF_HEADER)).toBe('csrf-student');
-    expect(screen.getAllByRole('link', { name: 'Inicio' }).every((link) => link.getAttribute('href') === '/app')).toBe(true);
-  });
-
-  it('pauses the pass when the API refuses it for coverage', async () => {
-    window.history.pushState({}, '', '/app/pase');
-    studentApi(() => json({ title: 'x' }, 403));
-    render(<App session={createSession()} />);
-    expect(await screen.findByText('Pase pausado')).toBeInTheDocument();
-    expect(screen.getByText('Sin pagos')).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/app'));
+    expect(calls.some((call) => call.path === '/api/student/me/reception/pass')).toBe(false);
     expect(screen.queryByRole('img', { name: 'Código QR de tu pase de ingreso' })).not.toBeInTheDocument();
   });
 });
@@ -255,7 +246,7 @@ describe('reception tablet link', () => {
   });
 
   it('links the kiosk and sends the bearer heartbeat without cookies or CSRF', async () => {
-    window.history.pushState({}, '', '/recepcion/modo');
+    window.history.pushState({}, '', '/recepcion/tablets');
     const { calls, fetchMock } = staffApi(TRAINER, { [`POST /api/reception/devices/${DEVICE_ID}/heartbeat`]: () => empty(204) });
     render(<App session={createSession()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Vincular tablet' }));
@@ -281,7 +272,7 @@ describe('reception tablet link', () => {
 
   it('reports a revoked credential and lets staff unlink the tablet', async () => {
     window.localStorage.setItem(DEVICE_LINK_KEY, JSON.stringify({ id: DEVICE_ID, token: TOKEN }));
-    window.history.pushState({}, '', '/recepcion/modo');
+    window.history.pushState({}, '', '/recepcion/tablets');
     staffApi(TRAINER, { [`POST /api/reception/devices/${DEVICE_ID}/heartbeat`]: () => empty(401) });
     render(<App session={createSession()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Credencial rechazada' }));

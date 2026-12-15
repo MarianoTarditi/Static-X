@@ -178,7 +178,7 @@ function Wizard({ setup }: { setup: GymSetup }) {
               </ul>
               <span className="sx-label">Sigamos</span>
               <div className={styles.next}>
-                <NextLink to="/recepcion/modo" icon="scan" title="Abrí la recepción" detail="En la tablet, para el check-in por QR" />
+                <NextLink to="/recepcion/modo" icon="scan" title="Abrir recepción" detail="En la computadora, para registrar ingresos por DNI" />
                 <NextLink to="/trainers" icon="userPlus" title="Invitá a tu equipo" detail="Entrenadores, con su propio usuario" />
                 <button type="button" className={styles.nx} onClick={() => setView(REVIEW)}>
                   <Icon name="sheet" /><span><strong>Importá alumnos desde Excel</strong><small>Cuando quieras, también después de terminar</small></span><Icon name="chevronRight" />
