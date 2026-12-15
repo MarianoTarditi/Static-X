@@ -252,7 +252,7 @@ stateDiagram-v2
 
 ### Imprescindibles
 
-1. Aplicar y validar las migraciones de pagos, planes y tarifas en la base de demostración (requiere autorización explícita).
+1. ~~Aplicar y validar las migraciones de pagos, planes y tarifas en la base de demostración.~~ **Resuelto:** `Static-Xdb` tiene aplicadas las 61 migraciones, hasta `AddFeeReminderDelivery` (verificado el 15/12/2026).
 2. ~~Prueba de punta a punta del flujo: vista previa → registro → comprobante → Recepción admite → anulación → Recepción rechaza.~~ **Resuelto:** `FeePaymentEndToEndTests` recorre el flujo completo solo por HTTP, incluido "Mis pagos" y que el entrenador no puede anular.
 3. ~~Mensajes de error específicos en español para "sin tarifa", "alumno inactivo", "fecha anterior al último pago" y "vista previa desactualizada".~~ **Resuelto:** cada rechazo devuelve un `type` propio (`urn:static-x:payment-*`) y la interfaz muestra un mensaje específico.
 4. ~~Corregir el período del comprobante: debe mostrar el inicio de la extensión (`extensionStart`).~~ **Resuelto:** el comprobante expone `extensionStart` y la interfaz muestra el período desde esa fecha.
