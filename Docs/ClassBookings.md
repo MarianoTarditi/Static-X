@@ -247,3 +247,40 @@ Callback and HTTP completion writers share `TenantAccountLock`; reload tracked n
 `20261208010000_AddClassWaitlistDispatchStatus` is an additive, **unapplied**, forward-only draft. It adds nullable frozen identity/callback ID fields, zero/false defaults only for the absence of evidence/conflict, paired-state checks and filtered unique indexes. It does not backfill sending identities, adopt old attempts, edit prior migrations or infer historical delivery. Its frozen target model extends T5 with the exact T8 additions and T9 schema, not runtime configuration.
 
 Synthetic TestServer/fake outbound HTTP and relational SQLite tests cover correlation, monotonicity, races, identifier conflicts, rollback/replay, tenant isolation and no-resend preservation. Offline SQL Server migration/model checks do not prove live SQL Server contention, collation/index execution, Meta delivery or deployment readiness. Native review, migration deployment and every production integration remain separately gated.
+
+## Fee reminder delivery through Meta (disabled by default)
+
+Real WhatsApp delivery of student fee reminders reuses the T7 template client and the T9 exact-attempt evidence model, but stays under the existing payment owners (`IPaymentService`/`PaymentService`, `IPaymentRepository`/`PaymentRepository`). It is **not active** unless explicitly configured; without it, the local simulator keeps producing `Simulated` attempts.
+
+| Key | Requirement |
+| --- | --- |
+| `FeeReminderDelivery:Enabled` | Explicit `true`. Absent or `false` keeps the simulator. Any other value fails startup. |
+| `GraphVersion` | `vN.0`, for example `v21.0`. |
+| `TemplateName`, `TemplateLanguage` | Approved static template without parameters; lowercase name and `es` or `es_XX`. |
+| `AccessToken` | External secret only (user secrets or `FeeReminderDelivery__AccessToken`); never in source or `appsettings`. |
+| `Senders` | 1–256 entries with positive `GymId` and digits-only `WabaId`/`PhoneNumberId`; distinct gyms and pairs. Each triple must also appear in `MetaWhatsApp:Recipients`, so status callbacks resolve to the same gym. |
+
+When enabled, every value is validated at startup; incomplete or invalid configuration stops the host with a message that names only the key. Enabled delivery also requires the signed webhook (`MetaWhatsApp:Enabled = true` plus non-empty `MetaWhatsApp:AppSecret` and `MetaWhatsApp:VerifyToken`) and every sender `GymId` listed in `FeeReminderSimulations:GymIds`; otherwise startup fails naming only the missing key. Only then is `MetaWhatsAppFeeReminderTransport` registered as `IFeeReminderDeliveryTransport`. The worker processes attempts for gyms listed in `FeeReminderSimulations:GymIds`; a gym without a configured sender keeps its attempts pending.
+
+Flow per attempt: under `TenantAccountLock`, revalidate the payment, verified consent and schedule, then commit `Uncertain` with the frozen sending pair. After the commit, decrypt the recipient outside the lock and call the transport once with the attempt's random `DeliveryReference`, sent as `biz_opaque_callback_data = "fr-" + 32 hex`. Then record exactly one outcome:
+
+| State | Meaning |
+| --- | --- |
+| `Uncertain` (1) with a sender | Possible invocation: crash, caller cancellation or failure before the outcome was saved. Never reclaimed or resent. |
+| `ProviderAccepted` (8) | Provider acceptance with a bounded message ID; **not delivery**. |
+| `ProviderRejected` (9) | Explicit 4xx rejection other than 401, 403 and 429; no retry. |
+| `Pending` (0), released | Provider unavailable: 401, 403 (token/permission) or 429 (throttling). Meta accepted nothing, so the attempt returns to `Pending` with no sender, start time or message ID (only when no provider message ID or status evidence exists; otherwise it closes as `DispatchAmbiguous`) and that gym's batch stops for the current sweep; the next sweep retries it with the same reference. A warning logs only the gym ID and the status category (`unauthorized` or `throttled`). The waiting-list client keeps mapping these codes to rejection. |
+| `DispatchAmbiguous` (10) | 408, 5xx, timeout, malformed response or unexpected transport failure; no blind retry. |
+
+Caller cancellation propagates and is never recorded as rejection. A recipient that becomes unreadable after the claim closes the attempt as `RecipientUnavailable` without invoking the transport.
+
+The signed webhook routes `fr-` references to `IPaymentService.RecordReminderDeliveryStatusAsync`; unprefixed references keep the waiting-list path. Evidence is matched to the authenticated gym, the exact reference and the frozen WABA/phone pair. Sent/delivered/read/failed flags accumulate idempotently, and conflicting message IDs or evidence after a rejection latch `StatusConflict`. Callbacks never change the HTTP outcome and never authorize a resend. The activity endpoint adds `accepted`, `rejected` and `ambiguous` filters and a nullable `deliveryEvidence` code (`sent`, `delivered`, `read`, `failed`, `conflict`); it exposes no phone numbers, provider IDs or references.
+
+`20261215022151_AddFeeReminderDelivery` is a drafted, **unapplied** migration. It adds the reference (existing rows receive distinct `NEWID()` values before the column becomes required), frozen sending pair, provider/status message IDs, evidence flags and conflict marker. It also adds state and delivery check constraints, a unique reference index and a filtered unique status-message index. Rollback is refused once any real dispatch exists. Tests use only fake HTTP handlers and SQLite; no Meta call was made. Activation, credentials, template approval, migration application and any retry or reconciliation policy require separate authorization.
+
+### Rollout decisions
+
+- **Template.** Proposed name `recordatorio_cuota`, language `es_AR`, Utility category, static body with no parameters, valid for all three stages: "Te recordamos que tu cuota del gimnasio vence pronto o ya está vencida. Podés revisar tu estado de pago en la aplicación. Si ya pagaste, podés ignorar este mensaje." The body uses voseo, consistent with the rest of the reminder copy. It must be submitted and approved in Meta Business Manager before activation.
+- **Retries.** No automatic retry or reconciliation. `Uncertain` and `ambiguous` attempts stay visible in the activity panel as "Sin confirmar" for manual follow-up by staff; `rejected` is final. Delivery evidence never triggers a resend.
+- **Activation and migration.** Activation stays off until the template is approved and the WhatsApp access token and per-gym sender pairs exist as external secrets. `AddFeeReminderDelivery` ships with the release and is applied with a reviewed script against a backed-up database; do not apply it ad hoc.
+- **Frontend.** The reminders activity panel shows "Aceptado por WhatsApp", "Rechazado por WhatsApp" and "Sin confirmar", plus a delivery column: Enviado, Entregado, Leído, Falló la entrega, Datos de entrega inconsistentes.
