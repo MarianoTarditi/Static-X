@@ -58,6 +58,32 @@ public sealed class MetaWhatsAppOutboundTests
     }
 
     [Theory]
+    [InlineData(400, MetaWhatsAppOutboundOutcome.Rejected, MetaWhatsAppOutboundOutcome.Rejected)]
+    [InlineData(401, MetaWhatsAppOutboundOutcome.Rejected, MetaWhatsAppOutboundOutcome.ProviderUnavailable)]
+    [InlineData(403, MetaWhatsAppOutboundOutcome.Rejected, MetaWhatsAppOutboundOutcome.ProviderUnavailable)]
+    [InlineData(404, MetaWhatsAppOutboundOutcome.Rejected, MetaWhatsAppOutboundOutcome.Rejected)]
+    [InlineData(408, MetaWhatsAppOutboundOutcome.Ambiguous, MetaWhatsAppOutboundOutcome.Ambiguous)]
+    [InlineData(429, MetaWhatsAppOutboundOutcome.Rejected, MetaWhatsAppOutboundOutcome.ProviderUnavailable)]
+    [InlineData(500, MetaWhatsAppOutboundOutcome.Ambiguous, MetaWhatsAppOutboundOutcome.Ambiguous)]
+    public async Task Send_ProviderUnavailableIsReportedOnlyForFeeReminders(int status, MetaWhatsAppOutboundOutcome waitlist,
+        MetaWhatsAppOutboundOutcome feeReminder)
+    {
+        using var handler = new FakeHandler((_, _) => Task.FromResult(Response(status, "secret raw provider details")));
+        using var client = Client(handler);
+
+        var legacy = await client.SendAsync(Token, Recipient);
+        var correlated = await client.SendCorrelatedAsync(Token, Recipient, Guid.NewGuid(), default);
+        var reminder = await client.SendFeeReminderAsync(Token, Recipient, Guid.NewGuid(), default);
+
+        Assert.Equal((waitlist, waitlist), (legacy.Outcome, correlated.Outcome));
+        Assert.Equal((int?)null, legacy.StatusCode ?? correlated.StatusCode);
+        Assert.Equal(feeReminder, reminder.Outcome);
+        Assert.Equal(feeReminder == MetaWhatsAppOutboundOutcome.ProviderUnavailable ? status : null, reminder.StatusCode);
+        Assert.Null(reminder.MessageId);
+        Assert.Equal(3, handler.Calls);
+    }
+
+    [Theory]
     [InlineData(408)]
     [InlineData(500)]
     [InlineData(503)]

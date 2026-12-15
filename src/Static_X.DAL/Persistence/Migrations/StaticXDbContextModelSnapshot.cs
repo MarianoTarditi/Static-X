@@ -743,14 +743,43 @@ namespace DAL.Migrations
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("DeliveryEvidence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("DeliveryReference")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<long>("PaymentId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(512)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<string>("SenderPhoneNumberId")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("SenderWabaId")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
 
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<int>("State")
                         .HasColumnType("int");
+
+                    b.Property<bool>("StatusConflict")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("StatusMessageId")
+                        .HasMaxLength(512)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(512)");
 
                     b.Property<string>("VerificationBinding")
                         .IsRequired()
@@ -760,9 +789,21 @@ namespace DAL.Migrations
 
                     b.HasKey("SimulationId");
 
+                    b.HasIndex("DeliveryReference")
+                        .IsUnique();
+
                     b.HasIndex("State", "SimulationId");
 
-                    b.ToTable("FeeReminderAttempts", (string)null);
+                    b.HasIndex("SenderWabaId", "SenderPhoneNumberId", "StatusMessageId")
+                        .IsUnique()
+                        .HasFilter("[StatusMessageId] IS NOT NULL");
+
+                    b.ToTable("FeeReminderAttempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FeeReminderAttempts_Delivery", "([SenderWabaId] IS NULL AND [SenderPhoneNumberId] IS NULL AND [ProviderMessageId] IS NULL AND [StatusMessageId] IS NULL AND [DeliveryEvidence] = 0 AND [StatusConflict] = 0 AND [State] NOT IN (8, 9, 10)) OR ([SenderWabaId] IS NOT NULL AND [SenderWabaId] <> '' AND [SenderPhoneNumberId] IS NOT NULL AND [SenderPhoneNumberId] <> '' AND [StartedAt] IS NOT NULL AND [DeliveryEvidence] BETWEEN 0 AND 15 AND (([StatusMessageId] IS NULL AND [DeliveryEvidence] = 0) OR ([StatusMessageId] IS NOT NULL AND [StatusMessageId] <> '' AND [DeliveryEvidence] > 0)) AND (([State] = 1 AND [CompletedAt] IS NULL AND [ProviderMessageId] IS NULL) OR ([State] = 8 AND [CompletedAt] IS NOT NULL AND [ProviderMessageId] IS NOT NULL AND [ProviderMessageId] <> '') OR ([State] IN (9, 10) AND [CompletedAt] IS NOT NULL AND [ProviderMessageId] IS NULL)))");
+
+                            t.HasCheckConstraint("CK_FeeReminderAttempts_State", "[State] BETWEEN 0 AND 10");
+                        });
                 });
 
             modelBuilder.Entity("Entity.FeeReminderConsent", b =>

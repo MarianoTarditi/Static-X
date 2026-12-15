@@ -58,10 +58,11 @@ public sealed class MetaWhatsAppWebhook
     {
         List<(int Gym, string Sender, string Challenge)> candidates;
         var statuses = new List<(int Gym, ClassWaitlistDispatchStatusRequest Proof)>();
+        var reminderStatuses = new List<(int Gym, FeeReminderDeliveryStatusRequest Proof)>();
         if (body.Length > MaximumBodyBytes) return false;
-        try { candidates = Parse(body, statuses); }
+        try { candidates = Parse(body, statuses, reminderStatuses); }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException) { return false; }
-        if (candidates.Count == 0 && statuses.Count == 0) return true;
+        if (candidates.Count == 0 && statuses.Count == 0 && reminderStatuses.Count == 0) return true;
         await using var scope = scopes.CreateAsyncScope();
         if (candidates.Count != 0)
         {
@@ -80,11 +81,19 @@ public sealed class MetaWhatsAppWebhook
         if (statusService is not null)
             foreach (var status in statuses)
                 _ = await statusService.RecordAsync(status.Gym, status.Proof, cancellationToken);
+        // Reminder evidence is matched only to fenced real dispatches; it never authorizes a resend.
+        if (reminderStatuses.Count != 0)
+        {
+            var payments = scope.ServiceProvider.GetRequiredService<IPaymentService>();
+            foreach (var status in reminderStatuses)
+                _ = await payments.RecordReminderDeliveryStatusAsync(status.Gym, status.Proof, cancellationToken);
+        }
         return true;
     }
 
     private List<(int Gym, string Sender, string Challenge)> Parse(byte[] body,
-        List<(int Gym, ClassWaitlistDispatchStatusRequest Proof)> statuses)
+        List<(int Gym, ClassWaitlistDispatchStatusRequest Proof)> statuses,
+        List<(int Gym, FeeReminderDeliveryStatusRequest Proof)> reminderStatuses)
     {
         using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 16 });
         RejectDuplicateProperties(document.RootElement);
@@ -120,14 +129,21 @@ public sealed class MetaWhatsAppWebhook
                         // Uncorrelated and unsupported status events are acknowledged but provide no delivery proof.
                         if (!notification.TryGetProperty("biz_opaque_callback_data", out var reference)) continue;
                         var opaque = reference.GetString();
-                        if (opaque is not { Length: 32 } || !Guid.TryParseExact(opaque, "N", out var attempt) ||
-                            attempt == Guid.Empty || opaque != attempt.ToString("N")) continue;
+                        var isReminder = FeeReminderCallbackReference.TryParse(opaque, out var deliveryReference);
+                        var attempt = Guid.Empty;
+                        if (!isReminder && (opaque is not { Length: 32 } || !Guid.TryParseExact(opaque, "N", out attempt) ||
+                            attempt == Guid.Empty || opaque != attempt.ToString("N"))) continue;
                         var id = Text(notification, "id");
                         var status = Text(notification, "status");
                         if (id is not { Length: > 0 and <= 512 } || id.Any(c => c < '!' || c > '~') ||
                             status is not ("sent" or "delivered" or "read" or "failed")) continue;
                         if (recipients.TryGetValue((waba!, phone!), out var statusGym))
-                            statuses.Add((statusGym, new ClassWaitlistDispatchStatusRequest(attempt, waba!, phone!, id, status)));
+                        {
+                            if (isReminder)
+                                reminderStatuses.Add((statusGym, new FeeReminderDeliveryStatusRequest(deliveryReference, waba!, phone!, id, status)));
+                            else
+                                statuses.Add((statusGym, new ClassWaitlistDispatchStatusRequest(attempt, waba!, phone!, id, status)));
+                        }
                     }
                 }
                 if (!value.TryGetProperty("messages", out var messages)) continue;

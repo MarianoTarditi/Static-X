@@ -12,6 +12,18 @@ public interface IPaymentRepository
         Func<FeeReminderConsent, bool> canUseRecipient, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<bool> CompleteReminderAttemptAsync(int gymId, long simulationId, DateTimeOffset completedAt,
         CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<(bool Found, FeeReminderDispatchClaim? Claim)> ClaimReminderDispatchAsync(int gymId, TimeProvider clock,
+        Func<DateTimeOffset, (DateOnly Day, TimeOnly Time)> businessClock, Func<FeeReminderSchedule, string, TimeOnly?> stageTime,
+        Func<FeeReminderConsent, bool> canUseRecipient, string senderWabaId, string senderPhoneNumberId,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<bool> CompleteReminderDispatchAsync(int gymId, long simulationId, Guid deliveryReference, FeeReminderDeliveryOutcome outcome,
+        string? providerMessageId, DateTimeOffset completedAt, CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<bool> AbandonReminderDispatchAsync(int gymId, long simulationId, Guid deliveryReference, DateTimeOffset completedAt,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<bool> ReleaseReminderDispatchAsync(int gymId, long simulationId, Guid deliveryReference,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<bool> RecordReminderDeliveryStatusAsync(int gymId, Guid deliveryReference, string wabaId, string phoneNumberId,
+        string messageId, FeeReminderDeliveryEvidence evidence, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<int?> RecordScheduledReminderSimulationAsync(int gymId, DateOnly businessDate, string phase,
         DateOnly[] targetDates, Func<PaymentReminderCandidate, string> classify, Func<FeeReminderSchedule, TimeOnly?> dueTime,
         CancellationToken cancellationToken) => throw new NotSupportedException();

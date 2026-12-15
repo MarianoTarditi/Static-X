@@ -6,7 +6,7 @@ using Entity;
 
 namespace BLL;
 
-/// <summary>Evaluates payment reminder eligibility and processes opted-in local delivery simulations.</summary>
+/// <summary>Evaluates payment reminder eligibility and processes opted-in simulated or real reminder delivery.</summary>
 public sealed partial class PaymentService
 {
     /// <summary>Validates the activity filter and returns the selected administrator's page of attempts.</summary>
@@ -25,6 +25,9 @@ public sealed partial class PaymentService
             "pending" => [FeeReminderAttemptState.Pending],
             "simulated" => [FeeReminderAttemptState.Simulated],
             "uncertain" => [FeeReminderAttemptState.Uncertain],
+            "accepted" => [FeeReminderAttemptState.ProviderAccepted],
+            "rejected" => [FeeReminderAttemptState.ProviderRejected],
+            "ambiguous" => [FeeReminderAttemptState.DispatchAmbiguous],
             "omitted" => [FeeReminderAttemptState.ScheduleChanged, FeeReminderAttemptState.CoverageChanged,
                 FeeReminderAttemptState.VerificationChanged, FeeReminderAttemptState.RecipientUnavailable, FeeReminderAttemptState.Expired],
             _ => throw new ArgumentException("Invalid reminder activity status.", nameof(request))
@@ -129,10 +132,15 @@ public sealed partial class PaymentService
         .CreateProtector(consent.StudentId.ToString(CultureInfo.InvariantCulture))
         .CreateProtector(consent.MembershipRevision.ToString("N"));
 
-    /// <summary>Processes a bounded batch without passing contact information to the simulator.</summary>
+    /// <summary>Processes a bounded batch through the real transport when registered, otherwise through the local simulator.</summary>
     public async Task ProcessReminderAttemptsAsync(int gymId, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
+        if (reminderDeliveryTransport is not null)
+        {
+            await DispatchReminderAttemptsAsync(gymId, reminderDeliveryTransport, cancellationToken);
+            return;
+        }
         if (reminderDeliverySimulator is null) return;
         for (var processed = 0; processed < 100; processed++)
         {
@@ -148,17 +156,21 @@ public sealed partial class PaymentService
     }
 
     /// <summary>Validates the protected recipient and original sender proof without disclosing either.</summary>
-    private bool CanUseReminderRecipient(FeeReminderConsent consent)
+    private bool CanUseReminderRecipient(FeeReminderConsent consent) => ReadReminderRecipient(consent) is not null;
+
+    /// <summary>Decrypts the scoped recipient only when it still matches the original sender proof; otherwise returns null.</summary>
+    private string? ReadReminderRecipient(FeeReminderConsent consent)
     {
+        if (consent.ProtectedRecipient is null) return null;
         try
         {
-            var sender = ReminderRecipientScope(consent).Unprotect(consent.ProtectedRecipient!);
+            var sender = ReminderRecipientScope(consent).Unprotect(consent.ProtectedRecipient);
             return WaitlistWhatsAppService.IsCanonicalPhone(sender) &&
-                WaitlistWhatsAppService.Digest("fee-reminder-sender:" + sender) == consent.SenderDigest;
+                WaitlistWhatsAppService.Digest("fee-reminder-sender:" + sender) == consent.SenderDigest ? sender : null;
         }
         catch (Exception exception) when (exception is CryptographicException or FormatException)
         {
-            return false;
+            return null;
         }
     }
 

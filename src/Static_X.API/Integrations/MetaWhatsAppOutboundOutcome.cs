@@ -5,5 +5,8 @@ public enum MetaWhatsAppOutboundOutcome
 {
     Accepted,
     Rejected,
-    Ambiguous
+    Ambiguous,
+
+    /// <summary>Fee reminder sends only: Meta refused authentication, authorization or throughput, so nothing was accepted.</summary>
+    ProviderUnavailable
 }

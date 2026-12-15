@@ -3,7 +3,7 @@ using BLL.Services.Interfaces;
 
 namespace Static_X.API.Integrations;
 
-/// <summary>Runs opted-in reminder evaluations and optionally processes local delivery simulations.</summary>
+/// <summary>Runs opted-in reminder evaluations and processes simulated or real reminder delivery when enabled.</summary>
 public sealed class FeeReminderSimulationWorker : BackgroundService
 {
     private readonly IServiceScopeFactory scopes;
@@ -18,7 +18,9 @@ public sealed class FeeReminderSimulationWorker : BackgroundService
         this.scopes = scopes;
         this.clock = clock;
         this.logger = logger;
-        simulateDelivery = configuration.GetValue<bool>("FeeReminderSimulations:SimulateDelivery");
+        // Real delivery is registered only after FeeReminderDeliveryOptions validation; either switch enables attempt processing.
+        simulateDelivery = configuration.GetValue<bool>("FeeReminderSimulations:SimulateDelivery") ||
+            string.Equals(configuration[FeeReminderDeliveryOptions.SectionName + ":Enabled"], bool.TrueString, StringComparison.OrdinalIgnoreCase);
         gymIds = configuration.GetSection("FeeReminderSimulations:GymIds").GetChildren().Take(257).Select(section =>
             int.TryParse(section.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
                 ? id : throw new InvalidOperationException("FeeReminderSimulations:GymIds requires positive gym identifiers.")).ToArray();

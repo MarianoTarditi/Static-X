@@ -9,5 +9,8 @@ public enum FeeReminderAttemptState
     CoverageChanged = 4,
     VerificationChanged = 5,
     RecipientUnavailable = 6,
-    Expired = 7
+    Expired = 7,
+    ProviderAccepted = 8,
+    ProviderRejected = 9,
+    DispatchAmbiguous = 10
 }

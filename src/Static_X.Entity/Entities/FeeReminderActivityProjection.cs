@@ -9,4 +9,6 @@ public sealed class FeeReminderActivityProjection
     public DateOnly BusinessDate { get; init; }
     public string Phase { get; init; } = string.Empty;
     public FeeReminderAttemptState State { get; init; }
+    public FeeReminderDeliveryEvidence DeliveryEvidence { get; init; }
+    public bool StatusConflict { get; init; }
 }

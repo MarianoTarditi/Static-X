@@ -46,19 +46,29 @@ public sealed class MetaWhatsAppOutboundClient : IDisposable
     /// <summary>Attempts one static approved Spanish template request; credentials and recipient exist only in this invocation.</summary>
     /// <remarks>Caller cancellation propagates and does not prove rejection after sending. No outcome proves delivery or permits blind retry.</remarks>
     public Task<MetaWhatsAppOutboundResult> SendAsync(string accessToken, string recipient,
-        CancellationToken cancellationToken = default) => SendCoreAsync(accessToken, recipient, null, cancellationToken);
+        CancellationToken cancellationToken = default) => SendCoreAsync(accessToken, recipient, null, false, cancellationToken);
 
     /// <summary>Sends only the opaque precommitted attempt reference as provider callback data, never personal identifiers.</summary>
     public Task<MetaWhatsAppOutboundResult> SendCorrelatedAsync(string accessToken, string recipient, Guid attemptId,
         CancellationToken cancellationToken)
     {
         if (attemptId == Guid.Empty) throw new ArgumentException("A durable attempt reference is required.", nameof(attemptId));
-        return SendCoreAsync(accessToken, recipient, attemptId, cancellationToken);
+        return SendCoreAsync(accessToken, recipient, attemptId.ToString("N"), false, cancellationToken);
+    }
+
+    /// <summary>Sends a fee reminder whose callback data is the prefixed opaque attempt reference, never personal identifiers.</summary>
+    /// <remarks>Unlike waitlist sends, 401, 403 and 429 are reported as ProviderUnavailable because Meta accepted nothing.</remarks>
+    public Task<MetaWhatsAppOutboundResult> SendFeeReminderAsync(string accessToken, string recipient, Guid deliveryReference,
+        CancellationToken cancellationToken)
+    {
+        if (deliveryReference == Guid.Empty)
+            throw new ArgumentException("A durable attempt reference is required.", nameof(deliveryReference));
+        return SendCoreAsync(accessToken, recipient, FeeReminderCallbackReference.Format(deliveryReference), true, cancellationToken);
     }
 
     /// <summary>Preserves the bounded isolated request behavior for both legacy and explicitly correlated invocations.</summary>
-    private async Task<MetaWhatsAppOutboundResult> SendCoreAsync(string accessToken, string recipient, Guid? attemptId,
-        CancellationToken cancellationToken)
+    private async Task<MetaWhatsAppOutboundResult> SendCoreAsync(string accessToken, string recipient, string? callbackData,
+        bool reportProviderUnavailable, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(accessToken) || accessToken.Length > 4096 || accessToken.Any(c => c < '!' || c > '~'))
             throw new ArgumentException("A valid external bearer credential is required.", nameof(accessToken));
@@ -76,13 +86,16 @@ public sealed class MetaWhatsAppOutboundClient : IDisposable
             ["type"] = "template",
             ["template"] = new { name = templateName, language = new { code = languageCode } }
         };
-        if (attemptId is { } reference) payload["biz_opaque_callback_data"] = reference.ToString("N");
+        if (callbackData is not null) payload["biz_opaque_callback_data"] = callbackData;
         request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, budget.Token);
             var status = (int)response.StatusCode;
+            // Fee reminders only: authentication, authorization and throttling refusals prove Meta accepted nothing.
+            if (reportProviderUnavailable && status is 401 or 403 or 429)
+                return new MetaWhatsAppOutboundResult(MetaWhatsAppOutboundOutcome.ProviderUnavailable, statusCode: status);
             if (status is >= 400 and < 500 && status != 408)
                 return new MetaWhatsAppOutboundResult(MetaWhatsAppOutboundOutcome.Rejected);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaximumResponseBytes)

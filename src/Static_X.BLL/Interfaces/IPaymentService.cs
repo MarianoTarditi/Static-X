@@ -22,6 +22,8 @@ public interface IPaymentService
     Task<FeeReminderChallengeResponse> StartFeeReminderVerificationAsync(int gymId, string actorId, Guid revision,
         FeeReminderVerificationRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<bool> VerifyFeeReminderAsync(int trustedGymId, string sender, string challenge, CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<bool> RecordReminderDeliveryStatusAsync(int trustedGymId, FeeReminderDeliveryStatusRequest request,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<PaymentReminderPreviewResponse> ReadReminderPreviewAsync(int gymId, string actorId, Guid revision,
         PaymentReminderPreviewRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<PaymentReceiptResponse?> ReadReceiptAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,

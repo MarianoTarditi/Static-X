@@ -154,6 +154,10 @@ builder.Services.AddScoped<IClassWaitlistReconciler, ClassWaitlistReconciler>();
 builder.Services.AddHostedService<ClassWaitlistWorker>();
 builder.Services.AddHostedService<FeeReminderSimulationWorker>();
 builder.Services.AddSingleton<IFeeReminderDeliverySimulator, LocalFeeReminderDeliverySimulator>();
+// Real Meta reminder delivery is registered only when explicitly enabled and fully valid; otherwise the local simulator remains.
+if (FeeReminderDeliveryOptions.Load(builder.Configuration) is { } feeReminderDelivery)
+    builder.Services.AddSingleton<IFeeReminderDeliveryTransport>(services => new MetaWhatsAppFeeReminderTransport(feeReminderDelivery,
+        services.GetRequiredService<ILogger<MetaWhatsAppFeeReminderTransport>>()));
 builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();

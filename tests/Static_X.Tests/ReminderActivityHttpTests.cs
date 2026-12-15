@@ -38,7 +38,7 @@ public sealed partial class ClassBookingWriteHttpTests
         var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(2, payload.GetProperty("totalCount").GetInt32());
         var item = Assert.Single(payload.GetProperty("items").EnumerateArray());
-        Assert.Equal(new[] { "businessDate", "omissionReason", "phase", "status", "studentId", "studentName" },
+        Assert.Equal(new[] { "businessDate", "deliveryEvidence", "omissionReason", "phase", "status", "studentId", "studentName" },
             item.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal));
         Assert.Equal("2026-12-07", item.GetProperty("businessDate").GetString());
         Assert.Equal("omitted", item.GetProperty("status").GetString());
