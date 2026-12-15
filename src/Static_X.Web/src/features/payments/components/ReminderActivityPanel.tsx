@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import { Badge, Button, EmptyState } from '@/components/ui';
 import { formatDate } from '@/lib/format';
-import { useReminderActivity, type ReminderActivityStatus, type ReminderPhase } from '../api';
+import { useReminderActivity, type ReminderActivityStatus, type ReminderDeliveryEvidence, type ReminderPhase } from '../api';
 
 const statusLabels: Record<ReminderActivityStatus, string> = {
   pending: 'Pendiente', simulated: 'Simulado', omitted: 'Omitido', uncertain: 'Incierto',
+  accepted: 'Aceptado por WhatsApp', rejected: 'Rechazado por WhatsApp', ambiguous: 'Sin confirmar',
+};
+
+const deliveryLabels: Record<ReminderDeliveryEvidence, string> = {
+  sent: 'Enviado', delivered: 'Entregado', read: 'Leído', failed: 'Falló la entrega', conflict: 'Datos de entrega inconsistentes',
 };
 
 const stageLabels: Record<ReminderPhase, string> = {
@@ -31,7 +36,7 @@ export function ReminderActivityPanel() {
   return (
     <section className="sx-card" aria-label="Actividad de recordatorios">
       <div className="sx-card-head"><div><h2>Actividad de recordatorios</h2>
-        <p>Estos resultados corresponden a intentos simulados. No se enviaron mensajes.</p></div></div>
+        <p>Incluye intentos simulados y envíos por WhatsApp. Un mensaje aceptado no confirma la entrega; los intentos sin confirmar no se reenvían.</p></div></div>
       <div className="sx-card-body">
         <div className="sx-actions">
           <label>Estado del intento{' '}
@@ -45,13 +50,14 @@ export function ReminderActivityPanel() {
         {activity.isError ? <p role="alert">No se pudo cargar la actividad. Vuelva a intentarlo.</p>
           : !data ? <p role="status">Cargando actividad…</p>
           : !data.items.length ? <EmptyState title={status ? 'No hay intentos para este estado' : 'No hay intentos en esta página'} />
-          : <div className="sx-table-scroll"><table className="sx-table" aria-label="Intentos simulados">
-            <thead><tr><th scope="col">Fecha</th><th scope="col">Alumno</th><th scope="col">Etapa</th><th scope="col">Estado</th><th scope="col">Motivo de omisión</th></tr></thead>
+          : <div className="sx-table-scroll"><table className="sx-table" aria-label="Intentos de recordatorio">
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Alumno</th><th scope="col">Etapa</th><th scope="col">Estado</th><th scope="col">Motivo de omisión</th><th scope="col">Entrega</th></tr></thead>
             <tbody>{data.items.map((item) => <tr key={`${item.businessDate}:${item.phase}:${item.studentId}`}>
               <td><time dateTime={item.businessDate}>{formatDate(item.businessDate)}</time></td>
               <td>{item.studentName}</td><td>{stageLabels[item.phase]}</td>
-              <td><Badge tone={item.status === 'simulated' ? 'success' : 'neutral'}>{statusLabels[item.status]}</Badge></td>
+              <td><Badge tone={item.status === 'simulated' || item.status === 'accepted' ? 'success' : 'neutral'}>{statusLabels[item.status]}</Badge></td>
               <td>{omissionLabel(item.omissionReason)}</td>
+              <td>{item.deliveryEvidence ? deliveryLabels[item.deliveryEvidence] : '—'}</td>
             </tr>)}</tbody>
           </table></div>}
         {data && (page > 1 || data.totalCount > data.pageSize) ? <nav className="sx-pagination" aria-label="Paginación de actividad">

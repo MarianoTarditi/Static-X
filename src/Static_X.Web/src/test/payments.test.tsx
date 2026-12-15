@@ -72,6 +72,23 @@ it('loads reminder activity on demand and resets pagination when filtering by st
   expect(await within(panel).findByRole('row', { name: /Julieta Paz.*Omitido.*Cambió la cobertura de la cuota/ })).toBeVisible();
   expect(calls.some((call) => call.path === '/api/payments/reminders/activity?page=1&pageSize=20&status=omitted')).toBe(true);
 });
+it('shows WhatsApp acceptance and delivery evidence in reminder activity', async () => {
+  const { calls } = paymentsApi({
+    'GET /api/payments/reminders/preview': () => json({ businessDate: '2026-12-03', scheduledTime: '09:00', page: 1, pageSize: 20, totalCount: 0, items: [] }),
+    'GET /api/payments/reminders/activity': () => json({ page: 1, pageSize: 20, totalCount: 2, items: [
+      { studentId: 4, studentName: 'Julieta Paz', businessDate: '2026-12-03', phase: 'due', status: 'accepted', omissionReason: null, deliveryEvidence: 'read' },
+      { studentId: 5, studentName: 'Tomás Gil', businessDate: '2026-12-03', phase: 'due', status: 'ambiguous', omissionReason: null, deliveryEvidence: null },
+    ] }),
+  });
+  window.history.pushState({}, '', '/recordatorios');
+  render(<App session={createSession()} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Ver actividad' }));
+  const panel = screen.getByRole('region', { name: 'Actividad de recordatorios' });
+  expect(await within(panel).findByRole('row', { name: /Julieta Paz.*Aceptado por WhatsApp.*Leído/ })).toBeVisible();
+  expect(within(panel).getByRole('row', { name: /Tomás Gil.*Sin confirmar/ })).toBeVisible();
+  await userEvent.selectOptions(within(panel).getByRole('combobox', { name: 'Estado del intento' }), 'rejected');
+  expect(calls.some((call) => call.path === '/api/payments/reminders/activity?page=1&pageSize=20&status=rejected')).toBe(true);
+});
 
 const collections = (from: string, to: string, list: ReturnType<typeof methods>) => ({
   businessDate: to, from, to, currency: 'ARS', methods: list,

@@ -280,7 +280,10 @@ export function useReminderSchedule() {
   return { schedule, save };
 }
 type ReminderSimulationStatus = 'eligible' | 'noConsent' | 'unverifiedWhatsApp' | 'renewed';
-export type ReminderActivityStatus = 'pending' | 'simulated' | 'omitted' | 'uncertain';
+export type ReminderActivityStatus = 'pending' | 'simulated' | 'omitted' | 'uncertain' | 'accepted' | 'rejected' | 'ambiguous';
+export type ReminderDeliveryEvidence = 'sent' | 'delivered' | 'read' | 'failed' | 'conflict';
+const reminderActivityStatuses: readonly string[] = ['pending', 'simulated', 'omitted', 'uncertain', 'accepted', 'rejected', 'ambiguous'];
+const reminderDeliveryEvidence: readonly string[] = ['sent', 'delivered', 'read', 'failed', 'conflict'];
 
 export function useReminderActivity(page: number, status: ReminderActivityStatus | '') {
   const { session, state } = useSession();
@@ -295,12 +298,16 @@ export function useReminderActivity(page: number, status: ReminderActivityStatus
         const row = record(value);
         const { phase, status, omissionReason, studentName } = row;
         if (typeof studentName !== 'string' || (phase !== 'before' && phase !== 'due' && phase !== 'overdue') ||
-            (status !== 'pending' && status !== 'simulated' && status !== 'omitted' && status !== 'uncertain'))
+            typeof status !== 'string' || !reminderActivityStatuses.includes(status))
           throw new Error('Invalid reminder activity item');
         if (status === 'omitted' ? omissionReason !== 'scheduleChanged' && omissionReason !== 'coverageChanged' &&
             omissionReason !== 'verificationChanged' && omissionReason !== 'recipientUnavailable' && omissionReason !== 'expired' : omissionReason !== null)
           throw new Error('Invalid reminder omission reason');
-        return { studentId: id(row.studentId), studentName, businessDate: date(row.businessDate), phase, status, omissionReason } as const;
+        const deliveryEvidence = row.deliveryEvidence ?? null;
+        if (deliveryEvidence !== null && (typeof deliveryEvidence !== 'string' || !reminderDeliveryEvidence.includes(deliveryEvidence)))
+          throw new Error('Invalid reminder delivery evidence');
+        return { studentId: id(row.studentId), studentName, businessDate: date(row.businessDate), phase, status: status as ReminderActivityStatus, omissionReason,
+          deliveryEvidence: deliveryEvidence as ReminderDeliveryEvidence | null } as const;
       });
     },
   });
