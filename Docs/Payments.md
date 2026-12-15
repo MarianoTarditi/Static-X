@@ -59,7 +59,7 @@ All routes require the validated application cookie. All unsafe methods require 
 | POST `/api/payments/students/{studentId}/preview` | Same-gym staff; `{ "paidOn":"2026-11-15", "method":1 }`; trusted amount, extension/aggregate interval, revision and protected `previewToken`. No payment write. |
 | POST `/api/payments/students/{studentId}` | Same-gym staff; same date/method plus `previewToken` and a new opaque `idempotencyKey` (1..128 characters). Returns 201 with the confirmed payment (including `registeredAt`) and the history `Location`. |
 | GET `/api/payments/students/{studentId}?page=1&pageSize=20` | Same-gym staff full ledger, newest sequence first, including void entries and internal operator audit. |
-| POST `/api/payments/students/{studentId}/{paymentId}/void` | GymAdmin; `{ "reason":"Correction of accidental registration" }`, 1..500 characters; 204. |
+| POST `/api/payments/students/{studentId}/{paymentId}/void` | GymAdmin; `{ "reason":"Correction of accidental registration" }`, 1..500 characters; 204. A payment that is not this student's in the selected gym (or does not exist) returns 404 without revealing it; an own payment that is not the latest nonvoid one returns 409. |
 | GET `/api/student/me/profile` | Student's explicitly linked ficha, not identity `/api/account/me`. |
 | GET `/api/student/me/coverage` | Own current tariff, last nonvoid payment, paid-through/exclusive end/business date/status. |
 | GET `/api/student/me/payments?page=1&pageSize=20` | Own history including void status, **without** internal audit reason/operator. |

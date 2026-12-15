@@ -702,6 +702,50 @@ public sealed class PaymentHttpTests
     }
 
     [Fact]
+    public async Task Void_PaymentOfAnotherStudentOrMissing_Returns404WithoutVoiding()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Same", Email = "BEA@EXAMPLE.INVALID" });
+            await db.SaveChangesAsync();
+        }
+        using var created = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var paymentId = (await created.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        foreach (var path in new[]
+        {
+            $"/api/payments/students/3/{paymentId}/void",
+            $"/api/payments/students/2/{paymentId}/void",
+            "/api/payments/students/1/999999/void",
+            "/api/payments/students/999/999999/void"
+        })
+            Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(admin, path, new { reason = "Corrección" })).StatusCode);
+
+        using var scopeAfter = app.Factory.Services.CreateScope();
+        var after = scopeAfter.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        Assert.Null((await after.Payments.AsNoTracking().SingleAsync()).VoidedAt);
+        Assert.Equal(1, (await after.Alumnos.AsNoTracking().SingleAsync(s => s.Id == 1)).PaymentRevision);
+    }
+
+    [Fact]
+    public async Task Void_OwnPaymentThatIsNotTheLatestValid_Returns409()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var first = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var firstId = (await first.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+        using var renewal = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var renewalId = (await renewal.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(admin, $"/api/payments/students/1/{firstId}/void", new { reason = "Corrección" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.PostAsync(admin, $"/api/payments/students/1/{renewalId}/void", new { reason = "Corrección" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(admin, $"/api/payments/students/1/{renewalId}/void", new { reason = "Corrección" })).StatusCode);
+    }
+
+    [Fact]
     public async Task ClientPriceRoleGymAndDuration_CannotOverrideTrustedTerms_AndFractionalTariffIsRejected()
     {
         await using var app = await PaymentHttpApp.CreateAsync();

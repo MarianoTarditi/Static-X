@@ -274,11 +274,13 @@ public sealed partial class PaymentRepository : IPaymentRepository
         return payment;
     }
 
-    /// <summary>Voids only the latest nonvoid payment and advances the revision without deleting history.</summary>
+    /// <summary>Voids only the latest nonvoid payment of the student, returning false when the payment is not theirs.</summary>
     public async Task<bool> VoidAsync(int gymId, int studentId, long paymentId, string actorId, string reason, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1) return false;
+        // A payment outside this gym and student is reported as absent, never as a conflict, so its existence is not revealed.
+        if (!await context.Payments.AnyAsync(p => p.GymId == gymId && p.StudentId == studentId && p.Id == paymentId, cancellationToken)) return false;
         var last = await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId && p.VoidedAt == null)
             .OrderByDescending(p => p.Sequence).FirstOrDefaultAsync(cancellationToken);
         if (last?.Id != paymentId) throw new InvalidOperationException("Only the last nonvoid payment can be voided.");
