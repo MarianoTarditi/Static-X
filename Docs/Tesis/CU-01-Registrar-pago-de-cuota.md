@@ -245,6 +245,7 @@ stateDiagram-v2
 | Entidades | `src/Static_X.Entity/Entities/Payment.cs`, `GymPassPrice`, `StudentGymPlan` |
 | Control de cobertura | `src/Static_X.API/Middleware/PaymentAccessMiddleware.cs` |
 | Interfaz web | `src/Static_X.Web/src/features/payments/` (`RegisterPaymentModal`, `ReceiptScreen`, `VoidPaymentModal`) |
+| Prueba de punta a punta del CU | `tests/Static_X.Tests/FeePaymentEndToEndTests.cs` (`CU01_PreviewRegisterReceiptOwnHistoryAdmitVoidAndDenyAgain`) |
 | Pruebas | `tests/Static_X.Tests/PaymentHttpTests.cs`, `PaymentServiceTests.cs`, `PaymentRepositoryTests.cs`, `PaymentConcurrencyTests.cs`; `src/Static_X.Web/src/test/payments*.test.tsx` |
 
 ## 8. Brechas para considerar el CU completo
@@ -252,9 +253,9 @@ stateDiagram-v2
 ### Imprescindibles
 
 1. Aplicar y validar las migraciones de pagos, planes y tarifas en la base de demostración (requiere autorización explícita).
-2. Prueba de punta a punta del flujo: vista previa → registro → comprobante → Recepción admite → anulación → Recepción rechaza.
-3. Mensajes de error específicos en español para "sin tarifa", "alumno inactivo", "fecha anterior al último pago" y "vista previa desactualizada"; hoy comparten un texto genérico.
-4. Corregir el período del comprobante: debe mostrar el inicio de la extensión (`extensionStart`) y no el inicio original de la cobertura.
+2. ~~Prueba de punta a punta del flujo: vista previa → registro → comprobante → Recepción admite → anulación → Recepción rechaza.~~ **Resuelto:** `FeePaymentEndToEndTests` recorre el flujo completo solo por HTTP, incluido "Mis pagos" y que el entrenador no puede anular.
+3. ~~Mensajes de error específicos en español para "sin tarifa", "alumno inactivo", "fecha anterior al último pago" y "vista previa desactualizada".~~ **Resuelto:** cada rechazo devuelve un `type` propio (`urn:static-x:payment-*`) y la interfaz muestra un mensaje específico.
+4. ~~Corregir el período del comprobante: debe mostrar el inicio de la extensión (`extensionStart`).~~ **Resuelto:** el comprobante expone `extensionStart` y la interfaz muestra el período desde esa fecha.
 
 ### Recomendadas
 
@@ -262,7 +263,7 @@ stateDiagram-v2
 6. Mostrar en la ficha la tarifa del plan del alumno, no la general.
 7. Endpoint de cobertura por alumno para el personal, en lugar de calcularla en el navegador.
 8. Buscador de alumnos paginado y con filtro de inactivos en el servidor.
-9. Responder 404 al anular un pago de otro alumno (hoy responde 409).
+9. ~~Responder 404 al anular un pago de otro alumno.~~ **Resuelto:** un pago de otro alumno, de otro gimnasio o inexistente responde 404; 409 queda solo para un pago propio que no es el último válido.
 10. Paginación en "Mis pagos".
 11. Pruebas faltantes: pagos recientes y la confirmación desactualizada en la interfaz.
 
