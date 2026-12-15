@@ -36,4 +36,10 @@ Use two separate test records in the selected gym, both active: one with current
 
 Return to **Recepción** as the gym administrator. Under **Ingresos de hoy**, confirm that both attempts are visible and only the first was admitted. Check that **En el gimnasio ahora** is one above the starting count, then record the test student's departure and confirm the count returns to its starting value.
 
-The local pilot passed the two check-ins, field reset, history and occupancy checks in Chrome against disposable SQL Server. It used the current schema and a temporary key, so this checklist must still be run in the target environment after its schema change.
+## Acceptance status
+
+| Environment | Evidence |
+| --- | --- |
+| Disposable local SQL Server | The Chrome pilot verified both check-in outcomes, field reset, history, and occupancy. A later manual run confirmed both outcomes and the history in the UI. The database recorded three admitted attempts and one expired-coverage denial, with one open visit. Repeating a valid check-in records another attempt without increasing occupancy while the visit is open. |
+| Restored development copy (`Static-Xdb_DniReview_20261213_A`) | All 60 migrations are applied through `AddStudentDniLookup`. Run the reception checklist here after signing in with an authorized gym administrator. |
+| Regular development database (`Static-Xdb`) | Verified on 2026-12-15: all 60 migrations are applied through `AddStudentDniLookup`, so the DNI schema is ready. Run the reception checklist here after configuring `StudentDni__LookupKey`. The later `AddFeeReminderDelivery` migration is not applied and is not required for DNI check-in. |
