@@ -79,7 +79,7 @@ Acceptance: the administrator can preview, close even with an explained discrepa
 ## 8. Online payments and reminders
 
 - [x] Select Mercado Pago as the first provider for students' gym dues.
-- [ ] Connect gym accounts to Mercado Pago. Deferred at the user's request.
+- [ ] Connect gym accounts to Mercado Pago. Deferred at the user's request: for now, student dues are recorded only through manual payment registration. Mercado Pago screens in the design-system prototypes are not part of the current scope.
 - [x] Preview fee reminders for the selected gym using active students' latest valid coverage and the Buenos Aires business date. No delivery or scheduling is triggered.
 - [x] Students can grant or withdraw fee reminder consent in My Payments without current coverage. The authorization is scoped to their selected gym and separate from waiting-list notices. `AddFeeReminderConsent` drafted, not applied.
 - [x] Verify the reminder-specific WhatsApp number using a prefixed, short-lived one-use code and the existing authenticated Meta webhook. `AddFeeReminderVerification` drafted, not applied.
