@@ -1,4 +1,5 @@
 using BLL.DTOs.Payments;
+using BLL.Exceptions;
 using Entity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -102,7 +103,7 @@ public sealed class PaymentRepositoryTests
     public async Task MissingInitialPrice_RejectsPaymentAndInitialDateRulesAreIndependentOfHttp()
     {
         await using var fixture = await PaymentFixture.CreateAsync(false);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.ConfirmationAsync(new DateOnly(2026, 11, 15)));
+        Assert.Equal(PaymentRejectionReason.TariffMissing, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.ConfirmationAsync(new DateOnly(2026, 11, 15)))).Reason);
         foreach (var date in new DateOnly?[] { null, default(DateOnly), new DateOnly(2026, 11, 16) })
             await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.SetPriceAsync(1, AccountRole.GymAdmin, "admin", new SetPassPriceRequest { AmountCents = 1, InitialEffectiveFrom = date }, default));
         Assert.Empty(await fixture.Db.GymPassPrices.ToArrayAsync());

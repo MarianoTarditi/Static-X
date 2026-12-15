@@ -77,7 +77,7 @@ export function ReceiptScreen({ scope }: { scope: ReceiptScope }) {
           <div><dt>Fecha de pago</dt><dd>{formatDate(data.paidOn)}</dd></div>
           <div><dt>Registrado</dt><dd>{formatDate(data.registeredAt)}, {formatTime(data.registeredAt)}</dd></div>
           <div><dt>Alumno</dt><dd>{data.studentName}</dd></div>
-          <div><dt>Concepto</dt><dd>Cuota, cobertura del {formatDate(data.coverageStart)} al {formatDate(paidThroughFrom(data.coverageEndExclusive))}</dd></div>
+          <div><dt>Concepto</dt><dd>Cuota, cobertura del {formatDate(data.extensionStart)} al {formatDate(paidThroughFrom(data.coverageEndExclusive))}</dd></div>
           <div><dt>Medio de pago</dt><dd>{methodLabel(data.method)}</dd></div>
           {adjusted ? <div><dt>Cuota</dt><dd>{formatMoney(data.baseAmountCents)}</dd></div> : null}
           {data.enrollmentFeeCents > 0 ? <div><dt>Inscripción</dt><dd>{formatMoney(data.enrollmentFeeCents)}</dd></div> : null}

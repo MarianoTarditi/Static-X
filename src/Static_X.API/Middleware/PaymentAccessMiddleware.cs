@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BLL.Exceptions;
 using BLL.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Static_X.API.Auth;
@@ -39,6 +40,11 @@ public sealed class PaymentAccessMiddleware
         if (!paymentApi) { await next(context); return; }
         try { await next(context); }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
+        catch (PaymentRejectedException rejection)
+        {
+            logger.LogWarning(rejection, "Payment rejected: {Reason}", rejection.Reason);
+            await Rejection(context, rejection.Reason);
+        }
         catch (UnauthorizedAccessException) { await Error(context, 403, "No tiene permiso para realizar esta operación de pagos."); }
         catch (KeyNotFoundException) { await Error(context, 404, "No se encontró el destino del pago."); }
         catch (ArgumentException) { await Error(context, 400, "La solicitud de pago no es válida."); }
@@ -50,11 +56,27 @@ public sealed class PaymentAccessMiddleware
         }
     }
 
-    private static Task Error(HttpContext context, int status, string title)
+    /// <summary>Maps a payment rejection reason to its HTTP status, machine-readable problem type and safe Spanish title.</summary>
+    private static Task Rejection(HttpContext context, PaymentRejectionReason reason) => reason switch
+    {
+        PaymentRejectionReason.TariffMissing => Error(context, 409,
+            "No hay un precio vigente para ese período. Configurá la tarifa general o, si el alumno tiene un plan, el precio del plan.", "urn:static-x:payment-tariff-missing"),
+        PaymentRejectionReason.StudentInactive => Error(context, 409,
+            "La ficha del alumno está inactiva. Reactivala para poder registrar el pago.", "urn:static-x:payment-student-inactive"),
+        PaymentRejectionReason.PaidOnOutOfRange => Error(context, 400,
+            "La fecha de pago no puede ser futura ni anterior al último pago válido del alumno.", "urn:static-x:payment-date-out-of-range"),
+        PaymentRejectionReason.StalePreview => Error(context, 409,
+            "El cálculo cambió mientras lo revisabas. Pedí una nueva vista previa.", "urn:static-x:payment-preview-stale"),
+        PaymentRejectionReason.IdempotencyConflict => Error(context, 409,
+            "Esta confirmación ya se había usado con otros datos. Pedí una nueva vista previa.", "urn:static-x:payment-idempotency-conflict"),
+        _ => Error(context, 409, "El estado de pagos cambió. Pedí una nueva vista previa.")
+    };
+
+    private static Task Error(HttpContext context, int status, string title, string? type = null)
     {
         context.Response.StatusCode = status;
         context.Response.Headers.CacheControl = "no-store";
-        return context.Response.WriteAsJsonAsync(new ProblemDetails { Status = status, Title = title },
+        return context.Response.WriteAsJsonAsync(new ProblemDetails { Status = status, Title = title, Type = type },
             options: (System.Text.Json.JsonSerializerOptions?)null, contentType: "application/problem+json", cancellationToken: context.RequestAborted);
     }
 }

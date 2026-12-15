@@ -104,6 +104,11 @@ const COVERAGE = [{
   businessDate: '2026-12-03', paidThrough: '2026-11-27', coverageEndExclusive: '2026-11-28', status: 3,
 }];
 
+/** RFC 7807 problem response carrying a machine-readable type and an internal-looking title the UI must never show. */
+const problem = (status: number, type: string) => new Response(JSON.stringify({ status, type, title: 'Internal diagnostic' }), {
+  status, headers: { 'Content-Type': 'application/problem+json' },
+});
+
 function paymentsApi(extra: Record<string, (call: RecordedCall) => Response> = {}) {
   return mockApi({
     'GET /api/account/me': () => json(ADMIN),
@@ -171,6 +176,70 @@ describe('PaymentsScreen', () => {
     expect(post.headers.get(CSRF_HEADER)).toBe('csrf-admin');
     expect(post.body).toMatchObject({ paidOn: businessToday(), method: 2, previewToken: 'protected-preview' });
     expect(typeof (post.body as { idempotencyKey: string }).idempotencyKey).toBe('string');
+  });
+
+  it('shows the specific Spanish message when no tariff covers the payment period', async () => {
+    paymentsApi({
+      'POST /api/payments/students/4/preview': () => problem(409, 'urn:static-x:payment-tariff-missing'),
+    });
+    window.history.pushState({}, '', '/payments?vista=cuotas');
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago de Julieta Paz' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
+    expect(await within(dialog).findByText(/^No hay un precio vigente para ese período\./)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^No podemos cobrar con esa fecha/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Internal diagnostic/)).not.toBeInTheDocument();
+  });
+
+  it('falls back to the combined message when a rejection has no recognized code', async () => {
+    paymentsApi({
+      'POST /api/payments/students/4/preview': () => problem(409, 'urn:static-x:something-else'),
+    });
+    window.history.pushState({}, '', '/payments?vista=cuotas');
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago de Julieta Paz' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
+    expect(await within(dialog).findByText(/^No podemos cobrar con esa fecha/)).toBeInTheDocument();
+  });
+
+  it('re-previews automatically when the confirmation is stale and retries with a new idempotency key', async () => {
+    type Body = { previewToken: string; idempotencyKey: string };
+    let previews = 0;
+    let registrations = 0;
+    const { calls } = paymentsApi({
+      'POST /api/payments/students/4/preview': () => json({
+        revision: previews, amountCents: 4_200_000, baseAmountCents: 4_200_000, enrollmentFeeCents: 0, cashDiscountCents: 0, currency: 'ARS',
+        extensionStart: businessToday(), coverageStart: businessToday(), coverageEndExclusive: '2027-01-02', previewToken: `preview-${++previews}`,
+      }),
+      'POST /api/payments/students/4': (call) => (++registrations === 1
+        ? problem(409, 'urn:static-x:payment-preview-stale')
+        : json({
+          id: 2872, sequence: 1, priceId: 1, amountCents: 4_200_000, currency: 'ARS', paidOn: (call.body as { paidOn: string }).paidOn, method: 1,
+          extensionStart: businessToday(), coverageStart: businessToday(), coverageEndExclusive: '2027-01-02', isVoid: false, registeredAt: '2026-12-03T14:52:00Z',
+        }, 201)),
+    });
+    window.history.pushState({}, '', '/payments?vista=cuotas');
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago de Julieta Paz' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
+    const confirm = await within(dialog).findByRole('button', { name: 'Confirmar pago de $ 42.000' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    const previewsBefore = previews;
+    await userEvent.click(confirm);
+
+    expect(await within(dialog).findByText(/^El cálculo cambió mientras lo revisabas/)).toBeInTheDocument();
+    await waitFor(() => expect(previews).toBe(previewsBefore + 1));
+    const retry = await within(dialog).findByRole('button', { name: 'Confirmar pago de $ 42.000' });
+    await waitFor(() => expect(retry).toBeEnabled());
+    await userEvent.click(retry);
+
+    expect(await screen.findByRole('dialog', { name: 'Pago registrado' })).toBeInTheDocument();
+    const posts = calls.filter((call) => call.method === 'POST' && call.path === '/api/payments/students/4');
+    expect(posts).toHaveLength(2);
+    const [first, second] = posts.map((call) => call.body as Body) as [Body, Body];
+    expect(second.previewToken).toBe(`preview-${previews}`);
+    expect(second.previewToken).not.toBe(first.previewToken);
+    expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
   });
 
   it('voids a payment only after a confirmation with a reason', async () => {

@@ -1,12 +1,40 @@
+/** Allowlisted machine-readable problem codes; any other server problem type is ignored. */
+export type ApiErrorCode =
+  | 'weekly-booking-limit'
+  | 'payment-tariff-missing'
+  | 'payment-student-inactive'
+  | 'payment-date-out-of-range'
+  | 'payment-preview-stale'
+  | 'payment-idempotency-conflict';
+
 /** Error raised for any non-success status, with an allowlisted code when recognized. */
 export class ApiError extends Error {
   readonly status: number;
 
-  constructor(status: number, readonly code?: 'weekly-booking-limit') {
+  constructor(status: number, readonly code?: ApiErrorCode) {
     super(`HTTP ${status}`);
     this.name = 'ApiError';
     this.status = status;
   }
+}
+
+/** Problem `type` URNs accepted per path prefix and status; the code is trusted only within that scope. */
+const PROBLEM_CODES: readonly { type: string; code: ApiErrorCode; prefix: string; status: number }[] = [
+  { type: 'urn:static-x:weekly-booking-limit', code: 'weekly-booking-limit', prefix: '/student/me/classes/', status: 409 },
+  { type: 'urn:static-x:payment-tariff-missing', code: 'payment-tariff-missing', prefix: '/payments/', status: 409 },
+  { type: 'urn:static-x:payment-student-inactive', code: 'payment-student-inactive', prefix: '/payments/', status: 409 },
+  { type: 'urn:static-x:payment-date-out-of-range', code: 'payment-date-out-of-range', prefix: '/payments/', status: 400 },
+  { type: 'urn:static-x:payment-preview-stale', code: 'payment-preview-stale', prefix: '/payments/', status: 409 },
+  { type: 'urn:static-x:payment-idempotency-conflict', code: 'payment-idempotency-conflict', prefix: '/payments/', status: 409 },
+];
+
+/** Reads an allowlisted problem code for this path and status; never surfaces server text. */
+async function problemCode(path: string, response: Response): Promise<ApiErrorCode | undefined> {
+  const candidates = PROBLEM_CODES.filter((entry) => entry.status === response.status && path.startsWith(entry.prefix));
+  if (candidates.length === 0 || !response.headers.get('Content-Type')?.startsWith('application/problem+json')) return undefined;
+  const problem: unknown = await response.json().catch(() => null);
+  if (!problem || typeof problem !== 'object' || !('type' in problem)) return undefined;
+  return candidates.find((entry) => entry.type === problem.type)?.code;
 }
 
 export const CSRF_HEADER = 'X-CSRF-TOKEN';
@@ -23,12 +51,7 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
     headers,
   });
   if (!response.ok) {
-    if (response.status === 409 && path.startsWith('/student/me/classes/') && response.headers.get('Content-Type')?.startsWith('application/problem+json')) {
-      const problem: unknown = await response.json().catch(() => null);
-      if (problem && typeof problem === 'object' && 'type' in problem && problem.type === 'urn:static-x:weekly-booking-limit')
-        throw new ApiError(409, 'weekly-booking-limit');
-    }
-    throw new ApiError(response.status);
+    throw new ApiError(response.status, await problemCode(path, response));
   }
   return response;
 }

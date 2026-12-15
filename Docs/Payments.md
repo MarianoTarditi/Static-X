@@ -4,7 +4,7 @@
 
 `GET /api/payments/{paymentId}/receipt` is scoped to the selected gym's live staff. `GET /api/student/me/payments/{paymentId}/receipt` requires an explicitly linked own ficha and works without current coverage. Missing and out-of-scope receipts return `404`.
 
-Both return JSON for printing with the payment ID, current gym and student names, receipt date, UTC registration time, method, ARS cents, coverage dates (exclusive end), and current void flag. The receipt number is the existing payment ID; internal audit data is omitted. The frontend can render the printable view from these fields.
+Both return JSON for printing with the payment ID, current gym and student names, receipt date, UTC registration time, method, ARS cents, coverage dates (`extensionStart` is the first day paid by this payment, `coverageStart` the start of the contiguous coverage it extends, exclusive end), and current void flag. The printable period runs from `extensionStart`. The receipt number is the existing payment ID; internal audit data is omitted. The frontend can render the printable view from these fields.
 
 ## Cash preview
 
@@ -67,6 +67,8 @@ All routes require the validated application cookie. All unsafe methods require 
 The staff table returns `items`, `page`, `pageSize`, `totalCount`; each row includes the full name, ficha active flag, current price separate from last-payment amount, business reference date and coverage state. Count and bounded items are separate reads, not a snapshot-consistent dashboard. Search follows database collation. Histories are paged, not truncated permanently.
 
 Expected errors: 400 invalid input; 401 unauthenticated; 403 forbidden; 404 absent/foreign selected ficha or missing own explicit link; 409 stale confirmation, reused key with different request, tariff effective-date collision, inactive ficha or invalid void order; 503 unavailable persistence. No reason, token or database exception detail is returned in error envelopes.
+
+Preview and registration rejections carry a machine-readable ProblemDetails `type` (stable English URN) and a safe Spanish `title`; the web maps each type to a specific message: `urn:static-x:payment-tariff-missing` (409, no general or plan tariff for the period), `urn:static-x:payment-student-inactive` (409), `urn:static-x:payment-date-out-of-range` (400, future date or earlier than the last valid payment), `urn:static-x:payment-preview-stale` (409, invalid/expired token, or changed revision, state or business day; the web re-previews automatically) and `urn:static-x:payment-idempotency-conflict` (409, key reused with a different request). BLL raises `PaymentRejectedException` with a `PaymentRejectionReason`; `PaymentAccessMiddleware` owns the HTTP mapping. Other payment errors keep the generic envelopes above.
 
 ## Read-only analytics
 

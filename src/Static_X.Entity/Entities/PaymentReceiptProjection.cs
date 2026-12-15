@@ -15,6 +15,7 @@ public sealed class PaymentReceiptProjection
     public long EnrollmentFeeCents { get; init; }
     public long CashDiscountCents { get; init; }
     public DateOnly CoverageStart { get; init; }
+    public DateOnly ExtensionStart { get; init; }
     public DateOnly CoverageEndExclusive { get; init; }
     public bool IsVoid { get; init; }
 }

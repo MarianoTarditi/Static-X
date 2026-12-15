@@ -31,6 +31,7 @@ public sealed partial class PaymentRepository
               EnrollmentFeeCents = payment.EnrollmentFeeCents,
               CashDiscountCents = payment.CashDiscountCents,
              CoverageStart = payment.CoverageStart,
+             ExtensionStart = payment.ExtensionStart,
              CoverageEndExclusive = payment.CoverageEndExclusive,
              IsVoid = payment.VoidedAt != null
          }).SingleOrDefaultAsync(cancellationToken);

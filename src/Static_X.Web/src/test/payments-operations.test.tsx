@@ -27,7 +27,7 @@ const closing = (businessDate: string, counted: number, explanation: string | nu
 const RECEIPT = {
   id: 2870, gymName: 'Fénix Training Club', studentName: 'Camila Sosa', paidOn: '2026-12-03', registeredAt: '2026-12-03T13:57:00Z', method: 1,
   amountCents: 4_780_000, baseAmountCents: 4_200_000, enrollmentFeeCents: 1_000_000, cashDiscountCents: 420_000,
-  coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02', isVoid: false,
+  extensionStart: '2026-12-03', coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02', isVoid: false,
 };
 
 function adminApi(extra: Record<string, (call: RecordedCall) => Response> = {}) {
@@ -176,6 +176,24 @@ describe('Receipts', () => {
     expect(print).toHaveBeenCalledTimes(2);
     expect(calls.some((call) => call.path === '/api/payments/2870/receipt')).toBe(true);
     expect(document.title).toBe('Recibo N° 2870, Static-X');
+  });
+
+  it('shows the period paid by a renewal from its extension start, not from the contiguous coverage start', async () => {
+    adminApi({
+      'GET /api/payments/2871/receipt': () => json({
+        ...RECEIPT, id: 2871, paidOn: '2026-12-28', extensionStart: '2027-01-02', coverageStart: '2026-12-03', coverageEndExclusive: '2027-02-01',
+      }),
+    });
+    window.history.pushState({}, '', '/payments/2871/recibo');
+    render(<App session={createSession()} />);
+    const paper = await screen.findByRole('article', { name: 'Recibo N° 2871' });
+    expect(within(paper).getByText('Cuota, cobertura del 02/01/2027 al 31/01/2027')).toBeInTheDocument();
+    expect(within(paper).queryByText(/cobertura del 03\/12\/2026/)).not.toBeInTheDocument();
+  });
+
+  it('falls back to the coverage start for a receipt without the extension start', () => {
+    expect(parseReceipt({ ...RECEIPT, coverageStart: '2026-11-03', extensionStart: undefined }).extensionStart).toBe('2026-11-03');
+    expect(() => parseReceipt({ ...RECEIPT, extensionStart: 'not-a-date' })).toThrow();
   });
 
   it('shows a safe message for a missing receipt', async () => {

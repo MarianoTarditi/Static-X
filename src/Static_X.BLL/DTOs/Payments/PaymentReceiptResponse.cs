@@ -31,6 +31,7 @@ public sealed class PaymentReceiptResponse
     public long EnrollmentFeeCents { get; init; }
     public long CashDiscountCents { get; init; }
     public DateOnly CoverageStart { get; }
+    public DateOnly ExtensionStart { get; init; }
     public DateOnly CoverageEndExclusive { get; }
     public bool IsVoid { get; }
 }

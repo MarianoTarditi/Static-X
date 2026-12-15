@@ -619,6 +619,89 @@ public sealed class PaymentHttpTests
     }
 
     [Fact]
+    public async Task Receipt_ExposesExtensionStartOfTheRenewalSeparatelyFromContiguousCoverageStart()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin))).StatusCode);
+        using var renewal = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, renewal.StatusCode);
+        var paymentId = (await renewal.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        foreach (var (client, path) in new[] { (admin, $"/api/payments/{paymentId}/receipt"), (student, $"/api/student/me/payments/{paymentId}/receipt") })
+        {
+            using var response = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var receipt = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("2026-11-15", receipt.GetProperty("coverageStart").GetString());
+            Assert.Equal("2026-12-15", receipt.GetProperty("extensionStart").GetString());
+            Assert.Equal("2027-01-14", receipt.GetProperty("coverageEndExclusive").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-10-31", HttpStatusCode.Conflict, "urn:static-x:payment-tariff-missing")]
+    [InlineData("2026-11-16", HttpStatusCode.BadRequest, "urn:static-x:payment-date-out-of-range")]
+    public async Task Preview_RejectionsCarrySpecificProblemTypeAndSafeSpanishTitle(string paidOn, HttpStatusCode status, string type)
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn, method = 1 }), status, type);
+    }
+
+    [Fact]
+    public async Task Preview_RejectsDateBeforeLastValidPaymentAndInactiveStudentWithSpecificProblemTypes()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", await app.ConfirmationAsync(staff))).StatusCode);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-14", method = 1 }),
+            HttpStatusCode.BadRequest, "urn:static-x:payment-date-out-of-range");
+
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            await db.Alumnos.Where(row => row.Id == 1).ExecuteUpdateAsync(row => row.SetProperty(s => s.IsActive, false));
+        }
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-15", method = 1 }),
+            HttpStatusCode.Conflict, "urn:static-x:payment-student-inactive");
+    }
+
+    [Fact]
+    public async Task Register_StaleOrInvalidPreviewAndReusedKeyCarrySpecificProblemTypes()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        var first = await app.ConfirmationAsync(staff);
+        var stale = await app.ConfirmationAsync(staff);
+        var tampered = await app.ConfirmationAsync(staff);
+        tampered.PreviewToken = "not-a-protected-preview";
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", first)).StatusCode);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", stale), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", tampered), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
+        first.Method = PaymentMethod.Card;
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", first), HttpStatusCode.Conflict, "urn:static-x:payment-idempotency-conflict");
+    }
+
+    /// <summary>Asserts the status, machine-readable problem type and a non-empty title that never leaks internal diagnostics.</summary>
+    private static async Task AssertRejectionAsync(HttpResponseMessage response, HttpStatusCode status, string type)
+    {
+        using (response)
+        {
+            Assert.Equal(status, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(type, problem.GetProperty("type").GetString());
+            var title = problem.GetProperty("title").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(title));
+            foreach (var internalText in new[] { "Request a new preview", "Idempotency", "tariff", "ficha must", "precedes", "Payment state" })
+                Assert.DoesNotContain(internalText, title, StringComparison.Ordinal);
+            Assert.False(problem.TryGetProperty("detail", out _), "Internal exception text must not be exposed.");
+        }
+    }
+
+    [Fact]
     public async Task ClientPriceRoleGymAndDuration_CannotOverrideTrustedTerms_AndFractionalTariffIsRejected()
     {
         await using var app = await PaymentHttpApp.CreateAsync();

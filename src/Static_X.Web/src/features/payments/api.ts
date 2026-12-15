@@ -158,19 +158,26 @@ export function parsePreview(value: unknown): PaymentPreview {
   };
 }
 
-/** Printable receipt (staff or own Student); the receipt number is the payment ID. Internal audit is never included. */
+/**
+ * Printable receipt (staff or own Student); the receipt number is the payment ID. Internal audit is never included.
+ * extensionStart is the first day paid by this payment; coverageStart is the start of the contiguous coverage it extends.
+ */
 export interface PaymentReceipt {
   id: number; gymName: string; studentName: string; paidOn: string; registeredAt: string; method: PaymentMethod;
   amountCents: number; baseAmountCents: number; enrollmentFeeCents: number; cashDiscountCents: number;
-  coverageStart: string; coverageEndExclusive: string; isVoid: boolean;
+  extensionStart: string; coverageStart: string; coverageEndExclusive: string; isVoid: boolean;
 }
 
 export function parseReceipt(value: unknown): PaymentReceipt {
   const r = record(value);
   if (typeof r.isVoid !== 'boolean') throw new Error('Invalid receipt');
+  const coverageStart = date(r.coverageStart);
   return {
     id: id(r.id), gymName: text(r.gymName), studentName: text(r.studentName), paidOn: date(r.paidOn), registeredAt: timestamp(r.registeredAt),
-    method: method(r.method), ...breakdown(r), coverageStart: date(r.coverageStart), coverageEndExclusive: date(r.coverageEndExclusive), isVoid: r.isVoid,
+    method: method(r.method), ...breakdown(r), coverageStart,
+    // Older APIs omit extensionStart; their receipt period falls back to the coverage start.
+    extensionStart: r.extensionStart === undefined ? coverageStart : date(r.extensionStart),
+    coverageEndExclusive: date(r.coverageEndExclusive), isVoid: r.isVoid,
   };
 }
 

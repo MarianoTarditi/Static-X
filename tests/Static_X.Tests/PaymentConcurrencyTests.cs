@@ -1,5 +1,6 @@
 using BLL;
 using BLL.DTOs.Payments;
+using BLL.Exceptions;
 using DAL;
 using DAL.Repositories.Implementation;
 using Entity;
@@ -53,7 +54,7 @@ public sealed class PaymentConcurrencyTests
             else
             {
                 Assert.Single(results, result => result.Id.HasValue);
-                Assert.IsType<InvalidOperationException>(Assert.Single(results, result => result.Error is not null).Error);
+                Assert.Equal(PaymentRejectionReason.StalePreview, Assert.IsType<PaymentRejectedException>(Assert.Single(results, result => result.Error is not null).Error).Reason);
             }
             await using var verification = new StaticXDbContext(options);
             Assert.Equal(1, await verification.Payments.CountAsync());

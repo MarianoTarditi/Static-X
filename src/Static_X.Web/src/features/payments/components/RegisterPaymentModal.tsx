@@ -21,6 +21,23 @@ interface PreviewState { key: string; data?: PaymentPreview; error?: string }
 /** Inclusive coverage label from an exclusive end: "03/12/2026 al 01/01/2027". */
 const period = (start: string, endExclusive: string) => `${formatDate(start)} al ${formatDate(paidThroughFrom(endExclusive))}`;
 
+/** Combined rule summary used when a rejection carries no recognized code. */
+const GENERIC_REJECTION = 'No podemos cobrar con esa fecha. Tiene que ser de hoy o anterior, no previa al último pago, con la ficha activa y un precio vigente: la tarifa general o, si el alumno tiene un plan, el precio del plan al inicio del período.';
+const STALE_PREVIEW = 'El cálculo cambió mientras lo revisabas: hubo otro pago, una anulación o cambió el día. Revisá los datos nuevos y confirmá otra vez.';
+
+/** Maps a coded payment rejection to a specific safe Spanish message; server text is never shown. */
+function rejectionMessage(error: ApiError): string {
+  switch (error.code) {
+    case 'payment-tariff-missing':
+      return 'No hay un precio vigente para ese período. Configurá la tarifa general o, si el alumno tiene un plan, el precio del plan, y probá de nuevo.';
+    case 'payment-student-inactive': return 'La ficha del alumno está inactiva. Reactivala para poder registrar el pago.';
+    case 'payment-date-out-of-range': return 'La fecha de pago no puede ser futura ni anterior al último pago válido del alumno.';
+    case 'payment-preview-stale': return STALE_PREVIEW;
+    case 'payment-idempotency-conflict': return 'Esta confirmación ya se había usado con otros datos. Revisá el cálculo nuevo y confirmá otra vez.';
+    default: return GENERIC_REJECTION;
+  }
+}
+
 function newKey() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -104,7 +121,7 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
           setPreviewState({
             key,
             error: error instanceof ApiError && (error.status === 400 || error.status === 409)
-              ? 'No podemos cobrar con esa fecha. Tiene que ser de hoy o anterior, no previa al último pago, con la ficha activa y un precio vigente: la tarifa general o, si el alumno tiene un plan, el precio del plan al inicio del período.'
+              ? rejectionMessage(error)
               : errorMessage(error),
           });
         });
@@ -132,10 +149,11 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
       setStep('done');
     } catch (error) {
       if (isAbort(error)) return;
-      if (error instanceof ApiError && error.status === 409) {
+      // Any conflict, or a date rejected at confirmation, re-runs the preview so the screen shows the current state.
+      if (error instanceof ApiError && (error.status === 409 || error.code === 'payment-date-out-of-range')) {
         attempt.current = null;
         setNonce((value) => value + 1);
-        setConfirmError('El cálculo cambió mientras lo revisabas: hubo otro pago, una anulación o cambió el día. Revisá los datos nuevos y confirmá otra vez.');
+        setConfirmError(error.code ? rejectionMessage(error) : STALE_PREVIEW);
       } else {
         setConfirmError(`${errorMessage(error)} Si el pago llegó a registrarse, confirmar de nuevo no lo duplica.`);
       }
