@@ -14,7 +14,7 @@ Only predefined training options and bounded numeric values reach the generator:
 
 ## Persistence and verification
 
-`20261216022642_AddRoutineAiSuggestions` adds the separate `RoutineAiSuggestions` table. It has not been applied to `Static-Xdb`; review the SQL Server migration and authorize its application separately before a database-backed manual demo. Rollback refuses populated suggestion history. Tests use isolated SQLite and offline SQL Server model/script checks; automated tests never contact Anthropic. Manual verification against the development database and real-provider quality/timing/token observations remain separate operational steps after schema authorization and external key configuration.
+`20261216022642_AddRoutineAiSuggestions` adds the separate `RoutineAiSuggestions` table. It was applied to the authorized Development database `Static-Xdb` on server `Gojira` on 2026-12-16; a subsequent `dotnet ef migrations list` showed no pending migrations. Rollback refuses populated suggestion history. Tests use isolated SQLite and offline SQL Server model/script checks; automated tests never contact Anthropic. The browser flow against the development database and real-provider quality/timing/token observations remain to be verified with an assigned Trainer and external key configuration.
 
 The thesis specification and acceptance criteria are in [CU-02](Tesis/CU-02-Armar-rutina-asistida-por-IA.md).
 

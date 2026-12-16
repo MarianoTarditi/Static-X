@@ -1,6 +1,6 @@
 # CU-02 — Armar y publicar rutina asistida por IA
 
-**Estado: especificación aprobada e implementación automatizada; verificación manual pendiente.** La publicación manual y el seguimiento del alumno se preservan.
+**Estado: especificación aprobada, implementación automatizada y migración aplicada a la base de desarrollo; verificación manual pendiente.** La publicación manual y el seguimiento del alumno se preservan.
 
 ## 1. Ficha
 
@@ -177,4 +177,4 @@ stateDiagram-v2
 - **Diferencias respecto de la guía resueltas.** `toDraft` acepta contenido sin `revision`; el lector de rutinas publicadas sigue exigiendo una revisión. `RoutinePublicationBuilder` comparte los límites de validación de la publicación manual y de la salida generada. Los textos de indicaciones adicionales permanecen en el editor y no se envían al proveedor; las restricciones funcionales son opciones predefinidas.
 - **Decisiones confirmadas.** Claude Haiku 5.5 (`claude-haiku-5-5`, confirmado en el SDK) es el modelo predeterminado cuando se habilita el proveedor. El alumno no ve un aviso de procedencia. Se confirmaron 10 generaciones por hora por Profesor y la ausencia de fallback ante rechazos.
 - **Evidencia automatizada.** `RoutineAiSuggestionPersistenceTests` verifica alcance, transición, rollback y concurrencia en SQLite; `RoutineAiSuggestionServiceTests` cubre minimización, validación, plantilla y estados; `RoutineAiAdapterTests` usa transporte falso sin red; `StudentRoutineHttpTests` comprueba CSRF, rol, cupo, descarte y publicación; `RoutineAiEndToEndTests` incluye la consulta del alumno. Los tests web cubren el editor y sus mensajes. No se probó la calidad de una generación real ni el rendimiento de SQL Server.
-- **Migración y demo pendientes.** `20261216022642_AddRoutineAiSuggestions` está creada y verificada sin aplicarse. La aplicación a `Static-Xdb` requiere revisión y autorización explícita. Luego corresponde verificar manualmente el flujo local y, solo con autorización y configuración externa, generar borradores reales para medir calidad, tiempos y tokens. Véase la [guía de implementación](CU-02-Guia-de-implementacion.md).
+- **Migración aplicada; demo pendiente.** Con autorización expresa, `20261216022642_AddRoutineAiSuggestions` se aplicó a `Static-Xdb` el 16/12/2026. `dotnet ef migrations list` confirmó que no hay migraciones pendientes. Queda verificar manualmente el flujo local con un Profesor asignado y, con configuración externa, generar borradores reales para medir calidad, tiempos y tokens. Véase la [guía de implementación](CU-02-Guia-de-implementacion.md).
