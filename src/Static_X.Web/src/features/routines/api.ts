@@ -11,7 +11,10 @@ export interface RoutineExercise {
 }
 export interface RoutineDay { name: string | null; instructions: string | null; exercises: RoutineExercise[] }
 export interface Routine { revision: string; title: string | null; instructions: string | null; days: RoutineDay[]; reviewOn?: string }
-export interface PublishRoutine { expectedRevision: string | null; title: string | null; instructions: string | null; days: RoutineDay[]; reviewOn?: string }
+export type RoutineContent = Omit<Routine, 'revision'>;
+export interface PublishRoutine { expectedRevision: string | null; aiSuggestionId?: string; title: string | null; instructions: string | null; days: RoutineDay[]; reviewOn?: string }
+export interface RoutineAiBrief { goal: string; level: string; daysPerWeek: number; minutesPerSession: number; equipment: string[]; restrictions: string[] }
+export interface RoutineSuggestion { id: string; state: number; draft: RoutineContent; generator: string; notice: string }
 
 export const LIMITS = { title: 200, instructions: 2000, days: 31, exercises: 50, name: 200, notes: 2000 } as const;
 
@@ -46,8 +49,15 @@ export function parseRoutineEnvelope(value: unknown): Routine | null {
   if (envelope.routine === null || envelope.routine === undefined) return null;
   const r = record(envelope.routine);
   if (typeof r.revision !== 'string' || !GUID.test(r.revision) || !Array.isArray(r.days)) throw new Error('Invalid routine');
+  return { revision: r.revision, ...parseRoutineContent(r) };
+}
+
+/** Parses revisionless suggestion content with the same day and exercise contract. */
+function parseRoutineContent(value: unknown): RoutineContent {
+  const r = record(value);
+  if (!Array.isArray(r.days)) throw new Error('Invalid routine content');
   return {
-    revision: r.revision, title: optionalText(r.title), instructions: optionalText(r.instructions),
+    title: optionalText(r.title), instructions: optionalText(r.instructions),
     ...(typeof r.reviewOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.reviewOn) ? { reviewOn: r.reviewOn } : {}),
     days: r.days.map((item: unknown) => {
       const d = record(item);
@@ -55,6 +65,28 @@ export function parseRoutineEnvelope(value: unknown): Routine | null {
       return { name: optionalText(d.name), instructions: optionalText(d.instructions), exercises: d.exercises.map(parseExercise) };
     }),
   };
+}
+
+function parseSuggestion(value: unknown): RoutineSuggestion {
+  const data = record(value);
+  if (typeof data.id !== 'string' || !GUID.test(data.id) || data.state !== 1 ||
+      (data.generator !== 'claude' && data.generator !== 'template') || typeof data.notice !== 'string')
+    throw new Error('Invalid suggestion');
+  return { id: data.id, state: data.state, generator: data.generator, notice: data.notice, draft: parseRoutineContent(data.draft) };
+}
+
+export function useGenerateRoutineSuggestion(studentId: number) {
+  const { session } = useSession();
+  return useMutation({ mutationFn: async (brief: RoutineAiBrief) =>
+    parseSuggestion(await session.privatePost(`/students/${studentId}/routine/ai-suggestions`, brief)) });
+}
+
+export function useDiscardRoutineSuggestion(studentId: number) {
+  const { session } = useSession();
+  return useMutation({ mutationFn: async (id: string) => {
+    if (!GUID.test(id)) throw new Error('Invalid suggestion identifier');
+    await session.privatePost(`/students/${studentId}/routine/ai-suggestions/${id}/discard`, undefined);
+  } });
 }
 
 function useIdentityKey() {

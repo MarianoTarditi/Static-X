@@ -6,7 +6,8 @@ import { CATEGORY_LABEL, useVideos, type LibraryVideo, type VideoCategory } from
 import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { LIMITS, countLabel, dayTitle, usePublishRoutine, useStudentRoutine, type Routine } from '../api';
+import { LIMITS, countLabel, dayTitle, useDiscardRoutineSuggestion, useGenerateRoutineSuggestion, usePublishRoutine, useStudentRoutine, type Routine, type RoutineAiBrief, type RoutineSuggestion } from '../api';
+import { RoutineAiBriefModal } from '../components/RoutineAiBriefModal';
 import { RoutineView } from '../components/RoutineView';
 import { emptyDay, emptyExercise, fingerprint, toDraft, toPublish, type Draft, type DraftExercise, type DraftIssue, type FieldName } from '../draft';
 import styles from './RoutineBuilder.module.css';
@@ -72,6 +73,13 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
 }) {
   const toast = useToast();
   const publish = usePublishRoutine(studentId);
+  const generate = useGenerateRoutineSuggestion(studentId);
+  const discard = useDiscardRoutineSuggestion(studentId);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [pendingSuggestion, setPendingSuggestion] = useState<RoutineSuggestion | null>(null);
+  const [aiSuggestionId, setAiSuggestionId] = useState<string | null>(null);
+  const [suggestionNotice, setSuggestionNotice] = useState<string | null>(null);
   const [revision, setRevision] = useState<string | null>(routine?.revision ?? null);
   const [draft, setDraft] = useState<Draft>(() => toDraft(routine));
   const [baseline, setBaseline] = useState(() => fingerprint(toDraft(routine)));
@@ -87,7 +95,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
   const [armed, setArmed] = useState<string | null>(null);
   const gripRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
-  const dirty = started && fingerprint(draft) !== baseline;
+  const dirty = started && (fingerprint(draft) !== baseline || aiSuggestionId !== null);
   const day = draft.days[Math.min(activeDay, draft.days.length - 1)]!;
   const dayIndex = draft.days.indexOf(day);
   const exerciseCount = draft.days.reduce((sum, item) => sum + item.exercises.length, 0);
@@ -134,9 +142,69 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
 
   const issueFor = (rowIndex: number, field: FieldName) => issues.find((issue) => issue.day === dayIndex && issue.row === rowIndex && issue.field === field);
 
+  const acceptSuggestion = (suggestion: RoutineSuggestion) => {
+    setDraft(toDraft(suggestion.draft));
+    setAiSuggestionId(suggestion.id);
+    setSuggestionNotice(suggestion.notice);
+    setStarted(true);
+    setActiveDay(0);
+    setIssues([]);
+    setSaveError(null);
+    setPendingSuggestion(null);
+  };
+  const requestSuggestion = async (brief: RoutineAiBrief) => {
+    setGenerationError(null);
+    try {
+      if (aiSuggestionId) await discard.mutateAsync(aiSuggestionId);
+      setAiSuggestionId(null);
+      setSuggestionNotice(null);
+      const suggestion = await generate.mutateAsync(brief);
+      setBriefOpen(false);
+      if (dirty) setPendingSuggestion(suggestion);
+      else acceptSuggestion(suggestion);
+    } catch (error) {
+      if (!isAbort(error)) setGenerationError(errorMessage(error));
+    }
+  };
+  const discardSuggestion = async () => {
+    if (!aiSuggestionId) return;
+    try {
+      await discard.mutateAsync(aiSuggestionId);
+      setDraft(toDraft(routine));
+      setBaseline(fingerprint(toDraft(routine)));
+      setAiSuggestionId(null);
+      setSuggestionNotice(null);
+      setSaveError(null);
+      toast({ tone: 'info', title: 'Borrador descartado' });
+    } catch (error) {
+      if (!isAbort(error)) setSaveError(errorMessage(error));
+    }
+  };
+  const rejectPendingSuggestion = async () => {
+    if (!pendingSuggestion) return;
+    try {
+      await discard.mutateAsync(pendingSuggestion.id);
+      setPendingSuggestion(null);
+    } catch (error) {
+      if (!isAbort(error)) setGenerationError(errorMessage(error));
+    }
+  };
+  const suggestionDialogs = <>
+    <RoutineAiBriefModal open={briefOpen} busy={generate.isPending || discard.isPending} error={generationError}
+      onClose={() => setBriefOpen(false)} onGenerate={(brief) => void requestSuggestion(brief)} />
+    <Modal open={pendingSuggestion !== null} busy={discard.isPending} title="¿Reemplazar los cambios sin guardar?"
+      onClose={() => void rejectPendingSuggestion()} footer={<>
+        <Button disabled={discard.isPending} onClick={() => void rejectPendingSuggestion()}>Conservar mis cambios</Button>
+        <Button variant="primary" disabled={discard.isPending} onClick={() => pendingSuggestion && acceptSuggestion(pendingSuggestion)}>Cargar borrador</Button>
+      </>}>
+      <p>Si cargás el borrador generado, vas a perder los cambios que todavía no guardaste.</p>
+      {generationError ? <p role="alert">{generationError}</p> : null}
+    </Modal>
+  </>;
+
   /** Validates and publishes; resolves true only when the server confirmed the new revision. */
   const save = async (): Promise<boolean> => {
-    const result = toPublish(draft, revision);
+    const result = toPublish(draft, revision, aiSuggestionId ?? undefined);
     if ('issues' in result) {
       setIssues(result.issues);
       const first = result.issues[0]!;
@@ -148,13 +216,15 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       const saved = await publish.mutateAsync(result.body);
       setRevision(saved.revision);
       setBaseline(fingerprint(draft));
+      setAiSuggestionId(null);
+      setSuggestionNotice(null);
       setConflict(false);
       toast({ tone: 'success', title: 'Rutina guardada', description: `${studentName || 'El alumno'} ya ve esta versión en su app.` });
       return true;
     } catch (error) {
       if (isAbort(error)) return false;
-      if (error instanceof ApiError && error.status === 409) setConflict(true);
-      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No se pudo guardar la rutina. Revise los datos de los ejercicios y que los videos sigan disponibles.' : errorMessage(error));
+      if (error instanceof ApiError && error.status === 409 && error.code !== 'routine-ai-suggestion-closed') setConflict(true);
+      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No se pudo guardar la rutina. Revisá los datos de los ejercicios y que los videos sigan disponibles.' : errorMessage(error));
       return false;
     }
   };
@@ -176,7 +246,9 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           <EmptyState title="Todavía no tiene rutina" action={<Button variant="primary" icon="plus" onClick={() => setStarted(true)}>Armar rutina</Button>}>
             Armá los días con sus ejercicios. El alumno la ve en su app apenas la guardes.
           </EmptyState>
+          <Button onClick={() => setBriefOpen(true)}>Generar borrador con IA</Button>
         </div>
+        {suggestionDialogs}
       </>
     );
   }
@@ -199,6 +271,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           {dirty ? <span className={styles.saved} role="status"><Icon name="clock" />Cambios sin guardar</span>
             : revision ? <span className={`${styles.saved} ${styles.savedOk}`} role="status"><Icon name="check" />Guardada</span> : null}
           <Button icon="eye" onClick={() => setPreviewing(true)}>Vista del alumno</Button>
+          <Button disabled={generate.isPending || publish.isPending} onClick={() => setBriefOpen(true)}>Generar borrador con IA</Button>
           <Button variant="primary" icon="checkBold" loading={publish.isPending} disabled={!dirty && revision !== null} onClick={() => void save()}>
             {publish.isPending ? 'Guardando…' : 'Guardar rutina'}
           </Button>
@@ -222,6 +295,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
         </div>
       ) : null}
       {saveError ? <p className={`sx-callout ${styles.issues}`} role="alert"><Icon name="warning" />{saveError}</p> : null}
+      {suggestionNotice ? <div className="sx-callout" role="status">{suggestionNotice} <Button size="sm" loading={discard.isPending} onClick={() => void discardSuggestion()}>Descartar borrador</Button></div> : null}
 
       <div className={styles.layout}>
         <div className="sx-card">
@@ -344,6 +418,8 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           })) }} initialDay={dayIndex} />
         </Modal>
       ) : null}
+
+      {suggestionDialogs}
 
       <Modal open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} busy={publish.isPending} title="¿Salir sin guardar la rutina?"
         footer={<>

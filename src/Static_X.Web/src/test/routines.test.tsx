@@ -10,6 +10,7 @@ import { ADMIN, json, mockApi, type RecordedCall } from './api-mock';
 const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
 const REVISION = '0b8f3a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 const NEXT_REVISION = '7d6c5b4a-3e2f-4a1b-9c8d-7e6f5a4b3c2d';
+const SUGGESTION_ID = '05b689db-c453-4277-9676-6c36e26b1a1b';
 const ROUTINE = {
   routine: {
     revision: REVISION, title: 'Hipertrofia, bloque 2', instructions: 'Entrada en calor de 10 minutos.',
@@ -38,6 +39,12 @@ beforeEach(() => { window.history.pushState({}, '', '/students/31/rutina'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('routine draft rules', () => {
+  it('loads revisionless content and sends the suggestion identifier only when present', () => {
+    const draft = toDraft({ title: 'Plan sugerido', instructions: null, days: ROUTINE.routine.days });
+    const result = toPublish(draft, REVISION, SUGGESTION_ID);
+    expect('body' in result && result.body).toMatchObject({ expectedRevision: REVISION, aiSuggestionId: SUGGESTION_ID,
+      title: 'Plan sugerido', days: ROUTINE.routine.days });
+  });
   it('parses repetitions, durations and rest the way trainers type them', () => {
     expect(parseTarget('12')).toEqual({ repetitions: 12, durationSeconds: null });
     expect(parseTarget('10 reps')).toEqual({ repetitions: 10, durationSeconds: null });
@@ -59,6 +66,56 @@ describe('routine draft rules', () => {
 });
 
 describe('RoutineBuilderScreen', () => {
+  it('reports a closed suggestion without claiming another trainer changed the routine', async () => {
+    const response = new Response(JSON.stringify({ type: 'urn:static-x:routine-ai-suggestion-closed' }),
+      { status: 409, headers: { 'Content-Type': 'application/problem+json' } });
+    routineApi({
+      'POST /api/students/31/routine/ai-suggestions': () => json({ id: SUGGESTION_ID, state: 1, generator: 'template',
+        notice: 'Borrador creado con una plantilla. Revisalo antes de publicar.',
+        draft: { title: 'Rutina sugerida', instructions: null, days: ROUTINE.routine.days } }, 201),
+      'PUT /api/students/31/routine': () => response.clone(),
+    });
+    render(<App session={createSession()} />);
+    await screen.findByRole('textbox', { name: 'Ejercicio 1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Generar borrador con IA' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Generar borrador con IA' })).getByRole('button', { name: 'Generar borrador' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }));
+    expect(await screen.findByText(/Este borrador ya se aplicó o descartó/)).toBeInTheDocument();
+    expect(screen.queryByText(/Otro entrenador guardó cambios/)).not.toBeInTheDocument();
+  });
+
+  it('generates a draft, asks before replacing edits, then publishes reviewed content with CSRF', async () => {
+    const { calls } = routineApi({
+      'POST /api/students/31/routine/ai-suggestions': () => json({ id: SUGGESTION_ID, state: 1, generator: 'template',
+        notice: 'Borrador creado con una plantilla. Revisalo y ajustalo antes de publicar.',
+        draft: { title: 'Rutina sugerida', instructions: null, days: ROUTINE.routine.days } }, 201),
+      'PUT /api/students/31/routine': (call) => json({ routine: { ...(call.body as object), revision: NEXT_REVISION } }),
+    });
+    render(<App session={createSession()} />);
+    const name = await screen.findByRole('textbox', { name: 'Ejercicio 1' });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Edición previa');
+    await userEvent.click(screen.getByRole('button', { name: 'Generar borrador con IA' }));
+    const modal = screen.getByRole('dialog', { name: 'Generar borrador con IA' });
+    await userEvent.click(within(modal).getByRole('button', { name: 'Generar borrador' }));
+    const confirmation = await screen.findByRole('dialog', { name: '¿Reemplazar los cambios sin guardar?' });
+    expect(name).toHaveValue('Edición previa');
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Cargar borrador' }));
+    expect(screen.getByText(/Borrador creado con una plantilla/)).toBeInTheDocument();
+    const newName = screen.getByRole('textbox', { name: 'Ejercicio 1' });
+    await userEvent.clear(newName);
+    await userEvent.type(newName, 'Revisado por el profesor');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }));
+    expect(await screen.findByText('Rutina guardada')).toBeInTheDocument();
+    const post = calls.find(call => call.method === 'POST' && call.path.includes('ai-suggestions'))!;
+    expect(post.headers.get(CSRF_HEADER)).toBe('csrf-trainer');
+    expect(JSON.stringify(post.body)).not.toContain('Edición previa');
+    const put = calls.find(call => call.method === 'PUT')!;
+    expect(put.headers.get(CSRF_HEADER)).toBe('csrf-trainer');
+    expect(put.body).toMatchObject({ expectedRevision: REVISION, aiSuggestionId: SUGGESTION_ID });
+    expect((put.body as { days: Array<{ exercises: Array<{ name: string }> }> }).days[0]!.exercises[0]!.name)
+      .toBe('Revisado por el profesor');
+  });
   it('loads and publishes a changed review date with the current revision', async () => {
     const { calls } = routineApi({
       'GET /api/students/31/routine': () => json({ routine: { ...ROUTINE.routine, reviewOn: '2026-12-05' } }),

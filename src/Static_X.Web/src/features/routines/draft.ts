@@ -1,4 +1,4 @@
-import { LIMITS, secondsLabel, type PublishRoutine, type Routine } from './api';
+import { LIMITS, secondsLabel, type PublishRoutine, type RoutineContent } from './api';
 
 /** Editable text state of one exercise row; parsed into the API contract only on save. */
 export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string; videoId?: string }
@@ -12,7 +12,7 @@ export const emptyExercise = (name = ''): DraftExercise => ({ key: nextKey(), na
 export const emptyDay = (): DraftDay => ({ key: nextKey(), name: '', instructions: '', exercises: [emptyExercise()] });
 
 /** Converts a published routine into editable text. A missing routine starts with one day and one row. */
-export function toDraft(routine: Routine | null): Draft {
+export function toDraft(routine: RoutineContent | null): Draft {
   if (!routine) return { title: '', instructions: '', days: [emptyDay()] };
   return {
     title: routine.title ?? '',
@@ -66,7 +66,7 @@ export type FieldName = 'name' | 'sets' | 'target' | 'rest' | 'notes';
 export interface DraftIssue { day: number; row: number | null; field: FieldName | 'day' | 'title' | 'instructions'; message: string }
 
 /** Validates the draft against the API rules and builds the PUT body; returns the first issues otherwise. */
-export function toPublish(draft: Draft, expectedRevision: string | null): { body: PublishRoutine } | { issues: DraftIssue[] } {
+export function toPublish(draft: Draft, expectedRevision: string | null, aiSuggestionId?: string): { body: PublishRoutine } | { issues: DraftIssue[] } {
   const issues: DraftIssue[] = [];
   if (draft.title.trim().length > LIMITS.title) issues.push({ day: -1, row: null, field: 'title', message: `El título puede tener hasta ${LIMITS.title} caracteres.` });
   if (draft.instructions.trim().length > LIMITS.instructions) issues.push({ day: -1, row: null, field: 'instructions', message: `Las indicaciones pueden tener hasta ${LIMITS.instructions} caracteres.` });
@@ -99,6 +99,6 @@ export function toPublish(draft: Draft, expectedRevision: string | null): { body
     return { name: day.name.trim() || null, instructions: day.instructions.trim() || null, exercises };
   });
   if (issues.length > 0) return { issues };
-  return { body: { expectedRevision, title: draft.title.trim() || null, instructions: draft.instructions.trim() || null, days,
+  return { body: { expectedRevision, ...(aiSuggestionId ? { aiSuggestionId } : {}), title: draft.title.trim() || null, instructions: draft.instructions.trim() || null, days,
     ...(draft.reviewOn ? { reviewOn: draft.reviewOn } : {}) } };
 }
