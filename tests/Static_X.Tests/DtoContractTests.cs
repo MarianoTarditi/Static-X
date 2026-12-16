@@ -234,7 +234,12 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(179, actions.Length);
+        Assert.Equal(181, actions.Length);
+        var routineSuggestions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentRoutinesController) &&
+            action.ActionName is nameof(StudentRoutinesController.GenerateSuggestion) or nameof(StudentRoutinesController.DiscardSuggestion)).ToArray();
+        Assert.Equal(new[] { "DiscardSuggestion", "GenerateSuggestion" }, routineSuggestions.Select(action => action.ActionName).Order());
+        Assert.Equal(BindingSource.Body, Assert.Single(routineSuggestions.Single(action => action.ActionName == nameof(StudentRoutinesController.GenerateSuggestion)).Parameters,
+            parameter => parameter.ParameterType == typeof(RoutineAiBriefRequest)).BindingInfo?.BindingSource);
         var reminderActivity = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(PaymentsController) &&
             action.ActionName == nameof(PaymentsController.ReminderActivity));
         Assert.Equal("api/payments/reminders/activity", reminderActivity.AttributeRouteInfo?.Template);
@@ -417,7 +422,8 @@ public sealed class DtoContractTests
             recentAction.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Query, recentAction.Parameters[0].BindingInfo?.BindingSource);
         var trainerRoutineActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentRoutinesController)).ToArray();
-        Assert.Equal(new[] { nameof(StudentRoutinesController.Publish), nameof(StudentRoutinesController.Read) },
+        Assert.Equal(new[] { nameof(StudentRoutinesController.DiscardSuggestion), nameof(StudentRoutinesController.GenerateSuggestion),
+            nameof(StudentRoutinesController.Publish), nameof(StudentRoutinesController.Read) },
             trainerRoutineActions.Select(action => action.ActionName).Order());
         Assert.Contains(trainerRoutineActions.Single(action => action.ActionName == nameof(StudentRoutinesController.Publish)).Parameters,
             parameter => parameter.ParameterType == typeof(PublishRoutineRequest));
