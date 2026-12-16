@@ -26,3 +26,5 @@ The thesis specification and acceptance criteria are in [CU-02](Tesis/CU-02-Arma
 - **Readability:** the BLL shares `RoutinePublicationBuilder` between manual and generated paths, keeps DTOs separate from entities and uses the existing editor. The hand-authored JSON schema is checked for structure in a test; the BLL remains the authority for business validation.
 
 SQL Server concurrency and real-provider response quality require the manual verification described above; SQLite tests and fake HTTP responses do not establish those operational results.
+
+As of the development database preflight on 2026-12-16, `StudentTrainerAssignments` contains no rows. The existing selected-GymAdmin assignment flow must establish a live Trainer/student assignment before a manual CU-02 request can pass its authorization check. No assignment or published routine was modified during this preflight.
