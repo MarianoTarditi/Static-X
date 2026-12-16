@@ -1,6 +1,6 @@
 # CU-02 — Armar y publicar rutina asistida por IA
 
-**Estado: especificación aprobada; implementación pendiente.** La publicación manual y el seguimiento del alumno ya existen. Quedan por confirmar las decisiones de la fase 3 de la guía.
+**Estado: especificación aprobada e implementación automatizada; verificación manual pendiente.** La publicación manual y el seguimiento del alumno se preservan.
 
 ## 1. Ficha
 
@@ -167,14 +167,14 @@ stateDiagram-v2
 | Reglas y criterios | Base verificada | Evidencia nueva prevista |
 | --- | --- | --- |
 | RN1, CA5 | `StudentRoutinesController`, `TrainerCoachingScope`, `StudentTrainerAssignmentHttpTests` | Pruebas HTTP de rol, asignación, reasignación, CSRF y separación entre alumnos/gimnasios. |
-| RN2, CA6, CA9 | `RoutineService.BuildPublication`, `StudentRoutineHttpTests` | Pruebas de paridad con el validador de la publicación manual; pruebas de servicio con generador falso. |
+| RN2, CA6, CA9 | `RoutinePublicationBuilder`, `StudentRoutineHttpTests` | `RoutineAiSuggestionServiceTests` prueba la validación de la salida y la publicación manual conserva su cobertura. |
 | RN3–RN4, RN7, CA1–CA4 | `RoutineRepository`, `StudentRoutinePersistenceTests`, `StudentRoutineHttpTests` | Pruebas de transiciones, rollback y concurrencia; `RoutineAiEndToEndTests` con la estrategia local. |
 | RN5–RN6, CA6–CA8 | Patrones de integración de `FeeReminderDeliveryOptions` y políticas en `Program.cs` | Pruebas del adapter sin red real y pruebas HTTP de cupo, errores y selección de estrategia. |
 | CA2, CA7, CA9 | `features/routines/draft.ts`, `routines.test.tsx`, [progreso](../StudentRoutineProgress.md) | Pruebas web de carga, aviso, confirmación, revisión, descarte y publicación; consulta del alumno de punta a punta. |
 
 ## 8. Brechas
 
-- **Diferencias respecto de la guía.** `toDraft` hoy acepta `Routine`, cuyo tipo exige `revision`, aunque la conversión no la usa. Se reutilizará la conversión con un contrato de contenido sin revisión; el lector de rutinas publicadas seguirá exigiendo una revisión válida. `BuildPublication` hoy es privado y los máximos de texto no son uniformes: se extraerá la validación común con los límites de RN2.
-- **Decisiones posteriores a la aprobación.** Se eligió Claude Haiku 5.5 como modelo predeterminado para cuando se habilite la generación remota. Queda por verificar el identificador del modelo en la documentación oficial al integrar el adaptador. La vista del alumno no mostrará un aviso de procedencia; el aviso queda en el editor del Profesor. Se confirmaron el cupo de 10 generaciones por hora por Profesor y la ausencia de fallback ante rechazos. Confirmar el tratamiento de restricciones de RN5 antes de conectar el proveedor.
-- **Implementación y verificación pendientes.** Agregar persistencia, servicio, adaptador, endpoints, editor y cobertura del CU-02; verificar documentación oficial del proveedor, tiempos y tokens antes de cerrar el caso. Las pruebas previas al cambio pasaron: 1.819 de backend y 171 de web, con ambos builds y lint web correctos. Estas cifras no acreditan el CU-02.
-- **Migración y demo.** Crear `AddRoutineAiSuggestions` en la unidad de persistencia. Su aplicación a `Static-Xdb` requiere autorización explícita en la sesión. Luego corresponde verificar el flujo local y, solo con autorización y configuración externa, el flujo remoto. Véase la [guía de implementación](CU-02-Guia-de-implementacion.md).
+- **Diferencias respecto de la guía resueltas.** `toDraft` acepta contenido sin `revision`; el lector de rutinas publicadas sigue exigiendo una revisión. `RoutinePublicationBuilder` comparte los límites de validación de la publicación manual y de la salida generada. Los textos de indicaciones adicionales permanecen en el editor y no se envían al proveedor; las restricciones funcionales son opciones predefinidas.
+- **Decisiones confirmadas.** Claude Haiku 5.5 (`claude-haiku-5-5`, confirmado en el SDK) es el modelo predeterminado cuando se habilita el proveedor. El alumno no ve un aviso de procedencia. Se confirmaron 10 generaciones por hora por Profesor y la ausencia de fallback ante rechazos.
+- **Evidencia automatizada.** `RoutineAiSuggestionPersistenceTests` verifica alcance, transición, rollback y concurrencia en SQLite; `RoutineAiSuggestionServiceTests` cubre minimización, validación, plantilla y estados; `RoutineAiAdapterTests` usa transporte falso sin red; `StudentRoutineHttpTests` comprueba CSRF, rol, cupo, descarte y publicación; `RoutineAiEndToEndTests` incluye la consulta del alumno. Los tests web cubren el editor y sus mensajes. No se probó la calidad de una generación real ni el rendimiento de SQL Server.
+- **Migración y demo pendientes.** `20261216022642_AddRoutineAiSuggestions` está creada y verificada sin aplicarse. La aplicación a `Static-Xdb` requiere revisión y autorización explícita. Luego corresponde verificar manualmente el flujo local y, solo con autorización y configuración externa, generar borradores reales para medir calidad, tiempos y tokens. Véase la [guía de implementación](CU-02-Guia-de-implementacion.md).

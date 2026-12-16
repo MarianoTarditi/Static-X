@@ -97,6 +97,7 @@ describe('RoutineBuilderScreen', () => {
     await userEvent.type(name, 'Edición previa');
     await userEvent.click(screen.getByRole('button', { name: 'Generar borrador con IA' }));
     const modal = screen.getByRole('dialog', { name: 'Generar borrador con IA' });
+    await userEvent.type(within(modal).getByRole('textbox', { name: 'Indicaciones adicionales para la revisión' }), 'Observación local');
     await userEvent.click(within(modal).getByRole('button', { name: 'Generar borrador' }));
     const confirmation = await screen.findByRole('dialog', { name: '¿Reemplazar los cambios sin guardar?' });
     expect(name).toHaveValue('Edición previa');
@@ -110,9 +111,10 @@ describe('RoutineBuilderScreen', () => {
     const post = calls.find(call => call.method === 'POST' && call.path.includes('ai-suggestions'))!;
     expect(post.headers.get(CSRF_HEADER)).toBe('csrf-trainer');
     expect(JSON.stringify(post.body)).not.toContain('Edición previa');
+    expect(JSON.stringify(post.body)).not.toContain('Observación local');
     const put = calls.find(call => call.method === 'PUT')!;
     expect(put.headers.get(CSRF_HEADER)).toBe('csrf-trainer');
-    expect(put.body).toMatchObject({ expectedRevision: REVISION, aiSuggestionId: SUGGESTION_ID });
+    expect(put.body).toMatchObject({ expectedRevision: REVISION, aiSuggestionId: SUGGESTION_ID, instructions: 'Observación local' });
     expect((put.body as { days: Array<{ exercises: Array<{ name: string }> }> }).days[0]!.exercises[0]!.name)
       .toBe('Revisado por el profesor');
   });

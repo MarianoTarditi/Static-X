@@ -152,13 +152,18 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     setSaveError(null);
     setPendingSuggestion(null);
   };
-  const requestSuggestion = async (brief: RoutineAiBrief) => {
+  const requestSuggestion = async (brief: RoutineAiBrief, localInstructions: string) => {
     setGenerationError(null);
     try {
       if (aiSuggestionId) await discard.mutateAsync(aiSuggestionId);
       setAiSuggestionId(null);
       setSuggestionNotice(null);
-      const suggestion = await generate.mutateAsync(brief);
+      const generatedSuggestion = await generate.mutateAsync(brief);
+      const suggestion = localInstructions ? { ...generatedSuggestion, draft: {
+        ...generatedSuggestion.draft,
+        instructions: [generatedSuggestion.draft.instructions?.slice(0, LIMITS.instructions - localInstructions.length - 2), localInstructions]
+          .filter(Boolean).join('\n\n'),
+      } } : generatedSuggestion;
       setBriefOpen(false);
       if (dirty) setPendingSuggestion(suggestion);
       else acceptSuggestion(suggestion);
@@ -191,7 +196,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
   };
   const suggestionDialogs = <>
     <RoutineAiBriefModal open={briefOpen} busy={generate.isPending || discard.isPending} error={generationError}
-      onClose={() => setBriefOpen(false)} onGenerate={(brief) => void requestSuggestion(brief)} />
+      onClose={() => setBriefOpen(false)} onGenerate={(brief, localInstructions) => void requestSuggestion(brief, localInstructions)} />
     <Modal open={pendingSuggestion !== null} busy={discard.isPending} title="¿Reemplazar los cambios sin guardar?"
       onClose={() => void rejectPendingSuggestion()} footer={<>
         <Button disabled={discard.isPending} onClick={() => void rejectPendingSuggestion()}>Conservar mis cambios</Button>

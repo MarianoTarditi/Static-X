@@ -14,7 +14,7 @@ const RESTRICTIONS = [
 /** Collects only non-identifying training parameters for a reviewable draft. */
 export function RoutineAiBriefModal({ open, busy, error, onClose, onGenerate }: {
   open: boolean; busy: boolean; error: string | null; onClose: () => void;
-  onGenerate: (brief: RoutineAiBrief) => void;
+  onGenerate: (brief: RoutineAiBrief, localInstructions: string) => void;
 }) {
   const [goal, setGoal] = useState('strength');
   const [level, setLevel] = useState('beginner');
@@ -22,11 +22,12 @@ export function RoutineAiBriefModal({ open, busy, error, onClose, onGenerate }: 
   const [minutesPerSession, setMinutesPerSession] = useState(45);
   const [equipment, setEquipment] = useState<string[]>(['bodyweight']);
   const [restrictions, setRestrictions] = useState<string[]>([]);
+  const [localInstructions, setLocalInstructions] = useState('');
   const toggle = (values: string[], set: (items: string[]) => void, value: string) =>
     set(values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onGenerate({ goal, level, daysPerWeek, minutesPerSession, equipment, restrictions });
+    onGenerate({ goal, level, daysPerWeek, minutesPerSession, equipment, restrictions }, localInstructions.trim());
   };
 
   return <Modal open={open} title="Generar borrador con IA" onClose={onClose} busy={busy}
@@ -58,7 +59,10 @@ export function RoutineAiBriefModal({ open, busy, error, onClose, onGenerate }: 
         {RESTRICTIONS.map(([value, label]) => <label key={value} style={{ display: 'block' }}><input type="checkbox" checked={restrictions.includes(value)}
           onChange={() => toggle(restrictions, setRestrictions, value)} /> {label}</label>)}
       </fieldset>
-      <p className="sx-meta">No ingreses datos personales ni diagnósticos. Podés agregar indicaciones particulares al revisar el borrador.</p>
+      <label className="sx-label" htmlFor="routine-ai-local-instructions">Indicaciones adicionales para la revisión</label>
+      <textarea id="routine-ai-local-instructions" className="sx-input" rows={2} maxLength={1000}
+        value={localInstructions} onChange={event => setLocalInstructions(event.target.value)} />
+      <p className="sx-meta">Estas indicaciones quedan en tu editor y no se envían al generador. No ingreses datos personales ni diagnósticos.</p>
       {error ? <p role="alert" className="sx-callout">{error}</p> : null}
     </form>
   </Modal>;
