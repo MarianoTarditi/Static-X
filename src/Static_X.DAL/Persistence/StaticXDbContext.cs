@@ -114,6 +114,29 @@ namespace DAL
                 progress.HasOne<Gym>().WithOne().HasForeignKey<GymSetupProgress>(row => row.GymId).OnDelete(DeleteBehavior.Restrict);
             });
             StudentRoutineConfiguration.Configure(modelBuilder);
+            modelBuilder.Entity<RoutineAiSuggestion>(suggestion =>
+            {
+                suggestion.ToTable("RoutineAiSuggestions", table =>
+                {
+                    table.HasCheckConstraint("CK_RoutineAiSuggestions_State",
+                        "([State] = 1 AND [ResolvedAt] IS NULL AND [AppliedRoutineRevision] IS NULL) OR " +
+                        "([State] = 2 AND [ResolvedAt] IS NOT NULL AND [AppliedRoutineRevision] IS NOT NULL) OR " +
+                        "([State] = 3 AND [ResolvedAt] IS NOT NULL AND [AppliedRoutineRevision] IS NULL)");
+                    table.HasCheckConstraint("CK_RoutineAiSuggestions_Tokens",
+                        "([InputTokens] IS NULL OR [InputTokens] >= 0) AND ([OutputTokens] IS NULL OR [OutputTokens] >= 0)");
+                });
+                suggestion.HasKey(s => s.Id);
+                suggestion.Property(s => s.RequestedById).HasMaxLength(450).IsRequired();
+                suggestion.Property(s => s.BriefJson).IsRequired();
+                suggestion.Property(s => s.DraftJson).IsRequired();
+                suggestion.Property(s => s.Generator).HasMaxLength(32).IsRequired();
+                suggestion.Property(s => s.Model).HasMaxLength(200);
+                suggestion.HasIndex(s => new { s.GymId, s.StudentId, s.CreatedAt });
+                suggestion.HasOne<Student>().WithMany().HasForeignKey(s => new { s.GymId, s.StudentId })
+                    .HasPrincipalKey(s => new { s.GymId, s.Id }).OnDelete(DeleteBehavior.Restrict);
+                suggestion.HasOne<GymMembership>().WithMany().HasForeignKey(s => new { AccountId = s.RequestedById, s.GymId })
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
             VideoLibraryConfiguration.Configure(modelBuilder);
             modelBuilder.Entity<IdentityAccount>(account =>
             {

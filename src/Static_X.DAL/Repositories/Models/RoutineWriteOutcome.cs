@@ -6,5 +6,6 @@ public enum RoutineWriteOutcome
     Published,
     NotFound,
     Forbidden,
-    RevisionConflict
+    RevisionConflict,
+    SuggestionClosed
 }

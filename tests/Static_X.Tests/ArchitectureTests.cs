@@ -358,8 +358,9 @@ public class ArchitectureTests
         Assert.Equal(5, differ.GetDifferences(reminderConsentDraft.GetRelationalModel(), reminderVerificationDraft.GetRelationalModel()).Count);
         var simulationMigration = assembly.CreateMigration(assembly.Migrations["20261213205855_AddFeeReminderSimulations"], context.Database.ProviderName!);
         var simulationDraft = context.GetService<IModelRuntimeInitializer>().Initialize(simulationMigration.TargetModel, designTime: true);
-        // The merged snapshot must contain both branch tips plus the additive reminder storage.
-        var snapshot = context.GetService<IModelRuntimeInitializer>().Initialize(assembly.ModelSnapshot!.Model, designTime: true);
+        // The delivery migration must contain both branch tips plus the additive reminder storage.
+        var deliveryMigration = assembly.CreateMigration(assembly.Migrations["20261215022151_AddFeeReminderDelivery"], context.Database.ProviderName!);
+        var deliveryDraft = context.GetService<IModelRuntimeInitializer>().Initialize(deliveryMigration.TargetModel, designTime: true);
         static string[] Shape(IReadOnlyList<Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation> operations) => operations
             .Select(operation => operation switch
             {
@@ -391,18 +392,22 @@ public class ArchitectureTests
         // Where FeeReminderAttempts is created in the same diff, only the new delivery indexes surface as separate operations.
         string[] trailingShape = [.. dniShape, .. deliveryShape.Where(shape => shape.StartsWith("CreateIndexOperation:", StringComparison.Ordinal))];
         Assert.Equal(Shape(accountBranch).Concat(simulationShape).Append(recipientColumn).Concat(attemptShape).Concat(trailingShape).Order(StringComparer.Ordinal),
-            Shape(differ.GetDifferences(reminderVerificationDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
+            Shape(differ.GetDifferences(reminderVerificationDraft.GetRelationalModel(), deliveryDraft.GetRelationalModel())));
         Assert.Equal(Shape(operationsBranch).Concat(simulationShape).Concat(attemptShape).Concat(trailingShape).Order(StringComparer.Ordinal),
-            Shape(differ.GetDifferences(sessionsDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
+            Shape(differ.GetDifferences(sessionsDraft.GetRelationalModel(), deliveryDraft.GetRelationalModel())));
         Assert.Equal(new[] { recipientColumn, "AddColumnOperation:FeeReminderSimulations.ScheduledTime", "CreateTableOperation:FeeReminderSchedules" }
                 .Concat(attemptShape).Concat(trailingShape).Order(StringComparer.Ordinal),
-            Shape(differ.GetDifferences(simulationDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
+            Shape(differ.GetDifferences(simulationDraft.GetRelationalModel(), deliveryDraft.GetRelationalModel())));
         var recipientMigration = assembly.CreateMigration(assembly.Migrations["20261213215825_AddProtectedFeeReminderRecipient"], context.Database.ProviderName!);
         var recipientDraft = context.GetService<IModelRuntimeInitializer>().Initialize(recipientMigration.TargetModel, designTime: true);
-        Assert.Equal(attemptShape.Concat(trailingShape).Order(StringComparer.Ordinal), Shape(differ.GetDifferences(recipientDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
+        Assert.Equal(attemptShape.Concat(trailingShape).Order(StringComparer.Ordinal), Shape(differ.GetDifferences(recipientDraft.GetRelationalModel(), deliveryDraft.GetRelationalModel())));
         var dniMigration = assembly.CreateMigration(assembly.Migrations["20261214013245_AddStudentDniLookup"], context.Database.ProviderName!);
         var dniDraft = context.GetService<IModelRuntimeInitializer>().Initialize(dniMigration.TargetModel, designTime: true);
-        Assert.Equal(deliveryShape, Shape(differ.GetDifferences(dniDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
+        Assert.Equal(deliveryShape, Shape(differ.GetDifferences(dniDraft.GetRelationalModel(), deliveryDraft.GetRelationalModel())));
+        var snapshot = context.GetService<IModelRuntimeInitializer>().Initialize(assembly.ModelSnapshot!.Model, designTime: true);
+        string[] suggestionShape = ["CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_GymId_StudentId_CreatedAt",
+            "CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_RequestedById_GymId", "CreateTableOperation:RoutineAiSuggestions"];
+        Assert.Equal(suggestionShape, Shape(differ.GetDifferences(deliveryDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
         Assert.Empty(differ.GetDifferences(snapshot.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
@@ -944,7 +949,7 @@ public class ArchitectureTests
             "20261212183326_AddClassCancellationNotifications", "20261213014412_AddGymTrialRequests", "20261213020933_AddFeeReminderConsent",
             "20261213021942_AddFeeReminderVerification", "20261213205855_AddFeeReminderSimulations", "20261213213002_AddFeeReminderSchedule",
             "20261213215825_AddProtectedFeeReminderRecipient", "20261214003514_AddFeeReminderAttempts", "20261214013245_AddStudentDniLookup",
-            "20261215022151_AddFeeReminderDelivery"
+            "20261215022151_AddFeeReminderDelivery", "20261216022642_AddRoutineAiSuggestions"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();
