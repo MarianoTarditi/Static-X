@@ -481,9 +481,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(30, contracts.Length);
+        Assert.Equal(32, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport), typeof(IFeeReminderDeliverySimulator), typeof(IFeeReminderDeliveryTransport) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport), typeof(IFeeReminderDeliverySimulator), typeof(IFeeReminderDeliveryTransport), typeof(IRoutineDraftGenerator), typeof(IRoutineAiSuggestionService) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -790,7 +790,7 @@ public class ArchitectureTests
         Assert.Equal(typeof(IReadOnlyList<Gym>), typeof(global::DAL.Repositories.Models.GymPage).GetProperty("Items")!.PropertyType);
         Assert.Equal(typeof(IReadOnlyList<Account>), typeof(global::DAL.Repositories.Models.PendingAdministratorPage).GetProperty("Items")!.PropertyType);
         var ports = new[] { typeof(IAccountRepository), typeof(IGymRepository),
-            typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository), typeof(INotificationRepository),
+            typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository), typeof(INotificationRepository), typeof(IRoutineAiSuggestionRepository),
             typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository), typeof(IVideoLibraryRepository), typeof(IClassScheduleRepository), typeof(IWaitlistWhatsAppRepository) };
         Assert.All(ports, port => Assert.Equal("DAL.Repositories.Interfaces", port.Namespace));
         Assert.Equal("BLL.Interfaces", typeof(IActivationEmailSender).Namespace);

@@ -14,6 +14,8 @@ public sealed class PublishRoutineRequest
     [JsonRequired]
     public Guid? ExpectedRevision { get; init; }
 
+    public Guid? AiSuggestionId { get; init; }
+
     [MaxLength(TitleMaxLength)]
     public string? Title { get; init; }
 

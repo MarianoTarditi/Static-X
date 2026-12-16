@@ -98,7 +98,7 @@ public sealed class DtoContractTests
         typeof(ClassOccupancyResponse), typeof(ClassEnrolleePageRequest), typeof(ClassEnrolleePageResponse), typeof(ClassEnrolleeResponse),
         typeof(ClassAttendanceRequest), typeof(ClassAttendanceItemResponse), typeof(ClassAttendancePageResponse),
         typeof(ClassAttendanceReportRequest), typeof(ClassAttendanceReportResponse), typeof(ClassActivityAttendanceResponse),
-        typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
+        typeof(PublishRoutineRequest), typeof(RoutineAiBriefRequest), typeof(RoutineAiDraftResponse), typeof(RoutineAiSuggestionResponse), typeof(RoutineDraftGeneration), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(RoutineCompletionRequest), typeof(RoutineProgressResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),

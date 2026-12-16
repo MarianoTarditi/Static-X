@@ -49,8 +49,8 @@ public sealed partial class RoutineService : IRoutineService
     {
         RequireRole(gymId, role, AccountRole.Trainer);
         if (string.IsNullOrWhiteSpace(trainerId)) throw new UnauthorizedAccessException();
-        var publication = BuildPublication(studentId, request);
-        var result = await repository.PublishAsync(gymId, trainerId, publication, request.ExpectedRevision, cancellationToken, membershipRevision);
+        var publication = RoutinePublicationBuilder.Build(studentId, request);
+        var result = await repository.PublishAsync(gymId, trainerId, publication, request.ExpectedRevision, cancellationToken, membershipRevision, request.AiSuggestionId);
         return result.Outcome switch
         {
             RoutineWriteOutcome.Published => Map(result.Routine),
@@ -58,6 +58,7 @@ public sealed partial class RoutineService : IRoutineService
             RoutineWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
             RoutineWriteOutcome.RevisionConflict => throw new RoutineRevisionConflictException(),
             RoutineWriteOutcome.VideoUnavailable => throw new RoutineVideoUnavailableException(),
+            RoutineWriteOutcome.SuggestionClosed => throw new RoutineAiSuggestionClosedException(),
             _ => throw new InvalidOperationException("Unknown routine publication outcome.")
         };
     }
@@ -66,68 +67,6 @@ public sealed partial class RoutineService : IRoutineService
     private static void RequireRole(int gymId, AccountRole role, AccountRole requiredRole)
     {
         if (gymId <= 0 || role != requiredRole) throw new UnauthorizedAccessException();
-    }
-
-    /// <summary>Validates all content and assigns positions according to input order.</summary>
-    private static StudentRoutine BuildPublication(int studentId, PublishRoutineRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (request.Days is not { Length: >= 1 and <= 31 })
-            throw new ArgumentException("Between 1 and 31 days are required.", nameof(request));
-
-        var routine = new StudentRoutine
-        {
-            StudentId = studentId,
-            ReviewOn = request.ReviewOn,
-            Title = NormalizeMetadata(request.Title, PublishRoutineRequest.TitleMaxLength, "Routine title"),
-            Instructions = NormalizeMetadata(request.Instructions, PublishRoutineRequest.InstructionsMaxLength, "Routine instructions")
-        };
-        foreach (var day in request.Days)
-        {
-            if (day?.Exercises is not { Length: >= 1 and <= 50 })
-                throw new ArgumentException("Each day must have between 1 and 50 exercises.", nameof(request));
-
-            var targetDay = new StudentRoutineDay
-            {
-                StudentId = studentId,
-                Position = routine.Days.Count,
-                Name = NormalizeMetadata(day.Name, RoutineDayRequest.NameMaxLength, "Day name"),
-                Instructions = NormalizeMetadata(day.Instructions, RoutineDayRequest.InstructionsMaxLength, "Day instructions")
-            };
-            foreach (var exercise in day.Exercises)
-            {
-                if (exercise is null || string.IsNullOrWhiteSpace(exercise.Name) || exercise.Name.Length > 200 ||
-                    exercise.Sets <= 0 ||
-                    !((exercise.Repetitions is > 0 && exercise.DurationSeconds is null) ||
-                      (exercise.DurationSeconds is > 0 && exercise.Repetitions is null)) ||
-                    exercise.RestSeconds < 0 || exercise.Notes?.Length > 2000)
-                    throw new ArgumentException("Each exercise requires a valid name, positive sets, exactly one positive target (repetitions or durationSeconds), nonnegative rest, and valid notes.", nameof(request));
-
-                targetDay.Exercises.Add(new StudentRoutineExercise
-                {
-                    StudentId = studentId,
-                    DayPosition = targetDay.Position,
-                    Position = targetDay.Exercises.Count,
-                    Name = exercise.Name.Trim(),
-                    Sets = exercise.Sets,
-                    Repetitions = exercise.Repetitions,
-                    DurationSeconds = exercise.DurationSeconds,
-                    RestSeconds = exercise.RestSeconds,
-                    Notes = exercise.Notes,
-                    VideoId = exercise.VideoId
-                });
-            }
-            routine.Days.Add(targetDay);
-        }
-        return routine;
-    }
-
-    /// <summary>Validates optional text length and normalizes blank values to null.</summary>
-    private static string? NormalizeMetadata(string? value, int maxLength, string field)
-    {
-        if (value?.Length > maxLength)
-            throw new ArgumentException($"{field} must be at most {maxLength} characters.");
-        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     /// <summary>Maps a persisted routine or represents the absence of a publication.</summary>
