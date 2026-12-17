@@ -31,39 +31,49 @@ export function RoutineAiBriefModal({ open, busy, error, onClose, onGenerate }: 
   };
 
   return <Modal open={open} title="Generar borrador con IA" onClose={onClose} busy={busy}
-    description="Completá los datos de entrenamiento. El borrador no se publica hasta que lo revises y guardes."
+    description="Completá los datos de entrenamiento. El borrador no se publica hasta que lo revises y elijas Publicar rutina."
     footer={<><Button disabled={busy} onClick={onClose}>Cancelar</Button>
       <Button variant="primary" type="submit" form="routine-ai-brief" loading={busy}>{busy ? 'Generando borrador…' : 'Generar borrador'}</Button></>}>
     <form id="routine-ai-brief" onSubmit={submit} className="sx-form-stack">
-      <label className="sx-label" htmlFor="routine-ai-goal">Objetivo</label>
-      <select id="routine-ai-goal" className="sx-input" value={goal} onChange={event => setGoal(event.target.value)}>
-        <option value="strength">Fuerza</option><option value="hypertrophy">Hipertrofia</option>
-        <option value="fat-loss">Pérdida de grasa</option><option value="endurance">Resistencia</option>
-        <option value="general-health">Salud general</option>
-      </select>
-      <label className="sx-label" htmlFor="routine-ai-level">Nivel</label>
-      <select id="routine-ai-level" className="sx-input" value={level} onChange={event => setLevel(event.target.value)}>
-        <option value="beginner">Principiante</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option>
-      </select>
-      <label className="sx-label" htmlFor="routine-ai-days">Días por semana</label>
-      <input id="routine-ai-days" className="sx-input" type="number" min={1} max={7} required value={daysPerWeek}
-        onChange={event => setDaysPerWeek(Number(event.target.value))} />
-      <label className="sx-label" htmlFor="routine-ai-minutes">Minutos por sesión</label>
-      <input id="routine-ai-minutes" className="sx-input" type="number" min={15} max={180} required value={minutesPerSession}
-        onChange={event => setMinutesPerSession(Number(event.target.value))} />
-      <fieldset><legend>Equipamiento disponible</legend>
-        {EQUIPMENT.map(([value, label]) => <label key={value} style={{ display: 'block' }}><input type="checkbox" checked={equipment.includes(value)}
+      <div className="sx-form-field">
+        <label className="sx-label" htmlFor="routine-ai-goal">Objetivo</label>
+        <select id="routine-ai-goal" className="sx-input" value={goal} onChange={event => setGoal(event.target.value)}>
+          <option value="strength">Fuerza</option><option value="hypertrophy">Hipertrofia</option>
+          <option value="fat-loss">Pérdida de grasa</option><option value="endurance">Resistencia</option>
+          <option value="general-health">Salud general</option>
+        </select>
+      </div>
+      <div className="sx-form-field">
+        <label className="sx-label" htmlFor="routine-ai-level">Nivel</label>
+        <select id="routine-ai-level" className="sx-input" value={level} onChange={event => setLevel(event.target.value)}>
+          <option value="beginner">Principiante</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option>
+        </select>
+      </div>
+      <div className="sx-form-field">
+        <label className="sx-label" htmlFor="routine-ai-days">Días por semana</label>
+        <input id="routine-ai-days" className="sx-input" type="number" min={1} max={7} required value={daysPerWeek}
+          onChange={event => setDaysPerWeek(Number(event.target.value))} />
+      </div>
+      <div className="sx-form-field">
+        <label className="sx-label" htmlFor="routine-ai-minutes">Minutos por sesión</label>
+        <input id="routine-ai-minutes" className="sx-input" type="number" min={15} max={180} required value={minutesPerSession}
+          onChange={event => setMinutesPerSession(Number(event.target.value))} />
+      </div>
+      <fieldset className="sx-form-options"><legend className="sx-label">Equipamiento disponible</legend>
+        {EQUIPMENT.map(([value, label]) => <label key={value} className="sx-choice"><input className="sx-cb" type="checkbox" checked={equipment.includes(value)}
           onChange={() => toggle(equipment, setEquipment, value)} /> {label}</label>)}
       </fieldset>
-      <fieldset><legend>Restricciones funcionales</legend>
-        {RESTRICTIONS.map(([value, label]) => <label key={value} style={{ display: 'block' }}><input type="checkbox" checked={restrictions.includes(value)}
+      <fieldset className="sx-form-options"><legend className="sx-label">Restricciones funcionales</legend>
+        {RESTRICTIONS.map(([value, label]) => <label key={value} className="sx-choice"><input className="sx-cb" type="checkbox" checked={restrictions.includes(value)}
           onChange={() => toggle(restrictions, setRestrictions, value)} /> {label}</label>)}
       </fieldset>
-      <label className="sx-label" htmlFor="routine-ai-local-instructions">Indicaciones adicionales para la revisión</label>
-      <textarea id="routine-ai-local-instructions" className="sx-input" rows={2} maxLength={1000}
-        value={localInstructions} onChange={event => setLocalInstructions(event.target.value)} />
-      <p className="sx-meta">Estas indicaciones quedan en tu editor y no se envían al generador. No ingreses datos personales ni diagnósticos.</p>
-      {error ? <p role="alert" className="sx-callout">{error}</p> : null}
+      <div className="sx-form-field">
+        <label className="sx-label" htmlFor="routine-ai-local-instructions">Indicaciones adicionales para la revisión</label>
+        <textarea id="routine-ai-local-instructions" className="sx-input" rows={2} maxLength={1000}
+          value={localInstructions} onChange={event => setLocalInstructions(event.target.value)} />
+        <p className="sx-meta">Estas indicaciones quedan en tu editor y no se envían al generador. No ingreses datos personales ni diagnósticos.</p>
+      </div>
+      {error ? <p role="alert" className="sx-error-text">{error}</p> : null}
     </form>
   </Modal>;
 }

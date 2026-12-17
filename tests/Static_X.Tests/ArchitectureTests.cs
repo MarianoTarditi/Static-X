@@ -481,9 +481,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(32, contracts.Length);
+        Assert.Equal(33, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport), typeof(IFeeReminderDeliverySimulator), typeof(IFeeReminderDeliveryTransport), typeof(IRoutineDraftGenerator), typeof(IRoutineAiSuggestionService) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender), typeof(IVideoObjectStore), typeof(IReceptionPassProtector), typeof(IClassWaitlistNoticeTransport), typeof(IClassWaitlistDispatchRecipientResolver), typeof(IClassWaitlistDispatchTransport), typeof(IClassWaitlistDispatchCorrelatedTransport), typeof(IFeeReminderDeliverySimulator), typeof(IFeeReminderDeliveryTransport), typeof(IRoutineDraftGenerator), typeof(IRoutineAiProvider), typeof(IRoutineAiSuggestionService) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);

@@ -1,5 +1,7 @@
 # CU-02 — Guía de implementación: Armar y publicar rutina asistida por IA
 
+> **Actualización 16/12/2026:** Esta guía documenta el traspaso original con Claude. La decisión posterior de reemplazar ese adaptador por Gemini Flash está en [el diseño aprobado](../superpowers/specs/2026-12-16-cu02-gemini-provider-design.md); esa decisión prevalece para la integración vigente. Los pasos históricos de Claude no deben ejecutarse.
+
 Documento de traspaso para la IA que implemente el CU-02 en otra sesión. Contiene el contexto, las decisiones ya tomadas, el diseño propuesto y el paso a paso. Redactado el 15/12/2026 sobre la rama `thesis/core-use-cases` (último commit `f21d171`).
 
 > **Regla de oro:** la IA solo **sugiere**. Únicamente un Profesor asignado al alumno revisa, edita y publica. Nunca se publica ni se modifica una rutina automáticamente a partir de la salida del modelo (`.opencode/skills/static-x-backend/SKILL.md`, línea 31; `Docs/Static-X_Resumen_Ejecutivo.md`).

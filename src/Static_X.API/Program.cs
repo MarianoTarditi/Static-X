@@ -135,7 +135,8 @@ builder.Services.AddScoped<IRoutineAiSuggestionService, RoutineAiSuggestionServi
 if (RoutineAiOptions.Load(builder.Configuration) is { } routineAiOptions)
 {
     builder.Services.AddSingleton(routineAiOptions);
-    builder.Services.AddSingleton<IRoutineDraftGenerator, ClaudeRoutineDraftGenerator>();
+    builder.Services.AddSingleton<IRoutineAiProvider, GeminiRoutineAiProvider>();
+    builder.Services.AddSingleton<IRoutineDraftGenerator>(services => services.GetRequiredService<IRoutineAiProvider>());
 }
 else builder.Services.AddSingleton<IRoutineDraftGenerator, TemplateRoutineDraftGenerator>();
 builder.Services.AddScoped<IVideoLibraryRepository, VideoLibraryRepository>();

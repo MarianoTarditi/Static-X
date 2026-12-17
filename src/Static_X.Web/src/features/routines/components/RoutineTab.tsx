@@ -40,7 +40,7 @@ export function RoutineTab({ studentId, studentActive }: { studentId: number; st
       <div className="sx-card">
         <EmptyState title="Todavía no tiene rutina"
           action={studentActive ? <Link className="sx-btn sx-btn--primary" to={editPath}><Icon name="plus" />Armar rutina</Link> : undefined}>
-          {studentActive ? 'Armá los días con sus ejercicios. El alumno la ve en su app apenas la guardes.' : 'La ficha está inactiva. Reactivala para armarle una rutina.'}
+           {studentActive ? 'Armá los días con sus ejercicios. El alumno la ve en su app cuando la publiques.' : 'La ficha está inactiva. Reactivala para armarle una rutina.'}
         </EmptyState>
       </div>
     );

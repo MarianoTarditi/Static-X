@@ -67,10 +67,10 @@ function parseRoutineContent(value: unknown): RoutineContent {
   };
 }
 
-function parseSuggestion(value: unknown): RoutineSuggestion {
+export function parseSuggestion(value: unknown): RoutineSuggestion {
   const data = record(value);
   if (typeof data.id !== 'string' || !GUID.test(data.id) || data.state !== 1 ||
-      (data.generator !== 'claude' && data.generator !== 'template') || typeof data.notice !== 'string')
+      (data.generator !== 'gemini' && data.generator !== 'template') || typeof data.notice !== 'string')
     throw new Error('Invalid suggestion');
   return { id: data.id, state: data.state, generator: data.generator, notice: data.notice, draft: parseRoutineContent(data.draft) };
 }

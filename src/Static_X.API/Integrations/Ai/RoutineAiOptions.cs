@@ -22,8 +22,8 @@ public sealed class RoutineAiOptions
         if (!bool.TryParse(enabled, out var active)) throw new InvalidOperationException("RoutineAi:Enabled is invalid.");
         if (!active) return null;
         if (string.IsNullOrWhiteSpace(section["ApiKey"])) throw new InvalidOperationException("RoutineAi:ApiKey is required.");
-        var model = section["Model"] ?? "claude-haiku-5-5";
-        if (string.IsNullOrWhiteSpace(model) || model.Length > 200 || model.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
+        var model = section["Model"] ?? "gemini-3.8-flash";
+        if (string.IsNullOrWhiteSpace(model) || model.Length > 200 || model.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '.')))
             throw new InvalidOperationException("RoutineAi:Model is invalid.");
         var timeout = 75;
         if (section["TimeoutSeconds"] is { Length: > 0 } value && (!int.TryParse(value, out timeout) || timeout is < 60 or > 90))

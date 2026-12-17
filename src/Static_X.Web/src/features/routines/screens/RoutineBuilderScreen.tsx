@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useBlocker, useParams } from 'react-router-dom';
 import { Breadcrumbs, Button, EmptyState, Icon, Modal, SearchField, Segmented, Skeleton, useToast } from '@/components/ui';
+import { useTabNavigation } from '@/components/ui/Tabs';
 import { fullName, useStudent } from '@/features/students/api';
 import { CATEGORY_LABEL, useVideos, type LibraryVideo, type VideoCategory } from '@/features/videos/api';
 import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
@@ -94,6 +95,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
   const gripRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const { setTabRef, onTabKeyDown } = useTabNavigation();
 
   const dirty = started && (fingerprint(draft) !== baseline || aiSuggestionId !== null);
   const day = draft.days[Math.min(activeDay, draft.days.length - 1)]!;
@@ -224,7 +226,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       setAiSuggestionId(null);
       setSuggestionNotice(null);
       setConflict(false);
-      toast({ tone: 'success', title: 'Rutina guardada', description: `${studentName || 'El alumno'} ya ve esta versión en su app.` });
+      toast({ tone: 'success', title: 'Rutina publicada', description: `${studentName || 'El alumno'} ya ve esta versión en su app.` });
       return true;
     } catch (error) {
       if (isAbort(error)) return false;
@@ -248,10 +250,12 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
         <Breadcrumbs items={crumbs} />
         <div className="sx-page-head"><div><h1>Rutina</h1><p>{studentName ? `${studentName} todavía no tiene una rutina.` : 'Este alumno todavía no tiene una rutina.'}</p></div></div>
         <div className="sx-card">
-          <EmptyState title="Todavía no tiene rutina" action={<Button variant="primary" icon="plus" onClick={() => setStarted(true)}>Armar rutina</Button>}>
-            Armá los días con sus ejercicios. El alumno la ve en su app apenas la guardes.
+          <EmptyState title="Todavía no tiene rutina" action={<div className="sx-actions">
+            <Button onClick={() => setBriefOpen(true)}>Generar borrador con IA</Button>
+            <Button variant="primary" icon="plus" onClick={() => setStarted(true)}>Armar rutina</Button>
+          </div>}>
+            Armá los días con sus ejercicios. El alumno la ve en su app cuando la publiques.
           </EmptyState>
-          <Button onClick={() => setBriefOpen(true)}>Generar borrador con IA</Button>
         </div>
         {suggestionDialogs}
       </>
@@ -278,7 +282,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           <Button icon="eye" onClick={() => setPreviewing(true)}>Vista del alumno</Button>
           <Button disabled={generate.isPending || publish.isPending} onClick={() => setBriefOpen(true)}>Generar borrador con IA</Button>
           <Button variant="primary" icon="checkBold" loading={publish.isPending} disabled={!dirty && revision !== null} onClick={() => void save()}>
-            {publish.isPending ? 'Guardando…' : 'Guardar rutina'}
+            {publish.isPending ? 'Publicando…' : 'Publicar rutina'}
           </Button>
         </div>
       </div>
@@ -307,9 +311,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           <div className={styles.days}>
             <div role="tablist" aria-label="Días de la rutina" className={styles.tablist}>
               {draft.days.map((item, index) => (
-                <button key={item.key} type="button" role="tab" aria-selected={index === dayIndex}
+                <button key={item.key} ref={(node) => setTabRef(index, node)} type="button" role="tab" aria-selected={index === dayIndex}
+                  tabIndex={index === dayIndex ? 0 : -1}
                   className={`${styles.day}${index === dayIndex ? ` ${styles.dayActive}` : ''}${issues.some((issue) => issue.day === index) ? ` ${styles.dayInvalid}` : ''}`}
-                  onClick={() => setActiveDay(index)}>
+                  onClick={() => setActiveDay(index)} onKeyDown={(event) => onTabKeyDown(event, index, draft.days.length, setActiveDay)}>
                   <span>Día {index + 1}</span>
                   <strong>{item.name.trim() || 'Sin nombre'}</strong>
                   <small>{countLabel(item.exercises.length, 'ejercicio', 'ejercicios')}</small>
@@ -412,7 +417,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
 
       {previewing ? (
         <Modal open onClose={() => setPreviewing(false)} title="Vista del alumno" className={styles.preview}
-          description={dirty ? 'Así la va a ver cuando guardes los cambios.' : 'Así la ve el alumno en su app.'}>
+          description={dirty ? 'Así la va a ver cuando publiques los cambios.' : 'Así la ve el alumno en su app.'}>
           <RoutineView routine={{ instructions: draft.instructions.trim() || null, days: draft.days.map((item) => ({
             name: item.name.trim() || null, instructions: item.instructions.trim() || null,
             exercises: item.exercises.filter((row) => row.name.trim()).map((row) => {
@@ -426,17 +431,17 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
 
       {suggestionDialogs}
 
-      <Modal open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} busy={publish.isPending} title="¿Salir sin guardar la rutina?"
+      <Modal open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} busy={publish.isPending} title="¿Salir sin publicar la rutina?"
         footer={<>
           <Button variant="secondary" disabled={publish.isPending} onClick={() => blocker.proceed?.()}>Descartar cambios</Button>
           <Button variant="primary" icon="checkBold" loading={publish.isPending} onClick={() => void (async () => {
             const ok = await save();
             if (ok) blocker.proceed?.(); else blocker.reset?.();
-          })()}>{publish.isPending ? 'Guardando…' : 'Guardar y salir'}</Button>
+          })()}>{publish.isPending ? 'Publicando…' : 'Publicar y salir'}</Button>
         </>}>
         <ul className={styles.issues} style={{ margin: 0, paddingLeft: 20 }}>
-          <li>Tenés cambios en la rutina de {studentName || 'este alumno'} que todavía no guardaste.</li>
-          <li>Si descartás, el alumno sigue viendo la última versión guardada.</li>
+          <li>Tenés cambios en la rutina de {studentName || 'este alumno'} que todavía no publicaste.</li>
+          <li>Si descartás, el alumno sigue viendo la última versión publicada.</li>
         </ul>
       </Modal>
     </>
@@ -456,7 +461,7 @@ function LibraryPanel({ onAdd, onLink }: { onAdd: (video: LibraryVideo) => void;
   }, [videos.data, filter, search]);
   return (
     <aside className="sx-card" aria-label="Biblioteca de videos">
-      <div className="sx-card-head"><div><h3>Biblioteca de videos</h3><p>Agregue un ejercicio con su video de demostración.</p></div></div>
+      <div className="sx-card-head"><div><h3>Biblioteca de videos</h3><p>Agregá un ejercicio con su video de demostración.</p></div></div>
       <div className={styles.libSearch}><SearchField label="Buscar video" placeholder="Buscar video" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={200} /></div>
       <div className={styles.libSeg}>
         <Segmented label="Categoría de video" value={filter} onChange={setFilter}
