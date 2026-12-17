@@ -47,6 +47,14 @@
 @media (max-width: 720px) {
   .scr { padding: 16px 16px 112px; }
   .videos { padding: 16px 16px 112px; }
+  .sumcard { flex-wrap: wrap; }
+  .sumcard strong { overflow-wrap: anywhere; }
+  .pl li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .pl .pi { grid-column: 1; grid-row: 1 / 3; }
+  .pl .et { grid-column: 2; grid-row: 1; }
+  .pl :global(.sx-badge) { grid-column: 2; grid-row: 2; justify-self: start; }
+  .pl :global(.sx-amount) { grid-column: 3; grid-row: 1; }
+  .pl :global(.sx-btn) { grid-column: 3; grid-row: 2; justify-self: end; }
 }
 
 /* Keeps the hidden skip link shadow fully off-canvas; the frame has no top bar to cover it. */

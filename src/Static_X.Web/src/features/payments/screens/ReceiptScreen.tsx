@@ -93,7 +93,7 @@ export function ReceiptScreen({ scope }: { scope: ReceiptScope }) {
     <main className={styles.page}>
       <div className={styles.bar}>
         <Button variant="ghost" size="sm" icon="chevronLeft" onClick={back}>Volver</Button>
-        <Button variant="primary" size="sm" icon="receipt" onClick={() => window.print()} disabled={!data}>Imprimir</Button>
+        <Button variant="primary" size="sm" icon="print" onClick={() => window.print()} disabled={!data}>Imprimir</Button>
       </div>
       {content}
     </main>

@@ -84,7 +84,7 @@ export function CoveragePanel({ fee, search, page, onChange, onRegister }: {
           <table className={`sx-table ${styles.table}`}>
             <thead>
               <tr>
-                <th scope="col">Alumno</th><th scope="col">Cuota</th><th scope="col">Cubierta hasta</th><th scope="col">Último pago</th>
+                <th scope="col">Alumno</th><th scope="col">Cuota</th><th scope="col">Cubierto hasta</th><th scope="col">Último pago</th>
                 <th scope="col" className={styles.num}>Tarifa</th><th scope="col"><span className="visually-hidden">Acciones</span></th>
               </tr>
             </thead>

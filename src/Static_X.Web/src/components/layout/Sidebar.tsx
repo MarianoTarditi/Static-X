@@ -1,7 +1,6 @@
 import { Fragment } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Avatar, Icon } from '@/components/ui';
-import { roleLabel } from '@/app/roles';
+import { Icon } from '@/components/ui';
 import type { Account } from '@/app/session';
 import { access } from '@/app/access';
 import { useMemberships } from '@/features/memberships/api';
@@ -29,9 +28,6 @@ export function Sidebar({ account }: { account: Account }) {
       <Link to="/" className={`sx-sidebar-brand ${styles.brandLink}`} aria-label="Static-X, inicio">
         <img src="/brand/static-x-mark.svg" alt="" />Static-X
       </Link>
-      {workspace ? (canSwitch
-        ? <Link to="/memberships" className={`sx-sidebar-workspace ${styles.workspace}`} aria-label={`${gym!.gymName}. Cambiar de gimnasio`} title="Cambiar de gimnasio">{workspace}</Link>
-        : <div className="sx-sidebar-workspace">{workspace}</div>) : null}
       {visibleSections(account).map((section) => (
         <Fragment key={section.label}>
           <span className="sx-sidebar-section">{section.label}</span>
@@ -46,10 +42,13 @@ export function Sidebar({ account }: { account: Account }) {
           ))}
         </Fragment>
       ))}
-      <div className="sx-sidebar-foot">
-        <Avatar name={account.email} size="sm" />
-        <span className={styles.footText}>{account.email}<small>{roleLabel(account.role)}</small></span>
-      </div>
+      {workspace ? (
+        <div className="sx-sidebar-foot">
+          {canSwitch
+            ? <Link to="/memberships" className={`sx-sidebar-workspace ${styles.workspace}`} aria-label={`${gym!.gymName}. Cambiar de gimnasio`} title="Cambiar de gimnasio">{workspace}</Link>
+            : <div className="sx-sidebar-workspace">{workspace}</div>}
+        </div>
+      ) : null}
     </nav>
   );
 }

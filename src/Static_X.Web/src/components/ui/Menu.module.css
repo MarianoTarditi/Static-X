@@ -7,4 +7,5 @@
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 /* Responsive */
 @media (max-width: 720px) { .menu { position: fixed; top: auto; bottom: var(--space-1); left: var(--space-1); right: var(--space-1); min-width: 0; } }
+.portal { position: fixed; top: 0; bottom: auto; left: 0; right: auto; z-index: 20; margin-top: 0; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; box-sizing: border-box; }
 .spacer { display: inline-block; width: 16px; flex: none; }

@@ -6,7 +6,6 @@ import { isIsoDate, monthName, monthTitle } from '@/lib/dates';
 import { useCollections, useTransactions, type Collections, type PaymentTransaction } from '../api';
 import { methodLabel, PaymentMethod } from '../fees';
 import { MethodLabel } from './MethodLabel';
-import { VoidPaymentModal, type VoidTarget } from './VoidPaymentModal';
 import styles from './Payments.module.css';
 
 export type Period = 'today' | 'month' | 'voided' | 'range';
@@ -35,7 +34,6 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
   const navigate = useNavigate();
   const [draft, setDraft] = useState(search);
   const [lastSearch, setLastSearch] = useState(search);
-  const [voiding, setVoiding] = useState<VoidTarget | null>(null);
   if (search !== lastSearch) { setLastSearch(search); setDraft(search); }
 
   useEffect(() => {
@@ -84,10 +82,8 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
       <td className={styles.act}>
         <ActionMenu label={`Acciones del recibo N° ${item.id}`} actions={[
           { label: 'Ver recibo', icon: 'receipt', onSelect: () => navigate(`/payments/${item.id}/recibo`) },
-          { label: 'Imprimir', icon: 'file', onSelect: () => navigate(`/payments/${item.id}/recibo?imprimir=1`) },
+          { label: 'Imprimir', icon: 'print', onSelect: () => navigate(`/payments/${item.id}/recibo?imprimir=1`) },
           { label: 'Ver ficha y pagos', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}?tab=pagos`) },
-          ...(item.isVoid ? [] : [{ label: 'Anular pago', icon: 'ban' as const, danger: true,
-            onSelect: () => setVoiding({ studentId: item.studentId, paymentId: item.id, studentName: item.studentName, amountCents: item.amountCents }) }]),
         ]} />
       </td>
     </tr>
@@ -167,7 +163,6 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
           ]} />
       </div>
       {body}
-      <VoidPaymentModal target={voiding} onClose={() => setVoiding(null)} />
     </div>
   );
 }

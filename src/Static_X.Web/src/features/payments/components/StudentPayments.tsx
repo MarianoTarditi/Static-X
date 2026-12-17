@@ -56,7 +56,7 @@ export function CoverageCard({ latest, status, today, loaded }: { latest: Paymen
 }
 
 /** Tariff, last payment, method and the year's total (only when the whole ledger is loaded). */
-export function PaymentFactsCard({ latest, payments, complete, today }: { latest: Payment | null; payments: Payment[]; complete: boolean; today: string }) {
+export function PaymentFactsCard({ latest, payments, complete, today, planName }: { latest: Payment | null; payments: Payment[]; complete: boolean; today: string; planName: string | null }) {
   const prices = usePrices();
   const { current } = tariffOn(prices.data ?? [], today);
   const year = today.slice(0, 4);
@@ -65,14 +65,17 @@ export function PaymentFactsCard({ latest, payments, complete, today }: { latest
     <div className="sx-card">
       <div className="sx-card-body">
         <dl className="sx-summary">
-          <dt>Tarifa vigente</dt><dd>{prices.data ? (current ? formatMoney(current.amountCents) : 'Sin tarifa') : '…'}</dd>
-          {current ? <><dt>Desde</dt><dd>{formatDate(current.effectiveFrom)}</dd></> : null}
+          <dt>{planName ? `Tarifa del plan ${planName}` : 'Tarifa general vigente'}</dt>
+          <dd>{planName ? 'Se calcula al registrar el pago' : prices.isError
+            ? <Button size="sm" icon="refresh" onClick={() => void prices.refetch()}>Reintentar tarifa</Button>
+            : prices.data ? (current ? formatMoney(current.amountCents) : 'Sin tarifa') : 'Cargando tarifa…'}</dd>
+          {!planName && current ? <><dt>Desde</dt><dd>{formatDate(current.effectiveFrom)}</dd></> : null}
           <dt>Último pago</dt><dd>{latest ? formatDate(latest.paidOn) : '—'}</dd>
           <dt>Medio</dt><dd>{latest ? methodLabel(latest.method) : '—'}</dd>
           {complete ? <><dt>Pagado en {year}</dt><dd>{formatMoney(yearTotal)}</dd></> : null}
         </dl>
       </div>
-      <div className="sx-card-foot"><p className="sx-hint" style={{ margin: 0 }}>El monto de cada pago lo fija la tarifa del gimnasio; no se edita a mano.</p></div>
+      <div className="sx-card-foot"><p className="sx-hint" style={{ margin: 0 }}>El monto se calcula con la tarifa aplicable al período; no se edita a mano.</p></div>
     </div>
   );
 }
@@ -127,7 +130,7 @@ export function PaymentHistory({ studentId, studentName, coverage }: { studentId
                 <td className={styles.act}>
                   <ActionMenu label={`Acciones del pago N° ${payment.id}`} actions={[
                     { label: 'Ver recibo', icon: 'receipt', onSelect: () => navigate(`/payments/${payment.id}/recibo`) },
-                    { label: 'Imprimir', icon: 'file', onSelect: () => navigate(`/payments/${payment.id}/recibo?imprimir=1`) },
+                    { label: 'Imprimir', icon: 'print', onSelect: () => navigate(`/payments/${payment.id}/recibo?imprimir=1`) },
                     ...(isAdmin && latest && payment.id === latest.id ? [{
                       label: 'Anular pago', icon: 'ban' as const, danger: true,
                       onSelect: () => setVoiding({ studentId, paymentId: payment.id, studentName, amountCents: payment.amountCents }),

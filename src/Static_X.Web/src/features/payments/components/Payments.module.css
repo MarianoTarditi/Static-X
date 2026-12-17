@@ -46,14 +46,21 @@
 .tkHead { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 12px; font-variant-numeric: tabular-nums; }
 .tkTotal { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-control); }
 .tkTotal strong { font: 600 25px/32px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-strong); }
-.doneFoot { justify-content: space-between; }
+.doneFoot { width: 100%; justify-content: flex-end; }
+.doneStep { color: var(--status-success-text); }
+.wrapText { overflow-wrap: anywhere; }
+.noMargin { margin: 0; }
+.confirmError { margin-top: var(--space-2); }
 .pickList { margin: 12px 0 0; max-height: 320px; overflow-y: auto; }
 .pickList :global(.sx-person) { min-width: 0; }
+.pickPage { padding-top: var(--space-2); }
+.pickerError { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
 .skelCalc { display: flex; flex-direction: column; gap: 10px; }
 
 /* Responsive */
 @media (max-width: 720px) {
-  .methods :global(.sx-option-card) { padding: 10px 8px; }
+  .methods { grid-template-columns: minmax(0, 1fr); }
+  .methods :global(.sx-option-card) { flex-direction: row; align-items: center; padding: var(--space-2); }
   .who { flex-wrap: wrap; }
   .doneFoot { flex-wrap: wrap; }
   .doneFoot :global(.sx-btn) { flex: 1 1 auto; }

@@ -5,7 +5,7 @@ import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { businessToday } from '@/lib/dates';
 import { CSRF_HEADER } from '@/lib/http';
-import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, json, mockApi, type RecordedCall } from './api-mock';
 
 const methods = (cash: number, transfer: number, card: number) => [
   { method: 1, validCount: cash, validCents: cash * 4_200_000, voidCount: 0, voidCents: 0 },
@@ -172,10 +172,45 @@ describe('PaymentsScreen', () => {
     const receipt = await screen.findByRole('dialog', { name: 'Pago registrado' });
     expect(within(receipt).getByText('Recibo N° 2871')).toBeInTheDocument();
     expect(within(receipt).getByText('Transferencia')).toBeInTheDocument();
+    expect(within(receipt).getByRole('button', { name: 'Ver recibo' })).toHaveClass('sx-btn--primary');
     const post = calls.find((call) => call.method === 'POST' && call.path === '/api/payments/students/4')!;
     expect(post.headers.get(CSRF_HEADER)).toBe('csrf-admin');
     expect(post.body).toMatchObject({ paidOn: businessToday(), method: 2, previewToken: 'protected-preview' });
     expect(typeof (post.body as { idempotencyKey: string }).idempotencyKey).toBe('string');
+  });
+
+  it('keeps the student picker navigable when the first coverage page contains only inactive fichas', async () => {
+    const { calls } = paymentsApi({
+      'GET /api/payments': (call) => {
+        const page = Number(new URL(call.path, 'https://localhost').searchParams.get('page'));
+        return json({ page, pageSize: 8, totalCount: 9, items: page === 1
+          ? Array.from({ length: 8 }, (_, index) => ({ ...COVERAGE[0], studentId: index + 1, fullName: `Ficha ${index + 1}`, active: false }))
+          : COVERAGE });
+      },
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
+    expect(await within(dialog).findByText('No hay fichas activas en esta página. Buscá por nombre o pasá a la siguiente.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Página siguiente' }));
+    expect(await within(dialog).findByText('Julieta Paz')).toBeInTheDocument();
+    expect(calls.some((call) => call.path.includes('/api/payments?page=2&pageSize=8'))).toBe(true);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Elegir' }));
+    expect(within(dialog).getByRole('button', { name: 'Confirmar pago' })).toBeDisabled();
+  });
+
+  it('lets the operator retry a failed student search without closing the payment dialog', async () => {
+    let attempts = 0;
+    paymentsApi({ 'GET /api/payments': () => ++attempts === 1
+      ? new Response(null, { status: 503 })
+      : json({ page: 1, pageSize: 8, totalCount: 1, items: COVERAGE }) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
+    expect(await within(dialog).findByText('No pudimos buscar alumnos.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Probar de nuevo' }));
+    expect(await within(dialog).findByText('Julieta Paz')).toBeInTheDocument();
+    expect(attempts).toBe(2);
   });
 
   it('shows the specific Spanish message when no tariff covers the payment period', async () => {
@@ -242,18 +277,11 @@ describe('PaymentsScreen', () => {
     expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
   });
 
-  it('voids a payment only after a confirmation with a reason', async () => {
-    const { calls } = paymentsApi({ 'POST /api/payments/students/1/2870/void': () => empty(204) });
+  it('directs payment actions to the student history instead of offering an unverified void', async () => {
+    paymentsApi();
     render(<App session={createSession()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Acciones del recibo N° 2870' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Anular pago' }));
-    const dialog = await screen.findByRole('dialog', { name: '¿Anular el pago N° 2870?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Anular pago' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Contá por qué lo anulás');
-    await userEvent.type(within(dialog).getByLabelText('Motivo'), 'Cargado dos veces');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Anular pago' }));
-    expect(await screen.findByText('Anulaste el pago N° 2870')).toBeInTheDocument();
-    const post = calls.find((call) => call.path === '/api/payments/students/1/2870/void')!;
-    expect(post.body).toEqual({ reason: 'Cargado dos veces' });
+    expect(screen.queryByRole('menuitem', { name: 'Anular pago' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Ver ficha y pagos' })).toBeInTheDocument();
   });
 });
