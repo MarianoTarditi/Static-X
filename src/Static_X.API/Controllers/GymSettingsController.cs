@@ -60,22 +60,6 @@ public sealed class GymSettingsController : ControllerBase
         ExecuteAsync((gymId, actorId, revision) => gyms.UpdateStudentPaymentSettingsAsync(gymId, actorId, revision, settings, ct),
             "El importe de inscripción o el descuento en efectivo no es válido.");
 
-    [HttpGet("/api/gym/settings/setup")]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Consultar el progreso de la configuración inicial")]
-    [ProducesResponseType<GymSetupResponse>(StatusCodes.Status200OK)]
-    public Task<ActionResult<GymSetupResponse>> GetSetup(CancellationToken ct) =>
-        ExecuteAsync((gymId, actorId, revision) => gyms.ReadSetupAsync(gymId, actorId, revision, ct));
-
-    [HttpPut("/api/gym/settings/setup")]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Guardar el progreso de la configuración inicial")]
-    [ProducesResponseType<GymSetupResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public Task<ActionResult<GymSetupResponse>> SaveSetup([FromBody] GymSetupRequest request, CancellationToken ct) =>
-        ExecuteAsync((gymId, actorId, revision) => gyms.SaveSetupAsync(gymId, actorId, revision, request, ct),
-            "El paso de configuración no es válido.");
-
     private async Task<ActionResult<T>> ExecuteAsync<T>(Func<int, string, Guid, Task<T>> action,
         string invalidTitle = "Los datos del perfil del gimnasio no son válidos.")
     {

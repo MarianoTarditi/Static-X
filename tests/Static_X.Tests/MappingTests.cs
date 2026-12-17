@@ -2,7 +2,6 @@ using AutoMapper;
 using AutoMapper.Internal;
 using BLL;
 using BLL.DTOs.Accounts;
-using BLL.DTOs.Classes;
 using BLL.DTOs.Gyms;
 using BLL.DTOs.Students;
 using BLL.DTOs.Payments;
@@ -27,30 +26,9 @@ public sealed class MappingTests
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(33, maps.Count);
-        Assert.Contains(maps, map => map.SourceType == typeof(FeeReminderActivityProjection) &&
-            map.DestinationType == typeof(ReminderActivityItemResponse) && map.Profile.Name == typeof(PaymentProfile).FullName);
+        Assert.Equal(24, maps.Count);
         Assert.Contains(maps, map => map.SourceType == typeof(GymTrialRequest) && map.DestinationType == typeof(GymTrialRequestResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(ClassWaitlistOfferProjection) &&
-            map.DestinationType == typeof(ClassWaitlistOfferResponse) && map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(ClassWaitlistAdminEntryProjection) &&
-            map.DestinationType == typeof(ClassWaitlistAdminEntryResponse) && map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        var waitlistMap = Assert.Single(maps, map => map.DestinationType == typeof(ClassWaitlistPositionResponse));
-        Assert.Equal(typeof(ClassWaitlistPositionProjection), waitlistMap.SourceType);
-        Assert.Equal(typeof(ClassScheduleProfile).FullName, waitlistMap.Profile.Name);
-        Assert.Equal(3L, TestMapper.Configuration.CreateMapper().Map<ClassWaitlistPositionResponse>(new ClassWaitlistPositionProjection(3)).Position);
-        Assert.Contains(maps, map => map.SourceType == typeof(ClassOccupancyProjection) && map.DestinationType == typeof(ClassOccupancyResponse) &&
-            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(ClassEnrolleeProjection) && map.DestinationType == typeof(ClassEnrolleeResponse) &&
-            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        var bookingMap = Assert.Single(maps, map => map.DestinationType == typeof(ClassBookingItemResponse));
-        Assert.Equal(typeof(ClassBookingProjection), bookingMap.SourceType);
-        Assert.Equal(typeof(ClassScheduleProfile).FullName, bookingMap.Profile.Name);
-        Assert.Contains(maps, map => map.SourceType == typeof(GymClassSession) && map.DestinationType == typeof(ClassScheduleResponse) &&
-            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(StudentClassAgendaProjection) && map.DestinationType == typeof(StudentClassAgendaItemResponse) &&
-            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(GymLogo) && map.DestinationType == typeof(GymLogoResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(Gym) && map.DestinationType == typeof(GymProfileSettingsResponse) &&
@@ -75,24 +53,12 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutine) && map.DestinationType == typeof(RoutineResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutineDay) && map.DestinationType == typeof(RoutineDayResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutineExercise) && map.DestinationType == typeof(RoutineExerciseResponse));
-        Assert.All(new[] { typeof(StudentProfile), typeof(AccountProfile), typeof(GymProfile), typeof(PaymentProfile), typeof(RoutineProfile), typeof(DashboardProfile), typeof(VideoProfile), typeof(ClassScheduleProfile) }, profile =>
+        Assert.All(new[] { typeof(StudentProfile), typeof(AccountProfile), typeof(GymProfile), typeof(PaymentProfile), typeof(RoutineProfile), typeof(DashboardProfile), typeof(VideoProfile) }, profile =>
         {
             Assert.Same(typeof(StudentService).Assembly, profile.Assembly);
             Assert.Equal("BLL.Mappings", profile.Namespace);
             Assert.True(profile.IsSealed);
         });
-    }
-
-    [Fact]
-    public void ClassScheduleProfile_MapsOfferDeadlineAndHoldAwareAvailabilityWithoutCountingHoldsAsReservations()
-    {
-        var id = Guid.NewGuid();
-        var deadline = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero).AddTicks(1);
-        var offer = TestMapper.Instance.Map<ClassWaitlistOfferResponse>(new ClassWaitlistOfferProjection(id, deadline));
-        Assert.Equal((id, deadline), (offer.OfferId, offer.ExpiresAt));
-        var occupancy = TestMapper.Instance.Map<ClassOccupancyResponse>(new ClassOccupancyProjection(5, 2, false, 2));
-        Assert.Equal((5, 2, 1, false), (occupancy.Capacity, occupancy.ActiveReservationCount, occupancy.AvailableSeats, occupancy.IsCancelled));
-        Assert.Equal(0, TestMapper.Instance.Map<ClassOccupancyResponse>(new ClassOccupancyProjection(1, 1, false, 2)).AvailableSeats);
     }
 
     [Theory]

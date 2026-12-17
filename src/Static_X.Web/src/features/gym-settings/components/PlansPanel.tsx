@@ -76,7 +76,6 @@ export function PlansPanel() {
                         <span className={styles.planName}>
                           <strong>{plan.name}{plan.archivedAt ? <> <Badge>Archivado</Badge></> : null}</strong>
                           {plan.description ? <small>{plan.description}</small> : null}
-                          {plan.weeklyBookingLimit != null ? <small>Límite semanal: {plan.weeklyBookingLimit.toLocaleString('es-AR')}</small> : null}
                         </span>
                       </td>
                       <td className="sx-amount">

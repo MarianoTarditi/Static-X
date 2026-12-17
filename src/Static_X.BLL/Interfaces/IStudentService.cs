@@ -12,7 +12,6 @@ public interface IStudentService
     Task<StudentTrainerResponse?> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct);
     Task<bool> AssignTrainerAsync(int gymId, string actorId, Guid revision, int studentId, AssignTrainerRequest request, CancellationToken ct);
     Task<bool> ClearTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct);
-    Task<IReadOnlyList<StudentImportResult>> ImportAsync(int gymId, string actorId, Guid revision, IReadOnlyList<StudentImportRow> rows, bool confirm, CancellationToken ct);
     Task<StudentVisitDeclinePageResponse> ReadVisitDeclinesAsync(int gymId, string actorId, Guid revision,
         StudentVisitDeclineRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 

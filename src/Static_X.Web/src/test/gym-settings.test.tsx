@@ -30,7 +30,7 @@ const today = businessToday();
 const LIMITS_LOGO = 1_048_576;
 const PROFILE = { displayName: null, effectiveDisplayName: 'Fénix Training Club', address: 'Av. del Parque 123', phone: null, contactEmail: null };
 
-function settingsApi(options: { setupStep?: string; extra?: Record<string, (call: RecordedCall) => Response> } = {}) {
+function settingsApi(options: { extra?: Record<string, (call: RecordedCall) => Response> } = {}) {
   type Plan = { id: number; name: string; description: string | null; archivedAt: string | null };
   let plans: Plan[] = [
     { id: 1, name: 'Pase libre', description: 'Sala libre, 3 clases por semana', archivedAt: null },
@@ -44,7 +44,6 @@ function settingsApi(options: { setupStep?: string; extra?: Record<string, (call
     'GET /api/payments/prices': () => json([{ id: 4, amountCents: 4_200_000, effectiveFrom: addDays(today, -30) }]),
     'GET /api/gym/settings/profile': () => json(PROFILE),
     'PUT /api/gym/settings/profile': (call) => json({ ...(call.body as object), effectiveDisplayName: (call.body as { displayName: string | null }).displayName ?? 'Fénix Training Club' }),
-    'GET /api/gym/settings/setup': () => json({ step: options.setupStep ?? 'Completed', updatedAt: '2026-12-09T15:00:00Z' }),
     'PUT /api/gym/settings/setup': (call) => json({ step: (call.body as { step: string }).step, updatedAt: '2026-12-10T15:00:00Z' }),
     'GET /api/gym/settings/student-payments': () => json({ enrollmentFeeCents: 0, cashDiscountBasisPoints: 0 }),
     'PUT /api/gym/settings/student-payments': (call) => json(call.body),

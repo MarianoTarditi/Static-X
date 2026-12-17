@@ -41,8 +41,6 @@ export function NotificationPreferences({ account }: { account: Account }) {
               onChange={(event) => save.mutate({ ...data, cashClosingDiscrepancy: event.target.checked })} /> Cierre de caja con diferencia</label></div>
             <div><label><input type="checkbox" checked={data.paymentVoided}
               onChange={(event) => save.mutate({ ...data, paymentVoided: event.target.checked })} /> Pago anulado</label></div>
-            <div><label><input type="checkbox" checked={data.classCancelled}
-              onChange={(event) => save.mutate({ ...data, classCancelled: event.target.checked })} /> Clase cancelada</label></div>
           </fieldset>
         ) : null}
       </div>

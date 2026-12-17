@@ -7,8 +7,6 @@ public interface IGymRepository
 {
     Task AddTrialRequestAsync(GymTrialRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<(GymTrialRequest[] Items, int TotalCount)> ListTrialRequestsAsync(string actorId, int skip, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<GymSetupProgress?> ReadSetupProgressAsync(int gymId, string actorId, Guid revision, CancellationToken ct);
-    Task<GymSetupProgress> SaveSetupProgressAsync(int gymId, string actorId, Guid revision, string step, DateTimeOffset now, CancellationToken ct);
     Task<Gym> WriteStudentPaymentSettingsAsync(int gymId, string actorId, Guid revision, long enrollmentFeeCents, int cashDiscountBasisPoints, CancellationToken ct);
 
     Task<IReadOnlyList<GymPassPrice>?> ReadPlanPricesAsync(int gymId, string actorId, Guid revision, long planId, DateOnly? after, CancellationToken ct);

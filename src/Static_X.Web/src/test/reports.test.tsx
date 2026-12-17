@@ -38,16 +38,6 @@ const rangeOf = (call: RecordedCall) => {
   return { from: params.get('from')!, to: params.get('to')! };
 };
 
-/** Five activities per month so the chart groups the smallest two into "Otras clases". */
-function attendance(call: RecordedCall) {
-  const { from, to } = rangeOf(call);
-  const activities = [
-    { activity: 'Musculación', presentCount: 40 }, { activity: 'Funcional', presentCount: 20 }, { activity: 'Cross', presentCount: 10 },
-    { activity: 'Yoga', presentCount: 6 }, { activity: 'Pilates', presentCount: 4 },
-  ];
-  return json({ from, to, totalPresent: 80, activities });
-}
-
 function movements(call: RecordedCall) {
   const { from, to } = rangeOf(call);
   const months = [];
@@ -113,7 +103,6 @@ function api(role = 1) {
     'GET /api/payments/prices': () => json([]),
     'GET /api/payments/cash/preview': () => json({ businessDate: businessToday(), methods: methods(0, 0, 0), expectedCashCents: 0, totalCollectedCents: 0 }),
     'GET /api/payments/cash/closings': () => json({ items: [], page: 1, pageSize: 3, totalCount: 0 }),
-    'GET /api/classes/attendance/report': attendance,
     'GET /api/students/movements/report': movements,
     'POST /api/students/movements/report/export': () => new Response('workbook', {
       headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
@@ -210,20 +199,19 @@ describe('ReportsScreen report sections', () => {
     render(<App session={createSession()} />);
   };
 
-  it('shows attendance, net students and retention metrics for the period, with retention up to yesterday', async () => {
+  it('shows net students and retention metrics for the period, with retention up to yesterday', async () => {
     const { calls } = api();
     open('/reportes');
     const today = businessToday();
     const metrics = await screen.findByRole('region', { name: 'Resumen del período' });
-    expect(await within(metrics).findByText('80')).toBeInTheDocument();
-    expect(within(metrics).getByText('Presentes en clases, 5 actividades')).toBeInTheDocument();
+    expect(within(metrics).queryByText('Asistencias')).not.toBeInTheDocument();
     expect(await within(metrics).findByText('+24')).toBeInTheDocument();
     expect(within(metrics).getByText('30 altas, 12 bajas, 6 reactivaciones')).toBeInTheDocument();
     expect(await within(metrics).findByText('90,0 %')).toBeInTheDocument();
     expect(within(metrics).getByText(/180 de 200 siguen activos al .*, \+5,0 p\. p\. vs\. el período anterior/)).toBeInTheDocument();
     expect(calls.some((call) => call.path === `/api/students/retention/report?from=${monthStart(today, -5)}&to=${addDays(today, -1)}`)).toBe(true);
     expect(calls.some((call) => call.path === `/api/students/movements/report?from=${monthStart(today, -5)}&to=${today}`)).toBe(true);
-    expect(calls.some((call) => call.path === `/api/classes/attendance/report?from=${monthStart(today, -5)}&to=${today}`)).toBe(true);
+    expect(calls.some((call) => call.path.startsWith('/api/classes/'))).toBe(false);
   });
 
   it('compares both retention periods and exports through the last completed day', async () => {
@@ -239,36 +227,6 @@ describe('ReportsScreen report sections', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Descargar retención en Excel' }));
     await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(expect.objectContaining({ size: 8 }), `resumen-retencion-${from}-${to}.xlsx`));
     expect(calls.find((call) => call.path === '/api/students/retention/report/export')?.body).toEqual({ from, to });
-  });
-
-  it('opens the attendance report from the URL, groups minor activities and drills into the month agenda', async () => {
-    const { calls } = api();
-    open('/reportes?reporte=asistencias&meses=3');
-    const today = businessToday();
-    expect(await screen.findByRole('tab', { name: 'Asistencias', selected: true })).toBeInTheDocument();
-    const panel = screen.getByRole('tabpanel');
-    expect(await within(panel).findByRole('heading', { name: 'Asistencias por actividad' })).toBeInTheDocument();
-    for (let offset = -2; offset <= 0; offset += 1) {
-      const from = monthStart(today, offset);
-      const to = offset === 0 ? today : monthEnd(from);
-      expect(calls.some((call) => call.path === `/api/classes/attendance/report?from=${from}&to=${to}`)).toBe(true);
-    }
-    const legend = within(panel).getByRole('group', { name: 'Series' });
-    expect(within(legend).getAllByRole('button').map((button) => button.textContent)).toEqual(['Musculación', 'Funcional', 'Cross', 'Otras clases']);
-    expect(within(panel).getByText('Musculación es la actividad con más asistencias: 50 % del período.')).toBeInTheDocument();
-
-    await userEvent.click(within(panel).getByRole('button', { name: 'Tabla' }));
-    const table = within(panel).getByRole('table');
-    expect(within(table).getAllByRole('row')).toHaveLength(4);
-    expect(within(table).getAllByText('10').length).toBeGreaterThan(0);
-
-    const detail = within(screen.getByRole('complementary', { name: 'Detalle' }));
-    await userEvent.click(detail.getByText('Desglose completo del mes'));
-    expect(detail.getByText('Yoga')).toBeVisible();
-    expect(detail.getByText('Pilates')).toBeVisible();
-    await userEvent.click(detail.getByRole('button', { name: /Abrir agenda en la semana del/ }));
-    await waitFor(() => expect(window.location.pathname).toBe('/clases'));
-    expect(window.location.search).toBe(`?semana=${monthStart(today)}`);
   });
 
   it('shows the selected month net change and pages through historical student movements', async () => {

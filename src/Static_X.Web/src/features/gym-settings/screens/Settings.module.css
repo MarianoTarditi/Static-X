@@ -7,17 +7,10 @@
 .item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .active { background: var(--selected); color: var(--text-strong); font-weight: 600; }
 .active :global(.sx-icon) { color: var(--primary); }
-.setup { align-items: center; }
-.setup > span { flex: 1; min-width: 0; }
 .note { margin: 0; }
 /* Responsive */
 @media (max-width: 1024px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .subnav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; }
   .subnav > * { flex: none; }
-}
-@media (max-width: 720px) {
-  .setup { flex-wrap: wrap; }
-  .setup > span { flex: 1 1 calc(100% - 40px); }
-  .setup :global(.sx-btn) { flex: 1 1 auto; }
 }

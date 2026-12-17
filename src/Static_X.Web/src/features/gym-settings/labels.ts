@@ -1,15 +1,3 @@
-import type { BadgeTone } from '@/components/ui/Badge';
-import type { ImportStatus } from './api';
-
-/** Spanish label and tone for each import row status (English machine values stay in the API layer). */
-export const IMPORT_STATUS: Record<ImportStatus, { label: string; tone: BadgeTone }> = {
-  Ready: { label: 'Listo para importar', tone: 'success' },
-  Created: { label: 'Importado', tone: 'success' },
-  AlreadyExists: { label: 'Ya tiene ficha', tone: 'neutral' },
-  DuplicateInFile: { label: 'Correo repetido en el archivo', tone: 'warning' },
-  InvalidName: { label: 'Falta el nombre o el apellido', tone: 'warning' },
-  InvalidEmail: { label: 'Correo no válido', tone: 'warning' },
-};
 
 const percent = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2, useGrouping: false });
 

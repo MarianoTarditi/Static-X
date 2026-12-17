@@ -30,10 +30,9 @@ export function PlanModal({ plan, onClose }: { plan: GymPlan | null; onClose: ()
   const today = businessToday();
   const [name, setName] = useState(plan?.name ?? '');
   const [description, setDescription] = useState(plan?.description ?? '');
-  const [weeklyLimit, setWeeklyLimit] = useState(plan?.weeklyBookingLimit?.toString() ?? '');
   const [amount, setAmount] = useState('');
   const [from, setFrom] = useState(today);
-  const [errors, setErrors] = useState<{ name?: string; description?: string; weeklyLimit?: string; amount?: string; from?: string; form?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; description?: string; amount?: string; from?: string; form?: string }>({});
   const busy = createPlan.isPending || updatePlan.isPending || schedulePrice.isPending;
 
   const submit = async () => {
@@ -42,16 +41,14 @@ export function PlanModal({ plan, onClose }: { plan: GymPlan | null; onClose: ()
     if (!name.trim()) next.name = 'Escribí el nombre del plan. Por ejemplo: Pase libre';
     else if (name.trim().length > LIMITS.planName) next.name = `Usá hasta ${LIMITS.planName} caracteres.`;
     if (description.trim().length > LIMITS.planDescription) next.description = `Usá hasta ${LIMITS.planDescription} caracteres.`;
-    const limit = weeklyLimit.trim();
-    if (limit && (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 2_147_483_647))
-      next.weeklyLimit = 'Ingrese un número entero positivo válido.';
     const withPrice = !plan && amount.trim() !== '';
     const price = withPrice ? validatePrice(amount, from, today) : null;
     Object.assign(next, price?.errors);
     setErrors(next);
     if (Object.keys(next).length > 0) return;
     const input = { name: name.trim(), description: description.trim() || null,
-      ...(limit ? { weeklyBookingLimit: Number(limit) } : plan?.weeklyBookingLimit != null ? { weeklyBookingLimit: null } : {}) };
+      // The weekly booking limit belongs to the archived class module: preserve any stored value unchanged.
+      ...(plan?.weeklyBookingLimit != null ? { weeklyBookingLimit: plan.weeklyBookingLimit } : {}) };
     try {
       if (plan) {
         await updatePlan.mutateAsync({ planId: plan.id, input });
@@ -89,9 +86,7 @@ export function PlanModal({ plan, onClose }: { plan: GymPlan | null; onClose: ()
         <Field label="Nombre del plan" value={name} onChange={(event) => setName(event.target.value)} error={errors.name}
           maxLength={LIMITS.planName} autoComplete="off" placeholder="Pase libre" />
         <Field label="Qué incluye (opcional)" value={description} onChange={(event) => setDescription(event.target.value)} error={errors.description}
-          maxLength={LIMITS.planDescription} autoComplete="off" placeholder="Sala libre, 3 clases por semana" />
-        <Field label="Límite semanal de reservas" inputMode="numeric" value={weeklyLimit} error={errors.weeklyLimit}
-          onChange={(event) => setWeeklyLimit(event.target.value)} hint="De lunes a domingo. Deje el campo vacío para no establecer un límite." />
+          maxLength={LIMITS.planDescription} autoComplete="off" placeholder="Sala libre y musculación" />
         {!plan ? (
           <div className={styles.two}>
             <Field label="Precio por cuota (opcional)" inputMode="decimal" autoComplete="off" value={amount} error={errors.amount}

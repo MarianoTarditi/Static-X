@@ -90,20 +90,18 @@ it('opens personal preferences from the inbox and saves only the selected catego
   render(<App session={createSession()} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Notificaciones: 2 sin leer' }));
   expect(screen.getByText('Importe anulado:', { exact: false })).toHaveTextContent('$ 1.000,99');
-  expect(screen.getByText(/^Pilates/)).toHaveTextContent('12:00');
-  expect(screen.getByText('2 reservas liberadas')).toBeVisible();
+  // Class-cancellation notices from the archived class module are skipped instead of breaking the inbox.
+  expect(screen.queryByText(/Pilates/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('checkbox', { name: 'Clase cancelada' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('link', { name: 'Elegir qué me llega' }));
   expect(window.location.hash).toBe('#notification-preferences');
   const paymentVoided = await screen.findByRole('checkbox', { name: 'Pago anulado' });
   expect(paymentVoided).toBeChecked();
-  const classCancelled = screen.getByRole('checkbox', { name: 'Clase cancelada' });
-  expect(classCancelled).toBeChecked();
-  await userEvent.click(classCancelled);
+  await userEvent.click(paymentVoided);
   expect(await screen.findByText('Preferencias guardadas')).toBeVisible();
-  expect(classCancelled).not.toBeChecked();
-  expect(paymentVoided).toBeChecked();
+  expect(paymentVoided).not.toBeChecked();
   expect(screen.getByRole('checkbox', { name: 'Cierre de caja con diferencia' })).toBeChecked();
   const save = calls.find((call) => call.method === 'PUT' && call.path === '/api/notifications/preferences');
-  expect(save?.body).toEqual({ cashClosingDiscrepancy: true, paymentVoided: true, classCancelled: false });
+  expect(save?.body).toEqual({ cashClosingDiscrepancy: true, paymentVoided: false, classCancelled: true });
   expect(save?.headers.get('X-CSRF-TOKEN')).toBe('csrf-admin');
 });

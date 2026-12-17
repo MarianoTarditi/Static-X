@@ -11,18 +11,12 @@ import { MembershipSelectionScreen } from '@/features/memberships/screens/Member
 import { NotificationHistoryScreen } from '@/features/notifications/NotificationHistoryScreen';
 import { DashboardScreen } from '@/features/dashboard/screens/DashboardScreen';
 import { SettingsScreen } from '@/features/gym-settings/screens/SettingsScreen';
-import { SetupScreen } from '@/features/gym-settings/screens/SetupScreen';
 import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
-import { ReminderPreviewScreen } from '@/features/payments/screens/ReminderPreviewScreen';
 import { ReceiptScreen } from '@/features/payments/screens/ReceiptScreen';
 import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGymDetailScreen';
 import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScreen';
 import { PlatformTrialRequestsScreen } from '@/features/platform/screens/PlatformTrialRequestsScreen';
 import { TrialRequestScreen } from '@/features/platform/screens/TrialRequestScreen';
-import { ClassesScreen } from '@/features/classes/screens/ClassesScreen';
-import { StudentBookingsScreen } from '@/features/classes/screens/StudentBookingsScreen';
-import { StudentClassesScreen } from '@/features/classes/screens/StudentClassesScreen';
-import { TrainerAgendaScreen } from '@/features/classes/screens/TrainerAgendaScreen';
 import { CheckInKioskScreen } from '@/features/reception/screens/CheckInKioskScreen';
 import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
@@ -65,17 +59,14 @@ const appRoutes: RouteObject[] = [
           { path: '/dashboard', element: <DashboardScreen /> },
           { path: '/trainers', element: <TrainersScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
-          { path: '/recordatorios', element: <ReminderPreviewScreen /> },
           { path: '/notificaciones', element: <NotificationHistoryScreen /> },
           { path: '/configuracion', element: <SettingsScreen /> },
-          { path: '/clases', element: <ClassesScreen /> },
         ],
       },
       {
         element: <RequireAccess allow={access.trainer} />,
         children: [
           { path: '/students/:id/rutina', element: <RoutineBuilderScreen /> },
-          { path: '/agenda', element: <TrainerAgendaScreen /> },
         ],
       },
       { element: <RequireAccess allow={access.videos} />, children: [{ path: '/videos', element: <VideoLibraryScreen /> }] },
@@ -95,11 +86,6 @@ const appRoutes: RouteObject[] = [
     element: <RequireSession><RequireAccess allow={access.staff}><CheckInKioskScreen /></RequireAccess></RequireSession>,
   },
   {
-    // The setup wizard is a focused full-screen flow with its own top bar, outside the staff shell.
-    path: '/setup',
-    element: <RequireSession><RequireAccess allow={access.gymAdmin}><SetupScreen /></RequireAccess></RequireSession>,
-  },
-  {
     // Printable receipts are full-page white paper, outside the staff shell and the student frame.
     path: '/payments/:paymentId/recibo',
     element: <RequireSession><RequireAccess allow={access.staff}><ReceiptScreen scope="staff" /></RequireAccess></RequireSession>,
@@ -117,8 +103,6 @@ const appRoutes: RouteObject[] = [
       { path: 'pagos', element: <StudentPaymentsScreen /> },
       { path: 'videos', element: <StudentVideosScreen /> },
       { path: 'pase', element: <Navigate to="/app" replace /> },
-      { path: 'clases', element: <StudentClassesScreen /> },
-      { path: 'clases/reservas', element: <StudentBookingsScreen /> },
     ],
   },
   { path: '*', element: <NotFoundScreen /> },

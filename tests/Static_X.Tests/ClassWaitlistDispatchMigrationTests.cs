@@ -1,11 +1,9 @@
 using DAL;
-using DAL.Repositories.Implementation;
 using Entity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using System.Reflection;
 using Xunit;
 
 namespace Static_X.Tests;
@@ -47,22 +45,4 @@ public sealed class ClassWaitlistDispatchMigrationTests
         Assert.False(db.Database.HasPendingModelChanges());
     }
 
-    [Fact]
-    public void Dispatch_PollingIsBoundedOrderedTenantScopedAndExcludesSimulationRetriesOffline()
-    {
-        using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
-            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
-        var repo = new ClassScheduleRepository(db, TimeProvider.System);
-        var query = (IQueryable<ClassWaitlistNotice>)typeof(ClassScheduleRepository)
-            .GetMethod("DispatchCandidates", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(repo, [1, new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero)])!;
-        var sql = query.ToQueryString();
-        Assert.Contains("TOP(", sql);
-        Assert.Contains("ORDER BY", sql);
-        Assert.Contains("[GymId] =", sql);
-        Assert.Contains("[State] = 0", sql);
-        Assert.Contains("[Attempts] = 0", sql);
-        Assert.Contains("[NextAttemptAt] <=", sql);
-        Assert.DoesNotContain("OFFSET", sql);
-    }
 }

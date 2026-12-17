@@ -3,7 +3,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { useCurrentGymName } from '@/features/memberships/api';
 import { PriceCard } from '@/features/payments/components/PriceCard';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { useGymProfile, useGymSetup } from '../api';
+import { useGymProfile } from '../api';
 import { LogoEditor } from '../components/LogoEditor';
 import { PlansPanel } from '../components/PlansPanel';
 import { ProfileForm } from '../components/ProfileForm';
@@ -32,18 +32,13 @@ export function SettingsScreen() {
   const raw = params.get('seccion');
   const section: Section = isSection(raw) ? raw : 'gimnasio';
   const profile = useGymProfile();
-  const setup = useGymSetup();
   const membershipName = useCurrentGymName();
   const name = profile.data?.effectiveDisplayName ?? membershipName ?? 'Tu gimnasio';
-  const pending = setup.data && setup.data.step !== 'Completed';
 
   return (
     <>
       <div className="sx-page-head">
         <div><h1>Configuración</h1><p>{name}. Los cambios se aplican al instante.</p></div>
-        {setup.data?.step === 'Completed' ? (
-          <div className="sx-actions"><Link to="/setup?paso=alumnos" className="sx-btn sx-btn--secondary"><Icon name="sheet" />Importar alumnos</Link></div>
-        ) : null}
       </div>
       <div className={styles.layout}>
         <nav className={styles.subnav} aria-label="Secciones de configuración">
@@ -56,14 +51,6 @@ export function SettingsScreen() {
           {LINKS.map((item) => <Link key={item.to} to={item.to} className={styles.item}><Icon name={item.icon} />{item.label}</Link>)}
         </nav>
         <div className={shared.stack}>
-          {pending ? (
-            <div className={`sx-callout ${styles.setup}`}>
-              <Icon name="info" />
-              <span><strong>Te falta terminar la configuración inicial</strong>
-                <small className={shared.calloutText}>Datos del gimnasio, planes, cobros y la importación de alumnos, paso a paso. Retomás donde lo dejaste.</small></span>
-              <Link to="/setup" className="sx-btn sx-btn--secondary sx-btn--sm">Continuar</Link>
-            </div>
-          ) : null}
           {section === 'gimnasio' ? (
             <section className="sx-card" aria-labelledby="settings-gym">
               <div className="sx-card-head"><div><h3 id="settings-gym">Gimnasio y logo</h3><p>Nombre, contacto y logo de {name}</p></div></div>

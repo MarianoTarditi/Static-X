@@ -1,11 +1,8 @@
-import { keepPreviousData, useMutation, useQueries, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 import { FeeStatus } from '@/components/ui/Badge';
 import { isIsoDate } from '@/lib/dates';
-
-/** GET /api/classes/attendance/report: present marks per class name (GymAdmin). */
-export interface AttendanceReport { from: string; to: string; totalPresent: number; activities: Array<{ activity: string; presentCount: number }> }
 
 export interface MovementMonth { from: string; to: string; registrations: number; deactivations: number; reactivations: number; netActiveChange: number }
 /** GET /api/students/movements/report: monthly registrations, deactivations and reactivations (GymAdmin). */
@@ -58,14 +55,6 @@ const feeStatus = (value: unknown): FeeStatus => {
   if (value !== 0 && value !== 1 && value !== 2 && value !== 3) throw new Error('Invalid payment status');
   return value;
 };
-
-export function parseAttendanceReport(value: unknown): AttendanceReport {
-  const r = record(value);
-  return {
-    from: date(r.from), to: date(r.to), totalPresent: count(r.totalPresent),
-    activities: list(r.activities, (item) => { const a = record(item); return { activity: text(a.activity), presentCount: count(a.presentCount) }; }),
-  };
-}
 
 export function parseMovementsReport(value: unknown): MovementsReport {
   const r = record(value);
@@ -152,36 +141,6 @@ function useIdentity() {
 }
 
 const range = (from: string, to: string) => `from=${from}&to=${to}`;
-
-/** Class attendance by activity for an inclusive range (1–366 days). */
-export function useAttendanceReport(from: string, to: string, enabled = true) {
-  const { session, identity } = useIdentity();
-  return useQuery({
-    queryKey: ['reports', 'attendance', ...identity, from, to],
-    queryFn: async ({ signal }) => parseAttendanceReport(await session.privateGet(`/classes/attendance/report?${range(from, to)}`, signal)),
-    enabled,
-  });
-}
-
-/** One attendance report per month bucket, for the monthly chart by activity. */
-export function useAttendanceExport() {
-  const { session } = useSession();
-  return useMutation({
-    mutationFn: ({ from, to }: { from: string; to: string }) => session.privateDownload('/classes/attendance/report/export',
-      { from, to }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/problem+json'),
-  });
-}
-
-export function useAttendanceMonths(ranges: Array<{ from: string; to: string }>, enabled = true) {
-  const { session, identity } = useIdentity();
-  return useQueries({
-    queries: ranges.map(({ from, to }) => ({
-      queryKey: ['reports', 'attendance', ...identity, from, to],
-      queryFn: async ({ signal }: { signal: AbortSignal }) => parseAttendanceReport(await session.privateGet(`/classes/attendance/report?${range(from, to)}`, signal)),
-      enabled,
-    })),
-  });
-}
 
 /** Monthly roster movements for an inclusive range (1–366 days). */
 export function useMovementsReport(from: string, to: string, enabled = true) {

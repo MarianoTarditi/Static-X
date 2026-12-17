@@ -8,21 +8,19 @@ import { formatCount, formatDate, formatPercent, formatTime } from '@/lib/format
 import { errorMessage } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { useCollectionsReport } from '@/features/payments/api';
-import { useAttendanceMonths, useAttendanceReport, useMovementsReport, usePeakHoursReport, useRetentionReport } from '../api';
-import { AttendanceReport } from '../components/AttendanceReport';
+import { useMovementsReport, usePeakHoursReport, useRetentionReport } from '../api';
 import { IncomeReport } from '../components/IncomeReport';
 import { MovementsReport } from '../components/MovementsReport';
 import { PeakHoursReport } from '../components/PeakHoursReport';
 import { RiskList } from '../components/RiskList';
 import { RetentionComparison } from '../components/RetentionComparison';
 import { formatPoints, percentChange, shortMoney, signedCount } from '../components/chart';
-import { MAX_DAYS, MONTH_OPTIONS, completedRange, monthRanges, periodFromParams, type Period } from '../period';
+import { MAX_DAYS, MONTH_OPTIONS, completedRange, periodFromParams, type Period } from '../period';
 import styles from '../components/Reports.module.css';
 
-type ReportId = 'ingresos' | 'asistencias' | 'altas' | 'horas';
+type ReportId = 'ingresos' | 'altas' | 'horas';
 const REPORTS: Array<{ id: ReportId; label: string; icon: IconName }> = [
   { id: 'ingresos', label: 'Ingresos', icon: 'cash' },
-  { id: 'asistencias', label: 'Asistencias', icon: 'userCheck' },
   { id: 'altas', label: 'Altas y bajas', icon: 'users' },
   { id: 'horas', label: 'Horas pico', icon: 'clock' },
 ];
@@ -93,17 +91,6 @@ function ReportFallback({ error, onRetry }: { error: unknown; onRetry: () => voi
 const pending = (isError: boolean, width = 80): ReactNode => (isError ? '—' : <Skeleton width={width} height={28} />);
 const FAILED = <small>No pudimos cargar este dato</small>;
 
-/** Asistencias tab: one attendance report per month of the period. */
-function AttendancePanel({ period }: { period: Period }) {
-  const results = useAttendanceMonths(monthRanges(period.from, period.to));
-  const failed = results.find((result) => result.isError && !result.data);
-  const months = results.map((result) => result.data);
-  if (failed || months.some((month) => !month)) {
-    return <ReportFallback error={failed?.error ?? null} onRetry={() => results.forEach((result) => { if (result.isError) void result.refetch(); })} />;
-  }
-  return <AttendanceReport key={`${period.from}|${period.to}`} months={months.filter((month) => month !== undefined)} />;
-}
-
 /** Horas pico tab: weekday and hour averages plus the comparison with the previous period. */
 function PeakHoursPanel({ period }: { period: Period }) {
   const report = usePeakHoursReport(period.from, period.to);
@@ -122,8 +109,8 @@ function PeakHoursPanel({ period }: { period: Period }) {
 }
 
 /**
- * Reportes (GymAdmin): period selector synced to the URL, summary metrics (collections, class attendance, net students
- * and retention), the Ingresos / Asistencias / Altas y bajas / Horas pico reports and the "Riesgo de baja" list.
+ * Reportes (GymAdmin): period selector synced to the URL, summary metrics (collections, net students
+ * and retention), the Ingresos / Altas y bajas / Horas pico reports and the "Riesgo de baja" list.
  */
 export function ReportsScreen() {
   usePageTitle('Reportes');
@@ -137,7 +124,6 @@ export function ReportsScreen() {
   const idFor = (id: ReportId) => `${baseId}-${id}`;
 
   const collections = useCollectionsReport(period.from, period.to);
-  const attendance = useAttendanceReport(period.from, period.to);
   const movements = useMovementsReport(period.from, period.to);
   const completed = completedRange(period, today);
   const retention = useRetentionReport(completed?.from ?? period.from, completed?.to ?? period.to, completed !== null);
@@ -165,8 +151,6 @@ export function ReportsScreen() {
   if (tab === 'ingresos') {
     panel = data ? <IncomeReport key={`${period.from}|${period.to}`} report={data} />
       : <ReportFallback error={collections.isError ? collections.error : null} onRetry={() => void collections.refetch()} />;
-  } else if (tab === 'asistencias') {
-    panel = <AttendancePanel period={period} />;
   } else if (tab === 'altas') {
     panel = moves ? <MovementsReport key={`${period.from}|${period.to}`} report={moves} />
       : <ReportFallback error={movements.isError ? movements.error : null} onRetry={() => void movements.refetch()} />;
@@ -177,7 +161,7 @@ export function ReportsScreen() {
   return (
     <>
       <div className="sx-page-head">
-        <div><h1>Reportes</h1><p>Cómo viene {gymName ?? 'tu gimnasio'}: cobros, asistencia, alumnos y horarios.</p></div>
+        <div><h1>Reportes</h1><p>Cómo viene {gymName ?? 'tu gimnasio'}: cobros, alumnos y horarios.</p></div>
       </div>
 
       <div className={styles.filters}>
@@ -203,9 +187,6 @@ export function ReportsScreen() {
         <MetricCard brand icon="cash" label={`Cobrado en ${periodText}`} value={data ? shortMoney(data.current.validCents) : pending(collections.isError, 120)}
           context={data ? <small>{change ? `${change.text} vs. ${period.months ? `los ${period.months} meses anteriores` : 'el período anterior'}` : 'Sin cobros en el período anterior para comparar'}</small>
             : collections.isError ? FAILED : undefined} />
-        <MetricCard icon="userCheck" label="Asistencias" value={attendance.data ? formatCount(attendance.data.totalPresent) : pending(attendance.isError)}
-          context={attendance.data ? <small>Presentes en clases{attendance.data.activities.length ? `, ${formatCount(attendance.data.activities.length)} ${attendance.data.activities.length === 1 ? 'actividad' : 'actividades'}` : ''}</small>
-            : attendance.isError ? FAILED : undefined} />
         <MetricCard icon="users" label="Alumnos netos"
           value={moves ? (moves.recordingStartedAt ? signedCount(moves.netActiveChange) : '—') : pending(movements.isError)}
           delta={moves?.recordingStartedAt && moves.netActiveChange !== 0 ? (moves.netActiveChange > 0 ? 'up' : 'down') : undefined}

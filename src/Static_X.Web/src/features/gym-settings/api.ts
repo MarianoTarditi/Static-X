@@ -5,8 +5,8 @@ import { parsePrice, type PassPrice } from '@/features/payments/api';
 import { ApiError, errorMessage } from '@/lib/http';
 
 /*
- * Contracts from BLL/DTOs/Gyms (GymProfileSettings*, GymPlan*, ScheduleGymPlanPriceRequest, StudentPaymentSettings,
- * GymSetup*) and BLL/DTOs/Students (StudentImport*). See Docs/GymProfileSettings.md, GymLogo.md, GymPlans.md, GymSetup.md.
+ * Contracts from BLL/DTOs/Gyms (GymProfileSettings*, GymPlan*, ScheduleGymPlanPriceRequest, StudentPaymentSettings).
+ * See Docs/GymProfileSettings.md, GymLogo.md, GymPlans.md.
  */
 
 export interface GymProfile {
@@ -17,23 +17,10 @@ export interface GymPlan { id: number; name: string; description: string | null;
 interface PlanInput { name: string; description: string | null; weeklyBookingLimit?: number | null }
 export interface StudentPaymentSettings { enrollmentFeeCents: number; cashDiscountBasisPoints: number }
 
-/** Setup cursor values, in order (machine contract, English). */
-export const SETUP_STEPS = ['Profile', 'Plans', 'Payments', 'Review', 'Completed'] as const;
-export type SetupStep = (typeof SETUP_STEPS)[number];
-export interface GymSetup { step: SetupStep; updatedAt: string | null }
-
-/** StudentImportResult.Status values (machine contract). */
-export const IMPORT_STATUSES = ['Ready', 'Created', 'AlreadyExists', 'DuplicateInFile', 'InvalidName', 'InvalidEmail'] as const;
-export type ImportStatus = (typeof IMPORT_STATUSES)[number];
-export interface ImportRow { row: number; firstName: string | null; lastName: string | null; email: string | null; status: ImportStatus; studentId: number | null }
-export interface ImportResponse { rows: ImportRow[]; previewToken: string | null }
-
 export const PROFILE_PATH = '/gym/settings/profile';
 export const LOGO_PATH = '/gym/settings/profile/logo';
 export const PLANS_PATH = '/gym/settings/plans';
 export const STUDENT_PAYMENTS_PATH = '/gym/settings/student-payments';
-export const SETUP_PATH = '/gym/settings/setup';
-export const IMPORT_PATH = '/students/import';
 
 /** Server limits mirrored for early, friendly validation; the API still decides. */
 export const LIMITS = {
@@ -88,30 +75,6 @@ export function parseStudentPayments(value: unknown): StudentPaymentSettings {
   return { enrollmentFeeCents: s.enrollmentFeeCents as number, cashDiscountBasisPoints: s.cashDiscountBasisPoints as number };
 }
 
-export function parseSetup(value: unknown): GymSetup {
-  const s = record(value);
-  if (!(SETUP_STEPS as readonly unknown[]).includes(s.step)) throw new Error('Invalid setup');
-  return { step: s.step as SetupStep, updatedAt: optionalTimestamp(s.updatedAt) };
-}
-
-export function parseImport(value: unknown, expectToken: boolean): ImportResponse {
-  const r = record(value);
-  if (!Array.isArray(r.rows) || r.rows.length === 0 || r.rows.length > 200) throw new Error('Invalid import');
-  const rows = r.rows.map((item: unknown): ImportRow => {
-    const row = record(item);
-    if (!Number.isSafeInteger(row.row) || (row.row as number) < 2 || !(IMPORT_STATUSES as readonly unknown[]).includes(row.status)) throw new Error('Invalid import row');
-    const studentId = row.studentId === null || row.studentId === undefined ? null : row.studentId;
-    if (studentId !== null && (!Number.isSafeInteger(studentId) || (studentId as number) <= 0)) throw new Error('Invalid import row');
-    return {
-      row: row.row as number, firstName: optionalText(row.firstName, 320), lastName: optionalText(row.lastName, 320),
-      email: optionalText(row.email, 320), status: row.status as ImportStatus, studentId: studentId as number | null,
-    };
-  });
-  const token = r.previewToken === null || r.previewToken === undefined ? null : r.previewToken;
-  if (expectToken ? typeof token !== 'string' || !token : token !== null) throw new Error('Invalid import token');
-  return { rows, previewToken: token as string | null };
-}
-
 function useIdentityKey() {
   const { state } = useSession();
   return state.status === 'authenticated' ? accountKey(state.account) : [];
@@ -136,15 +99,6 @@ export function useStudentPaymentSettings() {
   return useQuery({
     queryKey: [...settingsKey, 'student-payments', ...identity],
     queryFn: async ({ signal }) => parseStudentPayments(await session.privateGet(STUDENT_PAYMENTS_PATH, signal)),
-  });
-}
-
-export function useGymSetup() {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: [...settingsKey, 'setup', ...identity],
-    queryFn: async ({ signal }) => parseSetup(await session.privateGet(SETUP_PATH, signal)),
   });
 }
 
@@ -196,7 +150,7 @@ export function usePlanPrices(planIds: number[]) {
   });
 }
 
-/** Profile, payment adjustments, plan catalog, plan prices, setup cursor and logo writes (CSRF). */
+/** Profile, payment adjustments, plan catalog, plan prices and logo writes (CSRF). */
 export function useSettingsMutations() {
   const { session } = useSession();
   const queryClient = useQueryClient();
@@ -233,45 +187,15 @@ export function useSettingsMutations() {
     },
     onSettled: refresh,
   });
-  const saveSetup = useMutation({
-    mutationFn: async (step: SetupStep) => parseSetup(await session.privatePut(SETUP_PATH, { step })),
-    onSuccess: (setup) => { queryClient.setQueriesData({ queryKey: [...settingsKey, 'setup'] }, setup); },
-  });
   const uploadLogo = useMutation({
     mutationFn: async ({ file, onProgress }: { file: Blob; onProgress?: (fraction: number) => void }) => {
       await session.privateUpload(LOGO_PATH, 'PUT', file, onProgress);
     },
   });
   const removeLogo = useMutation({ mutationFn: async () => { await session.privateDelete(LOGO_PATH); } });
-  return { saveProfile, saveStudentPayments, createPlan, updatePlan, archivePlan, schedulePrice, saveSetup, uploadLogo, removeLogo };
+  return { saveProfile, saveStudentPayments, createPlan, updatePlan, archivePlan, schedulePrice, uploadLogo, removeLogo };
 }
 
-/** Excel import: preview (no writes, returns the token) and confirm with the same workbook bytes and token. */
-export function useStudentImport() {
-  const { session } = useSession();
-  const queryClient = useQueryClient();
-  const preview = useMutation({
-    mutationFn: async ({ file, onProgress }: { file: File; onProgress?: (fraction: number) => void }) => {
-      const form = new FormData();
-      form.append('file', file, file.name);
-      return parseImport(await session.privateUpload(`${IMPORT_PATH}/preview`, 'POST', form, onProgress), true);
-    },
-  });
-  const confirm = useMutation({
-    mutationFn: async ({ file, previewToken }: { file: File; previewToken: string }) => {
-      const form = new FormData();
-      form.append('file', file, file.name);
-      form.append('previewToken', previewToken);
-      return parseImport(await session.privateUpload(`${IMPORT_PATH}/confirm`, 'POST', form), false);
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['students'] });
-      void queryClient.invalidateQueries({ queryKey: ['payments'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-    },
-  });
-  return { preview, confirm };
-}
 
 /** Safe Spanish copy for settings failures. */
 export function settingsError(error: unknown, fallback?: string): string {
@@ -287,11 +211,3 @@ export function logoError(error: unknown): string {
   return settingsError(error);
 }
 
-export function importError(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.status === 400) return 'No pudimos leer el archivo. Usá la primera hoja con las columnas Nombre, Apellido y Correo electrónico y hasta 200 filas.';
-    if (error.status === 409) return 'El archivo no coincide con la vista previa. Lo revisamos de nuevo: confirmá otra vez.';
-    if (error.status === 413) return 'El archivo pesa más de 1 MB. Dividilo en archivos más chicos.';
-  }
-  return settingsError(error);
-}

@@ -15,7 +15,6 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { ApiError, errorMessage } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { useMyCoverage, useMyPayments, useMyProfile } from '../api';
-import { FeeReminderConsentCard } from './FeeReminderConsentCard';
 import styles from './StudentApp.module.css';
 
 const PERIOD_DAYS = 30;
@@ -187,7 +186,6 @@ export function StudentPaymentsScreen() {
       {data && data.paidThrough && data.status !== FeeStatus.Expired ? <p className={styles.note}>Tu cuota está cubierta hasta el {formatDate(data.paidThrough)}.</p> : null}
       <p className={`sx-callout ${styles.callout}`}><Icon name="infoCircle" /><span>Pagás en recepción: efectivo, transferencia o tarjeta. El pago se acredita apenas lo registran.</span></p>
 
-      <FeeReminderConsentCard />
       <div className={styles.sec}><h2>Historial</h2></div>
       {payments.isPending ? <div className={styles.skel} aria-busy="true"><Skeleton width="100%" height={60} /><Skeleton width="100%" height={60} /><Skeleton width="100%" height={60} /></div>
         : payments.isError ? <Retry title="No pudimos cargar tus pagos" error={payments.error} onRetry={() => void payments.refetch()} />

@@ -11,7 +11,6 @@ public interface IStudentRepository
     Task<IReadOnlyList<Student>> ReadSelectedForExportAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct);
     Task<(bool StudentExists, StudentTrainerAssignment? Assignment)> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct);
     Task<bool> SetTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, string? trainerAccountId, CancellationToken ct);
-    Task<IReadOnlyDictionary<string, int?>> ImportAsync(int gymId, string actorId, Guid revision, IReadOnlyList<Student> candidates, bool confirm, CancellationToken ct);
     Task<(IReadOnlyList<StudentVisitDeclineRow> Items, long TotalCount)> ReadVisitDeclinesAsync(int gymId, string actorId,
         Guid revision, DateOnly today, int minimumBaseline, int minimumDeclinePercent, int skip, int take,
         CancellationToken cancellationToken) => throw new NotSupportedException();

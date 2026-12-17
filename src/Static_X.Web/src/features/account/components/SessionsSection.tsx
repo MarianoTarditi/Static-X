@@ -2,11 +2,15 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Icon, Modal, Skeleton, useToast } from '@/components/ui';
 import { useSession } from '@/app/SessionProvider';
-import { businessClock, businessDateOf } from '@/features/classes/time';
+import { BUSINESS_TIME_ZONE, businessToday } from '@/lib/dates';
 import { formatDate } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { useAccountSessions, type AccountSession } from '../api';
 import styles from '../screens/Account.module.css';
+
+const clockFormat = new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const businessDateOf = (instant: string) => businessToday(new Date(instant));
+const businessClock = (instant: string) => clockFormat.format(new Date(instant));
 
 /** "03/12/2026 a las 19:05" in Buenos Aires time. */
 const when = (instant: string) => `${formatDate(businessDateOf(instant))} a las ${businessClock(instant)}`;

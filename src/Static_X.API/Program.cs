@@ -150,24 +150,6 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IReceptionRepository, ReceptionRepository>();
 builder.Services.AddScoped<IReceptionService, ReceptionService>();
-builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
-builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
-builder.Services.AddScoped<IWaitlistWhatsAppRepository, WaitlistWhatsAppRepository>();
-builder.Services.AddScoped<IWaitlistWhatsAppService, WaitlistWhatsAppService>();
-builder.Services.AddScoped<IWaitlistWhatsAppVerifier, WaitlistWhatsAppVerifier>();
-builder.Services.AddSingleton<MetaWhatsAppWebhook>();
-builder.Services.AddSingleton(new Entity.ClassWaitlistReconciliationSettings(
-    builder.Configuration.GetSection("ClassWaitlist:GymIds").GetChildren().Select(section =>
-        int.TryParse(section.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
-            ? id : throw new InvalidOperationException("ClassWaitlist:GymIds requires positive gym identifiers."))));
-builder.Services.AddScoped<IClassWaitlistReconciler, ClassWaitlistReconciler>();
-builder.Services.AddHostedService<ClassWaitlistWorker>();
-builder.Services.AddHostedService<FeeReminderSimulationWorker>();
-builder.Services.AddSingleton<IFeeReminderDeliverySimulator, LocalFeeReminderDeliverySimulator>();
-// Real Meta reminder delivery is registered only when explicitly enabled and fully valid; otherwise the local simulator remains.
-if (FeeReminderDeliveryOptions.Load(builder.Configuration) is { } feeReminderDelivery)
-    builder.Services.AddSingleton<IFeeReminderDeliveryTransport>(services => new MetaWhatsAppFeeReminderTransport(feeReminderDelivery,
-        services.GetRequiredService<ILogger<MetaWhatsAppFeeReminderTransport>>()));
 builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();

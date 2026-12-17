@@ -24,7 +24,7 @@ public sealed class NotificationRepository : INotificationRepository
         if (unreadOnly) page = page.Where(row => row.ReadAt == null);
         if (beforeId is { } cursor) page = page.Where(row => row.Id < cursor);
         var items = await page.OrderByDescending(row => row.Id).Take(take).Include(row => row.CashClosing)
-            .Include(row => row.Payment).Include(row => row.ClassSession).ToArrayAsync(cancellationToken);
+            .Include(row => row.Payment).ToArrayAsync(cancellationToken);
         if (items.Length == 0 && !await authority.AnyAsync(cancellationToken)) throw new UnauthorizedAccessException();
         return (unread, items);
     }
@@ -79,9 +79,10 @@ public sealed class NotificationRepository : INotificationRepository
         return found;
     }
 
+    // Class-cancellation notices belong to the archived class scheduling module and stay hidden until it returns.
     /// <summary>Restricts rows to one recipient in the selected gym.</summary>
     private IQueryable<InboxNotification> Inbox(int gymId, string actor) => context.Set<InboxNotification>().AsNoTracking()
-        .Where(row => row.GymId == gymId && row.AccountId == actor);
+        .Where(row => row.GymId == gymId && row.AccountId == actor && row.ClassId == null);
 
     /// <summary>Requires a live enabled administrator membership with the selected revision.</summary>
     private IQueryable<int> Authority(int gymId, string actor, Guid revision) =>

@@ -41,9 +41,6 @@ public sealed class NotificationService : INotificationService
             return new NotificationResponse(id, cash.BusinessDate, cash.ClosedAt, cash.CountedCashCents - cash.ExpectedCashCents, row.ReadAt);
         if (row.Payment is { VoidedAt: { } voidedAt } payment)
             return new NotificationResponse(id, PaymentCoveragePolicy.BusinessDate(voidedAt), voidedAt, 0, row.ReadAt, "paymentVoided", payment.AmountCents);
-        if (row.ClassSession is { IsCancelled: true } session && row.ClassCancelledAt is { } cancelledAt && row.ReleasedBookings is { } released)
-            return new NotificationResponse(id, PaymentCoveragePolicy.BusinessDate(cancelledAt), cancelledAt, 0, row.ReadAt, "classCancelled",
-                className: session.Name, classStartsAt: session.StartsAt, releasedBookings: released);
         throw new InvalidOperationException("Inbox notice is missing its confirmed source.");
     }
 
