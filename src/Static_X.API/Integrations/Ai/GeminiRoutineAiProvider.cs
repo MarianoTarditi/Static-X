@@ -113,7 +113,7 @@ public sealed class GeminiRoutineAiProvider : IRoutineAiProvider, IDisposable
         }
         catch (ApiException exception)
         {
-            logger.LogWarning("Routine provider failed: {ExceptionType}", exception.GetType().Name);
+            logger.LogWarning("Routine provider failed: {ExceptionType} {ProviderMessage}", exception.GetType().Name, exception.Message);
             throw new RoutineAiUnavailableException();
         }
         catch (HttpRequestException exception)
