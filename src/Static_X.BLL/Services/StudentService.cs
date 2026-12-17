@@ -149,13 +149,15 @@ public sealed partial class StudentService : IStudentService
             throw new ArgumentOutOfRangeException(nameof(request.PaymentStatus));
         if (request.AppAccessState is StudentRosterAppAccessState appAccessState && !Enum.IsDefined(appAccessState))
             throw new ArgumentOutOfRangeException(nameof(request.AppAccessState));
+        if (!Enum.IsDefined(request.Sort))
+            throw new ArgumentOutOfRangeException(nameof(request.Sort));
 
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var now = time.GetUtcNow();
         var today = GetBusinessDate(now);
         // The last covered day is coverage end minus one. Up to seven days remaining means an end before today plus nine.
         var query = new StudentRosterQuery(request.Activo, search, request.PaymentStatus, request.AppAccessState,
-            now.UtcDateTime, today, today.AddDays(9), (int)offset, request.PageSize)
+            now.UtcDateTime, today, today.AddDays(9), (int)offset, request.PageSize, request.Sort, request.Descending)
         {
             RoutineReviewDue = role == AccountRole.Trainer && request.RoutineReviewDue
         };

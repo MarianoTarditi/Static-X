@@ -14,7 +14,7 @@ import { ApiError, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import {
   EXPORT_FILE_NAME, EXPORT_LIMIT, STUDENT_PAGE_SIZE, exportError, fullName, useRoster, useRosterCount, useStudentExport,
-  type AppAccessState, type RosterStudent, type StudentFilter,
+  type AppAccessState, type RosterSort, type RosterStudent, type StudentFilter,
 } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { DeactivateStudentModal } from '../components/DeactivateStudentModal';
@@ -70,16 +70,19 @@ export function StudentsScreen() {
   const isAdmin = access.gymAdmin(account);
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const filter = FILTERS[params.get('estado') ?? ''] ?? 'active';
+  const filter = FILTERS[params.get('estado') ?? ''] ?? 'all';
   const fee = FEE_FROM_PARAM[params.get('cuota') ?? ''] ?? 'all';
   const app = APP_FROM_PARAM[params.get('app') ?? ''] ?? 'all';
+  const sort = (['Student', 'CoverageEnd', 'LastPayment'] as const).includes(params.get('sort') as RosterSort)
+    ? params.get('sort') as RosterSort : 'CoverageEnd';
+  const descending = params.get('descending') === 'true';
   const isTrainer = access.trainer(account);
   const routineReviewDue = isTrainer && params.get('rutinas') === 'por-revisar';
   const search = params.get('search') ?? '';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [draft, setDraft] = useState(search);
   const gymName = useCurrentGymName();
-  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue });
+  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending });
   const active = useRosterCount('active');
   const inactive = useRosterCount('inactive');
   const actions = useStudentActions();
@@ -168,7 +171,8 @@ export function StudentsScreen() {
   } else {
     body = (
       <>
-        <StudentsTable students={data?.items} loading={!data} selection={isAdmin ? selection : undefined}
+        <StudentsTable students={data?.items} loading={!data} selection={isAdmin ? selection : undefined} sort={sort} descending={descending}
+          onSort={(nextSort) => update({ sort: nextSort === 'CoverageEnd' ? null : nextSort, descending: nextSort === sort && !descending ? 'true' : null, page: null })}
           onRegister={(student) => setRegistering({ id: student.id, name: fullName(student) })}
           {...(isAdmin ? {
             onEdit: actions.openEdit, onDeactivate: actions.openDeactivate,
@@ -196,11 +200,11 @@ export function StudentsScreen() {
 
       <div className="sx-table-wrap">
         <div className={`sx-filterbar ${styles.filters}`}>
-          <Segmented label="Estado de la ficha" value={filter} onChange={(value) => update({ estado: value === 'active' ? null : FILTER_PARAM[value], page: null })}
+          <Segmented label="Estado de la ficha" value={filter} onChange={(value) => update({ estado: value === 'all' ? null : FILTER_PARAM[value], page: null })}
             options={[
-              { value: 'active', label: 'Activas', count: counts.active },
-              { value: 'inactive', label: 'Inactivas', count: counts.inactive },
-              { value: 'all', label: 'Todas', count: total },
+              { value: 'all', label: 'Todos', count: total },
+              { value: 'active', label: 'Activos', count: counts.active },
+              { value: 'inactive', label: 'Inactivos', count: counts.inactive },
             ]} />
           <SearchField className="grow" label="Buscar alumnos" placeholder="Nombre o apellido" value={draft}
             maxLength={320} onChange={(event) => setDraft(event.target.value)} />
@@ -209,14 +213,13 @@ export function StudentsScreen() {
               { value: 'all', label: 'Todas' }, { value: 'expired', label: 'Vencida' }, { value: 'soon', label: 'Por vencer' },
               { value: 'current', label: 'Al día' }, { value: 'none', label: 'Sin pagos' },
             ]} />
-          <FilterMenu label="App" icon="smartphone" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
+          <FilterMenu label="Sistema" icon="smartphone" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
             options={[
               { value: 'all', label: 'Todas' },
               ...(['Active', 'PendingInvitation', 'NoAccount', 'Unavailable'] as const).map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
             ]} />
-          {isTrainer ? <Button size="sm" aria-pressed={routineReviewDue}
+          {isTrainer ? <Button className={styles.reviewAction} size="sm" aria-pressed={routineReviewDue}
             onClick={() => update({ rutinas: routineReviewDue ? null : 'por-revisar', page: null })}>Rutinas por revisar</Button> : null}
-          <span className={`sx-meta ${styles.sortMeta}`}>Ordenado por vencimiento</span>
         </div>
         {isAdmin && selected > 0 ? (
           <div className="sx-bulkbar" role="region" aria-label="Fichas seleccionadas">

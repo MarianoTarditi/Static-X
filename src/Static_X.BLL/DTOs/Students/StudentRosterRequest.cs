@@ -22,4 +22,6 @@ public sealed class StudentRosterRequest
     public PaymentStatus? PaymentStatus { get; init; }
     public StudentRosterAppAccessState? AppAccessState { get; init; }
     public bool RoutineReviewDue { get; init; }
+    public StudentRosterSort Sort { get; init; } = StudentRosterSort.CoverageEnd;
+    public bool Descending { get; init; }
 }

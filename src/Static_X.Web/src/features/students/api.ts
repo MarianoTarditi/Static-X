@@ -11,6 +11,7 @@ import { ApiError, errorMessage } from '@/lib/http';
 export interface Student { id: number; nombre: string; apellido: string; email: string; activo: boolean }
 export interface StudentInput { nombre: string; apellido: string; email: string }
 export type StudentFilter = 'active' | 'inactive' | 'all';
+export type RosterSort = 'Student' | 'CoverageEnd' | 'LastPayment';
 
 /** StudentRosterAppAccessState machine values (serialized as strings by the roster and profile endpoints). */
 export const APP_ACCESS_STATES = ['NoAccount', 'PendingInvitation', 'Active', 'Unavailable'] as const;
@@ -29,7 +30,7 @@ export interface RosterPage { items: RosterStudent[]; page: number; pageSize: nu
 export interface StudentProfile {
   student: RosterStudent; businessDate: string; trainerAccountId: string | null; plan: { id: number; name: string } | null; registeredOn: string | null;
 }
-export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean }
+export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean; sort?: RosterSort; descending?: boolean }
 
 export const STUDENT_PAGE_SIZE = 20;
 /** Maximum fichas per Excel export (Docs/StudentRosterExport.md). */
@@ -121,6 +122,8 @@ export function rosterPath(options: RosterFilters) {
   if (options.paymentStatus !== null && options.paymentStatus !== undefined) params.set('paymentStatus', STATUS_NAME[options.paymentStatus]);
   if (options.appAccess) params.set('appAccessState', options.appAccess);
   if (options.routineReviewDue) params.set('routineReviewDue', 'true');
+  if (options.sort && options.sort !== 'CoverageEnd') params.set('sort', options.sort);
+  if (options.descending) params.set('descending', 'true');
   return `/students/roster?${params.toString()}`;
 }
 
@@ -129,12 +132,12 @@ function useIdentityKey() {
   return state.status === 'authenticated' ? accountKey(state.account) : [];
 }
 
-/** Staff roster page (GymAdmin: whole gym; Trainer: only assigned fichas), ordered by coverage expiry. */
+/** Staff roster page (GymAdmin: whole gym; Trainer: only assigned fichas), ordered by the selected column. */
 export function useRoster(options: RosterFilters) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false],
+    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false],
     queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath(options), signal)),
     placeholderData: keepPreviousData,
   });

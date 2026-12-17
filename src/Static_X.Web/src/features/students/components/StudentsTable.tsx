@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ActionMenu, Badge, Button, FeeBadge, FeeStatus, Person, SkeletonRows } from '@/components/ui';
 import { MethodLabel } from '@/features/payments/components/MethodLabel';
 import { formatDate } from '@/lib/format';
-import { displayEmail, fullName, type RosterStudent } from '../api';
+import { displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
 import { AppAccess } from './AppAccess';
 import styles from './Students.module.css';
 
@@ -18,6 +18,9 @@ export interface StudentSelection {
 export interface StudentsTableProps {
   students: RosterStudent[] | undefined;
   loading: boolean;
+  sort: RosterSort;
+  descending: boolean;
+  onSort: (sort: RosterSort) => void;
   /** GymAdmin only: selection for the export and ficha actions. */
   selection?: StudentSelection;
   onRegister: (student: RosterStudent) => void;
@@ -27,12 +30,14 @@ export interface StudentsTableProps {
 }
 
 /** Presentational roster table (StudentsScreen preview), limited to the columns the API provides. */
-export function StudentsTable({ students, loading, selection, onRegister, onEdit, onDeactivate, onReactivate }: StudentsTableProps) {
+export function StudentsTable({ students, loading, sort, descending, onSort, selection, onRegister, onEdit, onDeactivate, onReactivate }: StudentsTableProps) {
   const rows = loading || !students ? undefined : students;
   const selectedOnPage = rows && selection ? rows.filter((student) => selection.ids.has(student.id)).length : 0;
   const allOnPage = rows !== undefined && rows.length > 0 && selectedOnPage === rows.length;
   const manage = Boolean(onEdit && onDeactivate && onReactivate);
   const columns = (selection ? 1 : 0) + 6;
+  const sortState = (column: RosterSort) => sort === column ? (descending ? 'descending' : 'ascending') : undefined;
+  const sortLabel = (column: RosterSort, label: string) => `${label}. Ordenar ${sort === column && !descending ? 'descendente' : 'ascendente'}`;
 
   return (
     <div className="sx-table-scroll">
@@ -47,11 +52,17 @@ export function StudentsTable({ students, loading, selection, onRegister, onEdit
                   onChange={() => rows && selection.onTogglePage(rows, !allOnPage)} />
               </th>
             ) : null}
-            <th scope="col">Alumno</th>
+            <th scope="col" aria-sort={sortState('Student')}><button type="button" className={styles.sortButton} aria-label={sortLabel('Student', 'Alumno')} onClick={() => onSort('Student')}>
+              {sort === 'Student' ? `Alumno ${descending ? '↓' : '↑'}` : 'Alumno'}
+            </button></th>
             <th scope="col">Cuota</th>
-            <th scope="col" className="is-sorted" aria-sort="ascending">Cubierta hasta ↑</th>
-            <th scope="col">Último pago</th>
-            <th scope="col">App</th>
+            <th scope="col" aria-sort={sortState('CoverageEnd')}><button type="button" className={styles.sortButton} aria-label={sortLabel('CoverageEnd', 'Cubierto hasta')} onClick={() => onSort('CoverageEnd')}>
+              {sort === 'CoverageEnd' ? `Cubierto hasta ${descending ? '↓' : '↑'}` : 'Cubierto hasta'}
+            </button></th>
+            <th scope="col" aria-sort={sortState('LastPayment')}><button type="button" className={styles.sortButton} aria-label={sortLabel('LastPayment', 'Último pago')} onClick={() => onSort('LastPayment')}>
+              {sort === 'LastPayment' ? `Último pago ${descending ? '↓' : '↑'}` : 'Último pago'}
+            </button></th>
+            <th scope="col">Estado en sistema</th>
             <th scope="col"><span className="visually-hidden">Acciones</span></th>
           </tr>
         </thead>
@@ -96,7 +107,7 @@ export function StudentsTable({ students, loading, selection, onRegister, onEdit
                       onClick={() => onRegister(student)} />
                   ) : null}
                   {manage ? (
-                    <ActionMenu label={`Más acciones para ${name}`} actions={[
+                    <ActionMenu portal label={`Más acciones para ${name}`} actions={[
                       { label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) },
                       student.activo
                         ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) }

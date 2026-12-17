@@ -122,7 +122,7 @@ export function StudentProfileScreen() {
                 </div>
               </div>
             </div>
-            <div className="sx-actions">
+            <div className={isAdmin ? `sx-actions ${styles.heroActions}` : 'sx-actions'}>
               {isAdmin ? <Button icon="edit" onClick={() => actions.openEdit(student)}>Editar ficha</Button> : null}
               {student.activo ? <Button variant="primary" icon="card" onClick={() => setRegistering(true)}>Registrar pago</Button> : null}
               {isAdmin ? (
@@ -179,7 +179,7 @@ export function StudentProfileScreen() {
           <section className={styles.cols}>
             <div className={styles.side}>
               <CoverageCard latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} />
-              <PaymentFactsCard latest={coverage.latest} payments={coverage.payments} complete={coverage.loaded && !coverage.history.hasNextPage} today={coverage.today} />
+              <PaymentFactsCard latest={coverage.latest} payments={coverage.payments} complete={coverage.loaded && !coverage.history.hasNextPage} today={coverage.today} planName={profile?.plan?.name ?? null} />
             </div>
             <PaymentHistory studentId={studentId} studentName={name} coverage={coverage} />
           </section>

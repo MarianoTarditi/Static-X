@@ -88,6 +88,7 @@ public sealed partial class StudentHttpTests
     [InlineData("paymentStatus=Expired%2CExpiringSoon")]
     [InlineData("paymentStatus=Expired&paymentStatus=ExpiringSoon")]
     [InlineData("activo=true&activo=false")]
+    [InlineData("sort=Student&sort=LastPayment")]
     public async Task StudentRoster_RejectsMultipleValuesForOneStateFilter(string query)
     {
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
@@ -119,6 +120,8 @@ public sealed partial class StudentHttpTests
     [InlineData("paymentStatus=missing")]
     [InlineData("appAccessState=100")]
     [InlineData("appAccessState=missing")]
+    [InlineData("sort=100")]
+    [InlineData("sort=missing")]
     [InlineData("search=")]
     public async Task StudentRoster_RejectsInvalidQueryWithoutChangingTheRoster(string query)
     {
@@ -208,6 +211,34 @@ public sealed partial class StudentHttpTests
             var expiringInactive = await ReadRosterAsync(client, "?paymentStatus=ExpiringSoon&activo=false");
             Assert.Equal(endsInSix.Id, Assert.Single(expiringInactive.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
         }
+    }
+
+    [Fact]
+    public async Task StudentRoster_SortsStudentCoverageAndLastPaymentBeforePaging()
+    {
+        await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
+        var gym = await app.GymAsync();
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var zulu = RosterFicha(db, gym, "Zulu", "Alpha");
+        var alpha = RosterFicha(db, gym, "Alpha", "Zulu");
+        var noPayment = RosterFicha(db, gym, "Sin", "Pago");
+        var price = new GymPassPrice { GymId = gym, AmountCents = 1000, EffectiveFrom = RosterToday.AddDays(-100), CreatedAt = RosterNow, CreatedBy = "actor" };
+        db.GymPassPrices.Add(price);
+        await db.SaveChangesAsync();
+        AddRosterPayment(db, zulu, price.Id, RosterToday.AddDays(20));
+        AddRosterPayment(db, alpha, price.Id, RosterToday.AddDays(10));
+        await db.SaveChangesAsync();
+
+        var byStudent = await ReadRosterAsync(client, "?sort=Student");
+        Assert.Equal(new[] { alpha.Id, noPayment.Id, zulu.Id }, byStudent.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()));
+        var byStudentDescending = await ReadRosterAsync(client, "?sort=Student&descending=true");
+        Assert.Equal(new[] { zulu.Id, noPayment.Id, alpha.Id }, byStudentDescending.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()));
+        var byCoverageDescending = await ReadRosterAsync(client, "?descending=true");
+        Assert.Equal(new[] { zulu.Id, alpha.Id, noPayment.Id }, byCoverageDescending.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()));
+        var byLastPayment = await ReadRosterAsync(client, "?sort=LastPayment");
+        Assert.Equal(new[] { alpha.Id, zulu.Id, noPayment.Id }, byLastPayment.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()));
     }
 
     [Fact]

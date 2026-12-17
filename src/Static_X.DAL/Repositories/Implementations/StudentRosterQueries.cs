@@ -99,8 +99,22 @@ internal static class StudentRosterQueries
                 };
     }
 
-    /// <summary>Orders covered records by expiry, then uncovered records, with stable ficha ID ties.</summary>
-    internal static IQueryable<StudentRosterRow> Page(IQueryable<StudentRosterRow> rows, int offset, int pageSize) =>
-        rows.OrderBy(row => row.CoverageEndExclusive == null).ThenBy(row => row.CoverageEndExclusive)
-            .ThenBy(row => row.Id).Skip(offset).Take(pageSize);
+    /// <summary>Orders the requested roster field with stable ID ties before paging.</summary>
+    internal static IQueryable<StudentRosterRow> Page(IQueryable<StudentRosterRow> rows, int offset, int pageSize,
+        StudentRosterSort sort = StudentRosterSort.CoverageEnd, bool descending = false)
+    {
+        var ordered = sort switch
+        {
+            StudentRosterSort.Student => descending
+                ? rows.OrderByDescending(row => row.FirstName).ThenByDescending(row => row.LastName).ThenByDescending(row => row.Id)
+                : rows.OrderBy(row => row.FirstName).ThenBy(row => row.LastName).ThenBy(row => row.Id),
+            StudentRosterSort.LastPayment => descending
+                ? rows.OrderBy(row => row.LastPaidOn == null).ThenByDescending(row => row.LastPaidOn).ThenByDescending(row => row.Id)
+                : rows.OrderBy(row => row.LastPaidOn == null).ThenBy(row => row.LastPaidOn).ThenBy(row => row.Id),
+            _ => descending
+                ? rows.OrderBy(row => row.CoverageEndExclusive == null).ThenByDescending(row => row.CoverageEndExclusive).ThenByDescending(row => row.Id)
+                : rows.OrderBy(row => row.CoverageEndExclusive == null).ThenBy(row => row.CoverageEndExclusive).ThenBy(row => row.Id)
+        };
+        return ordered.Skip(offset).Take(pageSize);
+    }
 }

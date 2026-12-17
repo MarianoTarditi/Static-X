@@ -126,6 +126,8 @@ public sealed partial class StudentsController : ControllerBase
         ValidateRosterStateFilter("activo");
         ValidateRosterStateFilter("paymentStatus");
         ValidateRosterStateFilter("appAccessState");
+        ValidateRosterStateFilter("sort");
+        ValidateRosterStateFilter("descending");
         if (!ModelState.IsValid)
             return ValidationProblem(title: "La solicitud contiene datos no válidos.");
 

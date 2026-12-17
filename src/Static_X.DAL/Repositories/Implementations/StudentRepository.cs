@@ -122,7 +122,7 @@ public sealed partial class StudentRepository : IStudentRepository
     {
         var filtered = StudentRosterQueries.Filtered(context, gymId, query, trainer).TagWith("StudentRoster");
         var count = await filtered.CountAsync(cancellationToken);
-        var items = await StudentRosterQueries.Page(filtered, query.Offset, query.PageSize).ToListAsync(cancellationToken);
+        var items = await StudentRosterQueries.Page(filtered, query.Offset, query.PageSize, query.Sort, query.Descending).ToListAsync(cancellationToken);
         return new StudentRosterPage(items, count);
     }
 

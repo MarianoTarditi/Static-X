@@ -57,7 +57,7 @@ public sealed class StudentRosterQueryTests
         IQueryable Build(string method, params object?[] arguments) => (IQueryable)builders.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!
             .Invoke(null, arguments)!;
         var rows = Build("Filtered", db, 1, Criteria(), null);
-        var sql = Build("Page", rows, 1, 2).ToQueryString();
+        var sql = Build("Page", rows, 1, 2, StudentRosterSort.CoverageEnd, false).ToQueryString();
         Assert.Contains("[GimnasioId] = @", sql);
         Assert.Contains("[GymId] = @", sql);
         Assert.Contains("[StudentId] =", sql);
