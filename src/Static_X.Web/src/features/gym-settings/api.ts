@@ -1,11 +1,10 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
-import { parsePrice, type PassPrice } from '@/features/payments/api';
 import { ApiError, errorMessage } from '@/lib/http';
 
 /*
- * Contracts from BLL/DTOs/Gyms (GymProfileSettings*, GymPlan*, ScheduleGymPlanPriceRequest, StudentPaymentSettings).
+ * Contracts from BLL/DTOs/Gyms (GymProfileSettings*, GymPlan*).
  * See Docs/GymProfileSettings.md, GymLogo.md, GymPlans.md.
  */
 
@@ -15,18 +14,15 @@ export interface GymProfile {
 export type GymProfileInput = Omit<GymProfile, 'effectiveDisplayName'>;
 export interface GymPlan { id: number; name: string; description: string | null; archivedAt: string | null; weeklyBookingLimit?: number }
 interface PlanInput { name: string; description: string | null; weeklyBookingLimit?: number | null }
-export interface StudentPaymentSettings { enrollmentFeeCents: number; cashDiscountBasisPoints: number }
 
 export const PROFILE_PATH = '/gym/settings/profile';
 export const LOGO_PATH = '/gym/settings/profile/logo';
 export const PLANS_PATH = '/gym/settings/plans';
-export const STUDENT_PAYMENTS_PATH = '/gym/settings/student-payments';
 
 /** Server limits mirrored for early, friendly validation; the API still decides. */
 export const LIMITS = {
   displayName: 120, address: 240, phone: 40, contactEmail: 254, planName: 100, planDescription: 500,
-  logoBytes: 1_048_576, importBytes: 1_048_576, maxPriceCents: 10_000_000_000, maxEnrollmentFeeCents: 10_000_000_000,
-  maxCashDiscountBasisPoints: 9_999,
+  logoBytes: 1_048_576, importBytes: 1_048_576,
 } as const;
 const PAGE_SIZE = 50;
 const MAX_PAGES = 20;
@@ -67,14 +63,6 @@ export function parsePlan(value: unknown): GymPlan {
     ...(limit == null ? {} : { weeklyBookingLimit: limit }) };
 }
 
-export function parseStudentPayments(value: unknown): StudentPaymentSettings {
-  const s = record(value);
-  if (!Number.isSafeInteger(s.enrollmentFeeCents) || (s.enrollmentFeeCents as number) < 0 || (s.enrollmentFeeCents as number) > LIMITS.maxEnrollmentFeeCents ||
-    !Number.isSafeInteger(s.cashDiscountBasisPoints) || (s.cashDiscountBasisPoints as number) < 0 ||
-    (s.cashDiscountBasisPoints as number) > LIMITS.maxCashDiscountBasisPoints) throw new Error('Invalid settings');
-  return { enrollmentFeeCents: s.enrollmentFeeCents as number, cashDiscountBasisPoints: s.cashDiscountBasisPoints as number };
-}
-
 function useIdentityKey() {
   const { state } = useSession();
   return state.status === 'authenticated' ? accountKey(state.account) : [];
@@ -82,7 +70,6 @@ function useIdentityKey() {
 
 export const settingsKey = ['gym-settings'] as const;
 export const PROFILE_MUTATION = ['gym-settings', 'save-profile'] as const;
-export const STUDENT_PAYMENTS_MUTATION = ['gym-settings', 'save-student-payments'] as const;
 
 export function useGymProfile() {
   const { session } = useSession();
@@ -90,15 +77,6 @@ export function useGymProfile() {
   return useQuery({
     queryKey: [...settingsKey, 'profile', ...identity],
     queryFn: async ({ signal }) => parseProfile(await session.privateGet(PROFILE_PATH, signal)),
-  });
-}
-
-export function useStudentPaymentSettings() {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: [...settingsKey, 'student-payments', ...identity],
-    queryFn: async ({ signal }) => parseStudentPayments(await session.privateGet(STUDENT_PAYMENTS_PATH, signal)),
   });
 }
 
@@ -124,33 +102,7 @@ export function usePlans(includeArchived: boolean) {
   });
 }
 
-async function readPlanPrices(session: ReturnType<typeof useSession>['session'], planId: number, signal: AbortSignal) {
-  const all: PassPrice[] = [];
-  let after: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const value = await session.privateGet(`${PLANS_PATH}/${planId}/prices${after ? `?after=${after}` : ''}`, signal);
-    if (!Array.isArray(value) || value.length > PAGE_SIZE) throw new Error('Invalid plan prices');
-    const items = value.map(parsePrice);
-    all.push(...items);
-    if (items.length < PAGE_SIZE) break;
-    after = items[items.length - 1]!.effectiveFrom;
-  }
-  return all.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
-}
-
-/** Price history of every listed plan, oldest first (one query per plan). */
-export function usePlanPrices(planIds: number[]) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQueries({
-    queries: planIds.map((planId) => ({
-      queryKey: [...settingsKey, 'plan-prices', ...identity, planId],
-      queryFn: ({ signal }: { signal: AbortSignal }) => readPlanPrices(session, planId, signal),
-    })),
-  });
-}
-
-/** Profile, payment adjustments, plan catalog, plan prices and logo writes (CSRF). */
+/** Profile, plan catalog and logo writes (CSRF). */
 export function useSettingsMutations() {
   const { session } = useSession();
   const queryClient = useQueryClient();
@@ -159,14 +111,6 @@ export function useSettingsMutations() {
     mutationKey: PROFILE_MUTATION,
     mutationFn: async (input: GymProfileInput) => parseProfile(await session.privatePut(PROFILE_PATH, input)),
     onSuccess: refresh,
-  });
-  const saveStudentPayments = useMutation({
-    mutationKey: STUDENT_PAYMENTS_MUTATION,
-    mutationFn: async (input: StudentPaymentSettings) => parseStudentPayments(await session.privatePut(STUDENT_PAYMENTS_PATH, input)),
-    onSuccess: () => {
-      void refresh();
-      void queryClient.invalidateQueries({ queryKey: ['payments'] });
-    },
   });
   const createPlan = useMutation({
     mutationFn: async (input: PlanInput) => parsePlan(await session.privatePost(PLANS_PATH, input)),
@@ -181,19 +125,13 @@ export function useSettingsMutations() {
     mutationFn: async (planId: number) => { await session.privateDelete(`${PLANS_PATH}/${planId}`); },
     onSuccess: refresh,
   });
-  const schedulePrice = useMutation({
-    mutationFn: async ({ planId, amountCents, effectiveFrom }: { planId: number; amountCents: number; effectiveFrom: string }) => {
-      await session.privatePost(`${PLANS_PATH}/${planId}/prices`, { amountCents, effectiveFrom });
-    },
-    onSettled: refresh,
-  });
   const uploadLogo = useMutation({
     mutationFn: async ({ file, onProgress }: { file: Blob; onProgress?: (fraction: number) => void }) => {
       await session.privateUpload(LOGO_PATH, 'PUT', file, onProgress);
     },
   });
   const removeLogo = useMutation({ mutationFn: async () => { await session.privateDelete(LOGO_PATH); } });
-  return { saveProfile, saveStudentPayments, createPlan, updatePlan, archivePlan, schedulePrice, uploadLogo, removeLogo };
+  return { saveProfile, createPlan, updatePlan, archivePlan, uploadLogo, removeLogo };
 }
 
 

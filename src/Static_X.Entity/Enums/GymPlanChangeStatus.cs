@@ -4,6 +4,5 @@ public enum GymPlanChangeStatus
 {
     Applied,
     NotFound,
-    Archived,
-    PriceAlreadyScheduled
+    Archived
 }

@@ -10,7 +10,6 @@ import {
   latestValid, useCoverageList, usePaymentMutations, useStudentHistory, type Payment, type PaymentPreview,
 } from '../api';
 import { deriveFeeStatus, feeContext, methodHint, methodIcon, methodLabel, PAYMENT_METHODS, PaymentMethod, paidThroughFrom } from '../fees';
-import { BreakdownRows, hasAdjustments } from './AmountBreakdown';
 import styles from './Payments.module.css';
 
 export interface PaymentStudent { id: number; name: string }
@@ -152,7 +151,6 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
       const payment = await register.mutateAsync({
         studentId: chosen.id, input: { paidOn, method, previewToken: ready.previewToken, idempotencyKey: attempt.current.key },
       });
-      // Confirmation rechecks the breakdown under the gym lock, so the confirmed payment carries this preview's breakdown.
       setReceipt({ payment, preview: ready });
       onRegistered?.(payment);
       setStep('done');
@@ -173,7 +171,7 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
 
   if (step === 'done' && receipt && chosen) {
     const first = chosen.name.split(' ')[0] ?? chosen.name;
-    const { payment, preview: confirmed } = receipt;
+    const { payment } = receipt;
     const registered = payment.registeredAt ?? new Date().toISOString();
     return (
       <Modal open onClose={onClose} title="Pago registrado" headless className={styles.modalDone} bodyClassName={styles.doneBody}
@@ -194,7 +192,6 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
             <dt>Alumno</dt><dd>{chosen.name}</dd>
             <dt>Medio</dt><dd>{methodLabel(payment.method)}</dd>
             <dt>Período</dt><dd>{period(payment.extensionStart, payment.coverageEndExclusive)}</dd>
-            {hasAdjustments(confirmed) && confirmed.amountCents === payment.amountCents ? <BreakdownRows value={confirmed} baseLabel="Cuota" /> : null}
             <dt>Registró</dt><dd className={styles.wrapText}>{displayEmail(account.email)}</dd>
           </dl>
           <div className={styles.tkTotal}><span>Total</span><strong>{formatMoney(payment.amountCents)}</strong></div>
@@ -252,8 +249,7 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
           : ready ? (
             <>
               <dl className="sx-summary">
-                <BreakdownRows value={ready} />
-                {hasAdjustments(ready) ? <><dt className={styles.calcTotal}>Total</dt><dd className={styles.calcTotal}>{formatMoney(ready.amountCents)}</dd></> : null}
+                <dt>Tarifa vigente</dt><dd>{formatMoney(ready.amountCents)}</dd>
                 <dt>Cubre</dt><dd>{period(ready.extensionStart, ready.coverageEndExclusive)}</dd>
               </dl>
               <p className={styles.note}><Icon name="infoCircle" />

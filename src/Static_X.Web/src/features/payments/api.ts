@@ -33,9 +33,9 @@ export interface Coverage {
   businessDate: string; paidThrough: string | null; coverageEndExclusive: string | null; status: FeeStatus;
 }
 export interface PassPrice { id: number; amountCents: number; effectiveFrom: string }
-/** Trusted preview: total = base tariff (plan price at coverage start, or the general tariff) + enrollment fee − cash discount. */
+/** Trusted preview: the amount is the general gym tariff effective at the payment date. */
 export interface PaymentPreview {
-  revision: number; amountCents: number; baseAmountCents: number; enrollmentFeeCents: number; cashDiscountCents: number;
+  revision: number; amountCents: number;
   extensionStart: string; coverageStart: string; coverageEndExclusive: string; previewToken: string;
 }
 export type VoidState = 'all' | 'valid' | 'voided';
@@ -139,7 +139,7 @@ export function parsePrice(value: unknown): PassPrice {
   return { id: id(p.id), amountCents: cents(p.amountCents), effectiveFrom: date(p.effectiveFrom) };
 }
 
-/** Validates the amount breakdown shared by preview and receipt: total = base + enrollment fee − cash discount. */
+/** Validates a receipt's amount breakdown (historical payments may carry an enrollment fee or cash discount). */
 function breakdown(source: Record<string, unknown>) {
   const amountCents = cents(source.amountCents);
   const baseAmountCents = count(source.baseAmountCents);
@@ -153,7 +153,7 @@ export function parsePreview(value: unknown): PaymentPreview {
   const p = record(value);
   if (typeof p.previewToken !== 'string' || !p.previewToken) throw new Error('Invalid preview');
   return {
-    revision: count(p.revision), ...breakdown(p), extensionStart: date(p.extensionStart), coverageStart: date(p.coverageStart),
+    revision: count(p.revision), amountCents: cents(p.amountCents), extensionStart: date(p.extensionStart), coverageStart: date(p.coverageStart),
     coverageEndExclusive: date(p.coverageEndExclusive), previewToken: p.previewToken,
   };
 }

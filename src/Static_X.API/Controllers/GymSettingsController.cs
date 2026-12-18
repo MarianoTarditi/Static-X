@@ -44,22 +44,6 @@ public sealed class GymSettingsController : ControllerBase
     public Task<ActionResult<GymProfileSettingsResponse>> Update([FromBody] GymProfileSettingsRequest request, CancellationToken cancellationToken) =>
         ExecuteAsync((gymId, actorId, revision) => gyms.UpdateProfileAsync(gymId, actorId, revision, request, cancellationToken));
 
-    [HttpGet("/api/gym/settings/student-payments")]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Consultar la inscripción y el descuento en efectivo")]
-    [ProducesResponseType<StudentPaymentSettings>(StatusCodes.Status200OK)]
-    public Task<ActionResult<StudentPaymentSettings>> GetStudentPayments(CancellationToken ct) =>
-        ExecuteAsync((gymId, actorId, revision) => gyms.GetStudentPaymentSettingsAsync(gymId, actorId, revision, ct));
-
-    [HttpPut("/api/gym/settings/student-payments")]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Configurar la inscripción y el descuento en efectivo")]
-    [ProducesResponseType<StudentPaymentSettings>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public Task<ActionResult<StudentPaymentSettings>> UpdateStudentPayments([FromBody] StudentPaymentSettings settings, CancellationToken ct) =>
-        ExecuteAsync((gymId, actorId, revision) => gyms.UpdateStudentPaymentSettingsAsync(gymId, actorId, revision, settings, ct),
-            "El importe de inscripción o el descuento en efectivo no es válido.");
-
     private async Task<ActionResult<T>> ExecuteAsync<T>(Func<int, string, Guid, Task<T>> action,
         string invalidTitle = "Los datos del perfil del gimnasio no son válidos.")
     {

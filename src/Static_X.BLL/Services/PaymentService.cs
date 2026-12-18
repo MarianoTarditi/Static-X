@@ -213,8 +213,6 @@ public sealed partial class PaymentService : IPaymentService
     {
         var prior = snapshot.LastPayment;
         var start = prior is not null && prior.CoverageEndExclusive > paidOn ? prior.CoverageEndExclusive : paidOn;
-        var amounts = StudentPaymentAdjustments.Calculate(snapshot.Price!.AmountCents, snapshot.EnrollmentFeeCents,
-            snapshot.CashDiscountBasisPoints, prior is not null, method);
         return new Payment
         {
             GymId = snapshot.Student.GymId,
@@ -222,9 +220,7 @@ public sealed partial class PaymentService : IPaymentService
             Sequence = checked(snapshot.Student.PaymentRevision + 1),
             PreviousPaymentId = prior?.Id,
             PriceId = snapshot.Price!.Id,
-            AmountCents = amounts.Total,
-            EnrollmentFeeCents = amounts.Fee,
-            CashDiscountCents = amounts.Discount,
+            AmountCents = snapshot.Price!.AmountCents,
             PaidOn = paidOn,
             Method = method,
             ExtensionStart = start,
@@ -235,9 +231,7 @@ public sealed partial class PaymentService : IPaymentService
 
     /// <summary>Binds confirmation to the actor, business date, revision and calculated terms.</summary>
     private string Confirmation(Payment payment, string actorId, long revision) =>
-        FormattableString.Invariant($"{payment.GymId}|{payment.StudentId}|{actorId}|{revision}|{payment.PriceId}|{payment.AmountCents}|{payment.PaidOn:yyyy-MM-dd}|{(int)payment.Method}|{payment.CoverageStart:yyyy-MM-dd}|{payment.ExtensionStart:yyyy-MM-dd}|{payment.CoverageEndExclusive:yyyy-MM-dd}|{Today():yyyy-MM-dd}") +
-        (payment.EnrollmentFeeCents == 0 && payment.CashDiscountCents == 0 ? string.Empty :
-            FormattableString.Invariant($"|{payment.EnrollmentFeeCents}|{payment.CashDiscountCents}"));
+        FormattableString.Invariant($"{payment.GymId}|{payment.StudentId}|{actorId}|{revision}|{payment.PriceId}|{payment.AmountCents}|{payment.PaidOn:yyyy-MM-dd}|{(int)payment.Method}|{payment.CoverageStart:yyyy-MM-dd}|{payment.ExtensionStart:yyyy-MM-dd}|{payment.CoverageEndExclusive:yyyy-MM-dd}|{Today():yyyy-MM-dd}");
 
     /// <summary>Prepares trusted terms and protects their revision against client tampering.</summary>
     public async Task<PaymentPreviewResponse> PreviewAsync(int gymId, AccountRole role, string actorId, int studentId, PaymentPreviewRequest request, CancellationToken cancellationToken)
@@ -246,8 +240,7 @@ public sealed partial class PaymentService : IPaymentService
         var snapshot = await ValidateAsync(gymId, studentId, request.PaidOn, request.Method, cancellationToken);
         var terms = Terms(snapshot, request.PaidOn, request.Method);
         return new PaymentPreviewResponse(snapshot.Student.PaymentRevision, terms.AmountCents, terms.ExtensionStart, terms.CoverageStart, terms.CoverageEndExclusive,
-            protector.Protect(Confirmation(terms, actorId, snapshot.Student.PaymentRevision)))
-        { EnrollmentFeeCents = terms.EnrollmentFeeCents, CashDiscountCents = terms.CashDiscountCents };
+            protector.Protect(Confirmation(terms, actorId, snapshot.Student.PaymentRevision)));
     }
 
     /// <summary>Replays identical keys or records a current confirmation without accepting a client price.</summary>

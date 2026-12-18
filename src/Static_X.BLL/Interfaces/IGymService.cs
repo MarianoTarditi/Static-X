@@ -8,11 +8,7 @@ public interface IGymService
 {
     Task SubmitTrialRequestAsync(SubmitGymTrialRequest request, CancellationToken cancellationToken);
     Task<GymTrialRequestPageResponse> ListTrialRequestsAsync(string actorId, bool isPlatformAdministrator, GymListRequest request, CancellationToken cancellationToken);
-    Task<StudentPaymentSettings> GetStudentPaymentSettingsAsync(int gymId, string actorId, Guid revision, CancellationToken ct);
-    Task<StudentPaymentSettings> UpdateStudentPaymentSettingsAsync(int gymId, string actorId, Guid revision, StudentPaymentSettings settings, CancellationToken ct);
 
-    Task<IReadOnlyList<PassPriceResponse>?> ListPlanPricesAsync(int gymId, string actorId, Guid revision, long planId, DateOnly? after, CancellationToken ct);
-    Task<GymPlanChangeStatus> SchedulePlanPriceAsync(int gymId, string actorId, Guid revision, long planId, ScheduleGymPlanPriceRequest request, CancellationToken ct);
 
     Task<IReadOnlyList<GymPlanResponse>> ListPlansAsync(int gymId, string actorId, Guid revision, long afterId, bool includeArchived, CancellationToken ct);
     Task<GymPlanResponse?> ReadPlanAsync(int gymId, string actorId, Guid revision, long planId, CancellationToken ct);

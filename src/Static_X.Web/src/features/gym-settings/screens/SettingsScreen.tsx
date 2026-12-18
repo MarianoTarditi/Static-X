@@ -7,14 +7,13 @@ import { useGymProfile } from '../api';
 import { LogoEditor } from '../components/LogoEditor';
 import { PlansPanel } from '../components/PlansPanel';
 import { ProfileForm } from '../components/ProfileForm';
-import { StudentPaymentsForm } from '../components/StudentPaymentsForm';
 import shared from '../components/GymSettings.module.css';
 import styles from './Settings.module.css';
 
 type Section = 'gimnasio' | 'planes' | 'cobros';
 const SECTIONS: Array<{ id: Section; label: string; icon: IconName }> = [
   { id: 'gimnasio', label: 'Gimnasio y logo', icon: 'building' },
-  { id: 'planes', label: 'Planes y precios', icon: 'card' },
+  { id: 'planes', label: 'Planes y tarifa', icon: 'card' },
   { id: 'cobros', label: 'Cobros', icon: 'cashier' },
 ];
 /** Settings owned by other screens: linked, not duplicated. */
@@ -25,7 +24,7 @@ const LINKS: Array<{ to: string; label: string; icon: IconName }> = [
 
 const isSection = (value: string | null): value is Section => SECTIONS.some((section) => section.id === value);
 
-/** Gym configuration (selected GymAdmin): profile and logo, plans and prices, enrollment fee and cash discount. */
+/** Gym configuration (selected GymAdmin): profile and logo, plans and the general tariff, payment methods. */
 export function SettingsScreen() {
   usePageTitle('Configuración');
   const [params] = useSearchParams();
@@ -63,13 +62,12 @@ export function SettingsScreen() {
           {section === 'planes' ? (
             <>
               <PlansPanel />
-              <p className={`sx-hint ${styles.note}`}>Los alumnos sin plan pagan la tarifa general.</p>
+              <p className={`sx-hint ${styles.note}`}>Todos los alumnos pagan la tarifa general, tengan o no un plan.</p>
               <PriceCard canEdit />
             </>
           ) : null}
           {section === 'cobros' ? (
             <>
-              <StudentPaymentsForm id="settings-student-payments" />
               <div className="sx-callout">
                 <Icon name="scan" />
                 <span>Los medios de pago son efectivo, transferencia y tarjeta. El aviso de vencimiento del check-in se configura en{' '}

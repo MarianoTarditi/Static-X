@@ -53,8 +53,6 @@ public sealed class DtoContractTests
         typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
         typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse), typeof(GymLogoUpload), typeof(GymLogoResponse),
         typeof(GymPlanRequest), typeof(GymPlanResponse), typeof(StudentGymPlanResponse),
-        typeof(ScheduleGymPlanPriceRequest),
-        typeof(StudentPaymentSettings),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
         typeof(BulkStudentInvitationRequest), typeof(BulkStudentInvitationResult),
         typeof(StudentInvitationPreviewRow), typeof(StudentInvitationPreviewResponse),
@@ -216,7 +214,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(137, actions.Length);
+        Assert.Equal(133, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -235,9 +233,8 @@ public sealed class DtoContractTests
             Assert.Equal(typeof(CancellationToken), Assert.Single(action.Parameters).ParameterType);
         });
         var settingsActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(GymSettingsController)).ToArray();
-        Assert.Equal(4, settingsActions.Length);
+        Assert.Equal(2, settingsActions.Length);
         Assert.Equal(2, settingsActions.Count(action => action.AttributeRouteInfo?.Template == "api/gym/settings/profile"));
-        Assert.Equal(2, settingsActions.Count(action => action.AttributeRouteInfo?.Template == "api/gym/settings/student-payments"));
         var settingsRead = Assert.Single(settingsActions, action => action.ActionName == nameof(GymSettingsController.Get));
         Assert.Equal(typeof(CancellationToken), Assert.Single(settingsRead.Parameters).ParameterType);
         var settingsWrite = Assert.Single(settingsActions, action => action.ActionName == nameof(GymSettingsController.Update));
@@ -400,8 +397,6 @@ public sealed class DtoContractTests
             ["GymProfileSettingsRequest"] = ["address", "contactEmail", "displayName", "phone"],
             ["GymProfileSettingsResponse"] = ["address", "contactEmail", "displayName", "effectiveDisplayName", "phone"],
             ["GymPlanRequest"] = ["description", "name", "weeklyBookingLimit"],
-            ["ScheduleGymPlanPriceRequest"] = ["amountCents", "effectiveFrom"],
-            ["StudentPaymentSettings"] = ["cashDiscountBasisPoints", "enrollmentFeeCents"],
             ["GymPlanResponse"] = ["archivedAt", "description", "id", "name", "weeklyBookingLimit"],
             ["StudentGymPlanResponse"] = ["plan", "studentId"],
             ["GymListResponse"] = ["items", "page", "pageSize", "totalCount"],

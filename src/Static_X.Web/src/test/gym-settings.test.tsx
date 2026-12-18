@@ -45,21 +45,12 @@ function settingsApi(options: { extra?: Record<string, (call: RecordedCall) => R
     'GET /api/gym/settings/profile': () => json(PROFILE),
     'PUT /api/gym/settings/profile': (call) => json({ ...(call.body as object), effectiveDisplayName: (call.body as { displayName: string | null }).displayName ?? 'Fénix Training Club' }),
     'PUT /api/gym/settings/setup': (call) => json({ step: (call.body as { step: string }).step, updatedAt: '2026-12-10T15:00:00Z' }),
-    'GET /api/gym/settings/student-payments': () => json({ enrollmentFeeCents: 0, cashDiscountBasisPoints: 0 }),
-    'PUT /api/gym/settings/student-payments': (call) => json(call.body),
     'GET /api/gym/settings/plans': (call) => json(call.path.includes('includeArchived=true') ? [...plans, { id: 3, name: 'Trimestral', description: null, archivedAt: '2026-11-01T10:00:00Z' }] : plans),
-    'GET /api/gym/settings/plans/1/prices': () => json([
-      { id: 10, amountCents: 4_500_000, effectiveFrom: addDays(today, -40), currency: 'ARS' },
-      { id: 11, amountCents: 4_600_000, effectiveFrom: addDays(today, 20), currency: 'ARS' },
-    ]),
-    'GET /api/gym/settings/plans/2/prices': () => json([]),
-    'GET /api/gym/settings/plans/9/prices': () => json([]),
     'POST /api/gym/settings/plans': (call) => {
       const created = { id: 9, name: (call.body as { name: string }).name, description: (call.body as { description: string | null }).description, archivedAt: null };
       plans = [...plans, created];
       return json(created, 201);
     },
-    'POST /api/gym/settings/plans/9/prices': () => empty(204),
     'DELETE /api/gym/settings/plans/2': () => { plans = plans.map((plan) => (plan.id === 2 ? { ...plan, archivedAt: '2026-12-10T12:00:00Z' } : plan)).filter((plan) => !plan.archivedAt); return empty(204); },
     ...options.extra,
   });
@@ -127,28 +118,25 @@ describe('SettingsScreen', () => {
     expect(FakeXhr.sent).toHaveLength(2);
   });
 
-  it('lists plans with current and scheduled prices, creates a plan with its first price and archives after confirmation', async () => {
+  it('lists plans without prices, creates a plan and archives after confirmation', async () => {
     const { calls } = settingsApi();
     window.history.pushState({}, '', '/configuracion?seccion=planes');
     render(<App session={createSession()} />);
     const table = await screen.findByRole('table');
-    expect(await within(table).findByText('$ 45.000')).toBeInTheDocument();
-    expect(within(table).getByText('$ 46.000')).toBeInTheDocument();
-    expect(within(table).getByText('Sin precio')).toBeInTheDocument();
-    expect(screen.getByText('Precio nuevo programado para Pase libre')).toBeInTheDocument();
-    expect(screen.getByText('Los alumnos sin plan pagan la tarifa general.')).toBeInTheDocument();
+    expect(await within(table).findByText('Pase libre')).toBeInTheDocument();
+    expect(within(table).queryByText('Sin precio')).not.toBeInTheDocument();
+    expect(screen.getByText('Todos los alumnos pagan la tarifa general, tengan o no un plan.')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Nuevo plan' }));
     const dialog = await screen.findByRole('dialog', { name: 'Nuevo plan' });
     await userEvent.type(within(dialog).getByLabelText('Nombre del plan'), 'Mixto');
-    await userEvent.type(within(dialog).getByLabelText('Precio por cuota (opcional)'), '38.500');
+    expect(within(dialog).queryByLabelText('Precio por cuota (opcional)')).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear plan' }));
     expect(await screen.findByText('Plan creado')).toBeInTheDocument();
     const create = calls.find((call) => call.method === 'POST' && call.path === '/api/gym/settings/plans')!;
     expect(create.body).toEqual({ name: 'Mixto', description: null });
-    const price = calls.find((call) => call.method === 'POST' && call.path === '/api/gym/settings/plans/9/prices')!;
-    expect(price.body).toEqual({ amountCents: 3_850_000, effectiveFrom: today });
-    expect(price.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+    expect(create.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+    expect(calls.some((call) => call.path.includes('/prices') && call.path.startsWith('/api/gym/settings/plans'))).toBe(false);
 
     await userEvent.click(screen.getByRole('button', { name: 'Opciones de Solo clases' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Archivar' }));
@@ -163,41 +151,13 @@ describe('SettingsScreen', () => {
     expect(screen.getByText('Archivado')).toBeInTheDocument();
   });
 
-  it('rejects a past effective date and maps a duplicate date to Spanish copy', async () => {
-    settingsApi({ extra: { 'POST /api/gym/settings/plans/1/prices': () => json({ title: 'Conflict' }, 409) } });
-    window.history.pushState({}, '', '/configuracion?seccion=planes');
-    render(<App session={createSession()} />);
-    await screen.findByText('$ 45.000');
-    await userEvent.click(screen.getByRole('button', { name: 'Opciones de Pase libre' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Precios' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Precios de Pase libre' });
-    expect(within(dialog).getByText('Vigente')).toBeInTheDocument();
-    expect(within(dialog).getByText('Programado')).toBeInTheDocument();
-    await userEvent.type(within(dialog).getByLabelText('Precio por cuota, en pesos'), '50000');
-    const date = within(dialog).getByLabelText('Rige desde');
-    await userEvent.clear(date);
-    await userEvent.type(date, addDays(today, -1));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Programar precio' }));
-    expect(within(dialog).getByText(/Elegí hoy o una fecha posterior/)).toBeInTheDocument();
-    await userEvent.clear(date);
-    await userEvent.type(date, addDays(today, 20));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Programar precio' }));
-    expect(await within(dialog).findByText('Ya hay un precio para esa fecha. Elegí otra fecha.')).toBeInTheDocument();
-  });
-
-  it('saves the enrollment fee and the cash discount in cents and basis points', async () => {
-    const { calls } = settingsApi();
+  it('shows payment methods in Cobros without enrollment fee or cash discount settings', async () => {
+    settingsApi();
     window.history.pushState({}, '', '/configuracion?seccion=cobros');
     render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('switch', { name: /Inscripción/ }));
-    await userEvent.type(screen.getByLabelText('Monto de la inscripción'), '10.000');
-    await userEvent.click(screen.getByRole('switch', { name: /Pago en efectivo/ }));
-    await userEvent.type(screen.getByLabelText('Porcentaje de descuento'), '7,5');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar cobros' }));
-    expect(await screen.findByText('Cobros guardados')).toBeInTheDocument();
-    const put = calls.find((call) => call.method === 'PUT' && call.path === '/api/gym/settings/student-payments')!;
-    expect(put.body).toEqual({ enrollmentFeeCents: 1_000_000, cashDiscountBasisPoints: 750 });
-    expect(screen.getByRole('link', { name: 'Recepción' })).toHaveAttribute('href', '/recepcion');
+    expect(await screen.findByRole('link', { name: 'Recepción' })).toHaveAttribute('href', '/recepcion');
+    expect(screen.queryByRole('switch', { name: /Inscripción/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar cobros' })).not.toBeInTheDocument();
   });
 
   it('is only available to a selected GymAdmin', async () => {

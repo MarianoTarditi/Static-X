@@ -22,24 +22,6 @@ public sealed class GymPlansController : ControllerBase
         this.gyms = gyms;
     }
 
-    [HttpGet("{planId:long}/prices")]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Consultar los precios y sus fechas de vigencia")]
-    [ProducesResponseType<IReadOnlyList<PassPriceResponse>>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public Task<IActionResult> ListPrices(long planId, CancellationToken ct, [FromQuery] DateOnly? after = null) =>
-        ExecuteAsync(async (gymId, actor, revision) => await gyms.ListPlanPricesAsync(gymId, actor, revision, planId, after, ct) is { } prices
-            ? Ok(prices) : NotFound());
-
-    [HttpPost("{planId:long}/prices")]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Programar un precio para el plan")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public Task<IActionResult> SchedulePrice(long planId, [FromBody] ScheduleGymPlanPriceRequest request, CancellationToken ct) =>
-        ExecuteAsync(async (gymId, actor, revision) => ChangeResult(await gyms.SchedulePlanPriceAsync(gymId, actor, revision, planId, request, ct)));
-
     [HttpGet]
     [AdministrativeQueryResponse]
     [EndpointSummary("Consultar los planes del gimnasio seleccionado")]
@@ -107,7 +89,6 @@ public sealed class GymPlansController : ControllerBase
         GymPlanChangeStatus.Applied => NoContent(),
         GymPlanChangeStatus.NotFound => NotFound(),
         GymPlanChangeStatus.Archived => Problem(statusCode: 409, title: "El plan está archivado."),
-        GymPlanChangeStatus.PriceAlreadyScheduled => Problem(statusCode: 409, title: "Ya existe un precio para esa fecha de vigencia."),
         _ => throw new InvalidOperationException("Unexpected gym plan operation result.")
     };
 

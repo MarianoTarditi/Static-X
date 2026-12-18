@@ -34,13 +34,13 @@ NoPayments means no nonvoid ledger entry. Expired means today is at/after the ex
 
 ## Tariffs
 
-GymAdmin alone sets prices. The first general tariff requires `initialEffectiveFrom`, which can be today or a past date, never a future date. Subsequent general prices take effect tomorrow in the business timezone. For a ficha without a plan, the general tariff is chosen by `paidOn`. For an assigned plan, the price is chosen by the start of the new coverage period, including prepaid renewals. An assigned plan without an effective price blocks payment. See [GymPlans.md](GymPlans.md). Each payment permanently records its price ID and exact amount.
+GymAdmin alone sets prices. The first general tariff requires `initialEffectiveFrom`, which can be today or a past date, never a future date. Subsequent general prices take effect tomorrow in the business timezone. Every ficha, with or without a plan, pays the general tariff chosen by `paidOn`; plans carry no price (see [GymPlans.md](GymPlans.md)). Each payment permanently records its price ID and exact amount.
 
-### Enrollment fee and cash discount
+### Enrollment fee and cash discount (removed)
 
-The selected `GymAdmin` can read or replace both settings with `GET` or `PUT /api/gym/settings/student-payments`. Writes require CSRF. Provide `enrollmentFeeCents` (0–10,000,000,000) and `cashDiscountBasisPoints` (0–9,999; `1000` means 10%). Zero disables the corresponding setting.
+Removed: new payments no longer apply an enrollment fee or cash discount, and the `/api/gym/settings/student-payments` endpoints no longer exist. Every payment amount is the general gym tariff (`GymPassPrice` with no plan) effective at the payment date.
 
-The current settings apply when the payment is registered. The fee applies only when the ficha has no non-voided payment. Cash discounts apply only to the base tariff and round down to whole cents. The total is the base tariff plus enrollment minus the discount. Preview and printable receipt include `baseAmountCents`, `enrollmentFeeCents` and `cashDiscountCents` separately. Confirmation checks the breakdown again under the gym lock; a changed breakdown requires a fresh preview. Confirmed payments retain their original breakdown even after settings change.
+The `Gimnasios` adjustment columns and the payment `EnrollmentFeeCents`/`CashDiscountCents` columns remain in the schema. Historical payments keep their recorded breakdown, and the printable receipt still shows `baseAmountCents`, `enrollmentFeeCents` and `cashDiscountCents`; previews return only the total. The removed code is preserved in branch `archive/plan-prices-enrollment`.
 
 ## HTTP contract
 

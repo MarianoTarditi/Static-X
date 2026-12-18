@@ -85,14 +85,9 @@ public sealed partial class PaymentRepository : IPaymentRepository
             p.CoverageStart <= today && p.CoverageEndExclusive > today && p.CoverageEndExclusive < nextMonth &&
             context.Alumnos.Any(s => s.GymId == gymId && s.Id == p.StudentId && s.IsActive) &&
             !context.Payments.Any(next => next.GymId == gymId && next.StudentId == p.StudentId && next.VoidedAt == null && next.Sequence > p.Sequence))
-            .Select(p => new
+            .Select(p => new { End = p.CoverageEndExclusive }).Select(renewal => new
             {
-                End = p.CoverageEndExclusive,
-                PlanId = context.Set<StudentGymPlan>().Where(a => a.GymId == gymId && a.StudentId == p.StudentId)
-                    .Select(a => (long?)a.PlanId).FirstOrDefault()
-            }).Select(renewal => new
-            {
-                Amount = context.GymPassPrices.Where(price => price.GymId == gymId && price.PlanId == renewal.PlanId &&
+                Amount = context.GymPassPrices.Where(price => price.GymId == gymId && price.PlanId == null &&
                         price.EffectiveFrom <= renewal.End)
                     .OrderByDescending(price => price.EffectiveFrom).Select(price => (long?)price.AmountCents).FirstOrDefault()
             });
@@ -188,26 +183,20 @@ public sealed partial class PaymentRepository : IPaymentRepository
         return new PaymentTransactionPage(page, count);
     }
 
-    /// <summary>Reads payment terms using the plan tariff at extension start or the general tariff at paid-on.</summary>
+    /// <summary>Reads payment terms using the single general gym tariff effective at paid-on.</summary>
     public async Task<PaymentSnapshot?> SnapshotAsync(int gymId, int studentId, DateOnly paidOn, CancellationToken cancellationToken)
     {
         var ficha = await (from student in context.Alumnos.AsNoTracking()
                            join gym in context.Gimnasios on student.GymId equals gym.Id
                            where student.GymId == gymId && student.Id == studentId
-                           select new { Student = student, gym.StudentEnrollmentFeeCents, gym.StudentCashDiscountBasisPoints })
+                           select student)
             .SingleOrDefaultAsync(cancellationToken);
         if (ficha is null) return null;
         var last = await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId && p.VoidedAt == null)
             .OrderByDescending(p => p.Sequence).FirstOrDefaultAsync(cancellationToken);
-        var planId = await context.Set<StudentGymPlan>().Where(a => a.GymId == gymId && a.StudentId == studentId)
-            .Select(a => (long?)a.PlanId).SingleOrDefaultAsync(cancellationToken);
-        var priceDate = planId.HasValue && last is not null && last.CoverageEndExclusive > paidOn ? last.CoverageEndExclusive : paidOn;
-        var price = await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.PlanId == planId && p.EffectiveFrom <= priceDate)
+        var price = await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.PlanId == null && p.EffectiveFrom <= paidOn)
             .OrderByDescending(p => p.EffectiveFrom).FirstOrDefaultAsync(cancellationToken);
-        return new PaymentSnapshot(ficha.Student, last, price)
-        {
-            EnrollmentFeeCents = ficha.StudentEnrollmentFeeCents, CashDiscountBasisPoints = ficha.StudentCashDiscountBasisPoints
-        };
+        return new PaymentSnapshot(ficha, last, price);
     }
 
     /// <summary>Finds only the explicit link between an account and student record in the same gym.</summary>
@@ -250,13 +239,9 @@ public sealed partial class PaymentRepository : IPaymentRepository
             return replay;
         }
         var snapshot = await SnapshotAsync(payment.GymId, payment.StudentId, payment.PaidOn, cancellationToken);
-        var amounts = snapshot?.Price is { } price
-            ? StudentPaymentAdjustments.Calculate(price.AmountCents, snapshot.EnrollmentFeeCents,
-                snapshot.CashDiscountBasisPoints, snapshot.LastPayment is not null, payment.Method)
-            : default;
         if (snapshot is null || !snapshot.Student.IsActive || snapshot.Student.PaymentRevision != revision ||
-             snapshot.Price is null || snapshot.Price.Id != payment.PriceId || amounts.Total != payment.AmountCents ||
-             amounts.Fee != payment.EnrollmentFeeCents || amounts.Discount != payment.CashDiscountCents ||
+             snapshot.Price is null || snapshot.Price.Id != payment.PriceId || snapshot.Price.AmountCents != payment.AmountCents ||
+             payment.EnrollmentFeeCents != 0 || payment.CashDiscountCents != 0 ||
             snapshot.LastPayment?.Id != payment.PreviousPaymentId || payment.PaidOn > today ||
             (snapshot.LastPayment is not null && payment.PaidOn < snapshot.LastPayment.PaidOn) ||
             !Enum.IsDefined(payment.Method) || payment.Sequence != revision + 1 ||
@@ -329,13 +314,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
             .Select(r => new
             {
                 r.Student, r.Last,
-                PlanId = context.Set<StudentGymPlan>().Where(a => a.GymId == gymId && a.StudentId == r.Student.Id)
-                    .Select(a => (long?)a.PlanId).FirstOrDefault()
-            }).Select(r => new
-            {
-                r.Student, r.Last,
-                PriceId = context.GymPassPrices.Where(p => p.GymId == gymId && p.PlanId == r.PlanId &&
-                        p.EffectiveFrom <= (r.PlanId != null && r.Last != null && r.Last.CoverageEndExclusive > today ? r.Last.CoverageEndExclusive : today))
+                PriceId = context.GymPassPrices.Where(p => p.GymId == gymId && p.PlanId == null && p.EffectiveFrom <= today)
                     .OrderByDescending(p => p.EffectiveFrom).Select(p => p.Id).FirstOrDefault()
             }).ToArrayAsync(cancellationToken);
         var ids = page.Where(r => r.PriceId != 0).Select(r => r.PriceId).Distinct().ToArray();
