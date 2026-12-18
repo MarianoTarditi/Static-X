@@ -1,5 +1,7 @@
 # CU-02 — Armar y publicar rutina asistida por IA
 
+> **Estado: diferido (17/12/2026).** La integración con IA se quitó de `thesis/core-use-cases` en el commit `fd7dcc4`; por ahora solo quedan las rutinas manuales. El código completo está en la rama `archive/routine-ai`, y la tabla `RoutineAiSuggestions` y su migración siguen en el esquema. Para restaurarla: `git revert fd7dcc4`.
+
 **Estado: especificación aprobada, implementación automatizada y migración aplicada a la base de desarrollo; verificación manual pendiente.** La publicación manual y el seguimiento del alumno se preservan.
 
 ## 1. Ficha

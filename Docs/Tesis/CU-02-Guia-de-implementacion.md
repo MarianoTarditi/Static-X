@@ -1,5 +1,7 @@
 # CU-02 — Guía de implementación: Armar y publicar rutina asistida por IA
 
+> **Estado: diferido (17/12/2026).** La integración con IA se quitó de `thesis/core-use-cases` en el commit `fd7dcc4`; por ahora solo quedan las rutinas manuales. El código completo está en la rama `archive/routine-ai`, y la tabla `RoutineAiSuggestions` y su migración siguen en el esquema. Para restaurarla: `git revert fd7dcc4`.
+
 > **Actualización 16/12/2026:** Esta guía documenta el traspaso original con Claude. La decisión posterior de reemplazar ese adaptador por Gemini Flash está en [el diseño aprobado](../superpowers/specs/2026-12-16-cu02-gemini-provider-design.md); esa decisión prevalece para la integración vigente. Los pasos históricos de Claude no deben ejecutarse.
 
 Documento de traspaso para la IA que implemente el CU-02 en otra sesión. Contiene el contexto, las decisiones ya tomadas, el diseño propuesto y el paso a paso. Redactado el 15/12/2026 sobre la rama `thesis/core-use-cases` (último commit `f21d171`).

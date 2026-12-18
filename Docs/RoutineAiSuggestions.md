@@ -1,5 +1,7 @@
 # AI-assisted routine suggestions
 
+> **Status: deferred (17/12/2026).** The AI integration was removed from `thesis/core-use-cases` in commit `fd7dcc4`; only manual routines ship. The full code lives in the `archive/routine-ai` branch. The `RoutineAiSuggestions` table and migration remain in the schema. Restore with `git revert fd7dcc4`.
+
 ## Operating boundary
 
 The assigned Trainer requests a suggestion, reviews its content in the existing routine editor, and explicitly publishes it through the revision-protected `PUT`. Generating or discarding never changes the published routine or its progress. A publication with `aiSuggestionId` commits both the new routine revision and the transition to `Applied` under `TenantAccountLock`. Revisions and video references are checked in the same transaction. A stale revision leaves the suggestion `Generated`.

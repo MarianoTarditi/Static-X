@@ -1,5 +1,7 @@
 # CU-02 Gemini Flash provider replacement
 
+> **Status: deferred (17/12/2026).** The AI integration was removed from `thesis/core-use-cases` in commit `fd7dcc4`; only manual routines ship. The full code lives in the `archive/routine-ai` branch. The `RoutineAiSuggestions` table and migration remain in the schema. Restore with `git revert fd7dcc4`.
+
 **Decision:** Replace the paid Anthropic adapter with the official Google Gen AI .NET SDK and a pinned, configurable `gemini-3.8-flash` default. Keep the offline template strategy. The user approved the Google AI Studio Free tier, including its stated use of prompts and responses to improve Google's products, for this thesis-stage integration.
 
 ## Scope and invariants
