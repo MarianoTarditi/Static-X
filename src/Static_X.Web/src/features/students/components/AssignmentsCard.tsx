@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Modal, Select, Skeleton, useToast } from '@/components/ui';
-import { usePlans } from '@/features/gym-settings/api';
+import { Button, Modal, Select, Skeleton, useToast } from '@/components/ui';
 import { useAllTrainers, type Trainer } from '@/features/trainers/api';
 import { isAbort } from '@/lib/http';
 import {
-  displayEmail, planAssignmentError, trainerAssignmentError, useAssignmentMutations, usePlanAssignment, useTrainerAssignment,
+  displayEmail, trainerAssignmentError, useAssignmentMutations, useTrainerAssignment,
 } from '../api';
 import styles from './Assignments.module.css';
 
-type Editing = 'trainer' | 'plan' | null;
+type Editing = 'trainer' | null;
 
 /** Resolves the assigned trainer from the gym's Trainer list; a missing entry is reported as unavailable. */
 function trainerLabel(id: string, trainers: Trainer[] | undefined) {
@@ -18,15 +17,14 @@ function trainerLabel(id: string, trainers: Trainer[] | undefined) {
   return { name: displayEmail(trainer.email), note: trainer.isEnabled ? null : 'Su acceso está desactivado. Podés asignar a otro entrenador.' };
 }
 
-/** GymAdmin card: one optional coach and one optional plan per ficha (GET/PUT/DELETE /api/students/{id}/trainer and /plan). */
+/** GymAdmin card: one optional coach per ficha (GET/PUT/DELETE /api/students/{id}/trainer). */
 export function AssignmentsCard({ studentId, studentName }: { studentId: number; studentName: string }) {
   const toast = useToast();
   const assignment = useTrainerAssignment(studentId, true);
-  const planAssignment = usePlanAssignment(studentId, true);
   const trainers = useAllTrainers();
   const mutations = useAssignmentMutations(studentId);
   const [editing, setEditing] = useState<Editing>(null);
-  const busy = mutations.clearTrainer.isPending || mutations.clearPlan.isPending;
+  const busy = mutations.clearTrainer.isPending;
 
   const clearTrainer = async () => {
     try {
@@ -36,22 +34,12 @@ export function AssignmentsCard({ studentId, studentName }: { studentId: number;
       if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos quitar al entrenador', description: trainerAssignmentError(error) });
     }
   };
-  const clearPlan = async () => {
-    try {
-      await mutations.clearPlan.mutateAsync();
-      toast({ tone: 'success', title: 'Plan quitado', description: `${studentName} vuelve a pagar la tarifa general.` });
-    } catch (error) {
-      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos quitar el plan', description: planAssignmentError(error) });
-    }
-  };
-
   const trainerId = assignment.data;
   const trainer = trainerId ? trainerLabel(trainerId, trainers.data) : null;
-  const plan = planAssignment.data;
 
   return (
     <div className="sx-card">
-      <div className="sx-card-head"><div><h3>Entrenador y plan</h3><p>Solo el entrenador asignado ve esta ficha y arma su rutina.</p></div></div>
+      <div className="sx-card-head"><div><h2>Entrenador</h2><p>Solo el entrenador asignado ve esta ficha y arma su rutina.</p></div></div>
       <div className={`sx-card-body ${styles.rows}`}>
         <section className={styles.row} aria-label="Entrenador">
           <div className={styles.info}>
@@ -73,37 +61,11 @@ export function AssignmentsCard({ studentId, studentName }: { studentId: number;
             )}
           </div>
         </section>
-        <section className={styles.row} aria-label="Plan">
-          <div className={styles.info}>
-            <span className={styles.key}>Plan</span>
-            {planAssignment.isError ? <span className={styles.error} role="alert">No pudimos cargar el plan.</span>
-              : planAssignment.data === undefined ? <Skeleton width={160} height={14} />
-              : plan ? (
-                <span className={styles.planLine}>
-                  <strong className={styles.value}>{plan.name}</strong>
-                  {plan.archivedAt ? <Badge>Archivado</Badge> : null}
-                </span>
-              ) : <span className={styles.muted}>Sin plan, paga la tarifa general</span>}
-            {plan?.archivedAt ? <small className={styles.note}>El plan está archivado pero se mantiene para esta ficha.</small> : null}
-          </div>
-          <div className={styles.actions}>
-            {planAssignment.isError ? <Button size="sm" icon="refresh" onClick={() => void planAssignment.refetch()}>Probar de nuevo</Button> : (
-              <>
-                <Button size="sm" disabled={planAssignment.data === undefined || busy} onClick={() => setEditing('plan')}>{plan ? 'Cambiar' : 'Asignar'}</Button>
-                {plan ? <Button size="sm" variant="ghost" disabled={busy} loading={mutations.clearPlan.isPending}
-                  onClick={() => void clearPlan()}>Quitar</Button> : null}
-              </>
-            )}
-          </div>
-        </section>
       </div>
 
       {editing === 'trainer' ? (
         <TrainerModal studentId={studentId} studentName={studentName} current={trainerId ?? null} trainers={trainers}
           onClose={() => setEditing(null)} />
-      ) : null}
-      {editing === 'plan' ? (
-        <PlanModal studentId={studentId} studentName={studentName} current={plan?.id ?? null} onClose={() => setEditing(null)} />
       ) : null}
     </div>
   );
@@ -156,61 +118,6 @@ function TrainerModal({ studentId, studentName, current, trainers, onClose }: {
       footer={<>
         <Button onClick={onClose} disabled={busy}>Cancelar</Button>
         <Button variant="primary" loading={busy} disabled={!trainers.data || options.length === 0} onClick={() => void submit()}>
-          {busy ? 'Guardando…' : 'Guardar'}
-        </Button>
-      </>}>
-      {content}
-    </Modal>
-  );
-}
-
-function PlanModal({ studentId, studentName, current, onClose }: { studentId: number; studentName: string; current: number | null; onClose: () => void }) {
-  const toast = useToast();
-  const plans = usePlans(false);
-  const { assignPlan } = useAssignmentMutations(studentId);
-  const [value, setValue] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const busy = assignPlan.isPending;
-  const options = plans.data ?? [];
-  const selected = value ?? (current !== null && options.some((plan) => plan.id === current) ? String(current) : '');
-
-  const submit = async () => {
-    const planId = Number(selected);
-    if (!selected || !Number.isSafeInteger(planId)) { setError('Elegí un plan de la lista.'); return; }
-    if (planId === current) { onClose(); return; }
-    try {
-      await assignPlan.mutateAsync(planId);
-      onClose();
-      const chosen = options.find((plan) => plan.id === planId);
-      toast({ tone: 'success', title: 'Plan asignado', description: `${studentName} ahora tiene el plan ${chosen?.name ?? 'elegido'}.` });
-    } catch (failure) {
-      if (!isAbort(failure)) setError(planAssignmentError(failure));
-    }
-  };
-
-  let content;
-  if (plans.isError) content = <p className={styles.error} role="alert">No pudimos cargar los planes. Cerrá y probá de nuevo.</p>;
-  else if (!plans.data) content = <Skeleton width="100%" height={40} />;
-  else if (options.length === 0) {
-    content = (
-      <p className={styles.muted}>
-        Todavía no hay planes activos. <Link to="/configuracion?seccion=planes">Crealos en Configuración</Link>.
-      </p>
-    );
-  } else {
-    content = (
-      <Select label="Plan" value={selected} error={error ?? undefined} disabled={busy}
-        onChange={(event) => { setValue(event.target.value); setError(null); }}
-        options={[{ value: '', label: 'Elegí un plan' }, ...options.map((plan) => ({ value: String(plan.id), label: plan.name }))]} />
-    );
-  }
-
-  return (
-    <Modal open title={current !== null ? 'Cambiar el plan' : 'Asignar un plan'} onClose={onClose} busy={busy}
-      description="El próximo pago usa el precio del plan vigente al inicio de la nueva cobertura. Los pagos ya registrados no cambian."
-      footer={<>
-        <Button onClick={onClose} disabled={busy}>Cancelar</Button>
-        <Button variant="primary" loading={busy} disabled={!plans.data || options.length === 0} onClick={() => void submit()}>
           {busy ? 'Guardando…' : 'Guardar'}
         </Button>
       </>}>

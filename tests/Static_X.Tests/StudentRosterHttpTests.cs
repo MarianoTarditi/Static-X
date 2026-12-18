@@ -39,7 +39,7 @@ public sealed partial class StudentHttpTests
         Assert.Equal(1, page.GetProperty("pageSize").GetInt32());
         Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
         var row = Assert.Single(page.GetProperty("items").EnumerateArray());
-        Assert.Equal(new[] { "activo", "apellido", "appAccessState", "email", "id", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus" }, row.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "accessActivatedAt", "activo", "apellido", "appAccessState", "email", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registeredOn" }, row.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(second.Id, row.GetProperty("id").GetInt32());
         Assert.False(row.GetProperty("activo").GetBoolean());
         Assert.Equal("Ana%_", row.GetProperty("nombre").GetString());
@@ -47,7 +47,7 @@ public sealed partial class StudentHttpTests
         Assert.Equal(second.Email, row.GetProperty("email").GetString());
         Assert.Equal("NoPayments", row.GetProperty("paymentStatus").GetString());
         Assert.Equal("NoAccount", row.GetProperty("appAccessState").GetString());
-        foreach (var field in new[] { "paidThrough", "lastPaidOn", "lastPaymentMethod" })
+        foreach (var field in new[] { "paidThrough", "lastPaidOn", "lastPaymentMethod", "accessActivatedAt", "lastInvitedAt" })
             Assert.Equal(JsonValueKind.Null, row.GetProperty(field).ValueKind);
         var activeMatches = await ReadRosterAsync(client, "?search=ana%25_&activo=true&paymentStatus=NoPayments&appAccessState=NoAccount");
         Assert.Equal(first.Id, Assert.Single(activeMatches.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());

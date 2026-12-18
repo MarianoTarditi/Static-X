@@ -7,6 +7,7 @@ import { useCollections, useTransactions, type Collections, type PaymentTransact
 import { methodLabel, PaymentMethod } from '../fees';
 import { MethodLabel } from './MethodLabel';
 import styles from './Payments.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 export type Period = 'today' | 'month' | 'voided' | 'range';
 /** Inclusive paid-on range opened from the collections report (?desde=&hasta=). */
@@ -66,7 +67,7 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
   const row = (item: PaymentTransaction) => (
     <tr key={item.id} className={item.isVoid ? styles.isVoid : undefined}>
       <td className={`sx-num ${styles.muted}`}>N° {item.id}</td>
-      <td>
+      <td className={dt.account}>
         <Link to={`/students/${item.studentId}?tab=pagos`} className={styles.personLink} aria-label={`Ver los pagos de ${item.studentName}`}>
           <Person name={item.studentName} detail={`Pagó el ${formatDate(item.paidOn, { short: true })}`} />
         </Link>
@@ -79,8 +80,8 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
           {item.isVoid ? <Badge tone="danger">Anulado</Badge> : null}
         </span>
       </td>
-      <td className={styles.act}>
-        <ActionMenu label={`Acciones del recibo N° ${item.id}`} actions={[
+      <td className={dt.act}>
+        <ActionMenu portal label={`Acciones del recibo N° ${item.id}`} actions={[
           { label: 'Ver recibo', icon: 'receipt', onSelect: () => navigate(`/payments/${item.id}/recibo`) },
           { label: 'Imprimir', icon: 'print', onSelect: () => navigate(`/payments/${item.id}/recibo?imprimir=1`) },
           { label: 'Ver ficha y pagos', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}?tab=pagos`) },
@@ -114,7 +115,8 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
     body = (
       <>
         <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table}`}>
+          <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 720 }}>
+            <colgroup><col style={{ width: 96 }} /><col /><col style={{ width: 128 }} /><col style={{ width: 136 }} /><col style={{ width: 120 }} /><col className={dt.colActions} /></colgroup>
             <thead>
               <tr>
                 <th scope="col">Recibo</th><th scope="col">Alumno</th><th scope="col">{period === 'today' ? 'Hora' : 'Registrado'}</th>

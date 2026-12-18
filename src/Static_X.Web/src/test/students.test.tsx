@@ -86,7 +86,20 @@ describe('StudentsScreen', () => {
     expect(within(nicolas).getByText('Nunca')).toBeInTheDocument();
     expect(within(nicolas).getByText('Sin cuenta')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Estado en sistema' })).toBeInTheDocument();
+    expect(within(julieta).queryByRole('link', { name: /rutina/ })).not.toBeInTheDocument();
+    expect(within(julieta).queryByRole('button', { name: /Registrar pago/ })).not.toBeInTheDocument();
     expect(document.title).toBe('Alumnos, Static-X');
+  });
+
+  it('opens the trainer routine editor from the roster action', async () => {
+    studentsApi({}, TRAINER);
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Julieta Paz/ });
+    await userEvent.click(within(row).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
+    const menu = screen.getByRole('menu', { name: 'Más acciones para Julieta Paz' });
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Registrar pago', 'Editar rutina']);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Editar rutina' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/students/1/rutina'));
   });
 
   it('shows Todos first by default and switches between active and inactive students', async () => {
@@ -196,6 +209,45 @@ describe('StudentsScreen', () => {
     expect(calls.some((call) => call.method === 'PATCH' && call.path === '/api/students/1/deactivate')).toBe(true);
   });
 
+  it('opens the ficha when clicking anywhere on the row', async () => {
+    studentsApi();
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Julieta Paz/ });
+    await userEvent.click(within(row).getByText('Vencida'));
+    await waitFor(() => expect(window.location.pathname).toBe('/students/1'));
+  });
+
+  it('does not open the ficha from the row action buttons', async () => {
+    studentsApi();
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Julieta Paz/ });
+    await userEvent.click(within(row).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
+    expect(screen.getByRole('menu', { name: 'Más acciones para Julieta Paz' })).toBeInTheDocument();
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
+      .toEqual(['Registrar pago', 'Ver rutina', 'Editar ficha', 'Desactivar ficha']);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Registrar pago' }));
+    expect(await screen.findByRole('dialog', { name: 'Registrar pago' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/students');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(screen.getByRole('row', { name: /Julieta Paz/ })).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Ver rutina' }));
+    await waitFor(() => expect(window.location.search).toBe('?tab=rutina'));
+  });
+
+  it('opens the row action menu on right click', async () => {
+    studentsApi();
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Bruno Ledesma/ });
+    const event = fireEvent.contextMenu(within(row).getByText('Invitación enviada'), { clientX: 120, clientY: 80 });
+    expect(event).toBe(false);
+    const menu = await screen.findByRole('menu', { name: 'Más acciones para Bruno Ledesma' });
+    expect(within(menu).getByRole('menuitem', { name: 'Registrar pago' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Ver rutina' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Editar ficha' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Desactivar ficha' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/students');
+  });
+
   it('opens the last student action menu outside the clipped table and positions it above when space is limited', async () => {
     studentsApi();
     vi.stubGlobal('innerHeight', 300);
@@ -288,8 +340,12 @@ describe('StudentsScreen', () => {
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Más acciones para Julieta Paz' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Registrar pago de Julieta Paz' })).toBeInTheDocument();
+    fireEvent.contextMenu(within(screen.getByRole('row', { name: /Julieta Paz/ })).getByText('Activa'), { clientX: 40, clientY: 40 });
+    const menu = await screen.findByRole('menu', { name: 'Más acciones para Julieta Paz' });
+    expect(within(menu).getByRole('menuitem', { name: 'Registrar pago' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Editar ficha' })).not.toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Registrar pago' }));
+    expect(await screen.findByRole('dialog', { name: 'Registrar pago' })).toBeInTheDocument();
   });
 
   it('shows a Spanish error state when the roster fails', async () => {
@@ -331,29 +387,22 @@ describe('StudentProfileScreen', () => {
 
   beforeEach(() => { window.history.pushState({}, '', '/students/1'); });
 
-  it('assigns and removes the reception DNI without displaying the saved number', async () => {
-    const { calls } = profileApi({ 'PUT /api/students/1/dni': () => empty() });
+  it('keeps plans and the reception DNI off the ficha summary', async () => {
+    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, planId: 5, planName: 'Pase libre' }) });
     render(<App session={createSession()} />);
-    const card = await screen.findByRole('region', { name: 'DNI para recepción' });
-    await userEvent.type(await within(card).findByLabelText('DNI'), '12345678');
-    await userEvent.click(within(card).getByRole('button', { name: 'Guardar DNI' }));
-    expect(await within(card).findByText('DNI registrado')).toBeInTheDocument();
-    expect(within(card).getByLabelText('Nuevo DNI')).toHaveValue('');
-    await userEvent.click(within(card).getByRole('button', { name: 'Quitar DNI' }));
-    expect(await within(card).findByText('Sin DNI registrado')).toBeInTheDocument();
-    expect(calls.filter((call) => call.method === 'PUT' && call.path === '/api/students/1/dni').map((call) => call.body))
-      .toEqual([{ dni: '12345678' }, { dni: null }]);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Entrenador' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Plan' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'DNI para recepción' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Pase libre')).not.toBeInTheDocument();
   });
 
-  it('shows coverage and app badges from the profile, the assigned trainer and the archived plan', async () => {
+  it('shows coverage and app badges from the profile, and the assigned trainer', async () => {
     profileApi();
     render(<App session={createSession()} />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' })).toBeInTheDocument();
     expect(screen.getByText('Cuota vencida')).toBeInTheDocument();
     expect(screen.getByText('Usa la app')).toBeInTheDocument();
     expect(await screen.findByText('Entrenador: carla@example.com')).toBeInTheDocument();
-    expect(await screen.findByText('Pase libre')).toBeInTheDocument();
-    expect(screen.getByText('Archivado')).toBeInTheDocument();
   });
 
   it('offers void only for the latest valid payment and requires a reason', async () => {
@@ -406,16 +455,15 @@ describe('StudentProfileScreen', () => {
     expect(attempts).toBe(2);
   });
 
-  it('reassigns the trainer and the plan with CSRF-protected writes', async () => {
+  it('reassigns the trainer with CSRF-protected writes', async () => {
     const { calls } = profileApi({
       'PUT /api/students/1/trainer': () => empty(),
-      'PUT /api/students/1/plan/6': () => empty(),
     });
     render(<App session={createSession()} />);
     const trainerRow = await screen.findByRole('region', { name: 'Entrenador' });
     await within(trainerRow).findByText('carla@example.com');
     await userEvent.click(within(trainerRow).getByRole('button', { name: 'Cambiar' }));
-    let dialog = await screen.findByRole('dialog', { name: 'Cambiar el entrenador' });
+    const dialog = await screen.findByRole('dialog', { name: 'Cambiar el entrenador' });
     await userEvent.selectOptions(within(dialog).getByLabelText('Entrenador'), 'trainer-b');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('Entrenador asignado')).toBeInTheDocument();
@@ -423,13 +471,6 @@ describe('StudentProfileScreen', () => {
     expect(put.body).toEqual({ trainerAccountId: 'trainer-b' });
     expect(put.headers.get(CSRF_HEADER)).toBe('csrf-admin');
 
-    const planRow = screen.getByRole('region', { name: 'Plan' });
-    await userEvent.click(within(planRow).getByRole('button', { name: 'Cambiar' }));
-    dialog = await screen.findByRole('dialog', { name: 'Cambiar el plan' });
-    await userEvent.selectOptions(await within(dialog).findByLabelText('Plan'), '6');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
-    expect(await screen.findByText('Plan asignado')).toBeInTheDocument();
-    expect(calls.some((call) => call.method === 'PUT' && call.path === '/api/students/1/plan/6' && call.headers.get(CSRF_HEADER) === 'csrf-admin')).toBe(true);
   });
 
   it('clears the trainer assignment with DELETE', async () => {

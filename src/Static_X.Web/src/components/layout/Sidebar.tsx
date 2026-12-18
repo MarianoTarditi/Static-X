@@ -18,7 +18,6 @@ export function Sidebar({ account }: { account: Account }) {
   const overdue = summary.data?.expired ?? 0;
   const workspace = gym ? (
     <>
-      <span className="sx-ws-mark" aria-hidden="true">{gym.gymName.trim().charAt(0).toLocaleUpperCase('es-AR')}</span>
       <span>{gym.gymName}</span>
       {canSwitch ? <Icon name="selector" /> : null}
     </>

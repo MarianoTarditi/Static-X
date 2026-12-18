@@ -4,11 +4,11 @@ import { accountKey } from '@/app/session';
 import { Role, type TenantRole } from '@/app/roles';
 
 /** TrainerResponse contract: opaque account ID, normalized email, membership enablement and person confirmation. */
-export interface Trainer { accountId: string; email: string; isEnabled: boolean; emailConfirmed: boolean }
+export interface Trainer { accountId: string; email: string; isEnabled: boolean; emailConfirmed: boolean; activatedAt: string | null; lastInvitedAt: string | null }
 export interface TrainerPage { items: Trainer[]; page: number; pageSize: number; totalCount: number }
 /** InvitationLifecycleResponse contract; status is "Pending", "Expired" or "Cancelled" (machine values). */
 export type InvitationStatus = 'Pending' | 'Expired' | 'Cancelled';
-export interface Invitation { accountId: string; email: string; role: TenantRole; status: InvitationStatus; queuedAt: string; expiresAt: string; nextResendAt: string }
+export interface Invitation { accountId: string; email: string; role: TenantRole; status: InvitationStatus; queuedAt: string; expiresAt: string; nextResendAt: string; revokedAt: string | null }
 export interface InvitationPage { items: Invitation[]; totalCount: number }
 
 export const TRAINER_PAGE_SIZE = 20;
@@ -26,6 +26,8 @@ const timestamp = (value: unknown) => {
   if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('Invalid timestamp');
   return value;
 };
+/** Nullable timestamp; absent fields from older responses read as null. */
+export const optionalTimestamp = (value: unknown): string | null => (value === null || value === undefined ? null : timestamp(value));
 
 export function parseTrainerPage(value: unknown): TrainerPage {
   const p = record(value);
@@ -34,7 +36,8 @@ export function parseTrainerPage(value: unknown): TrainerPage {
   const items = p.items.map((item: unknown) => {
     const t = record(item);
     if (typeof t.email !== 'string' || typeof t.isEnabled !== 'boolean' || typeof t.emailConfirmed !== 'boolean') throw new Error('Invalid trainer');
-    return { accountId: opaqueId(t.accountId), email: t.email, isEnabled: t.isEnabled, emailConfirmed: t.emailConfirmed };
+    return { accountId: opaqueId(t.accountId), email: t.email, isEnabled: t.isEnabled, emailConfirmed: t.emailConfirmed,
+      activatedAt: optionalTimestamp(t.activatedAt), lastInvitedAt: optionalTimestamp(t.lastInvitedAt) };
   });
   return { items, page: p.page as number, pageSize: p.pageSize as number, totalCount: p.totalCount as number };
 }
@@ -50,6 +53,7 @@ export function parseInvitationPage(value: unknown): InvitationPage {
     return {
       accountId: opaqueId(i.accountId), email: i.email, role: i.role as TenantRole, status: i.status as InvitationStatus,
       queuedAt: timestamp(i.queuedAt), expiresAt: timestamp(i.expiresAt), nextResendAt: timestamp(i.nextResendAt),
+      revokedAt: optionalTimestamp(i.revokedAt),
     };
   });
   return { items, totalCount: p.totalCount as number };

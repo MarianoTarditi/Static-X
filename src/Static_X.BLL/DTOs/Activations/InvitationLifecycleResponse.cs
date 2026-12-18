@@ -10,9 +10,10 @@ public sealed class InvitationLifecycleResponse
     public DateTimeOffset QueuedAt { get; }
     public DateTimeOffset ExpiresAt { get; }
     public DateTimeOffset NextResendAt { get; }
+    public DateTimeOffset? RevokedAt { get; }
 
     public InvitationLifecycleResponse(string accountId, string email, Entity.AccountRole role, string status,
-        DateTimeOffset queuedAt, DateTimeOffset expiresAt, DateTimeOffset nextResendAt)
+        DateTimeOffset queuedAt, DateTimeOffset expiresAt, DateTimeOffset nextResendAt, DateTimeOffset? revokedAt = null)
     {
         AccountId = accountId;
         Email = email;
@@ -21,5 +22,6 @@ public sealed class InvitationLifecycleResponse
         QueuedAt = queuedAt;
         ExpiresAt = expiresAt;
         NextResendAt = nextResendAt;
+        RevokedAt = revokedAt;
     }
 }

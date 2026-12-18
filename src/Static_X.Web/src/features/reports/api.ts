@@ -1,7 +1,6 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
-import { FeeStatus } from '@/components/ui/Badge';
 import { isIsoDate } from '@/lib/dates';
 
 export interface MovementMonth { from: string; to: string; registrations: number; deactivations: number; reactivations: number; netActiveChange: number }
@@ -14,8 +13,8 @@ interface MovementDetailPage {
 }
 
 export interface RetentionPeriod { from: string; to: string; openingActive: number | null; retainedActive: number | null; retentionPercent: number | null }
-/** GET /api/students/retention/report: opening-cohort retention against the previous equal-length period (GymAdmin). */
-export interface RetentionReport { recordingStartedAt: string | null; current: RetentionPeriod; previous: RetentionPeriod; changePercentagePoints: number | null }
+/** GET /api/students/retention/report: opening-cohort retention for the selected period (GymAdmin). */
+export interface RetentionReport { recordingStartedAt: string | null; current: RetentionPeriod }
 
 export interface WeekdayHour { isoWeekday: number; hour: number; admittedVisits: number; dateCount: number; averageAdmittedVisits: number | null }
 /** GET /api/reception/report: admitted visits per day, hour and weekday-hour (GymAdmin). */
@@ -23,14 +22,6 @@ export interface PeakHoursReport {
   from: string; to: string; totalAdmittedVisits: number; previousFrom: string; previousTo: string; previousTotalAdmittedVisits: number;
   admittedVisitsChange: number; hours: Array<{ hour: number; admittedVisits: number }>; weekdayHours: WeekdayHour[];
 }
-
-export type RiskLevel = 'high' | 'medium';
-export interface DropoutRiskItem {
-  studentId: number; studentName: string; lastVisitDate: string | null; weeklyVisits: number[]; paymentStatus: FeeStatus;
-  coverageEndExclusive: string | null; riskLevel: RiskLevel;
-}
-/** GET /api/students/dropout-risk/report: active fichas whose visits dropped over the last 28 completed days (GymAdmin). */
-export interface DropoutRiskPage { from: string; to: string; page: number; pageSize: number; totalCount: number; items: DropoutRiskItem[] }
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid response');
@@ -51,11 +42,6 @@ const timestamp = (value: unknown) => {
   if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('Invalid timestamp');
   return value;
 };
-const feeStatus = (value: unknown): FeeStatus => {
-  if (value !== 0 && value !== 1 && value !== 2 && value !== 3) throw new Error('Invalid payment status');
-  return value;
-};
-
 export function parseMovementsReport(value: unknown): MovementsReport {
   const r = record(value);
   return {
@@ -93,8 +79,7 @@ function parseRetentionPeriod(value: unknown): RetentionPeriod {
 export function parseRetentionReport(value: unknown): RetentionReport {
   const r = record(value);
   return {
-    recordingStartedAt: optional(r.recordingStartedAt, timestamp), current: parseRetentionPeriod(r.current), previous: parseRetentionPeriod(r.previous),
-    changePercentagePoints: optional(r.changePercentagePoints, decimal),
+    recordingStartedAt: optional(r.recordingStartedAt, timestamp), current: parseRetentionPeriod(r.current),
   };
 }
 
@@ -115,23 +100,6 @@ export function parsePeakHoursReport(value: unknown): PeakHoursReport {
   return {
     from: date(r.from), to: date(r.to), totalAdmittedVisits: count(r.totalAdmittedVisits), previousFrom: date(r.previousFrom), previousTo: date(r.previousTo),
     previousTotalAdmittedVisits: count(r.previousTotalAdmittedVisits), admittedVisitsChange: signed(r.admittedVisitsChange), hours, weekdayHours,
-  };
-}
-
-export function parseDropoutRisk(value: unknown): DropoutRiskPage {
-  const r = record(value);
-  return {
-    from: date(r.from), to: date(r.to), page: id(r.page), pageSize: id(r.pageSize), totalCount: count(r.totalCount),
-    items: list(r.items, (item) => {
-      const s = record(item);
-      const weeklyVisits = list(s.weeklyVisits, count);
-      if (weeklyVisits.length !== 4) throw new Error('Invalid weekly visits');
-      if (s.riskLevel !== 'high' && s.riskLevel !== 'medium') throw new Error('Invalid risk level');
-      return {
-        studentId: id(s.studentId), studentName: text(s.studentName), lastVisitDate: optional(s.lastVisitDate, date), weeklyVisits,
-        paymentStatus: feeStatus(s.paymentStatus), coverageEndExclusive: optional(s.coverageEndExclusive, date), riskLevel: s.riskLevel,
-      };
-    }),
   };
 }
 
@@ -179,14 +147,6 @@ export function useRetentionReport(from: string, to: string, enabled = true) {
   });
 }
 
-export function useRetentionExport() {
-  const { session } = useSession();
-  return useMutation({
-    mutationFn: ({ from, to }: { from: string; to: string }) => session.privateDownload('/students/retention/report/export',
-      { from, to }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/problem+json'),
-  });
-}
-
 /** Admitted reception visits by weekday and hour for an inclusive range (1–366 days). */
 export function usePeakHoursReport(from: string, to: string, enabled = true) {
   const { session, identity } = useIdentity();
@@ -202,15 +162,5 @@ export function usePeakHoursExport() {
   return useMutation({
     mutationFn: ({ from, to }: { from: string; to: string }) => session.privateDownload('/reception/report/export',
       { from, to }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/problem+json'),
-  });
-}
-
-/** One page of active fichas whose visits dropped (page size 1–100). */
-export function useDropoutRisk(page: number, pageSize: number) {
-  const { session, identity } = useIdentity();
-  return useQuery({
-    queryKey: ['reports', 'dropout-risk', ...identity, page, pageSize],
-    queryFn: async ({ signal }) => parseDropoutRisk(await session.privateGet(`/students/dropout-risk/report?page=${page}&pageSize=${pageSize}`, signal)),
-    placeholderData: keepPreviousData,
   });
 }

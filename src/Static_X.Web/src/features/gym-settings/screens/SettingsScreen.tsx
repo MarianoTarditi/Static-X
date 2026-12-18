@@ -5,26 +5,19 @@ import { PriceCard } from '@/features/payments/components/PriceCard';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { useGymProfile } from '../api';
 import { LogoEditor } from '../components/LogoEditor';
-import { PlansPanel } from '../components/PlansPanel';
 import { ProfileForm } from '../components/ProfileForm';
 import shared from '../components/GymSettings.module.css';
 import styles from './Settings.module.css';
 
-type Section = 'gimnasio' | 'planes' | 'cobros';
+type Section = 'gimnasio' | 'tarifas';
 const SECTIONS: Array<{ id: Section; label: string; icon: IconName }> = [
   { id: 'gimnasio', label: 'Gimnasio y logo', icon: 'building' },
-  { id: 'planes', label: 'Planes y tarifa', icon: 'card' },
-  { id: 'cobros', label: 'Cobros', icon: 'cashier' },
-];
-/** Settings owned by other screens: linked, not duplicated. */
-const LINKS: Array<{ to: string; label: string; icon: IconName }> = [
-  { to: '/recepcion', label: 'Check-in', icon: 'scan' },
-  { to: '/trainers', label: 'Equipo', icon: 'users' },
+  { id: 'tarifas', label: 'Tarifas', icon: 'card' },
 ];
 
 const isSection = (value: string | null): value is Section => SECTIONS.some((section) => section.id === value);
 
-/** Gym configuration (selected GymAdmin): profile and logo, plans and the general tariff, payment methods. */
+/** Gym configuration (selected GymAdmin): profile, logo and general tariff. */
 export function SettingsScreen() {
   usePageTitle('Configuración');
   const [params] = useSearchParams();
@@ -47,7 +40,6 @@ export function SettingsScreen() {
               <Icon name={item.icon} />{item.label}
             </Link>
           ))}
-          {LINKS.map((item) => <Link key={item.to} to={item.to} className={styles.item}><Icon name={item.icon} />{item.label}</Link>)}
         </nav>
         <div className={shared.stack}>
           {section === 'gimnasio' ? (
@@ -59,22 +51,7 @@ export function SettingsScreen() {
               </div>
             </section>
           ) : null}
-          {section === 'planes' ? (
-            <>
-              <PlansPanel />
-              <p className={`sx-hint ${styles.note}`}>Todos los alumnos pagan la tarifa general, tengan o no un plan.</p>
-              <PriceCard canEdit />
-            </>
-          ) : null}
-          {section === 'cobros' ? (
-            <>
-              <div className="sx-callout">
-                <Icon name="scan" />
-                <span>Los medios de pago son efectivo, transferencia y tarjeta. El aviso de vencimiento del check-in se configura en{' '}
-                  <Link to="/recepcion">Recepción</Link>.</span>
-              </div>
-            </>
-          ) : null}
+          {section === 'tarifas' ? <PriceCard canEdit /> : null}
         </div>
       </div>
     </>

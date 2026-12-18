@@ -50,7 +50,7 @@ internal static class StudentRosterQueries
                        .OrderBy(row => row.BusinessDate).Select(row => (DateOnly?)row.BusinessDate).FirstOrDefault());
     }
 
-    /// <summary>Projects ficha, coverage and admission for the supplied tenant-scoped students.</summary>
+    /// <summary>Projects ficha, coverage, admission and access-state dates for the supplied tenant-scoped students.</summary>
     private static IQueryable<StudentRosterRow> Project(StaticXDbContext context, int gymId, IQueryable<Student> students,
         DateTime now, DateOnly today, DateOnly expiringBefore, bool hidePaymentDetails)
     {
@@ -95,7 +95,17 @@ internal static class StudentRosterQueries
                     PaymentStatus = end == null ? PaymentStatus.NoPayments : end <= today ? PaymentStatus.Expired :
                         end < expiringBefore ? PaymentStatus.ExpiringSoon : PaymentStatus.Current,
                     AppAccessState = admitted ? StudentRosterAppAccessState.Active : pending ? StudentRosterAppAccessState.PendingInvitation :
-                        s.AccountId == null ? StudentRosterAppAccessState.NoAccount : StudentRosterAppAccessState.Unavailable
+                        s.AccountId == null ? StudentRosterAppAccessState.NoAccount : StudentRosterAppAccessState.Unavailable,
+                    // Display dates for the access state, read from persisted invitation, outbox and registration history.
+                    AccessActivatedAt = s.AccountId == null ? null : context.ActivationInvitations
+                        .Where(i => i.GymId == gymId && i.AccountId == s.AccountId && i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null)
+                        .Max(i => i.ConsumedAt),
+                    LastInvitedAt = issued.Where(entry => context.TenantInvitationRequests.Any(request => request.GymId == gymId &&
+                            request.StudentId == s.Id && request.Role == AccountRole.Student && request.AccountId == entry.Invitation.AccountId))
+                        .Max(entry => (DateTime?)entry.CreatedAt),
+                    RegisteredOn = context.Set<StudentMovement>()
+                        .Where(row => row.GymId == gymId && row.StudentId == s.Id && row.Kind == StudentMovementKind.Registration)
+                        .Min(row => (DateOnly?)row.BusinessDate)
                 };
     }
 

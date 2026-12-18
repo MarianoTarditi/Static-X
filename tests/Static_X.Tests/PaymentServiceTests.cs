@@ -390,7 +390,7 @@ internal sealed class ReplayMissOnceRepository : IPaymentRepository
     public Task<GymPassPrice> SetPriceAsync(GymPassPrice price, bool initial, CancellationToken cancellationToken) => inner.SetPriceAsync(price, initial, cancellationToken);
     public Task<IReadOnlyList<GymPassPrice>> PricesAsync(int gymId, CancellationToken cancellationToken) => inner.PricesAsync(gymId, cancellationToken);
     public Task<IReadOnlyList<Payment>> HistoryAsync(int gymId, int studentId, int skip, int take, CancellationToken cancellationToken) => inner.HistoryAsync(gymId, studentId, skip, take, cancellationToken);
-    public Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, DateOnly today, int skip, int take, CancellationToken cancellationToken) => inner.ListAsync(gymId, search, status, today, skip, take, cancellationToken);
+    public Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, bool? active, DateOnly today, int skip, int take, CancellationToken cancellationToken) => inner.ListAsync(gymId, search, status, active, today, skip, take, cancellationToken);
 }
 
 internal sealed class PaymentClock : TimeProvider

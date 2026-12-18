@@ -72,7 +72,7 @@ it('filters the inbox and updates the bell after personal read actions', async (
     .toEqual([['/api/notifications/42/read', 'csrf-admin'], ['/api/notifications/read-all', 'csrf-admin']]);
 });
 
-it('opens personal preferences from the inbox and saves only the selected category change', async () => {
+it('keeps the inbox without a preferences shortcut and ignores archived class notices', async () => {
   const { calls } = mockApi({
     'GET /api/account/me': () => json(ADMIN),
     'GET /api/account/csrf': () => json({ token: 'csrf-admin' }),
@@ -83,8 +83,6 @@ it('opens personal preferences from the inbox and saves only the selected catego
       id: '41', kind: 'classCancelled', businessDate: '2026-11-16', className: 'Pilates',
       classStartsAt: '2026-11-17T15:00:00Z', releasedBookings: 2, readAt: null,
     }] }),
-    'GET /api/notifications/preferences': () => json({ cashClosingDiscrepancy: true, paymentVoided: true }),
-    'PUT /api/notifications/preferences': () => empty(),
   });
   window.history.pushState({}, '', '/dashboard');
   render(<App session={createSession()} />);
@@ -93,15 +91,6 @@ it('opens personal preferences from the inbox and saves only the selected catego
   // Class-cancellation notices from the archived class module are skipped instead of breaking the inbox.
   expect(screen.queryByText(/Pilates/)).not.toBeInTheDocument();
   expect(screen.queryByRole('checkbox', { name: 'Clase cancelada' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('link', { name: 'Elegir qué me llega' }));
-  expect(window.location.hash).toBe('#notification-preferences');
-  const paymentVoided = await screen.findByRole('checkbox', { name: 'Pago anulado' });
-  expect(paymentVoided).toBeChecked();
-  await userEvent.click(paymentVoided);
-  expect(await screen.findByText('Preferencias guardadas')).toBeVisible();
-  expect(paymentVoided).not.toBeChecked();
-  expect(screen.getByRole('checkbox', { name: 'Cierre de caja con diferencia' })).toBeChecked();
-  const save = calls.find((call) => call.method === 'PUT' && call.path === '/api/notifications/preferences');
-  expect(save?.body).toEqual({ cashClosingDiscrepancy: true, paymentVoided: false, classCancelled: true });
-  expect(save?.headers.get('X-CSRF-TOKEN')).toBe('csrf-admin');
+  expect(screen.queryByRole('link', { name: 'Elegir qué me llega' })).not.toBeInTheDocument();
+  expect(calls.some((call) => call.path === '/api/notifications/preferences')).toBe(false);
 });

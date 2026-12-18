@@ -241,11 +241,12 @@ export function transactionsPath(options: {
 }
 
 /** Builds GET /api/payments (coverage table) query strings. */
-export function coveragePath(options: { page?: number; pageSize?: number; search?: string; status?: FeeStatus | null }) {
+export function coveragePath(options: { page?: number; pageSize?: number; search?: string; status?: FeeStatus | null; active?: boolean }) {
   const params = new URLSearchParams({ page: String(options.page ?? 1), pageSize: String(options.pageSize ?? 20) });
   const search = options.search?.trim();
   if (search) params.set('search', search);
   if (options.status !== null && options.status !== undefined) params.set('status', String(options.status));
+  if (options.active !== undefined) params.set('active', String(options.active));
   return `/payments?${params.toString()}`;
 }
 

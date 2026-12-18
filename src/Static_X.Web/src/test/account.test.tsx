@@ -54,6 +54,19 @@ describe('AccountScreen', () => {
     render(<App session={createSession()} />);
     expect(await screen.findByText('Actual')).toBeInTheDocument();
     expect(screen.getByText('Este dispositivo')).toBeInTheDocument();
+    const sessionList = screen.getByRole('region', { name: 'Lista de sesiones activas' });
+    expect(within(sessionList).getByText('Este dispositivo')).toBeInTheDocument();
+    expect(sessionList).not.toContainElement(screen.getByRole('heading', { name: 'Sesiones activas' }));
+    const securityCard = screen.getByRole('heading', { name: 'Seguridad' }).closest('.sx-card');
+    const gymsCard = screen.getByRole('heading', { name: 'Tus gimnasios' }).closest('.sx-card');
+    const sessionsCard = screen.getByRole('heading', { name: 'Sesiones activas' }).closest('.sx-card');
+    expect(sessionsCard).not.toBe(securityCard);
+    expect(gymsCard?.nextElementSibling).toBe(sessionsCard);
+    expect(gymsCard?.parentElement).toBe(sessionsCard?.parentElement);
+    expect(securityCard?.parentElement).toBe(screen.getByRole('heading', { name: 'Tus datos' }).closest('.sx-card')?.parentElement);
+    expect(screen.queryByText('Cerrás sesión en este dispositivo. Tus otros dispositivos siguen conectados.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Preferencias de notificaciones' })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/notifications/preferences')).toBe(false);
     expect(screen.getByText('Inició el 03/12/2026 a las 10:05. Vence el 17/12/2026 a las 10:05.')).toBeInTheDocument();
     expect(calls.some((call) => call.path === '/api/account/sessions?page=1')).toBe(true);
 

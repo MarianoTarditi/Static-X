@@ -5,16 +5,20 @@ export function useMenu<TTrigger extends HTMLElement = HTMLButtonElement>() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<TTrigger>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  /** Element to refocus on close instead of the trigger (e.g. the row that opened a context menu). */
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   const close = useCallback((restoreFocus = true) => {
     setOpen(false);
-    if (restoreFocus) triggerRef.current?.focus();
+    const target = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (restoreFocus) (target ?? triggerRef.current)?.focus();
   }, []);
 
   useEffect(() => {
     if (!open) return;
     const items = () => [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"], [role="radio"]') ?? [])];
-    items()[0]?.focus();
+    items()[0]?.focus({ preventScroll: true });
     const onPointer = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) setOpen(false);
@@ -40,7 +44,7 @@ export function useMenu<TTrigger extends HTMLElement = HTMLButtonElement>() {
   }, [open, close]);
 
   return {
-    open, setOpen, close, triggerRef, menuRef,
+    open, setOpen, close, triggerRef, menuRef, returnFocusRef,
     toggle: () => setOpen((value) => !value),
   };
 }

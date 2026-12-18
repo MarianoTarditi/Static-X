@@ -502,3 +502,12 @@ button.sx-topbar-user:focus-visible { outline: 2px solid var(--focus-ring); outl
   button.sx-topbar-user { min-width: 44px; min-height: 44px; padding: 0 6px; border-radius: var(--radius-md); justify-content: center; }
   button.sx-topbar-user > .sx-avatar { display: inline-grid; }
 }
+.sx-coverage--compact { padding: var(--space-2); }
+.sx-coverage--compact .v { font-size: 22px; line-height: 28px; margin: 2px 0 0; }
+.sx-coverage--compact .s { font-size: 12px; }
+.sx-coverage--compact .sx-meter { margin-top: 10px; }
+.sx-coverage-card { display: flex; flex-direction: column; }
+.sx-coverage-card__body { display: flex; flex-direction: column; gap: var(--space-2); flex: 1 1 auto; }
+.sx-coverage-card__cta { width: 100%; margin-top: auto; }
+.sx-facts-card { display: flex; flex-direction: column; }
+.sx-facts-card > .sx-card-body { flex: 1 1 auto; }

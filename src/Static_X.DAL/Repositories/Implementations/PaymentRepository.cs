@@ -294,10 +294,11 @@ public sealed partial class PaymentRepository : IPaymentRepository
         await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId)
             .OrderByDescending(p => p.Sequence).Skip(skip).Take(take).ToArrayAsync(cancellationToken);
 
-    /// <summary>Projects and pages records with their latest payment and filters coverage without per-row queries.</summary>
-    public async Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, DateOnly today, int skip, int take, CancellationToken cancellationToken)
+    /// <summary>Projects and pages records with their latest payment and filters activity and coverage without per-row queries.</summary>
+    public async Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, bool? active, DateOnly today, int skip, int take, CancellationToken cancellationToken)
     {
         var query = context.Alumnos.AsNoTracking().Where(s => s.GymId == gymId);
+        if (active.HasValue) query = query.Where(s => s.IsActive == active.Value);
         if (search is not null) query = query.Where(s => (s.FirstName + " " + s.LastName).Contains(search));
         var rows = query.Select(s => new
         {

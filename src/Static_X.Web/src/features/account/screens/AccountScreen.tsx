@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useState } from 'react';
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui';
 import { useAccount, useSession } from '@/app/SessionProvider';
 import { roleLabel } from '@/app/roles';
-import { access } from '@/app/access';
-import { NotificationPreferences } from '@/features/notifications/NotificationPreferences';
 import { useMemberships } from '@/features/memberships/api';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { ChangeEmailModal } from '../components/ChangeEmailModal';
@@ -13,7 +10,7 @@ import { ProfileCard } from '../components/ProfileCard';
 import { SessionsSection } from '../components/SessionsSection';
 import styles from './Account.module.css';
 
-/** My account: display name, sign-in email change, password, active sessions, gym memberships and sign-out (only what the API supports). */
+/** My account: display name, sign-in email change, password, active sessions and gym memberships. */
 export function AccountScreen() {
   usePageTitle('Mi cuenta');
   const account = useAccount();
@@ -21,11 +18,7 @@ export function AccountScreen() {
   const memberships = useMemberships();
   const [changing, setChanging] = useState(false);
   const [changingEmail, setChangingEmail] = useState(false);
-  const location = useLocation();
   const busy = state.status === 'authenticated' && state.busy;
-  useEffect(() => {
-    if (location.hash === '#notification-preferences') document.getElementById('notification-preferences')?.scrollIntoView?.();
-  }, [location.key, location.hash]);
 
   return (
     <>
@@ -41,9 +34,7 @@ export function AccountScreen() {
                 <Button size="sm" icon="lock" onClick={() => setChanging(true)} disabled={busy}>Cambiar contraseña</Button>
               </div>
             </div>
-            <SessionsSection />
           </div>
-          {access.gymAdmin(account) ? <NotificationPreferences account={account} /> : null}
         </div>
         <div className={styles.col}>
           <div className="sx-card">
@@ -72,12 +63,7 @@ export function AccountScreen() {
               </ul>
             )}
           </div>
-          <div className="sx-card">
-            <div className={`sx-card-body ${styles.out}`}>
-              <p>Cerrás sesión en este dispositivo. Tus otros dispositivos siguen conectados.</p>
-              <Button icon="logout" onClick={() => void session.logout()} loading={busy}>Cerrar sesión</Button>
-            </div>
-          </div>
+          <div className={`sx-card ${styles.sessionsCard}`}><SessionsSection /></div>
         </div>
       </div>
       <ChangePasswordModal open={changing} onClose={() => setChanging(false)} />

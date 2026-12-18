@@ -93,7 +93,7 @@ describe('bulk student invitations', () => {
 });
 
 describe('student profile assignments', () => {
-  it('shows the registration date, own assignment and plan to the assigned trainer', async () => {
+  it('shows the registration date, and own assignment to the assigned trainer', async () => {
     window.history.pushState({}, '', '/students/1');
     api({
       'GET /api/students/1/profile': () => json({
@@ -104,7 +104,7 @@ describe('student profile assignments', () => {
     render(<App session={createSession()} />);
     expect(await screen.findByText('Alumno desde 14/03/2025')).toBeInTheDocument();
     expect(screen.getByText('Entrenador: vos')).toBeInTheDocument();
-    expect(screen.getByText('Pase libre')).toBeInTheDocument();
+    expect(screen.queryByText('Pase libre')).not.toBeInTheDocument();
     expect(screen.getByText('14/03/2025')).toBeInTheDocument();
   });
 });

@@ -7,12 +7,16 @@ public sealed class TrainerResponse
     public string Email { get; }
     public bool IsEnabled { get; }
     public bool EmailConfirmed { get; }
+    public DateTimeOffset? ActivatedAt { get; }
+    public DateTimeOffset? LastInvitedAt { get; }
 
-    public TrainerResponse(string accountId, string email, bool isEnabled, bool emailConfirmed)
+    public TrainerResponse(string accountId, string email, bool isEnabled, bool emailConfirmed, DateTimeOffset? activatedAt = null, DateTimeOffset? lastInvitedAt = null)
     {
         AccountId = accountId;
         Email = email;
         IsEnabled = isEnabled;
         EmailConfirmed = emailConfirmed;
+        ActivatedAt = activatedAt;
+        LastInvitedAt = lastInvitedAt;
     }
 }

@@ -7,7 +7,6 @@
 .item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .active { background: var(--selected); color: var(--text-strong); font-weight: 600; }
 .active :global(.sx-icon) { color: var(--primary); }
-.note { margin: 0; }
 /* Responsive */
 @media (max-width: 1024px) {
   .layout { grid-template-columns: minmax(0, 1fr); }

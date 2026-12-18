@@ -4,8 +4,8 @@ import { accountKey } from '@/app/session';
 import { ApiError, errorMessage } from '@/lib/http';
 
 /*
- * Contracts from BLL/DTOs/Gyms (GymProfileSettings*, GymPlan*).
- * See Docs/GymProfileSettings.md, GymLogo.md, GymPlans.md.
+ * Contracts from BLL/DTOs/Gyms (GymProfileSettings*, GymPlan*); GymPlan parsing is shared with the student roster.
+ * See Docs/GymProfileSettings.md, GymLogo.md.
  */
 
 export interface GymProfile {
@@ -13,19 +13,15 @@ export interface GymProfile {
 }
 export type GymProfileInput = Omit<GymProfile, 'effectiveDisplayName'>;
 export interface GymPlan { id: number; name: string; description: string | null; archivedAt: string | null; weeklyBookingLimit?: number }
-interface PlanInput { name: string; description: string | null; weeklyBookingLimit?: number | null }
 
 export const PROFILE_PATH = '/gym/settings/profile';
 export const LOGO_PATH = '/gym/settings/profile/logo';
-export const PLANS_PATH = '/gym/settings/plans';
 
 /** Server limits mirrored for early, friendly validation; the API still decides. */
 export const LIMITS = {
   displayName: 120, address: 240, phone: 40, contactEmail: 254, planName: 100, planDescription: 500,
-  logoBytes: 1_048_576, importBytes: 1_048_576,
+  logoBytes: 1_048_576,
 } as const;
-const PAGE_SIZE = 50;
-const MAX_PAGES = 20;
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid response');
@@ -80,29 +76,7 @@ export function useGymProfile() {
   });
 }
 
-/** Whole plan catalog (keyset pages of 50 by id, bounded), optionally including archived plans. */
-export function usePlans(includeArchived: boolean) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: [...settingsKey, 'plans', ...identity, includeArchived],
-    queryFn: async ({ signal }) => {
-      const all: GymPlan[] = [];
-      let afterId = 0;
-      for (let page = 0; page < MAX_PAGES; page += 1) {
-        const value = await session.privateGet(`${PLANS_PATH}?afterId=${afterId}${includeArchived ? '&includeArchived=true' : ''}`, signal);
-        if (!Array.isArray(value) || value.length > PAGE_SIZE) throw new Error('Invalid plans');
-        const items = value.map(parsePlan);
-        all.push(...items);
-        if (items.length < PAGE_SIZE) break;
-        afterId = items[items.length - 1]!.id;
-      }
-      return all;
-    },
-  });
-}
-
-/** Profile, plan catalog and logo writes (CSRF). */
+/** Profile and logo writes (CSRF). */
 export function useSettingsMutations() {
   const { session } = useSession();
   const queryClient = useQueryClient();
@@ -112,28 +86,14 @@ export function useSettingsMutations() {
     mutationFn: async (input: GymProfileInput) => parseProfile(await session.privatePut(PROFILE_PATH, input)),
     onSuccess: refresh,
   });
-  const createPlan = useMutation({
-    mutationFn: async (input: PlanInput) => parsePlan(await session.privatePost(PLANS_PATH, input)),
-    onSuccess: refresh,
-  });
-  const updatePlan = useMutation({
-    mutationFn: async ({ planId, input }: { planId: number; input: PlanInput }) =>
-      parsePlan(await session.privatePut(`${PLANS_PATH}/${planId}`, input)),
-    onSuccess: refresh,
-  });
-  const archivePlan = useMutation({
-    mutationFn: async (planId: number) => { await session.privateDelete(`${PLANS_PATH}/${planId}`); },
-    onSuccess: refresh,
-  });
   const uploadLogo = useMutation({
     mutationFn: async ({ file, onProgress }: { file: Blob; onProgress?: (fraction: number) => void }) => {
       await session.privateUpload(LOGO_PATH, 'PUT', file, onProgress);
     },
   });
   const removeLogo = useMutation({ mutationFn: async () => { await session.privateDelete(LOGO_PATH); } });
-  return { saveProfile, createPlan, updatePlan, archivePlan, uploadLogo, removeLogo };
+  return { saveProfile, uploadLogo, removeLogo };
 }
-
 
 /** Safe Spanish copy for settings failures. */
 export function settingsError(error: unknown, fallback?: string): string {
@@ -148,4 +108,3 @@ export function logoError(error: unknown): string {
   }
   return settingsError(error);
 }
-

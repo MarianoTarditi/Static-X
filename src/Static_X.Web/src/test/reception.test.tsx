@@ -103,6 +103,9 @@ describe('ReceptionScreen', () => {
     expect(await screen.findByText(/Conectada, último contacto/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Check-in' })).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Check-in, Static-X');
+    for (const removed of [/vs\. ayer/, /Pagos registrados a quien no pudo entrar/, /lo último primero/i, /inflar la ocupación/, /Nadie quedó afuera/]) {
+      expect(screen.queryByText(removed)).not.toBeInTheDocument();
+    }
   });
 
   it('records a manual attempt without a body and shows the server decision', async () => {
@@ -163,7 +166,8 @@ describe('ReceptionDevicesScreen', () => {
     expect(calls.find((call) => call.method === 'POST')!.body).toEqual({ name: 'Recepción planta alta' });
     await userEvent.click(screen.getByRole('button', { name: 'Listo, ya la guardé' }));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Revocar Recepción principal' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Recepción principal' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Revocar tablet' }));
     expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
     const confirm = await screen.findByRole('dialog', { name: '¿Revocar Recepción principal?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Revocar tablet' }));
@@ -189,18 +193,21 @@ describe('ReceptionDevicesScreen', () => {
   });
 });
 
-describe('CheckInKioskScreen', () => {
-  it('submits a DNI with Enter, clears the field, and shows only the verdict', async () => {
+describe('floating reception window', () => {
+  afterEach(() => { window.localStorage.clear(); });
+
+  it('opens from /recepcion/modo, submits a DNI with Enter, clears the field, and shows only the verdict', async () => {
     window.history.pushState({}, '', '/recepcion/modo');
     const { calls } = staffApi(TRAINER, { 'POST /api/reception/dni/attempts': () => json(true) });
     render(<App session={createSession()} />);
-    const input = await screen.findByLabelText('DNI');
+    const windowEl = await screen.findByRole('dialog', { name: /Modo recepción/ });
+    await waitFor(() => expect(window.location.pathname).toBe('/recepcion'));
+    const input = within(windowEl).getByLabelText('DNI');
     await userEvent.type(input, '12345678{Enter}');
-    expect(await screen.findByText('Ingreso registrado')).toBeInTheDocument();
+    expect(await within(windowEl).findByText('Ingreso registrado')).toBeInTheDocument();
     expect(input).toHaveValue('');
     expect(input).toHaveFocus();
     expect(calls.find((call) => call.path === '/api/reception/dni/attempts')?.body).toEqual({ dni: '12345678' });
-    expect(screen.queryByLabelText('Lector de QR')).not.toBeInTheDocument();
   });
 
   it('does not confirm admission when the request fails', async () => {
@@ -210,6 +217,42 @@ describe('CheckInKioskScreen', () => {
     await userEvent.type(await screen.findByLabelText('DNI'), '12345678{Enter}');
     expect(await screen.findByText('Consulte en recepción')).toBeInTheDocument();
     expect(screen.queryByText('Ingreso registrado')).not.toBeInTheDocument();
+  });
+
+  it('opens from the reception screen, minimizes, restores, persists and closes without blocking the page', async () => {
+    window.history.pushState({}, '', '/recepcion');
+    staffApi(TRAINER);
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir modo recepción' }));
+    const windowEl = await screen.findByRole('dialog', { name: /Modo recepción/ });
+    expect(windowEl).toHaveAttribute('aria-modal', 'false');
+    expect(JSON.parse(window.localStorage.getItem('sx.receptionWindow')!)).toMatchObject({ open: true, minimized: false });
+
+    await userEvent.click(within(windowEl).getByRole('button', { name: 'Minimizar el modo recepción' }));
+    expect(within(windowEl).queryByLabelText('DNI')).not.toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem('sx.receptionWindow')!)).toMatchObject({ open: true, minimized: true });
+
+    // The page behind stays usable and the window survives navigation.
+    await userEvent.click(screen.getByRole('link', { name: 'Alumnos' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/students'));
+    const kept = screen.getByRole('dialog', { name: /Modo recepción/ });
+    await userEvent.click(within(kept).getByRole('button', { name: 'Restaurar el modo recepción' }));
+    expect(within(kept).getByLabelText('DNI')).toBeInTheDocument();
+
+    await userEvent.click(within(kept).getByRole('button', { name: 'Cerrar el modo recepción' }));
+    expect(screen.queryByRole('dialog', { name: /Modo recepción/ })).not.toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem('sx.receptionWindow')!)).toMatchObject({ open: false });
+  });
+
+  it('restores the persisted open, minimized state and position after a reload', async () => {
+    window.localStorage.setItem('sx.receptionWindow', JSON.stringify({ open: true, minimized: true, position: { x: 40, y: 60 } }));
+    window.history.pushState({}, '', '/recepcion');
+    staffApi(TRAINER);
+    render(<App session={createSession()} />);
+    const windowEl = await screen.findByRole('dialog', { name: /Modo recepción/ });
+    expect(within(windowEl).getByRole('button', { name: 'Restaurar el modo recepción' })).toBeInTheDocument();
+    expect(windowEl.style.left).toBe('40px');
+    expect(windowEl.style.top).toBe('60px');
   });
 });
 

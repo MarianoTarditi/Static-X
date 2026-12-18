@@ -70,7 +70,7 @@ public sealed partial class AccountRepository : IAccountRepository
         this.protection = protection;
     }
 
-    /// <summary>Queries an ordered page of all gym trainers through an untracked projection without credentials.</summary>
+    /// <summary>Queries an ordered page of gym trainers with persisted activation and latest-send dates, without credentials.</summary>
     public async Task<DAL.Repositories.Models.TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize,
         CancellationToken cancellationToken)
     {
@@ -82,8 +82,22 @@ public sealed partial class AccountRepository : IAccountRepository
                     where m.GymId == gymId && m.Role == AccountRole.Trainer
                     select new { u.Id, u.Email, m.IsEnabled, u.EmailConfirmed };
         var count = await query.CountAsync(cancellationToken);
-        var items = await query.OrderBy(u => u.Id).Skip(offset).Take(pageSize)
-            .Select(u => new TrainerAccountProjection(u.Id, u.Email!, u.IsEnabled, u.EmailConfirmed)).ToListAsync(cancellationToken);
+        var invitations = context.ActivationInvitations.AsNoTracking().Where(i => i.GymId == gymId && i.ExpectedRole == AccountRole.Trainer);
+        // Activation and latest-send timestamps come from persisted invitation and outbox history of this gym only.
+        var rows = await query.OrderBy(u => u.Id).Skip(offset).Take(pageSize)
+            .Select(u => new
+            {
+                u.Id,
+                u.Email,
+                u.IsEnabled,
+                u.EmailConfirmed,
+                ActivatedAt = invitations.Where(i => i.AccountId == u.Id && i.ConsumedAt != null).Max(i => i.ConsumedAt),
+                LastInvitedAt = (from i in invitations
+                                 join o in context.ActivationOutbox.AsNoTracking() on i.Id equals o.InvitationId
+                                 where i.AccountId == u.Id
+                                 select (DateTime?)o.CreatedAt).Max()
+            }).ToListAsync(cancellationToken);
+        var items = rows.Select(u => new TrainerAccountProjection(u.Id, u.Email!, u.IsEnabled, u.EmailConfirmed, u.ActivatedAt, u.LastInvitedAt)).ToList();
         return new DAL.Repositories.Models.TrainerAccountPage(items, count);
     }
 

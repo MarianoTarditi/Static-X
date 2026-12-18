@@ -211,12 +211,15 @@ public sealed partial class AccountHttpTests
                 Assert.True(response.Headers.CacheControl?.NoStore);
                 var json = await response.Content.ReadFromJsonAsync<JsonElement>();
                 var item = Assert.Single(json.GetProperty("items").EnumerateArray());
-                Assert.Equal(new[] { "accountId", "email", "expiresAt", "nextResendAt", "queuedAt", "role", "status" }, item.EnumerateObject().Select(p => p.Name).Order());
+                Assert.Equal(new[] { "accountId", "email", "expiresAt", "nextResendAt", "queuedAt", "revokedAt", "role", "status" }, item.EnumerateObject().Select(p => p.Name).Order());
                 Assert.Equal(1, json.GetProperty("totalCount").GetInt32());
                 Assert.Equal(id, item.GetProperty("accountId").GetString());
                 Assert.Equal(expected, item.GetProperty("status").GetString());
                 Assert.Equal(queued, item.GetProperty("queuedAt").GetDateTimeOffset());
                 Assert.Equal(queued.AddHours(1), item.GetProperty("nextResendAt").GetDateTimeOffset());
+                // Cancelled invitations expose the persisted revocation date so the list never shows an empty date.
+                if (expected == "Cancelled") Assert.Equal(clock.Now, item.GetProperty("revokedAt").GetDateTimeOffset());
+                else Assert.Equal(JsonValueKind.Null, item.GetProperty("revokedAt").ValueKind);
             }
             await AssertState("Pending", start);
             string originalAccount;
@@ -282,6 +285,22 @@ public sealed partial class AccountHttpTests
             Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(actor, resend, null)).StatusCode);
             var empty = await actor.GetFromJsonAsync<InvitationListResponse>(list);
             Assert.Empty(empty!.Items);
+            // Activated accounts keep the persisted activation and latest-send dates for the invitations overview.
+            if (role == AccountRole.Trainer)
+            {
+                var trainers = await actor.GetFromJsonAsync<JsonElement>("/api/trainers?page=1&pageSize=20");
+                var trainer = Assert.Single(trainers.GetProperty("items").EnumerateArray());
+                Assert.Equal(clock.Now, trainer.GetProperty("activatedAt").GetDateTimeOffset());
+                Assert.Equal(clock.Now, trainer.GetProperty("lastInvitedAt").GetDateTimeOffset());
+            }
+            else if (role == AccountRole.Student)
+            {
+                var roster = await actor.GetFromJsonAsync<JsonElement>("/api/students/roster");
+                var row = Assert.Single(roster.GetProperty("items").EnumerateArray());
+                Assert.Equal("Active", row.GetProperty("appAccessState").GetString());
+                Assert.Equal(clock.Now, row.GetProperty("accessActivatedAt").GetDateTimeOffset());
+                Assert.Equal(clock.Now, row.GetProperty("lastInvitedAt").GetDateTimeOffset());
+            }
         }
     }
 

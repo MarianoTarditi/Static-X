@@ -130,7 +130,8 @@ describe('Platform gym subscription operations', () => {
     expect(await screen.findByRole('button', { name: 'Reintentar la operación' })).toBeInTheDocument();
 
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Ubicación' })).getByRole('link', { name: 'Gimnasios' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Administrar Bulldog Box' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Más acciones para Bulldog Box' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Administrar' }));
     expect(await screen.findByRole('button', { name: 'Reintentar la operación' })).toBeInTheDocument();
 
     cleanup();

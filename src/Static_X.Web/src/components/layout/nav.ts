@@ -8,14 +8,19 @@ export interface NavSection { label: string; items: NavItem[] }
 /** Sidebar entries, only for features the API exposes, filtered by the selected role. */
 export const NAV_SECTIONS: NavSection[] = [
   {
-    label: 'Gestión',
+    label: 'Paneles',
     items: [
       { to: '/dashboard', label: 'Panel', icon: 'home', visible: access.gymAdmin },
+      { to: '/reportes', label: 'Reportes', icon: 'chart', visible: access.gymAdmin },
+    ],
+  },
+  {
+    label: 'Gestión',
+    items: [
       { to: '/students', label: 'Alumnos', icon: 'users', visible: access.staff },
+      { to: '/invitaciones', label: 'Invitaciones', icon: 'userCheck', visible: access.gymAdmin },
       { to: '/payments', label: 'Cobros', icon: 'card', visible: access.staff },
       { to: '/videos', label: 'Biblioteca de videos', icon: 'video', visible: access.trainer },
-      { to: '/trainers', label: 'Entrenadores', icon: 'userCheck', visible: access.gymAdmin },
-      { to: '/reportes', label: 'Reportes', icon: 'chart', visible: access.gymAdmin },
     ],
   },
   {

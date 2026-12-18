@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, EmptyState, Field, Icon, MetricCard, Modal, Segmented, SkeletonRows, useToast } from '@/components/ui';
+import { ActionMenu, Badge, Button, EmptyState, Field, Icon, MetricCard, Modal, Pagination, Segmented, SkeletonRows, useToast } from '@/components/ui';
 import { displayEmail } from '@/features/students/api';
 import { formatCount, formatDate, formatMoney } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
@@ -9,6 +9,7 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { GYM_PAGE_SIZE, useGymAdminMutations, useGymAdministratorLists, useGymSubscriptions, useGyms, type SubscriptionStatus } from '../api';
 import { STATUS, gymInitials, isReadyAdmin } from '../labels';
 import styles from './Platform.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 type Filter = 'all' | SubscriptionStatus;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -56,7 +57,8 @@ export function PlatformGymsScreen() {
     body = (
       <>
         <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table}`}>
+          <table className={`sx-table ${dt.table} ${dt.fixed}`} style={{ minWidth: 960 }}>
+            <colgroup><col /><col style={{ width: 136 }} /><col style={{ width: 140 }} /><col style={{ width: 120 }} /><col style={{ width: 140 }} /><col style={{ width: 220 }} /><col className={dt.colActions} /></colgroup>
             <thead><tr>
               <th scope="col">Gimnasio</th><th scope="col">Estado</th><th scope="col" className={styles.num}>Precio mensual</th><th scope="col" className={styles.num}>Deuda</th>
               <th scope="col">Fin del período</th><th scope="col">Administrador</th><th scope="col"><span className="visually-hidden">Acciones</span></th>
@@ -67,7 +69,7 @@ export function PlatformGymsScreen() {
                 const pendingAdmin = !ready && list && list.length > 0 ? list[0] : null;
                 return (
                   <tr key={gym.id}>
-                    <td>
+                    <td className={dt.account}>
                       <Link to={`/gyms/${gym.id}`} className={styles.personLink}>
                         <span className="sx-person"><span className={`${styles.gmark} ${index % 2 ? styles.g0 : styles.g1}`} aria-hidden="true">{gymInitials(gym.nombre)}</span>
                           <span><strong>{gym.nombre}</strong><small>{gym.isEnabled ? 'Acceso habilitado' : 'Sin acceso'}</small></span></span>
@@ -77,10 +79,10 @@ export function PlatformGymsScreen() {
                     <td className={styles.num}>{subscription ? (subscription.monthlyPriceCents > 0 ? formatMoney(subscription.monthlyPriceCents) : <span className={styles.muted}>Sin precio</span>) : '—'}</td>
                     <td className={styles.num}>{subscription ? (subscription.debtCents > 0 ? <span className={styles.danger}>{formatMoney(subscription.debtCents)}</span> : <span className={styles.muted}>{subscription.status === 'Pending' ? '—' : formatMoney(0)}</span>) : '—'}</td>
                     <td>{subscription ? (subscription.status === 'Suspended' ? 'Pausado' : subscription.status === 'Pending' ? 'Sin iniciar' : subscription.effectivePeriodEnd ? formatDate(new Date(Date.parse(subscription.effectivePeriodEnd) - 86_400_000)) : '—') : '—'}</td>
-                    <td>{ready ? <span className={styles.adminCell} title={displayEmail(ready.email)}>{displayEmail(ready.email)}</span>
+                    <td className={dt.ellipsis}>{ready ? <span className={styles.adminCell} title={displayEmail(ready.email)}>{displayEmail(ready.email)}</span>
                       : pendingAdmin ? <span className="sx-access is-pending"><Icon name="mail" />Invitación enviada</span>
                         : list ? <span className={styles.muted}>Sin administrador</span> : <span className={styles.muted}>…</span>}</td>
-                    <td className={styles.act}><Button size="sm" onClick={() => navigate(`/gyms/${gym.id}`)} aria-label={`Administrar ${gym.nombre}`}>Administrar</Button></td>
+                    <td className={dt.act}><ActionMenu portal label={`Más acciones para ${gym.nombre}`} actions={[{ label: 'Administrar', icon: 'settings', onSelect: () => navigate(`/gyms/${gym.id}`) }]} /></td>
                   </tr>
                 );
               }) : <SkeletonRows rows={5} columns={7} />}
@@ -89,15 +91,8 @@ export function PlatformGymsScreen() {
         </div>
         {gyms.data && visible.length === 0 ? <p className={styles.empty}>No hay gimnasios con ese filtro.</p> : null}
         {gyms.data ? (
-          <div className={`sx-pagination ${styles.footer}`}>
-            <p>{formatCount(gyms.data.totalCount)} {gyms.data.totalCount === 1 ? 'gimnasio' : 'gimnasios'}</p>
-            {gyms.data.totalCount > GYM_PAGE_SIZE ? (
-              <nav className="sx-pages" aria-label="Paginación">
-                <button type="button" className="sx-page is-edge" disabled={page <= 1} aria-label="Página anterior" onClick={() => setPage(page - 1)}><Icon name="chevronLeft" /></button>
-                <button type="button" className="sx-page is-edge" disabled={page * GYM_PAGE_SIZE >= gyms.data.totalCount} aria-label="Página siguiente" onClick={() => setPage(page + 1)}><Icon name="chevronRight" /></button>
-              </nav>
-            ) : null}
-          </div>
+          <Pagination className={dt.pagination} page={page} pageSize={GYM_PAGE_SIZE} totalCount={gyms.data.totalCount}
+            noun={gyms.data.totalCount === 1 ? 'gimnasio' : 'gimnasios'} onPageChange={setPage} />
         ) : null}
       </>
     );

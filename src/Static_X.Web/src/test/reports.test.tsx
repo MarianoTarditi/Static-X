@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { addDays, businessToday, monthEnd, monthStart } from '@/lib/dates';
-import { parseDropoutRisk, parsePeakHoursReport, parseRetentionReport } from '@/features/reports/api';
+import { parsePeakHoursReport, parseRetentionReport } from '@/features/reports/api';
 import { saveBlob } from '@/lib/download';
 import { ADMIN, json, mockApi, type RecordedCall } from './api-mock';
 
@@ -73,18 +73,6 @@ function peakHours(call: RecordedCall) {
   });
 }
 
-function dropoutRisk(call: RecordedCall) {
-  const params = new URL(call.path, 'https://localhost').searchParams;
-  const pageSize = Number(params.get('pageSize'));
-  const today = businessToday();
-  const items = Array.from({ length: Math.min(pageSize, 7) }, (_, index) => ({
-    studentId: 100 + index, studentName: index === 0 ? 'Lucía Ferreyra' : `Alumno ${index}`, lastVisitDate: index === 0 ? addDays(today, -19) : null,
-    weeklyVisits: [9, 8, 0, 0], paymentStatus: index === 0 ? 2 : 1, coverageEndExclusive: index === 0 ? addDays(today, 3) : null,
-    riskLevel: index === 0 ? 'high' : 'medium', reason: 'Texto del servidor',
-  }));
-  return json({ from: addDays(today, -28), to: addDays(today, -1), page: Number(params.get('page')), pageSize, totalCount: 7, items });
-}
-
 function api(role = 1) {
   return mockApi({
     'GET /api/account/me': () => json({ ...ADMIN, role }),
@@ -115,14 +103,10 @@ function api(role = 1) {
       ] });
     },
     'GET /api/students/retention/report': retention,
-    'POST /api/students/retention/report/export': () => new Response('workbook', {
-      headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-    }),
     'GET /api/reception/report': peakHours,
     'POST /api/reception/report/export': () => new Response('workbook', {
       headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
     }),
-    'GET /api/students/dropout-risk/report': dropoutRisk,
   });
 }
 
@@ -208,25 +192,14 @@ describe('ReportsScreen report sections', () => {
     expect(await within(metrics).findByText('+24')).toBeInTheDocument();
     expect(within(metrics).getByText('30 altas, 12 bajas, 6 reactivaciones')).toBeInTheDocument();
     expect(await within(metrics).findByText('90,0 %')).toBeInTheDocument();
-    expect(within(metrics).getByText(/180 de 200 siguen activos al .*, \+5,0 p\. p\. vs\. el período anterior/)).toBeInTheDocument();
+    expect(within(metrics).getByText(/180 de 200 siguen activos al/)).toBeInTheDocument();
+    expect(screen.queryByText('Ver comparativo de retención')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Riesgo de baja' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Los cobros se comparan con el período anterior de igual duración/)).not.toBeInTheDocument();
     expect(calls.some((call) => call.path === `/api/students/retention/report?from=${monthStart(today, -5)}&to=${addDays(today, -1)}`)).toBe(true);
+    expect(calls.some((call) => call.path.includes('/dropout-risk/report') || call.path.includes('/retention/report/export'))).toBe(false);
     expect(calls.some((call) => call.path === `/api/students/movements/report?from=${monthStart(today, -5)}&to=${today}`)).toBe(true);
     expect(calls.some((call) => call.path.startsWith('/api/classes/'))).toBe(false);
-  });
-
-  it('compares both retention periods and exports through the last completed day', async () => {
-    const { calls } = api();
-    open('/reportes');
-    const today = businessToday();
-    const from = monthStart(today, -5);
-    const to = addDays(today, -1);
-    await userEvent.click(await screen.findByText('Ver comparativo de retención'));
-    const table = screen.getByRole('table', { name: 'Comparativo de retención' });
-    expect(within(table).getByRole('row', { name: /Activos al inicio 200 100/ })).toBeVisible();
-    expect(within(table).getByRole('row', { name: /Activos al cierre del grupo inicial 180 85/ })).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Descargar retención en Excel' }));
-    await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(expect.objectContaining({ size: 8 }), `resumen-retencion-${from}-${to}.xlsx`));
-    expect(calls.find((call) => call.path === '/api/students/retention/report/export')?.body).toEqual({ from, to });
   });
 
   it('shows the selected month net change and pages through historical student movements', async () => {
@@ -286,37 +259,17 @@ describe('ReportsScreen report sections', () => {
     expect(within(table).getByRole('row', { name: '19:00 45 4,5' })).toBeVisible();
     expect(within(table).getByRole('row', { name: '00:00 0 0' })).toBeVisible();
 
-    await userEvent.click(within(panel).getByRole('button', { name: 'Descargar resumen en Excel' }));
+    const downloadButton = screen.getByRole('button', { name: 'Descargar resumen en Excel' });
+    expect(downloadButton.parentElement).toBe(screen.getByRole('tablist', { name: 'Tipo de reporte' }).parentElement);
+    expect(within(panel).queryByRole('button', { name: 'Descargar resumen en Excel' })).not.toBeInTheDocument();
+    await userEvent.click(downloadButton);
     await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(expect.objectContaining({ size: 8 }),
       `resumen-horas-pico-${monthStart(today, -5)}-${today}.xlsx`));
     expect(calls.find((call) => call.path === '/api/reception/report/export')?.body).toEqual({ from: monthStart(today, -5), to: today });
   });
 
-  it('lists dropout risk with fixed copy, links to the ficha and expands to every student', async () => {
-    const { calls } = api();
-    open('/reportes');
-    const section = await screen.findByRole('region', { name: 'Riesgo de baja' });
-    expect(await within(section).findByText(/7 alumnos vienen menos o dejaron de venir/)).toBeInTheDocument();
-    expect(within(section).getByText(/^Período evaluado: del .+ al .+\.$/)).toBeVisible();
-    const row = within(section).getByRole('row', { name: /Lucía Ferreyra/ });
-    expect(within(row).getByText('Alto')).toBeInTheDocument();
-    expect(within(row).getByText('hace 19 días')).toBeInTheDocument();
-    expect(within(row).getByText('Por vencer')).toBeInTheDocument();
-    expect(within(row).getByText(/^No registró ingresos en los últimos 14 días completos\. Cuota cubierta hasta el/)).toBeInTheDocument();
-    expect(within(section).queryByText('Texto del servidor')).not.toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'Ver la ficha de Lucía Ferreyra' })).toHaveAttribute('href', '/students/100');
-    expect(within(section).getByText('Mostrando 5 de 7')).toBeInTheDocument();
-    expect(calls.some((call) => call.path === '/api/students/dropout-risk/report?page=1&pageSize=5')).toBe(true);
-
-    await userEvent.click(within(section).getByRole('button', { name: 'Ver todos' }));
-    await waitFor(() => expect(calls.some((call) => call.path === '/api/students/dropout-risk/report?page=1&pageSize=20')).toBe(true));
-    expect(await within(section).findAllByRole('link', { name: /Ver la ficha de/ })).toHaveLength(7);
-  });
-
   it('rejects malformed report payloads', () => {
     expect(() => parsePeakHoursReport({ from: '2026-01-01', to: '2026-01-01', hours: [], weekdayHours: [] })).toThrow();
-    expect(() => parseDropoutRisk({ from: '2026-01-01', to: '2026-01-28', page: 1, pageSize: 5, totalCount: 1,
-      items: [{ studentId: 1, studentName: 'A', lastVisitDate: null, weeklyVisits: [1, 2, 3, 4], paymentStatus: 1, coverageEndExclusive: null, riskLevel: 'low', reason: '' }] })).toThrow();
     expect(parseRetentionReport({
       recordingStartedAt: null, changePercentagePoints: null,
       current: { from: '2026-01-01', to: '2026-01-31', openingActive: null, retainedActive: null, retentionPercent: null },

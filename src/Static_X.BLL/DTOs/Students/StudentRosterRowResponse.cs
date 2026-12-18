@@ -8,7 +8,8 @@ public sealed class StudentRosterRowResponse
 {
     public StudentRosterRowResponse(int id, string nombre, string apellido, string email, bool activo,
         PaymentStatus paymentStatus, DateOnly? paidThrough, DateOnly? lastPaidOn, PaymentMethod? lastPaymentMethod,
-        StudentRosterAppAccessState appAccessState)
+        StudentRosterAppAccessState appAccessState, DateTimeOffset? accessActivatedAt = null, DateTimeOffset? lastInvitedAt = null,
+        DateOnly? registeredOn = null)
     {
         Id = id;
         Nombre = nombre;
@@ -20,6 +21,9 @@ public sealed class StudentRosterRowResponse
         LastPaidOn = lastPaidOn;
         LastPaymentMethod = lastPaymentMethod;
         AppAccessState = appAccessState;
+        AccessActivatedAt = accessActivatedAt;
+        LastInvitedAt = lastInvitedAt;
+        RegisteredOn = registeredOn;
     }
 
     public int Id { get; }
@@ -35,4 +39,7 @@ public sealed class StudentRosterRowResponse
     public PaymentMethod? LastPaymentMethod { get; }
     [JsonConverter(typeof(JsonStringEnumConverter<StudentRosterAppAccessState>))]
     public StudentRosterAppAccessState AppAccessState { get; }
+    public DateTimeOffset? AccessActivatedAt { get; }
+    public DateTimeOffset? LastInvitedAt { get; }
+    public DateOnly? RegisteredOn { get; }
 }

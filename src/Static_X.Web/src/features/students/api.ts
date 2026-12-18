@@ -6,6 +6,7 @@ import { PaymentMethod } from '@/features/payments/fees';
 import { parsePlan, type GymPlan } from '@/features/gym-settings/api';
 import { isIsoDate } from '@/lib/dates';
 import { ApiError, errorMessage } from '@/lib/http';
+import { optionalTimestamp } from '@/features/trainers/api';
 
 /** StudentResponse contract (API property names are Spanish domain terms kept as-is). */
 export interface Student { id: number; nombre: string; apellido: string; email: string; activo: boolean }
@@ -24,6 +25,10 @@ export interface RosterStudent extends Student {
   lastPaidOn: string | null;
   lastPaymentMethod: PaymentMethod | null;
   appAccessState: AppAccessState;
+  /** Persisted dates behind the access state: activation, latest invitation send and ficha registration. */
+  accessActivatedAt: string | null;
+  lastInvitedAt: string | null;
+  registeredOn: string | null;
 }
 export interface RosterPage { items: RosterStudent[]; page: number; pageSize: number; totalCount: number; businessDate: string }
 /** StudentProfileResponse: roster fields plus the current trainer and plan assignment and the recorded registration date. */
@@ -77,6 +82,7 @@ export function parseRosterStudent(value: unknown): RosterStudent {
   return {
     ...student, paymentStatus, paidThrough: optionalDate(s.paidThrough), lastPaidOn: optionalDate(s.lastPaidOn), lastPaymentMethod,
     appAccessState: s.appAccessState as AppAccessState,
+    accessActivatedAt: optionalTimestamp(s.accessActivatedAt), lastInvitedAt: optionalTimestamp(s.lastInvitedAt), registeredOn: optionalDate(s.registeredOn),
   };
 }
 

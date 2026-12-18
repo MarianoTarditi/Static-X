@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -24,25 +24,72 @@ function trainersApi(extra: Record<string, (call: RecordedCall) => Response> = {
       businessDate: '2026-12-03', activeStudents: 0, noValidPayment: 0, expired: 0, dueSoon: 0, current: 0, estimatedRenewalCount: 0, estimatedRenewalCents: null,
     }),
     'GET /api/trainers': () => json({ items: TRAINERS, page: 1, pageSize: 20, totalCount: 2 }),
-    'GET /api/accounts/invitations': () => json({ items: INVITATIONS, totalCount: 1 }),
+    'GET /api/students/roster': () => json({ items: [], page: 1, pageSize: 100, totalCount: 0, businessDate: '2026-12-03' }),
+    'GET /api/accounts/invitations': (call) => {
+      const items = new URL(call.path, 'https://localhost').searchParams.get('role') === '2' ? INVITATIONS : [];
+      return json({ items, totalCount: items.length });
+    },
     ...extra,
   });
 }
 
-beforeEach(() => { window.history.pushState({}, '', '/trainers'); });
+/** Chooses a role in the segmented toolbar filter («Todos N · Alumnos N · Entrenadores N»). */
+async function pickRole(option: string) {
+  await userEvent.click(within(screen.getByRole('group', { name: 'Filtrar por rol' })).getByRole('button', { name: new RegExp(`^${option} \\d+$`) }));
+}
+
+beforeEach(() => { window.history.pushState({}, '', '/invitaciones'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('TrainersScreen', () => {
+describe('InvitationsScreen trainer management', () => {
+  it('never leaves the «Fecha» column empty: activation, last send, revocation and ficha registration', async () => {
+    const roster = (id: number, nombre: string, appAccessState: string, dates: Record<string, string | null>) => ({
+      id, nombre, apellido: 'Paz', email: `${nombre.toLowerCase()}@example.com`, activo: true, paymentStatus: 'NoPayments', paidThrough: null,
+      lastPaidOn: null, lastPaymentMethod: null, appAccessState, accessActivatedAt: null, lastInvitedAt: null, registeredOn: null, ...dates,
+    });
+    trainersApi({
+      'GET /api/trainers': () => json({ items: [
+        { ...TRAINERS[0], activatedAt: '2026-11-20T15:00:00Z', lastInvitedAt: '2026-11-19T15:00:00Z' },
+        { ...TRAINERS[1], activatedAt: null, lastInvitedAt: '2026-12-01T12:00:00Z' },
+        { accountId: 'acc-rev', email: 'rev@gmail.com', isEnabled: true, emailConfirmed: false, activatedAt: null, lastInvitedAt: '2026-11-02T12:00:00Z' },
+      ], page: 1, pageSize: 20, totalCount: 3 }),
+      'GET /api/accounts/invitations': (call) => {
+        const items = new URL(call.path, 'https://localhost').searchParams.get('role') === '2' ? [...INVITATIONS, {
+          accountId: 'acc-rev', email: 'rev@gmail.com', role: 2, status: 'Cancelled', queuedAt: '2026-11-02T12:00:00Z',
+          expiresAt: '2026-11-09T12:00:00Z', nextResendAt: '2026-11-02T13:00:00Z', revokedAt: '2026-11-05T12:00:00Z',
+        }] : [];
+        return json({ items, totalCount: items.length });
+      },
+      'GET /api/students/roster': () => json({ items: [
+        roster(41, 'Lucia', 'Active', { accessActivatedAt: '2026-10-10T12:00:00Z', lastInvitedAt: '2026-10-09T12:00:00Z', registeredOn: '2026-10-01' }),
+        roster(42, 'Mora', 'PendingInvitation', { lastInvitedAt: '2026-11-11T12:00:00Z', registeredOn: '2026-10-02' }),
+        roster(43, 'Nico', 'NoAccount', { registeredOn: '2026-10-03' }),
+      ], page: 1, pageSize: 100, totalCount: 3, businessDate: '2026-12-03' }),
+    });
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    await within(main).findByText('carla@gmail.com');
+    expect(within(main).getByRole('columnheader', { name: 'Fecha' })).toBeInTheDocument();
+    const dateOf = (text: string) => within(within(main).getByText(text).closest('tr')!).getByTitle(/:/).getAttribute('title');
+    expect(dateOf('carla@gmail.com')).toBe('Activada: 20/11/2026');
+    expect(dateOf('sergio@gmail.com')).toBe('Último envío: 01/12/2026');
+    expect(dateOf('rev@gmail.com')).toBe('Revocada: 05/11/2026');
+    expect(dateOf('lucia@example.com')).toBe('Activada: 10/10/2026');
+    expect(dateOf('mora@example.com')).toBe('Último envío: 11/11/2026');
+    expect(dateOf('nico@example.com')).toBe('Alta de la ficha: 03/10/2026');
+  });
+
   it('lists trainers with their app state and the pending Trainer invitations', async () => {
     const { calls } = trainersApi();
     render(<App session={createSession()} />);
     const main = await screen.findByRole('main');
     expect(await within(main).findByText('carla@gmail.com')).toBeInTheDocument();
     expect(within(main).getByText('Activa')).toBeInTheDocument();
-    expect(within(main).getByText('Invitación enviada')).toBeInTheDocument();
-    expect(await within(main).findByRole('button', { name: 'Reenviar la invitación de sergio@gmail.com' })).toBeEnabled();
-    expect(calls.some((call) => call.path === '/api/accounts/invitations?role=2&offset=0&pageSize=25')).toBe(true);
-    expect(document.title).toBe('Entrenadores, Static-X');
+    expect(within(main).getByText('Pendiente')).toBeInTheDocument();
+    await userEvent.click(await within(main).findByRole('button', { name: 'Más acciones para sergio@gmail.com' }));
+    expect(screen.getByRole('menuitem', { name: 'Reenviar invitación' })).toBeEnabled();
+    expect(calls.some((call) => call.path === '/api/accounts/invitations?role=2&offset=0&pageSize=100')).toBe(true);
+    expect(document.title).toBe('Invitaciones, Static-X');
   });
 
   it('deactivates access only after confirmation and offers undo', async () => {
@@ -51,7 +98,7 @@ describe('TrainersScreen', () => {
       'PATCH /api/trainers/acc-carla/reactivate': () => empty(204),
     });
     render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Acciones para carla@gmail.com' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Más acciones para carla@gmail.com' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Desactivar acceso' }));
     const dialog = await screen.findByRole('dialog', { name: '¿Desactivar el acceso de carla@gmail.com?' });
     expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
@@ -78,5 +125,92 @@ describe('TrainersScreen', () => {
     const post = calls.find((call) => call.method === 'POST' && call.path === '/api/accounts/invitations')!;
     expect(post.body).toMatchObject({ email: 'nuevo@gmail.com', role: 2 });
     expect((post.body as { key: string }).key.length).toBeGreaterThan(0);
+  });
+
+  it('filters roles and revokes only a pending invitation after confirmation', async () => {
+    const { calls } = trainersApi({ 'POST /api/accounts/invitations/acc-sergio/cancel': () => empty(204) });
+    render(<App session={createSession()} />);
+    await screen.findByText('sergio@gmail.com');
+    expect(screen.getByRole('button', { name: /^Todos \d+$/ })).toHaveAttribute('aria-pressed', 'true');
+    await pickRole('Alumnos');
+    expect(window.location.search).toContain('filtro=alumnos');
+    expect(screen.queryByRole('button', { name: 'Más acciones para sergio@gmail.com' })).not.toBeInTheDocument();
+    await pickRole('Entrenadores');
+    await userEvent.click(await screen.findByRole('button', { name: 'Más acciones para sergio@gmail.com' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Revocar invitación' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Revocar la invitación de sergio@gmail.com?' });
+    expect(calls.some((call) => call.path.includes('/cancel'))).toBe(false);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+    expect(await screen.findByText('Invitación revocada', { selector: 'strong' })).toBeInTheDocument();
+    const post = calls.find((call) => call.path === '/api/accounts/invitations/acc-sergio/cancel?role=2');
+    expect(post?.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+  });
+
+  it('sends a new invitation for a revoked row through the resend endpoint', async () => {
+    const revoked = [{ ...INVITATIONS[0], status: 'Cancelled', nextResendAt: '2026-01-01T00:00:00Z' }];
+    const { calls } = trainersApi({
+      'GET /api/accounts/invitations': (call) => {
+        const items = new URL(call.path, 'https://localhost').searchParams.get('role') === '2' ? revoked : [];
+        return json({ items, totalCount: items.length });
+      },
+      'POST /api/accounts/invitations/acc-sergio/resend': () => empty(204),
+    });
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    expect(await within(main).findByText('Revocada')).toBeInTheDocument();
+    await userEvent.click(within(main).getByRole('button', { name: 'Más acciones para sergio@gmail.com' }));
+    expect(screen.queryByRole('menuitem', { name: 'Reenviar invitación' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Enviar invitación' }));
+    expect(await screen.findByText('Invitación enviada', { selector: 'strong' })).toBeInTheDocument();
+    const post = calls.find((call) => call.path === '/api/accounts/invitations/acc-sergio/resend?role=2');
+    expect(post?.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para sergio@gmail.com' }));
+    expect(screen.queryByRole('menuitem', { name: 'Revocar invitación' })).not.toBeInTheDocument();
+  });
+
+  it('selects an existing student ficha and opens the protected invitation preview', async () => {
+    const { calls } = trainersApi({
+      'GET /api/students/roster': () => json({ items: [{ id: 31, nombre: 'Ana', apellido: 'Paz', email: 'ANA@EXAMPLE.COM', activo: true,
+        paymentStatus: 'NoPayments', paidThrough: null, lastPaidOn: null, lastPaymentMethod: null, appAccessState: 'NoAccount' }],
+      page: 1, pageSize: 20, totalCount: 1, businessDate: '2026-12-03' }),
+      'POST /api/accounts/invitations/students/bulk/preview': () => json({ previewToken: 'token', rows: [] }),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Invitar alumno' }));
+    const selector = await screen.findByRole('dialog', { name: 'Invitar alumno' });
+    await userEvent.click(await within(selector).findByRole('checkbox'));
+    await userEvent.click(within(selector).getByRole('button', { name: 'Revisar invitaciones (1)' }));
+    expect(await screen.findByRole('dialog', { name: 'Invitar a la app' })).toBeInTheDocument();
+    expect(calls.some((call) => call.path.includes('appAccessState=NoAccount') && call.path.includes('activo=true'))).toBe(true);
+    await waitFor(() => expect(calls.find((call) => call.path === '/api/accounts/invitations/students/bulk/preview')?.body).toMatchObject({ studentIds: [31] }));
+  });
+
+  it('keeps the requested navigation order without reminders', async () => {
+    trainersApi();
+    render(<App session={createSession()} />);
+    const nav = await screen.findByRole('navigation', { name: 'Navegación principal' });
+    expect([...nav.querySelectorAll('.sx-sidebar-section, .sx-nav-item')].map((node) => node.textContent?.trim())).toEqual([
+      'Paneles', 'Panel', 'Reportes', 'Gestión', 'Alumnos', 'Invitaciones', 'Cobros',
+      'Recepción', 'Check-in', 'Cuenta', 'Configuración', 'Mi cuenta',
+    ]);
+    expect(within(nav).queryByRole('link', { name: 'Entrenadores' })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Recordatorios' })).not.toBeInTheDocument();
+  });
+});
+
+describe('InvitationsScreen row selection', () => {
+  it('selects one row, selects the page and clears the selection when the filter changes', async () => {
+    trainersApi();
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    await userEvent.click(await within(main).findByRole('checkbox', { name: 'Seleccionar carla@gmail.com' }));
+    expect(within(main).getByText('1 cuenta seleccionada')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/invitaciones');
+    await userEvent.click(within(main).getByRole('checkbox', { name: 'Seleccionar todas las cuentas de esta página' }));
+    expect(within(main).getByText('2 cuentas seleccionadas')).toBeInTheDocument();
+    expect(within(main).getByRole('checkbox', { name: 'Seleccionar sergio@gmail.com' })).toBeChecked();
+    await pickRole('Entrenadores');
+    await waitFor(() => expect(within(main).queryByRole('region', { name: 'Cuentas seleccionadas' })).not.toBeInTheDocument());
+    expect(within(main).getByRole('checkbox', { name: 'Seleccionar carla@gmail.com' })).not.toBeChecked();
   });
 });

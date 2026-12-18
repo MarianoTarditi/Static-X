@@ -134,10 +134,9 @@ export function NotificationInbox({ account, history = false }: { account: Accou
               </div>
             </>
           ) : beforeId ? <Button size="sm" onClick={() => setCursors([])}>Volver al inicio</Button> : null}
-          <div className={styles.footer}>
-            <Link to="/account#notification-preferences" onClick={() => setOpen(false)}>Elegir qué me llega</Link>
-            {!history ? <Link to="/notificaciones" onClick={() => setOpen(false)}>Ver todas</Link> : null}
-          </div>
+          {!history ? <div className={styles.footer}>
+            <Link to="/notificaciones" onClick={() => setOpen(false)}>Ver todas</Link>
+          </div> : null}
         </section>
       ) : null}
     </div>

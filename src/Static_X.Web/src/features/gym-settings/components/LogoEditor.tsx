@@ -95,7 +95,7 @@ export function LogoEditor({ name }: { name: string }) {
           </span>
         </div>
       ) : null}
-      <p className={`sx-hint ${styles.logoHint}`}>{state === 'missing' ? 'Todavía no cargaste un logo. ' : ''}PNG, JPEG o WebP de hasta 1 MB y 1024 × 1024 px.</p>
+      <p className={`sx-hint ${styles.logoHint}`}>{state === 'missing' ? 'Sin logo. ' : ''}PNG, JPEG o WebP</p>
       {error ? <p className={styles.err} role="alert">{error}</p> : null}
       <Modal open={confirming} onClose={() => setConfirming(false)} busy={removeLogo.isPending} title="¿Quitar el logo?"
         description="Vas a poder cargar otro cuando quieras."

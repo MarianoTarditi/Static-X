@@ -39,7 +39,8 @@ public sealed partial class ActivationService : IActivationService
             var queued = new DateTimeOffset(DateTime.SpecifyKind(i.QueuedAt, DateTimeKind.Utc));
             var expires = new DateTimeOffset(DateTime.SpecifyKind(i.ExpiresAt, DateTimeKind.Utc));
             return new InvitationLifecycleResponse(i.AccountId, i.Email, i.Role,
-                i.RevokedAt != null ? "Cancelled" : expires <= now ? "Expired" : "Pending", queued, expires, queued.AddHours(1));
+                i.RevokedAt != null ? "Cancelled" : expires <= now ? "Expired" : "Pending", queued, expires, queued.AddHours(1),
+                i.RevokedAt is DateTime revoked ? new DateTimeOffset(DateTime.SpecifyKind(revoked, DateTimeKind.Utc)) : null);
         }).ToArray();
         return new InvitationListResponse(items, page.TotalCount);
     }

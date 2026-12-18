@@ -1,5 +1,7 @@
-import { Link } from 'react-router-dom';
-import { ActionMenu, Badge, Button, FeeBadge, FeeStatus, Person, SkeletonRows } from '@/components/ui';
+import { useState, type MouseEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import type { MenuAction, MenuPoint } from '@/components/ui/Menu';
+import { ActionMenu, Badge, FeeBadge, FeeStatus, Person, SkeletonRows } from '@/components/ui';
 import { MethodLabel } from '@/features/payments/components/MethodLabel';
 import { formatDate } from '@/lib/format';
 import { displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
@@ -38,6 +40,34 @@ export function StudentsTable({ students, loading, sort, descending, onSort, sel
   const columns = (selection ? 1 : 0) + 6;
   const sortState = (column: RosterSort) => sort === column ? (descending ? 'descending' : 'ascending') : undefined;
   const sortLabel = (column: RosterSort, label: string) => `${label}. Ordenar ${sort === column && !descending ? 'descendente' : 'ascendente'}`;
+  const navigate = useNavigate();
+  const [contextMenu, setContextMenu] = useState<{ id: number; point: MenuPoint } | null>(null);
+  const ignored = (event: MouseEvent) => (event.target as Element).closest('a, button, input, label, [role="menu"], [data-row-ignore]') !== null;
+  const openRecord = (event: MouseEvent, id: number) => {
+    if (event.button > 1 || ignored(event) || window.getSelection()?.toString()) return;
+    const path = `/students/${id}`;
+    if (event.button === 1 || event.ctrlKey || event.metaKey) window.open(path, '_blank', 'noopener');
+    else navigate(path);
+  };
+  const rowActions = (student: RosterStudent): MenuAction[] => {
+    const actions: MenuAction[] = [];
+    if (student.activo) actions.push({ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister(student) });
+    actions.push(manage
+      ? { label: 'Ver rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}?tab=rutina`) }
+      : { label: 'Editar rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}/rutina`) });
+    if (manage) {
+      actions.push({ label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) });
+      actions.push(student.activo
+        ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) }
+        : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => onReactivate!(student) });
+    }
+    return actions;
+  };
+  const openMenu =(event: MouseEvent, id: number) => {
+    if (ignored(event)) return;
+    event.preventDefault();
+    setContextMenu({ id, point: { x: event.clientX, y: event.clientY } });
+  };
 
   return (
     <div className="sx-table-scroll">
@@ -71,9 +101,10 @@ export function StudentsTable({ students, loading, sort, descending, onSort, sel
             const name = fullName(student);
             const selected = selection?.ids.has(student.id) ?? false;
             return (
-              <tr key={student.id} className={selected ? 'is-selected' : undefined}>
+              <tr key={student.id} className={selected ? `is-selected ${styles.row}` : styles.row}
+                onClick={(event) => openRecord(event, student.id)} onAuxClick={(event) => openRecord(event, student.id)} onContextMenu={(event) => openMenu(event, student.id)}>
                 {selection ? (
-                  <td className={styles.check}>
+                  <td className={styles.check} data-row-ignore>
                     <input type="checkbox" className="sx-check" aria-label={`Seleccionar a ${name}`} checked={selected}
                       disabled={!selected && selection.full} onChange={() => selection.onToggle(student)} />
                   </td>
@@ -101,19 +132,8 @@ export function StudentsTable({ students, loading, sort, descending, onSort, sel
                   ) : <span className={styles.muted}>{student.paymentStatus === FeeStatus.NoPayments ? 'Nunca' : '—'}</span>}
                 </td>
                 <td><AppAccess state={student.appAccessState} /></td>
-                <td className={styles.act}>
-                  {student.activo ? (
-                    <Button variant="ghost" icon="card" iconOnly aria-label={`Registrar pago de ${name}`} title="Registrar pago"
-                      onClick={() => onRegister(student)} />
-                  ) : null}
-                  {manage ? (
-                    <ActionMenu portal label={`Más acciones para ${name}`} actions={[
-                      { label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) },
-                      student.activo
-                        ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) }
-                        : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => onReactivate!(student) },
-                    ]} />
-                  ) : null}
+                <td className={styles.act} data-row-ignore>
+                  <ActionMenu portal openAt={contextMenu?.id === student.id ? contextMenu.point : null} label={`Más acciones para ${name}`} actions={rowActions(student)} />
                 </td>
               </tr>
             );

@@ -17,15 +17,15 @@ import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGym
 import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScreen';
 import { PlatformTrialRequestsScreen } from '@/features/platform/screens/PlatformTrialRequestsScreen';
 import { TrialRequestScreen } from '@/features/platform/screens/TrialRequestScreen';
-import { CheckInKioskScreen } from '@/features/reception/screens/CheckInKioskScreen';
 import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
+import { OpenReceptionWindowRoute } from '@/features/reception/floating/OpenReceptionWindowRoute';
 import { ReportsScreen } from '@/features/reports/screens/ReportsScreen';
 import { RoutineBuilderScreen } from '@/features/routines/screens/RoutineBuilderScreen';
 import { StudentAppLayout } from '@/features/student-app/screens/StudentAppLayout';
 import { StudentHomeScreen, StudentPaymentsScreen, StudentRoutineScreen, StudentVideosScreen } from '@/features/student-app/screens/StudentAppScreens';
 import { VideoLibraryScreen } from '@/features/videos/screens/VideoLibraryScreen';
-import { TrainersScreen } from '@/features/trainers/screens/TrainersScreen';
+import { InvitationsScreen } from '@/features/invitations/screens/InvitationsScreen';
 import { StudentProfileScreen } from '@/features/students/screens/StudentProfileScreen';
 import { StudentsScreen } from '@/features/students/screens/StudentsScreen';
 import { access } from './access';
@@ -51,13 +51,15 @@ const appRoutes: RouteObject[] = [
           { path: '/payments', element: <PaymentsScreen /> },
           { path: '/recepcion', element: <ReceptionScreen /> },
           { path: '/recepcion/tablets', element: <ReceptionDevicesScreen /> },
+          { path: '/recepcion/modo', element: <OpenReceptionWindowRoute /> },
         ],
       },
       {
         element: <RequireAccess allow={access.gymAdmin} />,
         children: [
           { path: '/dashboard', element: <DashboardScreen /> },
-          { path: '/trainers', element: <TrainersScreen /> },
+          { path: '/trainers', element: <Navigate to="/invitaciones" replace /> },
+          { path: '/invitaciones', element: <InvitationsScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
           { path: '/notificaciones', element: <NotificationHistoryScreen /> },
           { path: '/configuracion', element: <SettingsScreen /> },
@@ -79,11 +81,6 @@ const appRoutes: RouteObject[] = [
         ],
       },
     ],
-  },
-  {
-    // Reception mode is a full-screen tablet surface, outside the staff shell.
-    path: '/recepcion/modo',
-    element: <RequireSession><RequireAccess allow={access.staff}><CheckInKioskScreen /></RequireAccess></RequireSession>,
   },
   {
     // Printable receipts are full-page white paper, outside the staff shell and the student frame.

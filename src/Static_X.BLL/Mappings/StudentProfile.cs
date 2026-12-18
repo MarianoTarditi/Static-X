@@ -31,6 +31,13 @@ public sealed class StudentProfile : Profile
                 ? source.CoverageEndExclusive.Value.AddDays(-1) : (DateOnly?)null))
             .ForCtorParam("lastPaidOn", options => options.MapFrom(source => source.LastPaidOn))
             .ForCtorParam("lastPaymentMethod", options => options.MapFrom(source => source.LastPaymentMethod))
-            .ForCtorParam("appAccessState", options => options.MapFrom(source => source.AppAccessState));
+            .ForCtorParam("appAccessState", options => options.MapFrom(source => source.AppAccessState))
+            .ForCtorParam("accessActivatedAt", options => options.MapFrom(source => Utc(source.AccessActivatedAt)))
+            .ForCtorParam("lastInvitedAt", options => options.MapFrom(source => Utc(source.LastInvitedAt)))
+            .ForCtorParam("registeredOn", options => options.MapFrom(source => source.RegisteredOn));
     }
+
+    /// <summary>Marks a persisted UTC timestamp as UTC without shifting it.</summary>
+    private static DateTimeOffset? Utc(DateTime? value) =>
+        value is DateTime utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null;
 }

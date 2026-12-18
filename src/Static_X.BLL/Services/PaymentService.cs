@@ -333,7 +333,7 @@ public sealed partial class PaymentService : IPaymentService
     {
         Staff(gymId, role); var skip = Offset(request);
         var today = Today();
-        var result = await repository.ListAsync(gymId, string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim(), request.Status, today, skip, request.PageSize, cancellationToken);
+        var result = await repository.ListAsync(gymId, string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim(), request.Status, request.Active, today, skip, request.PageSize, cancellationToken);
         return new PaymentListResponse(result.Items.Select(snapshot => Summary(snapshot, today)).ToArray(), request.Page, request.PageSize, result.TotalCount);
     }
 

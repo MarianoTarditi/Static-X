@@ -489,6 +489,29 @@ public sealed class PaymentHttpTests
     }
 
     [Fact]
+    public async Task Staff_TableActiveFilterKeepsOnlyMatchingFichasAndCountsThem()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.AddRange(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Active", Email = "BEA@EXAMPLE.INVALID" },
+                new Student { Id = 4, GymId = 1, FirstName = "Zoe", LastName = "Inactive", Email = "ZOE@EXAMPLE.INVALID", IsActive = false });
+            await db.SaveChangesAsync();
+        }
+        var status = (int)PaymentStatus.NoPayments;
+        var all = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}"))!;
+        Assert.Equal(3, all.TotalCount);
+        var active = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}&active=true&pageSize=1"))!;
+        Assert.Equal(2, active.TotalCount);
+        Assert.True(Assert.Single(active.Items).Active);
+        var inactive = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}&active=false"))!;
+        Assert.Equal(4, Assert.Single(inactive.Items).StudentId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await staff.GetAsync("/api/payments?active=maybe")).StatusCode);
+    }
+
+    [Fact]
     public async Task StaffConfirmation_ReturnsPersistedUtcReceiptTimestampOnRegistrationAndExactReplayOnly()
     {
         await using var app = await PaymentHttpApp.CreateAsync();

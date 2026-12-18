@@ -15,7 +15,7 @@ const RECENT = [
   { id: 29, studentId: 6, studentName: 'Sofía Benítez', amountCents: 3_800_000, method: 3, paidOn: today, registeredAt: `${today}T12:14:00Z`, isVoid: true, operatorDisplay: null },
 ];
 
-function api(items: unknown[] = RECENT) {
+function api(items: unknown[] = RECENT, overrides: Record<string, () => Response> = {}) {
   return mockApi({
     'GET /api/account/me': () => json(ADMIN),
     'GET /api/account/csrf': () => json({ token: 'csrf-admin' }),
@@ -27,6 +27,7 @@ function api(items: unknown[] = RECENT) {
     'GET /api/payments/collections': () => json({ businessDate: today, from: today, to: today, methods, validCount: 0, validCents: 0, voidCount: 0, voidCents: 0 }),
     'GET /api/payments': () => json({ items: [], page: 1, pageSize: 5, totalCount: 0 }),
     'GET /api/payments/recent': () => json(recent(items)),
+    ...overrides,
   });
 }
 
@@ -55,10 +56,13 @@ describe('DashboardScreen latest payments', () => {
     expect(await within(card).findByText('Camila Sosa')).toBeInTheDocument();
     expect(within(card).getByText(/^Hoy \d{2}:\d{2}, registró nico, recibo N° 31$/)).toBeInTheDocument();
     expect(within(card).getByText(/^Hoy \d{2}:\d{2}, con fecha \d{2}\/\d{2}(\/\d{4})?, recibo N° 30$/)).toBeInTheDocument();
+    expect(card.textContent).toContain('recibo\u00a0N°\u00a031');
     expect(within(card).getByText('Anulado')).toBeInTheDocument();
     expect(within(card).getByText('Efectivo')).toBeInTheDocument();
     expect(within(card).queryByText('Tarjeta')).not.toBeInTheDocument();
     expect(calls.some((call) => call.path === '/api/payments/recent?page=1&pageSize=5')).toBe(true);
+    expect(screen.queryByRole('region', { name: 'La puerta, ahora' })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith('/api/reception/'))).toBe(false);
     expect(calls.some((call) => call.path.startsWith('/api/payments/transactions'))).toBe(false);
   });
 
@@ -67,5 +71,26 @@ describe('DashboardScreen latest payments', () => {
     window.history.pushState({}, '', '/dashboard');
     render(<App session={createSession()} />);
     expect(await screen.findByText('Todavía no hay pagos hoy.')).toBeInTheDocument();
+  });
+});
+
+const OVERDUE = { studentId: 11, fullName: 'Martín Gómez', active: true, pricePer30DaysCents: 3_500_000, lastPayment: null, businessDate: today,
+  paidThrough: addDays(today, -10), coverageEndExclusive: addDays(today, -9), status: 3 };
+
+describe('DashboardScreen overdue fees and summary', () => {
+  it('asks the server for active expired fichas and counts the link from the same query', async () => {
+    const { calls } = api(RECENT, {
+      'GET /api/payments': () => json({ items: [OVERDUE], page: 1, pageSize: 5, totalCount: 7 }),
+      'GET /api/payments/summary': () => json({
+        businessDate: today, activeStudents: 8, noValidPayment: 0, expired: 9, dueSoon: 0, current: 0, estimatedRenewalCount: 3, estimatedRenewalCents: null,
+      }),
+    });
+    window.history.pushState({}, '', '/dashboard');
+    render(<App session={createSession()} />);
+    const card = (await screen.findByRole('heading', { name: 'Cuotas vencidas', level: 3 })).closest('.sx-card') as HTMLElement;
+    expect(await within(card).findByText('Martín Gómez')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Ver las 7' })).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/payments?page=1&pageSize=5&status=3&active=true')).toBe(true);
+    expect(screen.getByRole('img', { name: /^8 alumnos activos: 0 al día \(0\u00a0%\), 0 por vencer/ })).toBeInTheDocument();
   });
 });

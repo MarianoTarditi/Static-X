@@ -1,25 +1,28 @@
-/* Screen-specific rules from the DashboardScreen preview (tokens only). The "door" band lives in features/reception. */
+/* Screen-specific rules from the DashboardScreen preview (tokens only). */
 .g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.linkButton { color: var(--primary); font-weight: 600; text-decoration: none; }
-.g4 :global(.sx-metric--brand) .linkButton { color: inherit; text-decoration: underline; }
+/* Card and metric links share the sx-link + chevron pattern without a hover underline. */
+:global(.sx-link).link:hover { text-decoration: none; }
+.metricLink { margin-left: 0; padding-left: 0; padding-right: 0; vertical-align: middle; min-height: 0; }
 .chart { margin: 0; border-radius: var(--radius-md); min-width: 0; }
 .chartTitle { font-size: 16px; line-height: 24px; }
 .chart :global(.sx-chart-head .sx-segmented) { flex: none; }
 .chart :global(.sx-chart-head .sx-segmented button) { white-space: nowrap; }
-.chartFoot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+/* The 560-unit viewBox is stretched to the card width: 8 units keep axis and value labels compact and consistent with the rest of the panel. */
+.chart.chart :global(.axis), .chart.chart :global(.val) { font-size: 8px; }
+.chartFoot { display: grid; grid-template-columns: repeat(3, 1fr) auto; align-items: end; gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .chartFoot span { display: block; font-size: 12px; color: var(--text-muted); }
-.chartFoot strong { font: 600 21px/32px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-strong); }
+.chartFoot strong { font: 600 17px/26px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-strong); }
 .chartFoot .up { color: var(--status-success-text); }
 .chartFoot .down { color: var(--status-danger-text); }
 .wide:global(.pct) { width: 64px; white-space: nowrap; }
 .split { border-top: 1px solid var(--border); border-bottom: 0 !important; padding-bottom: 8px !important; }
 .splitBody { padding-top: 8px !important; }
-.grid2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
-.grid2b { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+.grid2, .grid2b { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; }
 .grid2 > *, .grid2b > * { min-width: 0; }
 .amountCell { min-width: 76px; text-align: right; }
 .skelRows { display: flex; flex-direction: column; gap: 14px; padding: 16px 24px; }
 .chartSkel { height: 270px; display: flex; align-items: flex-end; gap: 24px; padding: 0 16px 34px 52px; }
+.ongoing { white-space: pre; }
 .empty { padding: 16px 24px; margin: 0; color: var(--text-muted); font-size: 13px; }
 /* Responsive */
 @media (max-width: 1024px) {
@@ -32,8 +35,25 @@
   .amountCell { min-width: 0; }
   .rowsTight :global(.sx-rows > li) { flex-wrap: wrap; }
   .rowsTight :global(.sx-rows .sx-person) { flex-basis: 100%; }
+  .rowsTight :global(.sx-rows > li > .sx-person + *) { margin-left: auto; }
+  .rowsTight :global(.sx-rows > li > .sx-btn) { flex: none; }
+  /* Card heads keep their link or toggle inline with the title; long titles wrap instead. */
+  .grid2b :global(.sx-card-head) { flex-wrap: nowrap; align-items: flex-start; }
+  .chart :global(.sx-chart-head) { flex-wrap: wrap; }
+  .grid2b :global(.sx-card-head > div) { flex: 1 1 auto; min-width: 0; }
+  .chart :global(.sx-chart-head > div) { flex: 1 1 100%; min-width: 0; }
+  .grid2b :global(.sx-card-head > .sx-link) { flex: none; }
+  /* The chart scales its 560-unit viewBox down to the screen: larger SVG fonts keep labels near 11px. */
+  .chart.chart :global(.axis), .chart.chart :global(.val) { font-size: 19px; }
+  .ongoing { display: none; }
 }
 
 /* Recent payments: the detail line (operator login, date, receipt) wraps instead of overflowing the card. */
 .recentRows :global(.sx-person > span:last-child) { min-width: 0; }
-.recentRows :global(.sx-person small) { white-space: normal; overflow-wrap: anywhere; }
+.recentRows :global(.sx-person small) { white-space: normal; overflow-wrap: break-word; }
+/* Links inside the brand (violet) metric card stay legible. */
+:global(.sx-metric--brand) .metricLink, :global(.sx-metric--brand) .metricLink :global(.sx-icon) { color: var(--neutral-0); }
+/* The reports link closes the chart footer, aligned with the figures. */
+.footLink { align-self: end; white-space: nowrap; }
+/* Bottom row: cards keep their own height instead of stretching to the taller one. */
+.grid2b { align-items: start; }

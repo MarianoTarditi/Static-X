@@ -76,10 +76,10 @@ export function CancelInvitationModal({ invitation, busy, onCancel, onConfirm }:
   invitation: Invitation | null; busy: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
   return (
-    <Modal open={invitation !== null} onClose={onCancel} busy={busy} title={invitation ? `¿Cancelar la invitación de ${displayEmail(invitation.email)}?` : ''}
+    <Modal open={invitation !== null} onClose={onCancel} busy={busy} title={invitation ? `¿Revocar la invitación de ${displayEmail(invitation.email)}?` : ''}
       footer={<>
         <Button variant="secondary" onClick={onCancel} disabled={busy}>Volver</Button>
-        <Button variant="danger" onClick={onConfirm} loading={busy}>{busy ? 'Cancelando…' : 'Cancelar invitación'}</Button>
+        <Button variant="danger" onClick={onConfirm} loading={busy}>{busy ? 'Revocando…' : 'Revocar invitación'}</Button>
       </>}>
       <ul className={styles.effects}>
         <li>El link que le enviamos deja de funcionar enseguida.</li>

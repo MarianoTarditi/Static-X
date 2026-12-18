@@ -47,12 +47,12 @@ function NameForm({ saved, onChangeEmail }: { saved: string | null; onChangeEmai
         <div className={styles.f2}>
           <Field label="Nombre y apellido" value={name} maxLength={DISPLAY_NAME_MAX} autoComplete="name" disabled={save.isPending}
             onChange={(event) => { setName(event.target.value); setError(undefined); }} error={error}
-            hint="Es el nombre que ve el equipo del gimnasio. Si lo dejás vacío, mostramos tu correo." />
+            hint="Es el nombre que ve el equipo del gimnasio." />
           <div className={styles.fl}>
             <label className="sx-label" htmlFor="account-email">Email</label>
             <input id="account-email" className={`sx-input ${styles.ro}`} value={email} readOnly aria-describedby="account-email-hint" />
             <p className="sx-hint" id="account-email-hint">
-              Es el correo con el que iniciás sesión. Para cambiarlo te mandamos un código al correo nuevo.{' '}
+              Es el correo con el que iniciás sesión.{' '}
               <button type="button" className={`sx-link ${styles.linkButton}`} onClick={onChangeEmail}>Cambiar</button>
             </p>
           </div>

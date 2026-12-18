@@ -15,4 +15,7 @@ public sealed class StudentRosterRow
     public DateOnly? LastPaidOn { get; init; }
     public PaymentMethod? LastPaymentMethod { get; init; }
     public StudentRosterAppAccessState AppAccessState { get; init; }
+    public DateTime? AccessActivatedAt { get; init; }
+    public DateTime? LastInvitedAt { get; init; }
+    public DateOnly? RegisteredOn { get; init; }
 }

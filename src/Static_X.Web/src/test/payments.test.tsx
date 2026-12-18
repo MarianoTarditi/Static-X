@@ -71,6 +71,44 @@ describe('PaymentsScreen', () => {
     expect(document.title).toBe('Cobros, Static-X');
   });
 
+  it('opens «Registrar pago» from a coverage row context menu with the mouse and the keyboard', async () => {
+    paymentsApi({
+      'POST /api/payments/students/4/preview': () => json({
+        revision: 3, amountCents: 4_200_000, baseAmountCents: 4_200_000, enrollmentFeeCents: 0, cashDiscountCents: 0, currency: 'ARS', extensionStart: businessToday(), coverageStart: businessToday(),
+        coverageEndExclusive: '2027-01-02', previewToken: 'protected-preview',
+      }),
+    });
+    window.history.pushState({}, '', '/payments?vista=cuotas');
+    render(<App session={createSession()} />);
+    await screen.findByRole('button', { name: 'Registrar pago de Julieta Paz' });
+    const row = screen.getByRole('button', { name: 'Registrar pago de Julieta Paz' }).closest('tr')!;
+    expect(row).toHaveAttribute('tabindex', '0');
+
+    // Right click opens the menu; Escape closes it.
+    await userEvent.pointer({ keys: '[MouseRight]', target: row.cells[2]! });
+    expect(await screen.findByRole('menu', { name: 'Más acciones para Julieta Paz' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    // Outside click and scroll close it too.
+    await userEvent.pointer({ keys: '[MouseRight]', target: row.cells[2]! });
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+    await userEvent.click(document.body);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await userEvent.pointer({ keys: '[MouseRight]', target: row.cells[2]! });
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+    // Shift+F10 on the focused row opens it; choosing the item opens the existing flow for that student.
+    row.focus();
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}');
+    const menu = await screen.findByRole('menu', { name: 'Más acciones para Julieta Paz' });
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Registrar pago' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
+    expect(within(dialog).getByText('Julieta Paz')).toBeInTheDocument();
+  });
+
   it('previews and registers a payment with the CSRF token and one idempotency key', async () => {
     const { calls } = paymentsApi({
       'POST /api/payments/students/4/preview': () => json({

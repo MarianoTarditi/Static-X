@@ -10,15 +10,15 @@ import { changeText, monthRanges, previousStretch } from '@/features/payments/pe
 import { StudentFormModal } from '@/features/students/components/StudentFormModal';
 import { useStudentActions } from '@/features/students/useStudentActions';
 import { businessToday, longDate, monthName, monthShort, monthStart, monthTitle } from '@/lib/dates';
-import { formatCount, formatDate, formatMillions, formatMoney, formatPercent, formatTime } from '@/lib/format';
+import { formatCount, formatDate, formatMillions, formatMoney, formatTime, wholePercent } from '@/lib/format';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { ReceptionDoorBand } from '@/features/reception/components/ReceptionDoorBand';
 import { useDashboard } from '../api';
 import styles from './Dashboard.module.css';
 
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
 const decimal2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const axisNumber = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+const NBSP = '\u00a0';
 
 /** Large amounts in millions ("$ 7,22 M"); smaller ones as plain pesos. */
 const bigMoney = (cents: number) => (cents >= 100_000_000 ? `$ ${formatMillions(cents / 100)}` : formatMoney(cents));
@@ -42,7 +42,7 @@ function CollectionsChart({ bars, longLabels }: { bars: Bar[]; longLabels: boole
   const y = (value: number) => 236 - (value / top) * 220;
   const slot = 516 / bars.length;
   const width = Math.min(44, slot * 0.5);
-  const description = `Cobros de ${bars.map((bar, index) => `${bar.label} ${decimal2.format(millions[index] ?? 0)} millones`).join(', ')}`;
+  const description = `Cobros mensuales en millones de pesos: ${bars.map((bar, index) => `${bar.label}${bar.current ? ' (en curso)' : ''}, ${decimal2.format(millions[index] ?? 0)} millones`).join('; ')}`;
   return (
     <svg viewBox="0 0 560 270" role="img" aria-label={description}>
       {[0, 1, 2, 3].map((tick) => (
@@ -63,7 +63,7 @@ function CollectionsChart({ bars, longLabels }: { bars: Bar[]; longLabels: boole
                 d={`M${x} 236 V${barTop + radius} q0 -${radius} ${radius} -${radius} h${width - 2 * radius} q${radius} 0 ${radius} ${radius} V236 Z`} />
             ) : null}
             <text className="val" x={x + width / 2} y={barTop - 12} textAnchor="middle">{decimal2.format(value)}</text>
-            <text className="axis" x={x + width / 2} y="254" textAnchor="middle">{bar.current && longLabels ? `${bar.label} (en curso)` : bar.label}</text>
+            <text className="axis" x={x + width / 2} y="254" textAnchor="middle">{bar.label}{bar.current && longLabels ? <tspan className={styles.ongoing}> (en curso)</tspan> : null}</text>
           </g>
         );
       })}
@@ -71,8 +71,10 @@ function CollectionsChart({ bars, longLabels }: { bars: Bar[]; longLabels: boole
   );
 }
 
+const SKELETON_HEIGHTS = [55, 70, 45, 80, 60, 75];
+
 function ChartCard({ today }: { today: string }) {
-  const [months, setMonths] = useState<6 | 12>(6);
+  const [months, setMonths] = useState<3 | 6 | 12>(6);
   const ranges = monthRanges(today, months);
   const queries = useCollectionRanges(ranges);
   const previous = previousStretch(today);
@@ -98,17 +100,17 @@ function ChartCard({ today }: { today: string }) {
             {bars ? `En millones de pesos. ${monthTitle(today)} va ${formatMoney(currentCents)}${change ? `, ${change.text} mismo tramo de ${monthName(previous.from)}` : ''}.` : 'En millones de pesos.'}
           </p>
         </div>
-        <Segmented label="Período" value={String(months) as '6' | '12'} onChange={(value) => setMonths(value === '12' ? 12 : 6)}
-          options={[{ value: '6', label: '6 meses' }, { value: '12', label: '12 meses' }]} />
+        <Segmented label="Período" value={String(months) as '3' | '6' | '12'} onChange={(value) => setMonths(value === '12' ? 12 : value === '3' ? 3 : 6)}
+          options={[{ value: '3', label: '3 meses' }, { value: '6', label: '6 meses' }, { value: '12', label: '12 meses' }]} />
       </div>
       {failed ? (
         <EmptyState title="No pudimos cargar los cobros" art="error" role="alert"
           action={<Button icon="refresh" onClick={() => queries.forEach((query) => { if (query.isError) void query.refetch(); })}>Probar de nuevo</Button>}>
           Revisá tu conexión y probá de nuevo.
         </EmptyState>
-      ) : bars ? <CollectionsChart bars={bars} longLabels={months === 6} /> : (
+      ) : bars ? <CollectionsChart bars={bars} longLabels={months <= 6} /> : (
         <div className={styles.chartSkel} aria-hidden="true">
-          {Array.from({ length: months }, (_, index) => <Skeleton key={index} width="100%" height={`${40 + ((index * 37) % 50)}%`} />)}
+          {Array.from({ length: months }, (_, index) => <Skeleton key={index} width="100%" height={`${SKELETON_HEIGHTS[index % SKELETON_HEIGHTS.length]}%`} />)}
         </div>
       )}
       <div className={styles.chartFoot}>
@@ -117,9 +119,10 @@ function ChartCard({ today }: { today: string }) {
         <div>
           <span>{last ? `${last.label} contra ${beforeLast?.label ?? 'el mes anterior'}` : 'Crecimiento'}</span>
           <strong className={growth === null ? undefined : growth >= 0 ? styles.up : styles.down}>
-            {bars ? (growth === null ? '—' : `${growth >= 0 ? '+' : ''}${formatPercent(growth)}`) : <Skeleton width={72} height={20} />}
+            {bars ? (growth === null ? '—' : wholePercent(growth, true)) : <Skeleton width={72} height={20} />}
           </strong>
         </div>
+        <Link className={`sx-link ${styles.link} ${styles.footLink}`} to="/reportes">Ver reportes<Icon name="chevronRight" /></Link>
       </div>
     </figure>
   );
@@ -134,23 +137,23 @@ const STATES: Array<{ key: keyof Pick<PaymentSummary, 'current' | 'dueSoon' | 'e
 
 function FeeStateCard({ summary, month }: { summary?: PaymentSummary; month?: Collections }) {
   const total = summary?.activeStudents ?? 0;
-  const pct = (value: number) => (total ? `${Math.round((value / total) * 100)}%` : '0%');
+  const pct = (value: number) => wholePercent(total ? (value / total) * 100 : 0);
   const methods = month ? [...month.methods].filter((item) => item.validCount > 0).sort((a, b) => b.validCents - a.validCents) : [];
   return (
     <div className="sx-card">
       <div className="sx-card-head">
         <div><h3>Estado de las cuotas</h3><p>{summary ? plural(total, 'alumno activo', 'alumnos activos') : 'Cargando…'}</p></div>
-        <Link className="sx-link" to="/payments?vista=cuotas">Ver alumnos<Icon name="chevronRight" /></Link>
+        <Link className={`sx-link ${styles.link}`} to="/payments?vista=cuotas">Ver alumnos<Icon name="chevronRight" /></Link>
       </div>
       <div className="sx-card-body">
         {summary ? (
           <>
-            <div className="sx-stack" role="img" aria-label={STATES.map((state) => `${summary[state.key]} ${state.label.toLocaleLowerCase('es-AR')}`).join(', ')}>
+            <div className="sx-stack" role="img" aria-label={`${plural(total, 'alumno activo', 'alumnos activos')}: ${STATES.map((state) => `${formatCount(summary[state.key])} ${state.label.toLocaleLowerCase('es-AR')} (${pct(summary[state.key])})`).join(', ')}`}>
               {total ? STATES.map((state) => <span key={state.key} style={{ width: `${(summary[state.key] / total) * 100}%`, background: state.color }} />) : null}
             </div>
             <dl className="sx-keyvals" style={{ marginTop: 16 }}>
               {STATES.map((state) => (
-                <div key={state.key}><dt><i style={{ background: state.color }} />{state.label}</dt><dd>{formatCount(summary[state.key])}</dd><dd className="pct">{pct(summary[state.key])}</dd></div>
+                <div key={state.key}><dt><i style={{ background: state.color }} />{state.label}</dt><dd>{formatCount(summary[state.key])}</dd><dd className={`pct ${styles.wide}`}>{pct(summary[state.key])}</dd></div>
               ))}
             </dl>
           </>
@@ -158,6 +161,7 @@ function FeeStateCard({ summary, month }: { summary?: PaymentSummary; month?: Co
       </div>
       <div className={`sx-card-head ${styles.split}`}>
         <div><h3>Medios de pago</h3><p>{month ? `${monthTitle(month.from)}, ${plural(month.validCount, 'pago', 'pagos')}` : 'Cargando…'}</p></div>
+        <Link className={`sx-link ${styles.link}`} to="/payments?periodo=mes">Ver pagos del mes<Icon name="chevronRight" /></Link>
       </div>
       <div className={`sx-card-body ${styles.splitBody}`}>
         {month ? (methods.length ? (
@@ -181,12 +185,12 @@ function SkeletonList() {
   );
 }
 
-/** "Hoy 10:15, registró nico, recibo N° 12": registration time, entitled operator (when the API shares it), backdated paid-on date. */
+/** "Hoy 10:15, registró nico, recibo N° 12": business-zone registration time, entitled operator, backdated paid-on date; the receipt number never wraps. */
 function recentDetail(item: RecentPayment, businessDate: string) {
   const parts = [`Hoy ${formatTime(item.registeredAt)}`];
   if (item.operatorDisplay) parts.push(`registró ${item.operatorDisplay}`);
   if (item.paidOn !== businessDate) parts.push(`con fecha ${formatDate(item.paidOn, { short: true })}`);
-  parts.push(`recibo N° ${item.id}`);
+  parts.push(`recibo${NBSP}N°${NBSP}${item.id}`);
   return parts.join(', ');
 }
 
@@ -198,9 +202,7 @@ export function DashboardScreen() {
   const dashboard = useDashboard();
   const summary = usePaymentSummary();
   const month = useCollections(monthStart(today), today);
-  const previous = previousStretch(today);
-  const previousMonth = useCollections(previous.from, previous.to);
-  const overdue = useCoverageList({ status: FeeStatus.Expired, pageSize: 5 });
+  const overdue = useCoverageList({ status: FeeStatus.Expired, active: true, pageSize: 5 });
   const latest = useRecentPayments(5);
   const actions = useStudentActions();
   const [registering, setRegistering] = useState<{ student: PaymentStudent | null } | null>(null);
@@ -208,8 +210,8 @@ export function DashboardScreen() {
   const students = dashboard.data;
   const s = summary.data;
   const m = month.data;
-  const change = m && previousMonth.data ? changeText(m.validCents, previousMonth.data.validCents) : null;
-  const overdueRows = overdue.data?.items.filter((row) => row.active) ?? [];
+  const overdueRows = overdue.data?.items ?? [];
+  const overdueTotal = overdue.data?.totalCount ?? 0;
   const value = (ready: boolean, content: () => string) => (ready ? content() : <Skeleton width={120} height={28} />);
 
   return (
@@ -231,17 +233,15 @@ export function DashboardScreen() {
         </div>
       ) : null}
 
-      <ReceptionDoorBand />
-
       <section className={styles.g4} aria-label="Resumen del gimnasio">
         <MetricCard brand label="Alumnos activos" value={value(Boolean(students), () => formatCount(students!.active))}
-          context={students ? <small>{plural(students.total, 'ficha', 'fichas')} en total, {formatCount(students.inactive)} {students.inactive === 1 ? 'inactiva' : 'inactivas'}</small> : undefined} />
+          context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/students?estado=activas">Ver alumnos<Icon name="chevronRight" /></Link></small>} />
         <MetricCard label={`Cobrado en ${monthName(today)}`} value={value(Boolean(m), () => formatMoney(m!.validCents))}
-          context={m ? <small>{change ? `${change.text} mismo tramo de ${monthName(previous.from)}` : plural(m.validCount, 'pago', 'pagos')}</small> : undefined} />
+          context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/payments?periodo=mes">Ver la lista<Icon name="chevronRight" /></Link></small>} />
         <MetricCard label="Cuotas vencidas" value={value(Boolean(s), () => formatCount(s!.expired))}
-          context={<small>{s ? `${s.expired === 1 ? 'alumno activo' : 'alumnos activos'}, ` : ''}<Link className={styles.linkButton} to="/payments?vista=cuotas&cuota=vencidas">ver la lista</Link></small>} />
-        <MetricCard label="Renovaciones del mes" value={value(Boolean(s), () => (s!.estimatedRenewalCents !== null ? formatMoney(s!.estimatedRenewalCents) : formatCount(s!.estimatedRenewalCount)))}
-          context={s ? <small>{plural(s.estimatedRenewalCount, 'cuota vence', 'cuotas vencen')} antes de fin de mes, estimado</small> : undefined} />
+          context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/payments?vista=cuotas&cuota=vencidas">Ver la lista<Icon name="chevronRight" /></Link></small>} />
+        <MetricCard label="Renovaciones del mes" value={value(Boolean(s), () => (s!.estimatedRenewalCents !== null ? formatMoney(s!.estimatedRenewalCents) : '—'))}
+          context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/payments?vista=cuotas&cuota=por-vencer">Ver la lista<Icon name="chevronRight" /></Link></small>} />
       </section>
 
       <section className={styles.grid2}>
@@ -252,8 +252,8 @@ export function DashboardScreen() {
       <section className={`${styles.grid2b} ${styles.rowsTight}`}>
         <div className="sx-card">
           <div className="sx-card-head">
-            <div><h3>Cuotas vencidas</h3><p>Cobrá en un clic: el monto sale de la tarifa vigente</p></div>
-            {s && s.expired > 0 ? <Link className="sx-link" to="/payments?vista=cuotas&cuota=vencidas">{s.expired === 1 ? 'Ver la lista' : `Ver las ${formatCount(s.expired)}`}<Icon name="chevronRight" /></Link> : null}
+            <div><h3>Cuotas vencidas</h3><p>Alumnos activos. El monto es la tarifa general vigente.</p></div>
+            {overdueTotal > 0 ? <Link className={`sx-link ${styles.link}`} to="/payments?vista=cuotas&cuota=vencidas">{overdueTotal === 1 ? 'Ver la lista' : `Ver las ${formatCount(overdueTotal)}`}<Icon name="chevronRight" /></Link> : null}
           </div>
           {overdue.isError ? <p className={styles.empty} role="alert">No pudimos cargar las cuotas vencidas. Probá de nuevo en un momento.</p>
             : !overdue.data ? <SkeletonList />
@@ -274,7 +274,7 @@ export function DashboardScreen() {
         <div className="sx-card">
           <div className="sx-card-head">
             <div><h3>Últimos pagos</h3><p>Registrados hoy</p></div>
-            <Link className="sx-link" to="/payments">Ver cobros<Icon name="chevronRight" /></Link>
+            <Link className={`sx-link ${styles.link}`} to="/payments">Ver cobros<Icon name="chevronRight" /></Link>
           </div>
           {latest.isError ? <p className={styles.empty} role="alert">No pudimos cargar los pagos de hoy. Probá de nuevo en un momento.</p>
             : !latest.data ? <SkeletonList />
@@ -298,7 +298,7 @@ export function DashboardScreen() {
           <Icon name="infoCircle" />
           <span>
             <strong>{students.activeWithoutAccount === 1 ? '1 alumno activo todavía no usa la app.' : `${formatCount(students.activeWithoutAccount)} alumnos activos todavía no usan la app.`}</strong>{' '}
-            Invitalos para que vean su rutina y el vencimiento de su cuota desde el celular. <Link className="sx-link" to="/students">Ir a Alumnos</Link>
+            Invitalos para que vean su rutina y el vencimiento de su cuota desde el celular. <Link className={`sx-link ${styles.link}`} to="/invitaciones">Ir a Invitaciones<Icon name="chevronRight" /></Link>
           </span>
         </div>
       ) : null}

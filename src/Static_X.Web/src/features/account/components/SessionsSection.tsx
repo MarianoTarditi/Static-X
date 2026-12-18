@@ -15,7 +15,7 @@ const businessClock = (instant: string) => clockFormat.format(new Date(instant))
 /** "03/12/2026 a las 19:05" in Buenos Aires time. */
 const when = (instant: string) => `${formatDate(businessDateOf(instant))} a las ${businessClock(instant)}`;
 
-/** "Sesiones activas" inside Seguridad: GET /api/account/sessions and CSRF DELETE /api/account/sessions/{id}. */
+/** Active sessions card: GET /api/account/sessions and CSRF DELETE /api/account/sessions/{id}. */
 export function SessionsSection() {
   const { session } = useSession();
   const toast = useToast();
@@ -85,15 +85,17 @@ export function SessionsSection() {
 
   return (
     <>
-      <div className={`sx-card-head ${styles.sesHead}`}>
+      <div className="sx-card-head">
         <div><h3>Sesiones activas</h3><p>Si no reconocés alguna, cerrala y cambiá la contraseña.</p></div>
       </div>
-      {list}
-      {sessions.hasNextPage ? (
-        <div className={styles.more}>
-          <Button size="sm" variant="ghost" loading={sessions.isFetchingNextPage} onClick={() => void sessions.fetchNextPage()}>Ver más sesiones</Button>
-        </div>
-      ) : null}
+      <div className={styles.sesViewport} role="region" aria-label="Lista de sesiones activas" tabIndex={0}>
+        {list}
+        {sessions.hasNextPage ? (
+          <div className={styles.more}>
+            <Button size="sm" variant="ghost" loading={sessions.isFetchingNextPage} onClick={() => void sessions.fetchNextPage()}>Ver más sesiones</Button>
+          </div>
+        ) : null}
+      </div>
       <Modal open={closing !== null} onClose={() => setClosing(null)} busy={busy}
         title={closing?.isCurrent ? '¿Cerrar la sesión actual?' : '¿Cerrar esta sesión?'}
         description={closing?.isCurrent
