@@ -8,7 +8,6 @@
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <EmbeddedResource Include="ActivationPage/index.html;ActivationPage/activation.js;ActivationPage/activation.css" />
-    <PackageReference Include="Google.GenAI" Version="2.6.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Static_X.BLL\Static_X.BLL.csproj" />

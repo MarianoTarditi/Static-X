@@ -80,7 +80,7 @@ public sealed class DtoContractTests
         typeof(ReceptionGraceSettingsRequest), typeof(ReceptionGraceSettingsResponse),
         typeof(ReceptionReportRequest), typeof(ReceptionReportResponse), typeof(ReceptionReportDayResponse), typeof(ReceptionReportHourResponse),
         typeof(ReceptionReportWeekdayHourResponse),
-        typeof(PublishRoutineRequest), typeof(RoutineAiBriefRequest), typeof(RoutineAiDraftResponse), typeof(RoutineAiSuggestionResponse), typeof(RoutineDraftGeneration), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
+        typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(RoutineCompletionRequest), typeof(RoutineProgressResponse),
         typeof(CreateVideoRequest), typeof(VideoContentResponse), typeof(VideoListRequest), typeof(VideoListResponse),
@@ -216,12 +216,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(139, actions.Length);
-        var routineSuggestions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentRoutinesController) &&
-            action.ActionName is nameof(StudentRoutinesController.GenerateSuggestion) or nameof(StudentRoutinesController.DiscardSuggestion)).ToArray();
-        Assert.Equal(new[] { "DiscardSuggestion", "GenerateSuggestion" }, routineSuggestions.Select(action => action.ActionName).Order());
-        Assert.Equal(BindingSource.Body, Assert.Single(routineSuggestions.Single(action => action.ActionName == nameof(StudentRoutinesController.GenerateSuggestion)).Parameters,
-            parameter => parameter.ParameterType == typeof(RoutineAiBriefRequest)).BindingInfo?.BindingSource);
+        Assert.Equal(137, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -298,8 +293,7 @@ public sealed class DtoContractTests
             recentAction.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Query, recentAction.Parameters[0].BindingInfo?.BindingSource);
         var trainerRoutineActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentRoutinesController)).ToArray();
-        Assert.Equal(new[] { nameof(StudentRoutinesController.DiscardSuggestion), nameof(StudentRoutinesController.GenerateSuggestion),
-            nameof(StudentRoutinesController.Publish), nameof(StudentRoutinesController.Read) },
+        Assert.Equal(new[] { nameof(StudentRoutinesController.Publish), nameof(StudentRoutinesController.Read) },
             trainerRoutineActions.Select(action => action.ActionName).Order());
         Assert.Contains(trainerRoutineActions.Single(action => action.ActionName == nameof(StudentRoutinesController.Publish)).Parameters,
             parameter => parameter.ParameterType == typeof(PublishRoutineRequest));

@@ -5,10 +5,7 @@ export type ApiErrorCode =
   | 'payment-student-inactive'
   | 'payment-date-out-of-range'
   | 'payment-preview-stale'
-  | 'payment-idempotency-conflict'
-  | 'routine-ai-unavailable'
-  | 'routine-ai-declined'
-  | 'routine-ai-suggestion-closed';
+  | 'payment-idempotency-conflict';
 
 /** Error raised for any non-success status, with an allowlisted code when recognized. */
 export class ApiError extends Error {
@@ -29,9 +26,6 @@ const PROBLEM_CODES: readonly { type: string; code: ApiErrorCode; prefix: string
   { type: 'urn:static-x:payment-date-out-of-range', code: 'payment-date-out-of-range', prefix: '/payments/', status: 400 },
   { type: 'urn:static-x:payment-preview-stale', code: 'payment-preview-stale', prefix: '/payments/', status: 409 },
   { type: 'urn:static-x:payment-idempotency-conflict', code: 'payment-idempotency-conflict', prefix: '/payments/', status: 409 },
-  { type: 'urn:static-x:routine-ai-unavailable', code: 'routine-ai-unavailable', prefix: '/students/', status: 503 },
-  { type: 'urn:static-x:routine-ai-declined', code: 'routine-ai-declined', prefix: '/students/', status: 422 },
-  { type: 'urn:static-x:routine-ai-suggestion-closed', code: 'routine-ai-suggestion-closed', prefix: '/students/', status: 409 },
 ];
 
 /** Reads an allowlisted problem code for this path and status; never surfaces server text. */
@@ -89,9 +83,6 @@ export const isAbort = (error: unknown) => error instanceof DOMException && erro
 /** Maps any failure to a safe Spanish message. Server or framework text is never shown. */
 export function errorMessage(error: unknown, fallback = 'No pudimos completar la acción. Probá de nuevo en un momento.'): string {
   if (error instanceof ApiError) {
-    if (error.code === 'routine-ai-unavailable') return 'No pudimos generar el borrador ahora. Probá de nuevo más tarde.';
-    if (error.code === 'routine-ai-declined') return 'El generador no pudo armar un borrador válido. Revisá el pedido y probá de nuevo.';
-    if (error.code === 'routine-ai-suggestion-closed') return 'Este borrador ya se aplicó o descartó. Generá uno nuevo.';
     switch (error.status) {
       case 400: return 'Revisá los datos ingresados y probá de nuevo.';
       case 401: return 'Tu sesión venció. Ingresá de nuevo.';

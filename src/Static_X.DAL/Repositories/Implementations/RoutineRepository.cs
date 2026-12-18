@@ -9,13 +9,11 @@ namespace DAL.Repositories.Implementation;
 public sealed partial class RoutineRepository : IRoutineRepository
 {
     private readonly StaticXDbContext context;
-    private readonly TimeProvider timeProvider;
 
     /// <summary>Receives the context that manages student records and their routines.</summary>
-    public RoutineRepository(StaticXDbContext context, TimeProvider? timeProvider = null)
+    public RoutineRepository(StaticXDbContext context)
     {
         this.context = context;
-        this.timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>Finds the current routine only for an assigned ficha.</summary>
@@ -40,7 +38,7 @@ public sealed partial class RoutineRepository : IRoutineRepository
 
     /// <summary>Verifies current gym access, the trainer and revision before publishing under a lock.</summary>
     public async Task<RoutineWriteResult> PublishAsync(int gymId, string trainerId, StudentRoutine publication,
-        Guid? expectedRevision, CancellationToken cancellationToken, Guid? membershipRevision = null, Guid? aiSuggestionId = null)
+        Guid? expectedRevision, CancellationToken cancellationToken, Guid? membershipRevision = null)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
@@ -55,16 +53,6 @@ public sealed partial class RoutineRepository : IRoutineRepository
         var target = TrainerCoachingScope.AssignedStudents(context, context.Alumnos.Where(s => s.Id == studentId), gymId, trainerId, membershipRevision);
         if (!await target.AnyAsync(cancellationToken))
             return new RoutineWriteResult(RoutineWriteOutcome.NotFound);
-
-        var suggestions = context.Set<RoutineAiSuggestion>().Where(s => s.Id == aiSuggestionId &&
-            s.GymId == gymId && s.StudentId == studentId && s.RequestedById == trainerId);
-        if (aiSuggestionId is not null)
-        {
-            var suggestion = await suggestions.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-            if (suggestion is null) return new RoutineWriteResult(RoutineWriteOutcome.NotFound);
-            if (suggestion.State != RoutineAiSuggestionState.Generated)
-                return new RoutineWriteResult(RoutineWriteOutcome.SuggestionClosed);
-        }
 
         // Video publication and deletion use the same gym lock as routine publication.
         var videoIds = publication.Days.SelectMany(day => day.Exercises).Select(exercise => exercise.VideoId)
@@ -96,15 +84,6 @@ public sealed partial class RoutineRepository : IRoutineRepository
             await context.Set<StudentRoutineDay>().Where(d => target.Any(s => s.Id == d.StudentId))
                 .ExecuteDeleteAsync(cancellationToken);
             context.Set<StudentRoutineDay>().AddRange(publication.Days);
-        }
-
-        if (aiSuggestionId is not null)
-        {
-            var applied = await suggestions.Where(s => s.State == RoutineAiSuggestionState.Generated).ExecuteUpdateAsync(setters => setters
-                .SetProperty(s => s.State, RoutineAiSuggestionState.Applied)
-                .SetProperty(s => s.ResolvedAt, timeProvider.GetUtcNow())
-                .SetProperty(s => s.AppliedRoutineRevision, publication.Revision), cancellationToken);
-            if (applied != 1) return new RoutineWriteResult(RoutineWriteOutcome.SuggestionClosed);
         }
 
         await context.SaveChangesAsync(cancellationToken);

@@ -492,67 +492,6 @@ public sealed class StudentRoutineHttpTests
         Assert.True(paths.GetProperty(StudentPath).TryGetProperty("get", out _));
     }
 
-    [Fact]
-    public async Task AiSuggestion_LocalGenerationRequiresExplicitPublicationAndCannotBeReused()
-    {
-        await using var app = await CreateAssignedAppAsync();
-        using var trainer = await app.LoginAsync(AccountRole.Trainer);
-        const string path = "/api/students/1/routine/ai-suggestions";
-        var brief = new { goal = "strength", level = "beginner", daysPerWeek = 2, minutesPerSession = 45,
-            equipment = new[] { "bodyweight" }, restrictions = new[] { "low-impact" }, additionalInstructions = "private diagnosis" };
-        Assert.Equal(HttpStatusCode.BadRequest, (await trainer.PostAsJsonAsync(path, brief)).StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await ReadAsync(trainer, TrainerPath)).ValueKind);
-
-        using var generated = await PostWithCsrfAsync(trainer, path, brief);
-        Assert.Equal(HttpStatusCode.Created, generated.StatusCode);
-        var draft = await generated.Content.ReadFromJsonAsync<JsonElement>();
-        var id = draft.GetProperty("id").GetGuid();
-        Assert.False(draft.GetProperty("draft").TryGetProperty("revision", out _));
-        Assert.Equal("template", draft.GetProperty("generator").GetString());
-        Assert.Equal(JsonValueKind.Null, (await ReadAsync(trainer, TrainerPath)).ValueKind);
-
-        var reviewed = new { expectedRevision = (Guid?)null, aiSuggestionId = id,
-            days = new[] { new { exercises = new[] { Exercise("Reviewed exercise") } } } };
-        using var published = await PutAsync(trainer, TrainerPath, reviewed);
-        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
-        var routine = (await ReadAsync(trainer, TrainerPath));
-        Assert.Equal("Reviewed exercise", routine.GetProperty("days")[0].GetProperty("exercises")[0].GetProperty("name").GetString());
-        using var repeated = await PutAsync(trainer, TrainerPath, new { expectedRevision = routine.GetProperty("revision").GetGuid(),
-            aiSuggestionId = id, days = new[] { new { exercises = new[] { Exercise("Another") } } } });
-        Assert.Equal(HttpStatusCode.Conflict, repeated.StatusCode);
-        Assert.Equal("urn:static-x:routine-ai-suggestion-closed", (await repeated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("type").GetString());
-        Assert.Equal("Reviewed exercise", (await ReadAsync(trainer, TrainerPath)).GetProperty("days")[0].GetProperty("exercises")[0].GetProperty("name").GetString());
-
-        using var another = await PostWithCsrfAsync(trainer, path, brief);
-        var otherId = (await another.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.NoContent, (await PostWithCsrfAsync(trainer, $"{path}/{otherId}/discard", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await PostWithCsrfAsync(trainer, $"{path}/{otherId}/discard", null)).StatusCode);
-    }
-
-    [Fact]
-    public async Task AiSuggestion_RejectsUnassignedAndUnauthorizedActors_AndEnforcesHourlyLimit()
-    {
-        await using var app = await CreateAssignedAppAsync();
-        using var trainer = await app.LoginAsync(AccountRole.Trainer);
-        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
-        const string path = "/api/students/1/routine/ai-suggestions";
-        var brief = new { goal = "strength", level = "beginner", daysPerWeek = 2, minutesPerSession = 45 };
-        Assert.Equal(HttpStatusCode.Forbidden, (await PostWithCsrfAsync(admin, path, brief)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await PostWithCsrfAsync(trainer, "/api/students/999/routine/ai-suggestions", brief)).StatusCode);
-        for (var count = 0; count < 9; count++)
-            Assert.Equal(HttpStatusCode.Created, (await PostWithCsrfAsync(trainer, path, brief)).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await PostWithCsrfAsync(trainer, path, brief)).StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await ReadAsync(trainer, TrainerPath)).ValueKind);
-    }
-
-    private static async Task<HttpResponseMessage> PostWithCsrfAsync(HttpClient client, string path, object? body)
-    {
-        var token = (await client.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
-        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body is null ? null : JsonContent.Create(body) };
-        request.Headers.Add("X-CSRF-TOKEN", token);
-        return await client.SendAsync(request);
-    }
-
     private static object Publication(Guid? expectedRevision, string name = "Squat") =>
         new { expectedRevision, days = new[] { new { exercises = new[] { Exercise(name) } } } };
 

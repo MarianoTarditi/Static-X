@@ -50,7 +50,7 @@ public sealed partial class RoutineService : IRoutineService
         RequireRole(gymId, role, AccountRole.Trainer);
         if (string.IsNullOrWhiteSpace(trainerId)) throw new UnauthorizedAccessException();
         var publication = RoutinePublicationBuilder.Build(studentId, request);
-        var result = await repository.PublishAsync(gymId, trainerId, publication, request.ExpectedRevision, cancellationToken, membershipRevision, request.AiSuggestionId);
+        var result = await repository.PublishAsync(gymId, trainerId, publication, request.ExpectedRevision, cancellationToken, membershipRevision);
         return result.Outcome switch
         {
             RoutineWriteOutcome.Published => Map(result.Routine),
@@ -58,7 +58,6 @@ public sealed partial class RoutineService : IRoutineService
             RoutineWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
             RoutineWriteOutcome.RevisionConflict => throw new RoutineRevisionConflictException(),
             RoutineWriteOutcome.VideoUnavailable => throw new RoutineVideoUnavailableException(),
-            RoutineWriteOutcome.SuggestionClosed => throw new RoutineAiSuggestionClosedException(),
             _ => throw new InvalidOperationException("Unknown routine publication outcome.")
         };
     }

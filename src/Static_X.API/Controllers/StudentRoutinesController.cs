@@ -12,15 +12,13 @@ namespace Static_X.API.Controllers;
 [ApiController]
 [Route("api/students/{studentId:int}/routine")]
 [Authorize(Roles = nameof(AccountRole.Trainer))]
-public sealed partial class StudentRoutinesController : ControllerBase
+public sealed class StudentRoutinesController : ControllerBase
 {
     private readonly IRoutineService routines;
-    private readonly IRoutineAiSuggestionService suggestions;
 
-    public StudentRoutinesController(IRoutineService routines, IRoutineAiSuggestionService suggestions)
+    public StudentRoutinesController(IRoutineService routines)
     {
         this.routines = routines;
-        this.suggestions = suggestions;
     }
 
     /// <summary>Reads the current routine and revision for a profile in the trainer's gym.</summary>
@@ -61,11 +59,6 @@ public sealed partial class StudentRoutinesController : ControllerBase
         catch (RoutineVideoUnavailableException)
         {
             return Problem(statusCode: 400, title: "Uno o más videos de ejercicios ya no están disponibles en este gimnasio.");
-        }
-        catch (RoutineAiSuggestionClosedException)
-        {
-            return Problem(statusCode: 409, type: "urn:static-x:routine-ai-suggestion-closed",
-                title: "Este borrador ya fue aplicado o descartado. Generá uno nuevo.");
         }
         catch (UnauthorizedAccessException)
         {

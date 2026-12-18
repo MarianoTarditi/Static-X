@@ -20,7 +20,6 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.OpenApi;
 using Static_X.API.Controllers;
-using Static_X.API.Integrations.Ai;
 
 var builder = WebApplication.CreateBuilder(args);
 // Hosting request-start/finish diagnostics include full URLs, including the webhook subscription token.
@@ -130,15 +129,6 @@ builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IRoutineRepository, RoutineRepository>();
 builder.Services.AddScoped<IRoutineService, RoutineService>();
-builder.Services.AddScoped<IRoutineAiSuggestionRepository, RoutineAiSuggestionRepository>();
-builder.Services.AddScoped<IRoutineAiSuggestionService, RoutineAiSuggestionService>();
-if (RoutineAiOptions.Load(builder.Configuration) is { } routineAiOptions)
-{
-    builder.Services.AddSingleton(routineAiOptions);
-    builder.Services.AddSingleton<IRoutineAiProvider, GeminiRoutineAiProvider>();
-    builder.Services.AddSingleton<IRoutineDraftGenerator>(services => services.GetRequiredService<IRoutineAiProvider>());
-}
-else builder.Services.AddSingleton<IRoutineDraftGenerator, TemplateRoutineDraftGenerator>();
 builder.Services.AddScoped<IVideoLibraryRepository, VideoLibraryRepository>();
 builder.Services.AddScoped<IVideoLibraryService, VideoLibraryService>();
 builder.Services.Configure<VideoStorageOptions>(builder.Configuration.GetSection("VideoStorage"));
@@ -231,11 +221,6 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
 }));
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddPolicy("routine-ai-draft", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unauthenticated", _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 10, Window = TimeSpan.FromHours(1), QueueLimit = 0, AutoReplenishment = true
-        }));
     options.AddPolicy("login-email-change", context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         {

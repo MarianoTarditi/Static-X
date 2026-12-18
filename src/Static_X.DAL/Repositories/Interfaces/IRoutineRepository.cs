@@ -12,5 +12,5 @@ public interface IRoutineRepository
     Task<RoutineProgressWriteOutcome> SetCompletionAsync(int gymId, string accountId, Guid membershipRevision,
         Guid routineRevision, DateOnly date, int day, int exercise, bool completed, CancellationToken cancellationToken);
     Task<RoutineWriteResult> PublishAsync(int gymId, string trainerId, StudentRoutine publication,
-        Guid? expectedRevision, CancellationToken cancellationToken, Guid? membershipRevision = null, Guid? aiSuggestionId = null);
+        Guid? expectedRevision, CancellationToken cancellationToken, Guid? membershipRevision = null);
 }
