@@ -684,6 +684,44 @@ public sealed class PaymentHttpTests
         await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", first), HttpStatusCode.Conflict, "urn:static-x:payment-idempotency-conflict");
     }
 
+    [Fact]
+    public async Task PlanStudent_IsChargedGeneralTariffIgnoringLegacyPlanPriceAndStalePreviewAfterTariffChangeIsRejected()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var plan = new GymPlan { GymId = 1, Name = "Legacy plan" };
+            db.Add(new StudentGymPlan { GymId = 1, StudentId = 1, Plan = plan });
+            await db.SaveChangesAsync();
+            db.GymPassPrices.Add(new GymPassPrice { GymId = 1, PlanId = plan.Id, AmountCents = 55500, CreatedBy = "legacy", EffectiveFrom = new DateOnly(2026, 11, 10) });
+            await db.SaveChangesAsync();
+        }
+
+        using var preview = await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-15", method = 1 });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        Assert.Equal(100099, (await preview.Content.ReadFromJsonAsync<PaymentPreviewResponse>())!.AmountCents);
+        using (var first = await app.PostAsync(staff, "/api/payments/students/1", await app.ConfirmationAsync(staff)))
+        {
+            Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+            Assert.Equal(100099, (await first.Content.ReadFromJsonAsync<PaymentResponse>())!.AmountCents);
+        }
+
+        var stale = await app.ConfirmationAsync(staff);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.GymPassPrices.Add(new GymPassPrice { GymId = 1, AmountCents = 120000, CreatedBy = "admin", EffectiveFrom = new DateOnly(2026, 11, 15) });
+            await db.SaveChangesAsync();
+        }
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", stale), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
+
+        using var registered = await app.PostAsync(staff, "/api/payments/students/1", await app.ConfirmationAsync(staff));
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+        Assert.Equal(120000, (await registered.Content.ReadFromJsonAsync<PaymentResponse>())!.AmountCents);
+    }
+
     /// <summary>Asserts the status, machine-readable problem type and a non-empty title that never leaks internal diagnostics.</summary>
     private static async Task AssertRejectionAsync(HttpResponseMessage response, HttpStatusCode status, string type)
     {
