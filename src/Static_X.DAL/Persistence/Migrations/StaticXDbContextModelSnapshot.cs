@@ -17,7 +17,7 @@ namespace DAL.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -248,6 +248,13 @@ namespace DAL.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("bit");
 
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasDefaultValue("");
+
                     b.Property<int?>("GymId")
                         .HasColumnType("int");
 
@@ -258,6 +265,13 @@ namespace DAL.Migrations
 
                     b.Property<bool>("IsPlatformAdministrator")
                         .HasColumnType("bit");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasDefaultValue("");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("bit");
@@ -1088,6 +1102,9 @@ namespace DAL.Migrations
                     b.Property<int>("GymId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("BlockedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool>("IsAccepted")
                         .HasColumnType("bit");
 
@@ -1878,6 +1895,72 @@ namespace DAL.Migrations
                     b.ToTable("ReceptionVisits", null, t =>
                         {
                             t.HasCheckConstraint("CK_ReceptionVisits_ExitAudit", "([ExitedAt] IS NULL AND [ExitedBy] IS NULL) OR ([ExitedAt] IS NOT NULL AND [ExitedBy] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Entity.RoutineAiSuggestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AppliedRoutineRevision")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BriefJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DraftJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Generator")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RequestedById")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedById", "GymId");
+
+                    b.HasIndex("GymId", "StudentId", "CreatedAt");
+
+                    b.ToTable("RoutineAiSuggestions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RoutineAiSuggestions_State", "([State] = 1 AND [ResolvedAt] IS NULL AND [AppliedRoutineRevision] IS NULL) OR ([State] = 2 AND [ResolvedAt] IS NOT NULL AND [AppliedRoutineRevision] IS NOT NULL) OR ([State] = 3 AND [ResolvedAt] IS NOT NULL AND [AppliedRoutineRevision] IS NULL)");
+
+                            t.HasCheckConstraint("CK_RoutineAiSuggestions_Tokens", "([InputTokens] IS NULL OR [InputTokens] >= 0) AND ([OutputTokens] IS NULL OR [OutputTokens] >= 0)");
                         });
                 });
 
@@ -2775,6 +2858,22 @@ namespace DAL.Migrations
                         .IsRequired();
 
                     b.Navigation("OpeningAttempt");
+                });
+
+            modelBuilder.Entity("Entity.RoutineAiSuggestion", b =>
+                {
+                    b.HasOne("Entity.Student", null)
+                        .WithMany()
+                        .HasForeignKey("GymId", "StudentId")
+                        .HasPrincipalKey("GymId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entity.GymMembership", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedById", "GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Entity.Student", b =>

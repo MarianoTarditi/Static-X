@@ -1,4 +1,4 @@
-import { LIMITS, secondsLabel, type PublishRoutine, type Routine } from './api';
+import { LIMITS, secondsLabel, type PublishRoutine, type RoutineContent } from './api';
 
 /** Editable text state of one exercise row; parsed into the API contract only on save. */
 export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string; videoId?: string }
@@ -12,7 +12,7 @@ export const emptyExercise = (name = ''): DraftExercise => ({ key: nextKey(), na
 export const emptyDay = (): DraftDay => ({ key: nextKey(), name: '', instructions: '', exercises: [emptyExercise()] });
 
 /** Converts a published routine into editable text. A missing routine starts with one day and one row. */
-export function toDraft(routine: Routine | null): Draft {
+export function toDraft(routine: RoutineContent | null): Draft {
   if (!routine) return { title: '', instructions: '', days: [emptyDay()] };
   return {
     title: routine.title ?? '',

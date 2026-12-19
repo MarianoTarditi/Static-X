@@ -15,7 +15,6 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { ApiError, errorMessage } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { useMyCoverage, useMyPayments, useMyProfile } from '../api';
-import { FeeReminderConsentCard } from './FeeReminderConsentCard';
 import styles from './StudentApp.module.css';
 
 const PERIOD_DAYS = 30;
@@ -123,10 +122,10 @@ function StudentRoutineWithProgress({ routine, reload }: { routine: Routine; rel
     <>
       {progress.isPending ? <p role="status">Cargando el progreso de hoy…</p> : null}
       {progress.isError ? <div role="alert">
-        <p>{stale ? 'La rutina cambió. Actualízala para ver tu progreso.' : 'No se pudo cargar el progreso de hoy.'}</p>
+        <p>{stale ? 'La rutina cambió. Actualizala para ver tu progreso.' : 'No pudimos cargar el progreso de hoy.'}</p>
         <button type="button" className="sx-btn sx-btn--secondary" onClick={() => { reload(); void progress.refetch(); }}>Actualizar</button>
       </div> : null}
-      {setCompletion.isError ? <p role="alert">No se pudo confirmar el cambio. Revisa el estado e inténtalo de nuevo.</p> : null}
+      {setCompletion.isError ? <p role="alert">No pudimos confirmar el cambio. Revisá el estado e intentá de nuevo.</p> : null}
       <RoutineView routine={routine} progress={{
         marks: progress.data?.marks,
         disabled: !progress.data || progress.isError || setCompletion.isPending,
@@ -156,7 +155,7 @@ export function StudentRoutineScreen() {
           : routine.data ? <StudentRoutineWithProgress key={routine.data.revision} routine={routine.data} reload={() => void routine.refetch()} />
             : (
               <div className="sx-card">
-                <EmptyState title="Todavía no tenés rutina">Tu entrenador te la arma desde su panel. Cuando la guarde, la vas a ver acá.</EmptyState>
+                <EmptyState title="Todavía no tenés rutina">Tu entrenador te la arma desde su panel. Cuando la publique, la vas a ver acá.</EmptyState>
               </div>
             )}
     </div>
@@ -187,7 +186,6 @@ export function StudentPaymentsScreen() {
       {data && data.paidThrough && data.status !== FeeStatus.Expired ? <p className={styles.note}>Tu cuota está cubierta hasta el {formatDate(data.paidThrough)}.</p> : null}
       <p className={`sx-callout ${styles.callout}`}><Icon name="infoCircle" /><span>Pagás en recepción: efectivo, transferencia o tarjeta. El pago se acredita apenas lo registran.</span></p>
 
-      <FeeReminderConsentCard />
       <div className={styles.sec}><h2>Historial</h2></div>
       {payments.isPending ? <div className={styles.skel} aria-busy="true"><Skeleton width="100%" height={60} /><Skeleton width="100%" height={60} /><Skeleton width="100%" height={60} /></div>
         : payments.isError ? <Retry title="No pudimos cargar tus pagos" error={payments.error} onRetry={() => void payments.refetch()} />

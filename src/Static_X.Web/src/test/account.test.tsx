@@ -36,7 +36,7 @@ describe('AccountScreen', () => {
   it('saves the display name with CSRF only after it changes', async () => {
     const { calls } = accountApi({ 'PUT /api/account/profile': (call) => json({ displayName: (call.body as { displayName: string }).displayName }) });
     render(<App session={createSession()} />);
-    const name = await screen.findByLabelText('Nombre y apellido');
+    const name = await screen.findByLabelText('Nombre visible');
     const save = screen.getByRole('button', { name: 'Guardar cambios' });
     expect(save).toBeDisabled();
     await userEvent.type(name, '  Agustina Ríos ');
@@ -49,11 +49,42 @@ describe('AccountScreen', () => {
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
   });
 
+  it('saves the person first and last name through the self endpoint', async () => {
+    const { calls } = accountApi({ 'PUT /api/account/profile/name': (call) => json(call.body) });
+    render(<App session={createSession()} />);
+    const first = await screen.findByLabelText('Nombre');
+    const save = screen.getByRole('button', { name: 'Guardar nombre y apellido' });
+    expect(save).toBeDisabled();
+    await userEvent.type(first, ' Agustina ');
+    await userEvent.click(save);
+    expect(await screen.findByText(/Completá nombre y apellido/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Apellido'), 'Ríos');
+    await userEvent.click(save);
+    expect(await screen.findByText('Guardamos Agustina Ríos.')).toBeInTheDocument();
+    const put = calls.find((call) => call.method === 'PUT')!;
+    expect(put.path).toBe('/api/account/profile/name');
+    expect(put.body).toEqual({ firstName: 'Agustina', lastName: 'Ríos' });
+    expect(put.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+  });
+
   it('lists active sessions with the current one marked and closes another after confirmation', async () => {
     const { calls } = accountApi({ [`DELETE /api/account/sessions/${OTHER_ID}`]: () => empty(204) });
     render(<App session={createSession()} />);
     expect(await screen.findByText('Actual')).toBeInTheDocument();
     expect(screen.getByText('Este dispositivo')).toBeInTheDocument();
+    const sessionList = screen.getByRole('region', { name: 'Lista de sesiones activas' });
+    expect(within(sessionList).getByText('Este dispositivo')).toBeInTheDocument();
+    expect(sessionList).not.toContainElement(screen.getByRole('heading', { name: 'Sesiones activas' }));
+    const securityCard = screen.getByRole('heading', { name: 'Seguridad' }).closest('.sx-card');
+    const gymsCard = screen.getByRole('heading', { name: 'Tus gimnasios' }).closest('.sx-card');
+    const sessionsCard = screen.getByRole('heading', { name: 'Sesiones activas' }).closest('.sx-card');
+    expect(sessionsCard).not.toBe(securityCard);
+    expect(gymsCard?.nextElementSibling).toBe(sessionsCard);
+    expect(gymsCard?.parentElement).toBe(sessionsCard?.parentElement);
+    expect(securityCard?.parentElement).toBe(screen.getByRole('heading', { name: 'Tus datos' }).closest('.sx-card')?.parentElement);
+    expect(screen.queryByText('Cerrás sesión en este dispositivo. Tus otros dispositivos siguen conectados.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Preferencias de notificaciones' })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/notifications/preferences')).toBe(false);
     expect(screen.getByText('Inició el 03/12/2026 a las 10:05. Vence el 17/12/2026 a las 10:05.')).toBeInTheDocument();
     expect(calls.some((call) => call.path === '/api/account/sessions?page=1')).toBe(true);
 

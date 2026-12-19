@@ -38,6 +38,12 @@ beforeEach(() => { window.history.pushState({}, '', '/students/31/rutina'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('routine draft rules', () => {
+  it('loads revisionless content into a publication body with the expected revision', () => {
+    const draft = toDraft({ title: 'Plan manual', instructions: null, days: ROUTINE.routine.days });
+    const result = toPublish(draft, REVISION);
+    expect('body' in result && result.body).toEqual({ expectedRevision: REVISION, title: 'Plan manual', instructions: null,
+      days: ROUTINE.routine.days });
+  });
   it('parses repetitions, durations and rest the way trainers type them', () => {
     expect(parseTarget('12')).toEqual({ repetitions: 12, durationSeconds: null });
     expect(parseTarget('10 reps')).toEqual({ repetitions: 10, durationSeconds: null });
@@ -59,6 +65,32 @@ describe('routine draft rules', () => {
 });
 
 describe('RoutineBuilderScreen', () => {
+  it('moves keyboard focus between editor and student-preview days without tabbing through every day', async () => {
+    routineApi({
+      'GET /api/students/31/routine': () => json({ routine: { ...ROUTINE.routine,
+        days: [ROUTINE.routine.days[0], { ...ROUTINE.routine.days[0], name: 'Piernas' }],
+      } }),
+    });
+    render(<App session={createSession()} />);
+    const editorTabs = await screen.findByRole('tablist', { name: 'Días de la rutina' });
+    const first = within(editorTabs).getByRole('tab', { name: /Día 1/ });
+    const second = within(editorTabs).getByRole('tab', { name: /Día 2/ });
+    expect(second).toHaveAttribute('tabindex', '-1');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(second).toHaveFocus();
+    expect(second).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('textbox', { name: 'Nombre del Día 2' })).toHaveValue('Piernas');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Vista del alumno' }));
+    const preview = screen.getByRole('dialog', { name: 'Vista del alumno' });
+    const previewSecond = within(preview).getByRole('tab', { name: 'Día 2' });
+    expect(previewSecond).toHaveAttribute('aria-selected', 'true');
+    previewSecond.focus();
+    fireEvent.keyDown(previewSecond, { key: 'Home' });
+    expect(within(preview).getByRole('tab', { name: 'Día 1' })).toHaveFocus();
+    expect(within(preview).getByRole('heading', { name: 'Pecho y tríceps' })).toBeInTheDocument();
+  });
   it('loads and publishes a changed review date with the current revision', async () => {
     const { calls } = routineApi({
       'GET /api/students/31/routine': () => json({ routine: { ...ROUTINE.routine, reviewOn: '2026-12-05' } }),
@@ -69,8 +101,8 @@ describe('RoutineBuilderScreen', () => {
     expect(date).toHaveValue('2026-12-05');
     fireEvent.change(date, { target: { value: '2026-12-20' } });
     expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }));
-    expect(await screen.findByText('Rutina guardada')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
+    expect(await screen.findByText('Rutina publicada')).toBeInTheDocument();
     expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({ expectedRevision: REVISION, reviewOn: '2026-12-20' });
   });
 
@@ -87,8 +119,8 @@ describe('RoutineBuilderScreen', () => {
     expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Agregar Fondos en paralelas' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 3' }), '12');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }));
-    expect(await screen.findByText('Rutina guardada')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
+    expect(await screen.findByText('Rutina publicada')).toBeInTheDocument();
     const put = calls.find((call) => call.method === 'PUT')!;
     expect(put.headers.get(CSRF_HEADER)).toBe('csrf-trainer');
     expect(put.body).toMatchObject({
@@ -107,7 +139,7 @@ describe('RoutineBuilderScreen', () => {
     render(<App session={createSession()} />);
     const sets = await screen.findByRole('textbox', { name: 'Series del ejercicio 2' });
     await userEvent.clear(sets);
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
     expect(await screen.findByText(/ejercicio 2 \(Series\): Las series tienen que ser un número mayor que cero/)).toBeInTheDocument();
     expect(sets).toHaveAttribute('aria-invalid', 'true');
     expect(calls.some((call) => call.method === 'PUT')).toBe(false);
@@ -117,7 +149,7 @@ describe('RoutineBuilderScreen', () => {
     routineApi({ 'PUT /api/students/31/routine': () => json({}, 409) });
     render(<App session={createSession()} />);
     await userEvent.type(await screen.findByRole('textbox', { name: 'Notas del ejercicio 2' }), 'Codos pegados');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
     expect(await screen.findByText(/Otro entrenador guardó cambios en esta rutina/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cargar la versión guardada' })).toBeInTheDocument();
   });
@@ -127,7 +159,7 @@ describe('RoutineBuilderScreen', () => {
     render(<App session={createSession()} />);
     await userEvent.type(await screen.findByRole('textbox', { name: 'Notas del ejercicio 2' }), 'Codos pegados');
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Ubicación' })).getByRole('link', { name: 'Alumnos' }));
-    const dialog = await screen.findByRole('dialog', { name: '¿Salir sin guardar la rutina?' });
+    const dialog = await screen.findByRole('dialog', { name: '¿Salir sin publicar la rutina?' });
     expect(window.location.pathname).toBe('/students/31/rutina');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Descartar cambios' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Alumnos' })).toBeInTheDocument();
@@ -142,8 +174,8 @@ describe('RoutineBuilderScreen', () => {
     render(<App session={createSession()} />);
     await userEvent.type(await screen.findByRole('textbox', { name: 'Notas del ejercicio 2' }), 'Codos pegados');
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Ubicación' })).getByRole('link', { name: 'Alumnos' }));
-    const dialog = await screen.findByRole('dialog', { name: '¿Salir sin guardar la rutina?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar y salir' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Salir sin publicar la rutina?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Publicar y salir' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Alumnos' })).toBeInTheDocument();
     const put = calls.find((call) => call.method === 'PUT')!;
     expect((put.body as { days: Array<{ exercises: Array<{ notes: string | null }> }> }).days[0]!.exercises[1]!.notes).toBe('Codos pegados');

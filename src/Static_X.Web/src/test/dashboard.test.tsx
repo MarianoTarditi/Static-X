@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { parseRecentPayments } from '@/features/payments/api';
@@ -15,7 +15,7 @@ const RECENT = [
   { id: 29, studentId: 6, studentName: 'Sofía Benítez', amountCents: 3_800_000, method: 3, paidOn: today, registeredAt: `${today}T12:14:00Z`, isVoid: true, operatorDisplay: null },
 ];
 
-function api(items: unknown[] = RECENT) {
+function api(items: unknown[] = RECENT, overrides: Record<string, () => Response> = {}) {
   return mockApi({
     'GET /api/account/me': () => json(ADMIN),
     'GET /api/account/csrf': () => json({ token: 'csrf-admin' }),
@@ -27,6 +27,7 @@ function api(items: unknown[] = RECENT) {
     'GET /api/payments/collections': () => json({ businessDate: today, from: today, to: today, methods, validCount: 0, validCents: 0, voidCount: 0, voidCents: 0 }),
     'GET /api/payments': () => json({ items: [], page: 1, pageSize: 5, totalCount: 0 }),
     'GET /api/payments/recent': () => json(recent(items)),
+    ...overrides,
   });
 }
 
@@ -55,10 +56,13 @@ describe('DashboardScreen latest payments', () => {
     expect(await within(card).findByText('Camila Sosa')).toBeInTheDocument();
     expect(within(card).getByText(/^Hoy \d{2}:\d{2}, registró nico, recibo N° 31$/)).toBeInTheDocument();
     expect(within(card).getByText(/^Hoy \d{2}:\d{2}, con fecha \d{2}\/\d{2}(\/\d{4})?, recibo N° 30$/)).toBeInTheDocument();
+    expect(card.textContent).toContain('recibo\u00a0N°\u00a031');
     expect(within(card).getByText('Anulado')).toBeInTheDocument();
     expect(within(card).getByText('Efectivo')).toBeInTheDocument();
     expect(within(card).queryByText('Tarjeta')).not.toBeInTheDocument();
     expect(calls.some((call) => call.path === '/api/payments/recent?page=1&pageSize=5')).toBe(true);
+    expect(screen.queryByRole('region', { name: 'La puerta, ahora' })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith('/api/reception/'))).toBe(false);
     expect(calls.some((call) => call.path.startsWith('/api/payments/transactions'))).toBe(false);
   });
 
@@ -67,5 +71,107 @@ describe('DashboardScreen latest payments', () => {
     window.history.pushState({}, '', '/dashboard');
     render(<App session={createSession()} />);
     expect(await screen.findByText('Todavía no hay pagos hoy.')).toBeInTheDocument();
+  });
+});
+
+const OVERDUE = { studentId: 11, fullName: 'Martín Gómez', active: true, pricePer30DaysCents: 3_500_000, lastPayment: null, businessDate: today,
+  paidThrough: addDays(today, -10), coverageEndExclusive: addDays(today, -9), status: 3 };
+
+describe('DashboardScreen overdue fees and summary', () => {
+  it('asks the server for active expired fichas and counts the link from the same query', async () => {
+    const { calls } = api(RECENT, {
+      'GET /api/payments': () => json({ items: [OVERDUE], page: 1, pageSize: 5, totalCount: 7 }),
+      'GET /api/payments/summary': () => json({
+        businessDate: today, activeStudents: 8, noValidPayment: 0, expired: 9, dueSoon: 0, current: 0, estimatedRenewalCount: 3, estimatedRenewalCents: null,
+      }),
+    });
+    window.history.pushState({}, '', '/dashboard');
+    render(<App session={createSession()} />);
+    const card = (await screen.findByRole('heading', { name: 'Cuotas vencidas', level: 3 })).closest('.sx-card') as HTMLElement;
+    expect(await within(card).findByText('Martín Gómez')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Ver las 7' })).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/payments?page=1&pageSize=5&status=3&active=true')).toBe(true);
+    expect(screen.getByRole('img', { name: /^8 alumnos activos: 0 al día \(0\u00a0%\), 0 por vencer/ })).toBeInTheDocument();
+  });
+});
+
+describe('DashboardScreen tables', () => {
+  it('renders overdue fees and latest payments as data tables linking to the student record', async () => {
+    api(RECENT, { 'GET /api/payments': () => json({ items: [OVERDUE], page: 1, pageSize: 5, totalCount: 1 }) });
+    window.history.pushState({}, '', '/dashboard');
+    render(<App session={createSession()} />);
+    const overdueCard = (await screen.findByRole('heading', { name: 'Cuotas vencidas', level: 3 })).closest('.sx-card') as HTMLElement;
+    const overdueTable = await within(overdueCard).findByRole('table');
+    expect(within(overdueTable).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Alumno', 'Tarifa', 'Acciones']);
+    expect(within(overdueTable).getByRole('link', { name: 'Ver la ficha de Martín Gómez' })).toHaveAttribute('href', '/students/11');
+    expect(within(overdueTable).getByRole('button', { name: 'Registrar pago de Martín Gómez' })).toBeInTheDocument();
+
+    const recentCard = screen.getByRole('heading', { name: 'Últimos pagos' }).closest('.sx-card') as HTMLElement;
+    const recentTable = await within(recentCard).findByRole('table');
+    expect(within(recentTable).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Alumno', 'Medio', 'Monto']);
+    expect(within(recentTable).getByRole('link', { name: 'Ver la ficha de Camila Sosa' })).toHaveAttribute('href', '/students/4');
+    expect(within(recentTable).getAllByRole('row')).toHaveLength(RECENT.length + 1);
+  });
+
+  it('opens the student record when a row is clicked', async () => {
+    api();
+    window.history.pushState({}, '', '/dashboard');
+    render(<App session={createSession()} />);
+    const recentCard = (await screen.findByRole('heading', { name: 'Últimos pagos' })).closest('.sx-card') as HTMLElement;
+    const cell = await within(recentCard).findByText('Efectivo');
+    fireEvent.click(cell);
+    await waitFor(() => expect(window.location.pathname).toBe('/students/4'));
+  });
+});
+
+const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
+const rosterRow = (id: number, nombre: string, appAccessState = 'Active') => ({
+  id, nombre, apellido: 'Paz', email: `${nombre.toLowerCase()}@example.com`, activo: true, paymentStatus: 'Current',
+  paidThrough: null, lastPaidOn: null, lastPaymentMethod: null, appAccessState,
+});
+
+function trainerApi(roster: (params: URLSearchParams) => unknown) {
+  return mockApi({
+    'GET /api/account/me': () => json(TRAINER),
+    'GET /api/account/csrf': () => json({ token: 'csrf-trainer' }),
+    'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 2 }]),
+    'GET /api/students/roster': (call) => json(roster(new URL(call.path, 'https://localhost').searchParams)),
+  });
+}
+const rosterPage = (items: unknown[], totalCount = items.length) => ({ items, page: 1, pageSize: 5, totalCount, businessDate: today });
+
+describe('Trainer panel', () => {
+  it('renders for trainers at /dashboard without redirecting and only reads the trainer roster', async () => {
+    const { calls } = trainerApi((params) => {
+      if (params.get('pageSize') === '1') return rosterPage([], 12);
+      if (params.get('routineReviewDue') === 'true') return rosterPage([rosterRow(21, 'Julieta')], 3);
+      return rosterPage([rosterRow(22, 'Bruno', 'NoAccount')], 2);
+    });
+    window.history.pushState({}, '', '/dashboard');
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('heading', { name: 'Panel', level: 1 })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/dashboard');
+    expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('href', '/dashboard');
+    const review = screen.getByRole('heading', { name: 'Rutinas por revisar', level: 3 }).closest('.sx-card') as HTMLElement;
+    expect(await within(review).findByRole('link', { name: 'Ver la ficha de Julieta Paz' })).toHaveAttribute('href', '/students/21');
+    expect(within(review).getByRole('link', { name: 'Editar la rutina de Julieta Paz' })).toHaveAttribute('href', '/students/21/rutina');
+    expect(within(review).getByRole('link', { name: 'Ver las 3' })).toBeInTheDocument();
+    const noApp = screen.getByRole('heading', { name: 'Alumnos sin cuenta en la app' }).closest('.sx-card') as HTMLElement;
+    expect(await within(noApp).findByText('Bruno Paz')).toBeInTheDocument();
+    expect(await screen.findByText('12')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Biblioteca de videos.*Videos para sumar/ })).toHaveAttribute('href', '/videos');
+    // Only the sidebar badge (shared by all staff) reads the payment summary; the panel itself reads no payment data.
+    expect(calls.filter((call) => call.path.startsWith('/api/payments') || call.path.startsWith('/api/dashboard')).map((call) => call.path)).toEqual(['/api/payments/summary']);
+    expect(calls.some((call) => call.path.includes('routineReviewDue=true') && call.path.includes('activo=true'))).toBe(true);
+    expect(calls.some((call) => call.path.includes('appAccessState=NoAccount'))).toBe(true);
+  });
+
+  it('shows voseo empty states when the trainer has no assigned students', async () => {
+    trainerApi(() => rosterPage([], 0));
+    window.history.pushState({}, '', '/dashboard');
+    render(<App session={createSession()} />);
+    expect(await screen.findByText(/Todavía no tenés alumnos asignados\./)).toBeInTheDocument();
+    expect(screen.getByText('Todos tus alumnos activos ya tienen cuenta o una invitación en curso.')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/dashboard');
   });
 });

@@ -45,7 +45,6 @@ export function UserMenu({ account }: { account: Account }) {
             <button type="button" role="radio" aria-checked={theme === 'light'} onClick={() => setTheme('light')}><Icon name="sun" />Claro</button>
             <button type="button" role="radio" aria-checked={theme === 'dark'} onClick={() => setTheme('dark')}><Icon name="moon" />Oscuro</button>
           </div>
-          <p className="sx-usermenu-hint">Se guarda en este dispositivo.</p>
           <hr className="sx-usermenu-sep" />
           <button type="button" className="sx-usermenu-item" role="menuitem" disabled={busy}
             onClick={() => { close(false); void session.logout(); }}>

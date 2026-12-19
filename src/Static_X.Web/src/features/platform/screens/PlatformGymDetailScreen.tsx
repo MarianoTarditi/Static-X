@@ -90,7 +90,7 @@ export function PlatformGymDetailScreen() {
     if (outcome.status === 'cancelled') return false;
     setConfirm(null);
     if (outcome.status === 'uncertain') {
-      toast({ tone: 'warning', title: 'No sabemos si se registró', description: 'Usá "Reintentar la operación" para reenviar exactamente la misma.' });
+      toast({ tone: 'warning', title: 'No sabemos si se registró', description: 'Usá «Probar de nuevo» para reenviar exactamente la misma.' });
     } else {
       const error = outcome.error;
       toast({ tone: 'danger', title: 'No se registró la operación',

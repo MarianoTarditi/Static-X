@@ -1,28 +1,25 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCurrentGymName } from '@/features/memberships/api';
-import { Button, EmptyState, Icon, MetricCard, Skeleton } from '@/components/ui';
+import { Button, EmptyState, Icon, MetricCard, Skeleton, useToast } from '@/components/ui';
 import type { IconName } from '@/components/ui/Icon';
 import { businessToday, daysBetween, isIsoDate } from '@/lib/dates';
+import { saveBlob } from '@/lib/download';
 import { formatCount, formatDate, formatPercent, formatTime } from '@/lib/format';
-import { errorMessage } from '@/lib/http';
+import { errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { useCollectionsReport } from '@/features/payments/api';
-import { useAttendanceMonths, useAttendanceReport, useMovementsReport, usePeakHoursReport, useRetentionReport } from '../api';
-import { AttendanceReport } from '../components/AttendanceReport';
+import { useMovementsReport, usePeakHoursExport, usePeakHoursReport, useRetentionReport, type PeakHoursReport as PeakHoursData } from '../api';
 import { IncomeReport } from '../components/IncomeReport';
 import { MovementsReport } from '../components/MovementsReport';
 import { PeakHoursReport } from '../components/PeakHoursReport';
-import { RiskList } from '../components/RiskList';
-import { RetentionComparison } from '../components/RetentionComparison';
-import { formatPoints, percentChange, shortMoney, signedCount } from '../components/chart';
-import { MAX_DAYS, MONTH_OPTIONS, completedRange, monthRanges, periodFromParams, type Period } from '../period';
+import { percentChange, shortMoney, signedCount } from '../components/chart';
+import { MAX_DAYS, MONTH_OPTIONS, completedRange, periodFromParams, type Period } from '../period';
 import styles from '../components/Reports.module.css';
 
-type ReportId = 'ingresos' | 'asistencias' | 'altas' | 'horas';
+type ReportId = 'ingresos' | 'altas' | 'horas';
 const REPORTS: Array<{ id: ReportId; label: string; icon: IconName }> = [
   { id: 'ingresos', label: 'Ingresos', icon: 'cash' },
-  { id: 'asistencias', label: 'Asistencias', icon: 'userCheck' },
   { id: 'altas', label: 'Altas y bajas', icon: 'users' },
   { id: 'horas', label: 'Horas pico', icon: 'clock' },
 ];
@@ -93,22 +90,9 @@ function ReportFallback({ error, onRetry }: { error: unknown; onRetry: () => voi
 const pending = (isError: boolean, width = 80): ReactNode => (isError ? '—' : <Skeleton width={width} height={28} />);
 const FAILED = <small>No pudimos cargar este dato</small>;
 
-/** Asistencias tab: one attendance report per month of the period. */
-function AttendancePanel({ period }: { period: Period }) {
-  const results = useAttendanceMonths(monthRanges(period.from, period.to));
-  const failed = results.find((result) => result.isError && !result.data);
-  const months = results.map((result) => result.data);
-  if (failed || months.some((month) => !month)) {
-    return <ReportFallback error={failed?.error ?? null} onRetry={() => results.forEach((result) => { if (result.isError) void result.refetch(); })} />;
-  }
-  return <AttendanceReport key={`${period.from}|${period.to}`} months={months.filter((month) => month !== undefined)} />;
-}
-
 /** Horas pico tab: weekday and hour averages plus the comparison with the previous period. */
-function PeakHoursPanel({ period }: { period: Period }) {
-  const report = usePeakHoursReport(period.from, period.to);
-  const data = report.data;
-  if (!data) return <ReportFallback error={report.isError ? report.error : null} onRetry={() => void report.refetch()} />;
+function PeakHoursPanel({ period, data, error, onRetry }: { period: Period; data: PeakHoursData | undefined; error: unknown; onRetry: () => void }) {
+  if (!data) return <ReportFallback error={error} onRetry={onRetry} />;
   const change = percentChange(data.totalAdmittedVisits, data.previousTotalAdmittedVisits);
   return (
     <>
@@ -122,11 +106,12 @@ function PeakHoursPanel({ period }: { period: Period }) {
 }
 
 /**
- * Reportes (GymAdmin): period selector synced to the URL, summary metrics (collections, class attendance, net students
- * and retention), the Ingresos / Asistencias / Altas y bajas / Horas pico reports and the "Riesgo de baja" list.
+ * Reportes (GymAdmin): period selector synced to the URL, summary metrics (collections, net students
+ * and retention), plus the Ingresos / Altas y bajas / Horas pico reports.
  */
 export function ReportsScreen() {
   usePageTitle('Reportes');
+  const toast = useToast();
   const gymName = useCurrentGymName();
   const [params, setParams] = useSearchParams();
   const today = businessToday();
@@ -137,10 +122,11 @@ export function ReportsScreen() {
   const idFor = (id: ReportId) => `${baseId}-${id}`;
 
   const collections = useCollectionsReport(period.from, period.to);
-  const attendance = useAttendanceReport(period.from, period.to);
   const movements = useMovementsReport(period.from, period.to);
   const completed = completedRange(period, today);
   const retention = useRetentionReport(completed?.from ?? period.from, completed?.to ?? period.to, completed !== null);
+  const peakHours = usePeakHoursReport(period.from, period.to, tab === 'horas');
+  const peakExport = usePeakHoursExport();
   const data = collections.data;
   const periodText = period.months ? `los últimos ${period.months} meses` : `del ${formatDate(period.from)} al ${formatDate(period.to)}`;
 
@@ -159,25 +145,31 @@ export function ReportsScreen() {
     registrations: sum.registrations + month.registrations, deactivations: sum.deactivations + month.deactivations, reactivations: sum.reactivations + month.reactivations,
   }), { registrations: 0, deactivations: 0, reactivations: 0 });
   const kept = retention.data?.current;
-  const points = retention.data?.changePercentagePoints ?? null;
+
+  const downloadPeakHours = async () => {
+    try {
+      saveBlob(await peakExport.mutateAsync({ from: period.from, to: period.to }), `resumen-horas-pico-${period.from}-${period.to}.xlsx`);
+    } catch (error) {
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos descargar el resumen de horas pico' });
+    }
+  };
 
   let panel: ReactNode;
   if (tab === 'ingresos') {
     panel = data ? <IncomeReport key={`${period.from}|${period.to}`} report={data} />
       : <ReportFallback error={collections.isError ? collections.error : null} onRetry={() => void collections.refetch()} />;
-  } else if (tab === 'asistencias') {
-    panel = <AttendancePanel period={period} />;
   } else if (tab === 'altas') {
     panel = moves ? <MovementsReport key={`${period.from}|${period.to}`} report={moves} />
       : <ReportFallback error={movements.isError ? movements.error : null} onRetry={() => void movements.refetch()} />;
   } else {
-    panel = <PeakHoursPanel period={period} />;
+    panel = <PeakHoursPanel period={period} data={peakHours.data} error={peakHours.isError ? peakHours.error : null}
+      onRetry={() => void peakHours.refetch()} />;
   }
 
   return (
     <>
       <div className="sx-page-head">
-        <div><h1>Reportes</h1><p>Cómo viene {gymName ?? 'tu gimnasio'}: cobros, asistencia, alumnos y horarios.</p></div>
+        <div><h1>Reportes</h1><p>Cómo viene {gymName ?? 'tu gimnasio'}: cobros, alumnos y horarios.</p></div>
       </div>
 
       <div className={styles.filters}>
@@ -203,9 +195,6 @@ export function ReportsScreen() {
         <MetricCard brand icon="cash" label={`Cobrado en ${periodText}`} value={data ? shortMoney(data.current.validCents) : pending(collections.isError, 120)}
           context={data ? <small>{change ? `${change.text} vs. ${period.months ? `los ${period.months} meses anteriores` : 'el período anterior'}` : 'Sin cobros en el período anterior para comparar'}</small>
             : collections.isError ? FAILED : undefined} />
-        <MetricCard icon="userCheck" label="Asistencias" value={attendance.data ? formatCount(attendance.data.totalPresent) : pending(attendance.isError)}
-          context={attendance.data ? <small>Presentes en clases{attendance.data.activities.length ? `, ${formatCount(attendance.data.activities.length)} ${attendance.data.activities.length === 1 ? 'actividad' : 'actividades'}` : ''}</small>
-            : attendance.isError ? FAILED : undefined} />
         <MetricCard icon="users" label="Alumnos netos"
           value={moves ? (moves.recordingStartedAt ? signedCount(moves.netActiveChange) : '—') : pending(movements.isError)}
           delta={moves?.recordingStartedAt && moves.netActiveChange !== 0 ? (moves.netActiveChange > 0 ? 'up' : 'down') : undefined}
@@ -214,20 +203,20 @@ export function ReportsScreen() {
             : 'Todavía no hay historial de altas y bajas'}</small> : movements.isError ? FAILED : undefined} />
         <MetricCard icon="rotate" label="Retención"
           value={!completed ? '—' : kept ? (kept.retentionPercent !== null ? formatPercent(kept.retentionPercent) : '—') : pending(retention.isError)}
-          delta={points !== null && points !== 0 ? (points > 0 ? 'up' : 'down') : undefined}
           context={!completed ? <small>Se calcula cuando termine el primer día del período</small>
             : kept ? <small>{kept.retentionPercent === null
               ? (kept.openingActive === 0 ? 'No había alumnos activos al inicio' : 'Sin historial suficiente para el período')
-              : `${formatCount(kept.retainedActive ?? 0)} de ${formatCount(kept.openingActive ?? 0)} siguen activos al ${formatDate(kept.to, { short: true })}${points !== null ? `, ${formatPoints(points)} vs. el período anterior` : ''}`}</small>
+              : `${formatCount(kept.retainedActive ?? 0)} de ${formatCount(kept.openingActive ?? 0)} siguen activos al ${formatDate(kept.to, { short: true })}`}</small>
               : retention.isError ? FAILED : undefined} />
       </section>
-      {completed && retention.data ? <RetentionComparison report={retention.data} /> : null}
-      {data ? <p className="sx-meta">Los cobros se comparan con el período anterior de igual duración: del {formatDate(data.previous.from)} al {formatDate(data.previous.to)}.</p> : null}
 
-      <ReportTabs active={tab} idFor={idFor} onChange={(id) => choose({ reporte: id === 'ingresos' ? null : id })} />
+      <div className={styles.tabsRow}>
+        <ReportTabs active={tab} idFor={idFor} onChange={(id) => choose({ reporte: id === 'ingresos' ? null : id })} />
+        {tab === 'horas' && peakHours.data ? <Button size="sm" icon="sheet" loading={peakExport.isPending}
+          onClick={() => void downloadPeakHours()}>Descargar resumen en Excel</Button> : null}
+      </div>
       <div className={styles.panel} role="tabpanel" id={`${idFor(tab)}-panel`} aria-labelledby={`${idFor(tab)}-tab`}>{panel}</div>
 
-      <RiskList />
     </>
   );
 }

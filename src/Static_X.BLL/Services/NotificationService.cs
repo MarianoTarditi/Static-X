@@ -41,31 +41,7 @@ public sealed class NotificationService : INotificationService
             return new NotificationResponse(id, cash.BusinessDate, cash.ClosedAt, cash.CountedCashCents - cash.ExpectedCashCents, row.ReadAt);
         if (row.Payment is { VoidedAt: { } voidedAt } payment)
             return new NotificationResponse(id, PaymentCoveragePolicy.BusinessDate(voidedAt), voidedAt, 0, row.ReadAt, "paymentVoided", payment.AmountCents);
-        if (row.ClassSession is { IsCancelled: true } session && row.ClassCancelledAt is { } cancelledAt && row.ReleasedBookings is { } released)
-            return new NotificationResponse(id, PaymentCoveragePolicy.BusinessDate(cancelledAt), cancelledAt, 0, row.ReadAt, "classCancelled",
-                className: session.Name, classStartsAt: session.StartsAt, releasedBookings: released);
         throw new InvalidOperationException("Inbox notice is missing its confirmed source.");
-    }
-
-    /// <summary>Returns category preferences, defaulting to enabled before the first save.</summary>
-    public async Task<NotificationPreferencesResponse> ReadPreferencesAsync(int gymId, string actor, Guid revision, CancellationToken cancellationToken)
-    {
-        ValidateScope(gymId, actor, revision);
-        var value = await repository.ReadPreferencesAsync(gymId, actor, revision, cancellationToken);
-        return new NotificationPreferencesResponse(value?.CashClosingDiscrepancy ?? true, value?.PaymentVoided ?? true, value?.ClassCancelled ?? true);
-    }
-
-    /// <summary>Saves preferences for the selected membership while allowing older clients to omit the class category.</summary>
-    public Task SavePreferencesAsync(int gymId, string actor, Guid revision, NotificationPreferencesRequest request, CancellationToken cancellationToken)
-    {
-        ValidateScope(gymId, actor, revision);
-        ArgumentNullException.ThrowIfNull(request);
-        if (request.CashClosingDiscrepancy is not { } cash || request.PaymentVoided is not { } voided)
-            throw new ArgumentException("Both notification preferences are required.", nameof(request));
-        return repository.SavePreferencesAsync(new NotificationPreference
-        {
-            GymId = gymId, AccountId = actor, CashClosingDiscrepancy = cash, PaymentVoided = voided
-        }, revision, cancellationToken, request.ClassCancelled);
     }
 
     /// <summary>Marks one owned notice or, without an ID, all notices in the personal inbox.</summary>

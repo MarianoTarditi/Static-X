@@ -1,5 +1,7 @@
 # Student class bookings
 
+> **Status: removed (17/12/2026).** Class scheduling, bookings, the trainer agenda and reminders were removed from `thesis/core-use-cases` in commit `d4733db`. The full code lives in the `archive/scheduling-reminders-import` branch. This document describes that archived feature, not the current product.
+
 ## Assigned trainer attendance
 
 ### Attendance by activity

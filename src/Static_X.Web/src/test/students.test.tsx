@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -28,7 +28,7 @@ const ROWS = [
 
 const page = (items: unknown[], totalCount = items.length) => ({ items, page: 1, pageSize: 20, totalCount, businessDate: BUSINESS_DATE });
 
-function rosterHandler(rows = ROWS) {
+function rosterHandler(rows: Array<{ nombre: string; apellido: string }> = ROWS) {
   return (call: RecordedCall) => {
     const params = new URL(call.path, 'https://localhost').searchParams;
     if (params.get('pageSize') === '1') return json(page([], params.get('activo') === 'true' ? 214 : 23));
@@ -56,6 +56,8 @@ describe('roster contract', () => {
     expect(rosterPath({ page: 2, search: ' ana ', filter: 'inactive' })).toBe('/students/roster?page=2&pageSize=20&search=ana&activo=false');
     expect(rosterPath({ page: 1, filter: 'all', paymentStatus: FeeStatus.Expired, appAccess: 'PendingInvitation' }))
       .toBe('/students/roster?page=1&pageSize=20&paymentStatus=Expired&appAccessState=PendingInvitation');
+    expect(rosterPath({ page: 1, filter: 'all', sort: 'LastPayment', descending: true }))
+      .toBe('/students/roster?page=1&pageSize=20&sort=LastPayment&descending=true');
   });
 
   it('parses enum names and rejects unknown values', () => {
@@ -63,6 +65,9 @@ describe('roster contract', () => {
     expect(parsed.items[0]).toMatchObject({ paymentStatus: FeeStatus.Expired, lastPaymentMethod: 2, appAccessState: 'Active' });
     expect(() => parseRosterPage(page([{ ...ROWS[0], paymentStatus: 3 }]))).toThrow();
     expect(() => parseRosterPage(page([{ ...ROWS[0], appAccessState: 'Invited' }]))).toThrow();
+    for (const state of ['InactiveFicha', 'AccessSuspended', 'InvitationExpired'] as const)
+      expect(parseRosterPage(page([{ ...ROWS[0], appAccessState: state }])).items[0]?.appAccessState).toBe(state);
+    expect(() => parseRosterPage(page([{ ...ROWS[0], appAccessState: 'Unavailable' }]))).toThrow();
   });
 });
 
@@ -83,7 +88,62 @@ describe('StudentsScreen', () => {
     expect(within(nicolas).getByText('Sin pagos')).toBeInTheDocument();
     expect(within(nicolas).getByText('Nunca')).toBeInTheDocument();
     expect(within(nicolas).getByText('Sin cuenta')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Estado en sistema' })).toBeInTheDocument();
+    expect(within(julieta).queryByRole('link', { name: /rutina/ })).not.toBeInTheDocument();
+    expect(within(julieta).queryByRole('button', { name: /Registrar pago/ })).not.toBeInTheDocument();
     expect(document.title).toBe('Alumnos, Static-X');
+  });
+
+  it('opens the trainer routine editor from the roster action', async () => {
+    studentsApi({}, TRAINER);
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Julieta Paz/ });
+    await userEvent.click(within(row).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
+    const menu = screen.getByRole('menu', { name: 'Más acciones para Julieta Paz' });
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Registrar pago', 'Editar rutina']);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Editar rutina' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/students/1/rutina'));
+  });
+
+  it('shows Todos first by default and switches between active and inactive students', async () => {
+    const { calls } = studentsApi();
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    const state = screen.getByRole('group', { name: 'Estado de la ficha' });
+    expect(within(state).getAllByRole('button').map((button) => button.textContent?.trim()))
+      .toEqual(['Todos 237', 'Activos 214', 'Inactivos 23']);
+    expect(within(state).getByRole('button', { name: /Todos/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(calls.some((call) => call.path.includes('/students/roster?') && call.path.includes('pageSize=20') && !call.path.includes('activo='))).toBe(true);
+
+    await userEvent.click(within(state).getByRole('button', { name: /Activos/ }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('pageSize=20') && call.path.includes('activo=true'))).toBe(true));
+    await userEvent.click(within(state).getByRole('button', { name: /Inactivos/ }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('pageSize=20') && call.path.includes('activo=false'))).toBe(true));
+    await userEvent.click(within(state).getByRole('button', { name: /Todos/ }));
+    expect(within(state).getByRole('button', { name: /Todos/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('sorts alumno, cubierta hasta and último pago through the paged roster API', async () => {
+    const { calls } = studentsApi();
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    const table = screen.getByRole('table');
+
+    await userEvent.click(within(table).getByRole('button', { name: /Alumno.*Ordenar ascendente/ }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('sort=Student'))).toBe(true));
+    expect(within(table).getByRole('columnheader', { name: /Alumno/ })).toHaveAttribute('aria-sort', 'ascending');
+
+    await userEvent.click(within(table).getByRole('button', { name: /Alumno.*Ordenar descendente/ }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('sort=Student') && call.path.includes('descending=true'))).toBe(true));
+    expect(within(table).getByRole('columnheader', { name: /Alumno/ })).toHaveAttribute('aria-sort', 'descending');
+
+    await userEvent.click(within(table).getByRole('button', { name: /Cubierto hasta.*Ordenar ascendente/ }));
+    await waitFor(() => expect(calls.some((call) => !call.path.includes('sort=') && !call.path.includes('descending='))).toBe(true));
+    expect(within(table).getByRole('columnheader', { name: /Cubierto hasta/ })).toHaveAttribute('aria-sort', 'ascending');
+
+    await userEvent.click(within(table).getByRole('button', { name: /Último pago.*Ordenar ascendente/ }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('sort=LastPayment'))).toBe(true));
+    expect(within(table).getByRole('columnheader', { name: /Último pago/ })).toHaveAttribute('aria-sort', 'ascending');
   });
 
   it('searches by name and filters by cuota and app through the API', async () => {
@@ -92,14 +152,26 @@ describe('StudentsScreen', () => {
     await screen.findByText('Julieta Paz');
     await userEvent.type(within(screen.getByRole('main')).getByRole('searchbox', { name: 'Buscar alumnos' }), 'bru');
     await waitFor(() => expect(screen.queryByText('Julieta Paz')).not.toBeInTheDocument());
-    expect(calls.some((call) => call.path.includes('/students/roster') && call.path.includes('search=bru') && call.path.includes('activo=true'))).toBe(true);
+    expect(calls.some((call) => call.path.includes('/students/roster') && call.path.includes('search=bru') && !call.path.includes('activo='))).toBe(true);
 
     await userEvent.click(screen.getByRole('button', { name: /Cuota: Todas/ }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Vencida' }));
     await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired'))).toBe(true));
-    await userEvent.click(screen.getByRole('button', { name: /App: Todas/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Sistema: Todas/ }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Invitación enviada' }));
     await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired') && call.path.includes('appAccessState=PendingInvitation'))).toBe(true));
+  });
+
+  it('opens the shared invite dialog preset to Alumno from the page header, also for trainers', async () => {
+    studentsApi({}, TRAINER);
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    expect(screen.queryByRole('button', { name: 'Nueva ficha' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('searchbox', { name: 'Buscar alumnos' })).toHaveAttribute('placeholder', 'Buscá por nombre, apellido o DNI');
+    await userEvent.click(screen.getByRole('button', { name: 'Invitar alumno' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar alumno' });
+    expect(within(dialog).queryByRole('button', { name: /Entrenador/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('searchbox', { name: 'Buscar fichas' })).toHaveAttribute('placeholder', 'Buscá por nombre, apellido o DNI');
   });
 
   it('creates a ficha with the CSRF header and shows a Spanish confirmation', async () => {
@@ -152,6 +224,99 @@ describe('StudentsScreen', () => {
     expect(calls.some((call) => call.method === 'PATCH' && call.path === '/api/students/1/deactivate')).toBe(true);
   });
 
+  it('opens the ficha when clicking anywhere on the row', async () => {
+    studentsApi();
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Julieta Paz/ });
+    await userEvent.click(within(row).getByText('Vencida'));
+    await waitFor(() => expect(window.location.pathname).toBe('/students/1'));
+  });
+
+  it('does not open the ficha from the row action buttons', async () => {
+    studentsApi();
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Julieta Paz/ });
+    await userEvent.click(within(row).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
+    expect(screen.getByRole('menu', { name: 'Más acciones para Julieta Paz' })).toBeInTheDocument();
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
+      .toEqual(['Registrar pago', 'Ver rutina', 'Editar ficha', 'Desactivar ficha']);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Registrar pago' }));
+    expect(await screen.findByRole('dialog', { name: 'Registrar pago' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/students');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(screen.getByRole('row', { name: /Julieta Paz/ })).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Ver rutina' }));
+    await waitFor(() => expect(window.location.search).toBe('?tab=rutina'));
+  });
+
+  it('opens the row action menu on right click', async () => {
+    studentsApi();
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Bruno Ledesma/ });
+    const event = fireEvent.contextMenu(within(row).getByText('Invitación enviada'), { clientX: 120, clientY: 80 });
+    expect(event).toBe(false);
+    const menu = await screen.findByRole('menu', { name: 'Más acciones para Bruno Ledesma' });
+    expect(within(menu).getByRole('menuitem', { name: 'Registrar pago' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Ver rutina' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Editar ficha' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Desactivar ficha' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/students');
+  });
+
+  it('restores a gym-suspended app access after confirmation, from the menu and the right-click menu', async () => {
+    const suspended = { ...ROWS[0], id: 4, nombre: 'Sofía', apellido: 'Vera', appAccessState: 'AccessSuspended', accessRestorable: true };
+    const blocked = { ...ROWS[0], id: 5, nombre: 'Tomás', apellido: 'Gil', appAccessState: 'AccessSuspended', accessRestorable: false };
+    const { calls } = studentsApi({
+      'GET /api/students/roster': rosterHandler([suspended, blocked]),
+      'PATCH /api/students/4/reactivate': () => json({ id: 4, nombre: 'Sofía', apellido: 'Vera', email: 'JULIPAZ@GMAIL.COM', activo: true }),
+    });
+    render(<App session={createSession()} />);
+    const blockedRow = await screen.findByRole('row', { name: /Tomás Gil/ });
+    fireEvent.contextMenu(within(blockedRow).getByText('Acceso suspendido'), { clientX: 10, clientY: 10 });
+    const blockedMenu = await screen.findByRole('menu', { name: 'Más acciones para Tomás Gil' });
+    expect(within(blockedMenu).queryByRole('menuitem', { name: 'Reactivar acceso' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    fireEvent.contextMenu(within(screen.getByRole('row', { name: /Sofía Vera/ })).getByText('Acceso suspendido'), { clientX: 10, clientY: 10 });
+    expect(within(await screen.findByRole('menu', { name: 'Más acciones para Sofía Vera' })).getByRole('menuitem', { name: 'Reactivar acceso' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Sofía Vera' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reactivar acceso' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Reactivar el acceso de Sofía Vera a la app?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reactivar acceso' }));
+    expect(await screen.findByText('Acceso reactivado')).toBeInTheDocument();
+    const patch = calls.find((call) => call.method === 'PATCH' && call.path === '/api/students/4/reactivate');
+    expect(patch?.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+  });
+
+  it('opens the last student action menu outside the clipped table and positions it above when space is limited', async () => {
+    studentsApi();
+    vi.stubGlobal('innerHeight', 300);
+    vi.stubGlobal('innerWidth', 600);
+    const rectangle = (x: number, y: number, width: number, height: number) =>
+      ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height }) as DOMRect;
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    let triggerTop = 250;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === 'BUTTON' && this.getAttribute('aria-label') === 'Más acciones para Nicolás Romero')
+        return rectangle(500, triggerTop, 36, 36);
+      if (this.getAttribute('role') === 'menu') return rectangle(0, 0, 220, 120);
+      return original.call(this);
+    });
+
+    render(<App session={createSession()} />);
+    await screen.findByText('Nicolás Romero');
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Nicolás Romero' }));
+    const menu = screen.getByRole('menu', { name: 'Más acciones para Nicolás Romero' });
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu).toHaveStyle({ top: '126px', left: '316px', visibility: 'visible' });
+    expect(within(menu).getByRole('menuitem', { name: 'Editar ficha' })).toBeInTheDocument();
+    triggerTop = 190;
+    fireEvent.scroll(window);
+    expect(menu).toHaveStyle({ top: '66px', left: '316px' });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu', { name: 'Más acciones para Nicolás Romero' })).not.toBeInTheDocument();
+  });
+
   it('exports the selected fichas as an Excel file with the CSRF header and revokes the object URL', async () => {
     const createObjectURL = vi.fn(() => 'blob:https://localhost/export');
     const revokeObjectURL = vi.fn();
@@ -198,13 +363,29 @@ describe('StudentsScreen', () => {
     expect(screen.queryByRole('button', { name: 'Nueva ficha' })).not.toBeInTheDocument();
   });
 
+  it('places the trainer routine review filter at the end of the filter bar and sends its query state', async () => {
+    const { calls } = studentsApi({}, TRAINER);
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    const button = screen.getByRole('button', { name: 'Rutinas por revisar' });
+    expect(button.parentElement?.lastElementChild).toBe(button);
+    expect(screen.queryByText('Ordenado por vencimiento')).not.toBeInTheDocument();
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(calls.some((call) => call.path.includes('routineReviewDue=true'))).toBe(true));
+  });
+
   it('lets trainers register a payment but hides selection and ficha management', async () => {
     studentsApi({}, TRAINER);
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Más acciones para Julieta Paz' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Registrar pago de Julieta Paz' })).toBeInTheDocument();
+    fireEvent.contextMenu(within(screen.getByRole('row', { name: /Julieta Paz/ })).getByText('Activa'), { clientX: 40, clientY: 40 });
+    const menu = await screen.findByRole('menu', { name: 'Más acciones para Julieta Paz' });
+    expect(within(menu).getByRole('menuitem', { name: 'Registrar pago' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Editar ficha' })).not.toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Registrar pago' }));
+    expect(await screen.findByRole('dialog', { name: 'Registrar pago' })).toBeInTheDocument();
   });
 
   it('shows a Spanish error state when the roster fails', async () => {
@@ -238,49 +419,106 @@ describe('StudentProfileScreen', () => {
       'GET /api/payments/prices': () => json([]),
       'GET /api/trainers': () => json(TRAINERS),
       'GET /api/students/1/trainer': () => json({ studentId: 1, trainerAccountId: 'trainer-a' }),
-      'GET /api/students/1/plan': () => json({ studentId: 1, plan: { id: 5, name: 'Pase libre', description: null, archivedAt: '2026-11-01T12:00:00Z' } }),
-      'GET /api/gym/settings/plans': () => json([{ id: 6, name: 'Funcional', description: null, archivedAt: null }]),
       ...extra,
     }, account);
   }
 
   beforeEach(() => { window.history.pushState({}, '', '/students/1'); });
 
-  it('assigns and removes the reception DNI without displaying the saved number', async () => {
-    const { calls } = profileApi({ 'PUT /api/students/1/dni': () => empty() });
+  it('keeps plans and the reception DNI off the ficha summary', async () => {
+    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, planId: 5, planName: 'Pase libre' }) });
     render(<App session={createSession()} />);
-    const card = await screen.findByRole('region', { name: 'DNI para recepción' });
-    await userEvent.type(await within(card).findByLabelText('DNI'), '12345678');
-    await userEvent.click(within(card).getByRole('button', { name: 'Guardar DNI' }));
-    expect(await within(card).findByText('DNI registrado')).toBeInTheDocument();
-    expect(within(card).getByLabelText('Nuevo DNI')).toHaveValue('');
-    await userEvent.click(within(card).getByRole('button', { name: 'Quitar DNI' }));
-    expect(await within(card).findByText('Sin DNI registrado')).toBeInTheDocument();
-    expect(calls.filter((call) => call.method === 'PUT' && call.path === '/api/students/1/dni').map((call) => call.body))
-      .toEqual([{ dni: '12345678' }, { dni: null }]);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Entrenador' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Plan' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'DNI para recepción' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Pase libre')).not.toBeInTheDocument();
   });
 
-  it('shows coverage and app badges from the profile, the assigned trainer and the archived plan', async () => {
+  it('shows coverage and app badges from the profile, and the assigned trainer', async () => {
     profileApi();
     render(<App session={createSession()} />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' })).toBeInTheDocument();
     expect(screen.getByText('Cuota vencida')).toBeInTheDocument();
     expect(screen.getByText('Usa la app')).toBeInTheDocument();
     expect(await screen.findByText('Entrenador: carla@example.com')).toBeInTheDocument();
-    expect(await screen.findByText('Pase libre')).toBeInTheDocument();
-    expect(screen.getByText('Archivado')).toBeInTheDocument();
   });
 
-  it('reassigns the trainer and the plan with CSRF-protected writes', async () => {
+  it('offers Reactivar acceso on the ficha only when the gym suspended the access', async () => {
+    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: true } }) });
+    render(<App session={createSession()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' });
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reactivar acceso' }));
+    expect(await screen.findByRole('dialog', { name: '¿Reactivar el acceso de Julieta Paz a la app?' })).toBeInTheDocument();
+  });
+
+  it('hides Reactivar acceso on the ficha when the access is not restorable by the gym', async () => {
+    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: false } }) });
+    render(<App session={createSession()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' });
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    expect(screen.queryByRole('menuitem', { name: 'Reactivar acceso' })).not.toBeInTheDocument();
+  });
+
+  it('offers void only for the latest valid payment and requires a reason', async () => {
+    const payment = (id: number, sequence: number) => ({
+      id, sequence, amountCents: 4_200_000, paidOn: '2026-12-03', method: 1,
+      extensionStart: '2026-12-03', coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02',
+      isVoid: false, registeredAt: '2026-12-03T14:52:00Z', audit: null,
+    });
+    const { calls } = profileApi({
+      'GET /api/payments/students/1': () => json([payment(2870, 2), payment(2869, 1)]),
+      'POST /api/payments/students/1/2870/void': () => empty(204),
+    });
+    window.history.replaceState({}, '', '/students/1?tab=pagos');
+    render(<App session={createSession()} />);
+    await screen.findByRole('button', { name: 'Acciones del pago N° 2869' });
+    await userEvent.click(screen.getByRole('button', { name: 'Acciones del pago N° 2869' }));
+    expect(screen.queryByRole('menuitem', { name: 'Anular pago' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Acciones del pago N° 2870' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Anular pago' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Anular el pago N° 2870?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Anular pago' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Contá por qué lo anulás');
+    await userEvent.type(within(dialog).getByLabelText('Motivo'), 'Cargado dos veces');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Anular pago' }));
+    expect(await screen.findByText('Anulaste el pago N° 2870')).toBeInTheDocument();
+    expect(calls.find((call) => call.path === '/api/payments/students/1/2870/void')?.body).toEqual({ reason: 'Cargado dos veces' });
+  });
+
+  it('shows the general tariff on the ficha even when a legacy plan is stored', async () => {
+    profileApi({
+      'GET /api/students/1/profile': () => json({ ...PROFILE, planId: 5, planName: 'Pase libre' }),
+      'GET /api/payments/prices': () => json([{ id: 1, amountCents: 4_200_000, effectiveFrom: '2026-11-01' }]),
+    });
+    window.history.replaceState({}, '', '/students/1?tab=pagos');
+    render(<App session={createSession()} />);
+    expect(await screen.findByText('Tarifa general vigente')).toBeInTheDocument();
+    expect(await screen.findByText('$ 42.000')).toBeInTheDocument();
+    expect(screen.queryByText(/Pase libre/)).not.toBeInTheDocument();
+  });
+
+  it('offers a retry when the general tariff cannot be loaded', async () => {
+    let attempts = 0;
+    profileApi({ 'GET /api/payments/prices': () => ++attempts === 1
+      ? new Response(null, { status: 503 })
+      : json([{ id: 1, amountCents: 4_200_000, effectiveFrom: '2026-11-01' }]) });
+    window.history.replaceState({}, '', '/students/1?tab=pagos');
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Probar de nuevo' }));
+    expect(await screen.findByText('$ 42.000')).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
+  it('reassigns the trainer with CSRF-protected writes', async () => {
     const { calls } = profileApi({
       'PUT /api/students/1/trainer': () => empty(),
-      'PUT /api/students/1/plan/6': () => empty(),
     });
     render(<App session={createSession()} />);
     const trainerRow = await screen.findByRole('region', { name: 'Entrenador' });
     await within(trainerRow).findByText('carla@example.com');
     await userEvent.click(within(trainerRow).getByRole('button', { name: 'Cambiar' }));
-    let dialog = await screen.findByRole('dialog', { name: 'Cambiar el entrenador' });
+    const dialog = await screen.findByRole('dialog', { name: 'Cambiar el entrenador' });
     await userEvent.selectOptions(within(dialog).getByLabelText('Entrenador'), 'trainer-b');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('Entrenador asignado')).toBeInTheDocument();
@@ -288,13 +526,6 @@ describe('StudentProfileScreen', () => {
     expect(put.body).toEqual({ trainerAccountId: 'trainer-b' });
     expect(put.headers.get(CSRF_HEADER)).toBe('csrf-admin');
 
-    const planRow = screen.getByRole('region', { name: 'Plan' });
-    await userEvent.click(within(planRow).getByRole('button', { name: 'Cambiar' }));
-    dialog = await screen.findByRole('dialog', { name: 'Cambiar el plan' });
-    await userEvent.selectOptions(await within(dialog).findByLabelText('Plan'), '6');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
-    expect(await screen.findByText('Plan asignado')).toBeInTheDocument();
-    expect(calls.some((call) => call.method === 'PUT' && call.path === '/api/students/1/plan/6' && call.headers.get(CSRF_HEADER) === 'csrf-admin')).toBe(true);
   });
 
   it('clears the trainer assignment with DELETE', async () => {

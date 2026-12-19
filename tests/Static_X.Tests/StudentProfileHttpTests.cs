@@ -41,9 +41,9 @@ public sealed partial class StudentHttpTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
             var profile = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal(new[] { "businessDate", "planId", "planName", "registeredOn", "student", "trainerAccountId" }, profile.EnumerateObject().Select(property => property.Name).Order());
+            Assert.Equal(new[] { "businessDate", "registeredOn", "student", "trainerAccountId" }, profile.EnumerateObject().Select(property => property.Name).Order());
             Assert.Equal(date, profile.GetProperty("businessDate").GetString());
-            foreach (var field in new[] { "planId", "planName", "registeredOn", "trainerAccountId" })
+            foreach (var field in new[] { "registeredOn", "trainerAccountId" })
                 Assert.Equal(JsonValueKind.Null, profile.GetProperty(field).ValueKind);
 
             var row = profile.GetProperty("student");
@@ -64,7 +64,7 @@ public sealed partial class StudentHttpTests
     }
 
     [Fact]
-    public async Task StudentProfile_ShowsRecordedDetailsToAdminAndAssignedTrainer()
+    public async Task StudentProfile_ShowsRecordedDetailsToAdminAndAssignedTrainerWithoutPlan()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
         using var admin = await app.LoginAsync(AccountRole.GymAdmin);
@@ -89,8 +89,7 @@ public sealed partial class StudentHttpTests
         {
             var profile = await client.GetFromJsonAsync<JsonElement>(profilePath);
             Assert.Equal("Trainer", profile.GetProperty("trainerAccountId").GetString());
-            Assert.Equal(plan.Id, profile.GetProperty("planId").GetInt64());
-            Assert.Equal("Monthly strength", profile.GetProperty("planName").GetString());
+            Assert.False(profile.TryGetProperty("planId", out _));
             Assert.Equal("2026-10-05", profile.GetProperty("registeredOn").GetString());
         }
     }

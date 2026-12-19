@@ -18,7 +18,10 @@ internal static class StudentRosterQueries
         if (criteria.Name is string name)
         {
             // Fold both operands in SQL so provider-specific casing cannot disagree with .NET casing.
-            students = students.Where(s => (s.FirstName + " " + s.LastName).ToUpper().Contains(EF.Parameter(name).ToUpper()));
+            var dniLookup = criteria.DniLookup;
+            // An exact gym-bound DNI lookup value, when supplied, widens the text match without exposing the stored DNI.
+            students = students.Where(s => (s.FirstName + " " + s.LastName).ToUpper().Contains(EF.Parameter(name).ToUpper()) ||
+                (dniLookup != null && s.DniLookup == dniLookup));
         }
 
         var rows = Project(context, gymId, students, criteria.UtcNow, criteria.BusinessDate, criteria.ExpiringBefore, trainer is not null);
@@ -36,21 +39,14 @@ internal static class StudentRosterQueries
         var students = TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer).Where(row => row.Id == studentId);
         var roster = Project(context, gymId, students, now, today, expiringBefore, trainer is not null);
         return from student in roster
-               join assignment in context.Set<StudentGymPlan>().Where(row => row.GymId == gymId)
-                   on student.Id equals assignment.StudentId into plans
-               from assignment in plans.DefaultIfEmpty()
-               join plan in context.Set<GymPlan>().Where(row => row.GymId == gymId)
-                   on (long?)assignment.PlanId equals (long?)plan.Id into matchedPlans
-               from plan in matchedPlans.DefaultIfEmpty()
                select new StudentProfileRow(student,
                    context.Set<StudentTrainerAssignment>().Where(row => row.GymId == gymId && row.StudentId == student.Id)
                        .Select(row => row.TrainerAccountId).FirstOrDefault(),
-                   (long?)plan.Id, plan.Name,
                    context.Set<StudentMovement>().Where(row => row.GymId == gymId && row.StudentId == student.Id && row.Kind == StudentMovementKind.Registration)
                        .OrderBy(row => row.BusinessDate).Select(row => (DateOnly?)row.BusinessDate).FirstOrDefault());
     }
 
-    /// <summary>Projects ficha, coverage and admission for the supplied tenant-scoped students.</summary>
+    /// <summary>Projects ficha, coverage, admission and access-state dates for the supplied tenant-scoped students.</summary>
     private static IQueryable<StudentRosterRow> Project(StaticXDbContext context, int gymId, IQueryable<Student> students,
         DateTime now, DateOnly today, DateOnly expiringBefore, bool hidePaymentDetails)
     {
@@ -95,12 +91,49 @@ internal static class StudentRosterQueries
                     PaymentStatus = end == null ? PaymentStatus.NoPayments : end <= today ? PaymentStatus.Expired :
                         end < expiringBefore ? PaymentStatus.ExpiringSoon : PaymentStatus.Current,
                     AppAccessState = admitted ? StudentRosterAppAccessState.Active : pending ? StudentRosterAppAccessState.PendingInvitation :
-                        s.AccountId == null ? StudentRosterAppAccessState.NoAccount : StudentRosterAppAccessState.Unavailable
+                        s.AccountId == null ? StudentRosterAppAccessState.NoAccount :
+                        !s.IsActive ? StudentRosterAppAccessState.InactiveFicha :
+                        // A disabled person, or a blocked, suspended or disabled accepted same-gym Student membership.
+                        context.Users.Any(u => u.Id == s.AccountId && !u.IsEnabled) || context.GymMemberships.Any(m =>
+                            m.GymId == gymId && m.AccountId == s.AccountId && m.Role == AccountRole.Student &&
+                            (m.IsBlocked || m.StudentAccessSuspended || (m.IsAccepted && !m.IsEnabled)))
+                            ? StudentRosterAppAccessState.AccessSuspended
+                            // Never admitted: expired, revoked or superseded invitation, unconfirmed email or stale link.
+                            : StudentRosterAppAccessState.InvitationExpired,
+                    // Restorable only when the gym-owned suspension is the sole cause: enabled person, accepted unblocked membership.
+                    AccessRestorable = !admitted && !pending && s.AccountId != null && s.IsActive &&
+                        context.Users.Any(u => u.Id == s.AccountId && u.IsEnabled) && context.GymMemberships.Any(m =>
+                            m.GymId == gymId && m.AccountId == s.AccountId && m.Role == AccountRole.Student &&
+                            m.StudentAccessSuspended && m.IsAccepted && !m.IsBlocked && !m.IsEnabled),
+                    // Display dates for the access state, read from persisted invitation, outbox and registration history.
+                    AccessActivatedAt = s.AccountId == null ? null : context.ActivationInvitations
+                        .Where(i => i.GymId == gymId && i.AccountId == s.AccountId && i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null)
+                        .Max(i => i.ConsumedAt),
+                    LastInvitedAt = issued.Where(entry => context.TenantInvitationRequests.Any(request => request.GymId == gymId &&
+                            request.StudentId == s.Id && request.Role == AccountRole.Student && request.AccountId == entry.Invitation.AccountId))
+                        .Max(entry => (DateTime?)entry.CreatedAt),
+                    RegisteredOn = context.Set<StudentMovement>()
+                        .Where(row => row.GymId == gymId && row.StudentId == s.Id && row.Kind == StudentMovementKind.Registration)
+                        .Min(row => (DateOnly?)row.BusinessDate)
                 };
     }
 
-    /// <summary>Orders covered records by expiry, then uncovered records, with stable ficha ID ties.</summary>
-    internal static IQueryable<StudentRosterRow> Page(IQueryable<StudentRosterRow> rows, int offset, int pageSize) =>
-        rows.OrderBy(row => row.CoverageEndExclusive == null).ThenBy(row => row.CoverageEndExclusive)
-            .ThenBy(row => row.Id).Skip(offset).Take(pageSize);
+    /// <summary>Orders the requested roster field with stable ID ties before paging.</summary>
+    internal static IQueryable<StudentRosterRow> Page(IQueryable<StudentRosterRow> rows, int offset, int pageSize,
+        StudentRosterSort sort = StudentRosterSort.CoverageEnd, bool descending = false)
+    {
+        var ordered = sort switch
+        {
+            StudentRosterSort.Student => descending
+                ? rows.OrderByDescending(row => row.FirstName).ThenByDescending(row => row.LastName).ThenByDescending(row => row.Id)
+                : rows.OrderBy(row => row.FirstName).ThenBy(row => row.LastName).ThenBy(row => row.Id),
+            StudentRosterSort.LastPayment => descending
+                ? rows.OrderBy(row => row.LastPaidOn == null).ThenByDescending(row => row.LastPaidOn).ThenByDescending(row => row.Id)
+                : rows.OrderBy(row => row.LastPaidOn == null).ThenBy(row => row.LastPaidOn).ThenBy(row => row.Id),
+            _ => descending
+                ? rows.OrderBy(row => row.CoverageEndExclusive == null).ThenByDescending(row => row.CoverageEndExclusive).ThenByDescending(row => row.Id)
+                : rows.OrderBy(row => row.CoverageEndExclusive == null).ThenBy(row => row.CoverageEndExclusive).ThenBy(row => row.Id)
+        };
+        return ordered.Skip(offset).Take(pageSize);
+    }
 }

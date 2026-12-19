@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Static_X.Tests;
 
-public sealed partial class ClassBookingWriteHttpTests
+public sealed partial class StudentFlowHttpTests
 {
     [Fact]
     public async Task ReceptionDni_OnlyAdmitsCurrentCoverageAndUsesTheLatestAssignment()

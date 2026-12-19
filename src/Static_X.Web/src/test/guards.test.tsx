@@ -14,12 +14,12 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const account = (overrides: Partial<Account>): Account => ({ ...parseAccount(ADMIN), ...overrides });
 
 describe('landing routes', () => {
-  it('lands platform admins on /gyms, staff on /students and Students on /app', () => {
+  it('lands platform admins on /gyms, admins on /students, trainers on /dashboard and Students on /app', () => {
     expect(homePath(account({ isPlatformAdministrator: true, gymId: null, role: 4, membershipRevision: null }))).toBe('/gyms');
     expect(homePath(account({ isPlatformAdministrator: true }))).toBe('/gyms');
     expect(homePath(account({ gymId: null, role: null, membershipRevision: null }))).toBe('/memberships');
     expect(homePath(account({ role: 1 }))).toBe('/students');
-    expect(homePath(account({ role: 2 }))).toBe('/students');
+    expect(homePath(account({ role: 2 }))).toBe('/dashboard');
     expect(homePath(account({ role: 3 }))).toBe('/app');
   });
 

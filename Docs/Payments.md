@@ -4,7 +4,7 @@
 
 `GET /api/payments/{paymentId}/receipt` is scoped to the selected gym's live staff. `GET /api/student/me/payments/{paymentId}/receipt` requires an explicitly linked own ficha and works without current coverage. Missing and out-of-scope receipts return `404`.
 
-Both return JSON for printing with the payment ID, current gym and student names, receipt date, UTC registration time, method, ARS cents, coverage dates (exclusive end), and current void flag. The receipt number is the existing payment ID; internal audit data is omitted. The frontend can render the printable view from these fields.
+Both return JSON for printing with the payment ID, current gym and student names, receipt date, UTC registration time, method, ARS cents, coverage dates (`extensionStart` is the first day paid by this payment, `coverageStart` the start of the contiguous coverage it extends, exclusive end), and current void flag. The printable period runs from `extensionStart`. The receipt number is the existing payment ID; internal audit data is omitted. The frontend can render the printable view from these fields.
 
 ## Cash preview
 
@@ -34,13 +34,13 @@ NoPayments means no nonvoid ledger entry. Expired means today is at/after the ex
 
 ## Tariffs
 
-GymAdmin alone sets prices. The first general tariff requires `initialEffectiveFrom`, which can be today or a past date, never a future date. Subsequent general prices take effect tomorrow in the business timezone. For a ficha without a plan, the general tariff is chosen by `paidOn`. For an assigned plan, the price is chosen by the start of the new coverage period, including prepaid renewals. An assigned plan without an effective price blocks payment. See [GymPlans.md](GymPlans.md). Each payment permanently records its price ID and exact amount.
+GymAdmin alone sets prices. The first general tariff requires `initialEffectiveFrom`, which can be today or a past date, never a future date. Subsequent general prices take effect tomorrow in the business timezone. Every ficha, with or without a plan, pays the general tariff chosen by `paidOn`; plans carry no price (see [GymPlans.md](GymPlans.md)). Each payment permanently records its price ID and exact amount.
 
-### Enrollment fee and cash discount
+### Enrollment fee and cash discount (removed)
 
-The selected `GymAdmin` can read or replace both settings with `GET` or `PUT /api/gym/settings/student-payments`. Writes require CSRF. Provide `enrollmentFeeCents` (0–10,000,000,000) and `cashDiscountBasisPoints` (0–9,999; `1000` means 10%). Zero disables the corresponding setting.
+Removed: new payments no longer apply an enrollment fee or cash discount, and the `/api/gym/settings/student-payments` endpoints no longer exist. Every payment amount is the general gym tariff (`GymPassPrice` with no plan) effective at the payment date.
 
-The current settings apply when the payment is registered. The fee applies only when the ficha has no non-voided payment. Cash discounts apply only to the base tariff and round down to whole cents. The total is the base tariff plus enrollment minus the discount. Preview and printable receipt include `baseAmountCents`, `enrollmentFeeCents` and `cashDiscountCents` separately. Confirmation checks the breakdown again under the gym lock; a changed breakdown requires a fresh preview. Confirmed payments retain their original breakdown even after settings change.
+The `Gimnasios` adjustment columns and the payment `EnrollmentFeeCents`/`CashDiscountCents` columns remain in the schema. Historical payments keep their recorded breakdown, and the printable receipt still shows `baseAmountCents`, `enrollmentFeeCents` and `cashDiscountCents`; previews return only the total. The removed code is preserved in branch `archive/plan-prices-enrollment`.
 
 ## HTTP contract
 
@@ -59,7 +59,7 @@ All routes require the validated application cookie. All unsafe methods require 
 | POST `/api/payments/students/{studentId}/preview` | Same-gym staff; `{ "paidOn":"2026-11-15", "method":1 }`; trusted amount, extension/aggregate interval, revision and protected `previewToken`. No payment write. |
 | POST `/api/payments/students/{studentId}` | Same-gym staff; same date/method plus `previewToken` and a new opaque `idempotencyKey` (1..128 characters). Returns 201 with the confirmed payment (including `registeredAt`) and the history `Location`. |
 | GET `/api/payments/students/{studentId}?page=1&pageSize=20` | Same-gym staff full ledger, newest sequence first, including void entries and internal operator audit. |
-| POST `/api/payments/students/{studentId}/{paymentId}/void` | GymAdmin; `{ "reason":"Correction of accidental registration" }`, 1..500 characters; 204. |
+| POST `/api/payments/students/{studentId}/{paymentId}/void` | GymAdmin; `{ "reason":"Correction of accidental registration" }`, 1..500 characters; 204. A payment that is not this student's in the selected gym (or does not exist) returns 404 without revealing it; an own payment that is not the latest nonvoid one returns 409. |
 | GET `/api/student/me/profile` | Student's explicitly linked ficha, not identity `/api/account/me`. |
 | GET `/api/student/me/coverage` | Own current tariff, last nonvoid payment, paid-through/exclusive end/business date/status. |
 | GET `/api/student/me/payments?page=1&pageSize=20` | Own history including void status, **without** internal audit reason/operator. |
@@ -67,6 +67,8 @@ All routes require the validated application cookie. All unsafe methods require 
 The staff table returns `items`, `page`, `pageSize`, `totalCount`; each row includes the full name, ficha active flag, current price separate from last-payment amount, business reference date and coverage state. Count and bounded items are separate reads, not a snapshot-consistent dashboard. Search follows database collation. Histories are paged, not truncated permanently.
 
 Expected errors: 400 invalid input; 401 unauthenticated; 403 forbidden; 404 absent/foreign selected ficha or missing own explicit link; 409 stale confirmation, reused key with different request, tariff effective-date collision, inactive ficha or invalid void order; 503 unavailable persistence. No reason, token or database exception detail is returned in error envelopes.
+
+Preview and registration rejections carry a machine-readable ProblemDetails `type` (stable English URN) and a safe Spanish `title`; the web maps each type to a specific message: `urn:static-x:payment-tariff-missing` (409, no general or plan tariff for the period), `urn:static-x:payment-student-inactive` (409), `urn:static-x:payment-date-out-of-range` (400, future date or earlier than the last valid payment), `urn:static-x:payment-preview-stale` (409, invalid/expired token, or changed revision, state or business day; the web re-previews automatically) and `urn:static-x:payment-idempotency-conflict` (409, key reused with a different request). BLL raises `PaymentRejectedException` with a `PaymentRejectionReason`; `PaymentAccessMiddleware` owns the HTTP mapping. Other payment errors keep the generic envelopes above.
 
 ## Read-only analytics
 

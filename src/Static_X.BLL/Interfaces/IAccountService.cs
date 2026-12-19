@@ -18,6 +18,10 @@ public interface IAccountService
         CancellationToken cancellationToken = default);
     Task<bool> SetTrainerEnabledAsync(int gymId, AccountRole actorRole, string accountId, bool enabled,
         CancellationToken cancellationToken = default);
+    Task<PersonNameUpdateStatus> SetTrainerNameAsync(int gymId, AccountRole actorRole, string accountId, PersonNameRequest request,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    Task<PersonNameResponse?> UpdatePersonalNameAsync(string accountId, string stamp, PersonNameRequest request, CancellationToken ct) =>
+        throw new NotSupportedException();
     Task<ForgotPasswordResponse> ForgotAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default);
     Task<string?> ResetAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default);
     Task<AccountResponse> CreateAsync(int gymId, CreateAccountRequest request, AccountRole role,

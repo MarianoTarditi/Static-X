@@ -3,17 +3,18 @@ import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 import { FeeStatus } from '@/components/ui/Badge';
 import { PaymentMethod } from '@/features/payments/fees';
-import { parsePlan, type GymPlan } from '@/features/gym-settings/api';
 import { isIsoDate } from '@/lib/dates';
 import { ApiError, errorMessage } from '@/lib/http';
+import { optionalTimestamp } from '@/features/trainers/api';
 
 /** StudentResponse contract (API property names are Spanish domain terms kept as-is). */
 export interface Student { id: number; nombre: string; apellido: string; email: string; activo: boolean }
 export interface StudentInput { nombre: string; apellido: string; email: string }
 export type StudentFilter = 'active' | 'inactive' | 'all';
+export type RosterSort = 'Student' | 'CoverageEnd' | 'LastPayment';
 
 /** StudentRosterAppAccessState machine values (serialized as strings by the roster and profile endpoints). */
-export const APP_ACCESS_STATES = ['NoAccount', 'PendingInvitation', 'Active', 'Unavailable'] as const;
+export const APP_ACCESS_STATES = ['NoAccount', 'PendingInvitation', 'Active', 'InactiveFicha', 'AccessSuspended', 'InvitationExpired'] as const;
 export type AppAccessState = (typeof APP_ACCESS_STATES)[number];
 
 /** StudentRosterRowResponse contract: the ficha plus coverage and app admission. Dates are ISO business dates. */
@@ -23,13 +24,22 @@ export interface RosterStudent extends Student {
   lastPaidOn: string | null;
   lastPaymentMethod: PaymentMethod | null;
   appAccessState: AppAccessState;
+  /** Persisted dates behind the access state: activation, latest invitation send and ficha registration. */
+  accessActivatedAt: string | null;
+  lastInvitedAt: string | null;
+  registeredOn: string | null;
+  /** True when the gym suspended this app access and reactivating it restores the login (otherwise it needs no gym action). */
+  accessRestorable: boolean;
 }
+/** True for an active ficha whose app access the gym itself suspended (not a blocked or disabled account). */
+export const canRestoreAccess = (student: RosterStudent) =>
+  student.activo && student.appAccessState === 'AccessSuspended' && student.accessRestorable;
 export interface RosterPage { items: RosterStudent[]; page: number; pageSize: number; totalCount: number; businessDate: string }
-/** StudentProfileResponse: roster fields plus the current trainer and plan assignment and the recorded registration date. */
+/** StudentProfileResponse: roster fields plus the current trainer assignment and the recorded registration date. */
 export interface StudentProfile {
-  student: RosterStudent; businessDate: string; trainerAccountId: string | null; plan: { id: number; name: string } | null; registeredOn: string | null;
+  student: RosterStudent; businessDate: string; trainerAccountId: string | null; registeredOn: string | null;
 }
-export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean }
+export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean; sort?: RosterSort; descending?: boolean }
 
 export const STUDENT_PAGE_SIZE = 20;
 /** Maximum fichas per Excel export (Docs/StudentRosterExport.md). */
@@ -76,6 +86,8 @@ export function parseRosterStudent(value: unknown): RosterStudent {
   return {
     ...student, paymentStatus, paidThrough: optionalDate(s.paidThrough), lastPaidOn: optionalDate(s.lastPaidOn), lastPaymentMethod,
     appAccessState: s.appAccessState as AppAccessState,
+    accessActivatedAt: optionalTimestamp(s.accessActivatedAt), lastInvitedAt: optionalTimestamp(s.lastInvitedAt), registeredOn: optionalDate(s.registeredOn),
+    accessRestorable: s.accessRestorable === true,
   };
 }
 
@@ -97,13 +109,8 @@ export function parseProfile(value: unknown): StudentProfile {
     if (typeof p.trainerAccountId !== 'string' || !p.trainerAccountId.trim() || p.trainerAccountId.length > 450) throw new Error('Invalid profile');
     trainerAccountId = p.trainerAccountId;
   }
-  let plan: StudentProfile['plan'] = null;
-  if (p.planId !== null && p.planId !== undefined) {
-    if (!Number.isSafeInteger(p.planId) || (p.planId as number) <= 0 || typeof p.planName !== 'string') throw new Error('Invalid profile');
-    plan = { id: p.planId as number, name: p.planName };
-  }
   return {
-    student: parseRosterStudent(p.student), businessDate: p.businessDate, trainerAccountId, plan, registeredOn: optionalDate(p.registeredOn),
+    student: parseRosterStudent(p.student), businessDate: p.businessDate, trainerAccountId, registeredOn: optionalDate(p.registeredOn),
   };
 }
 
@@ -121,6 +128,8 @@ export function rosterPath(options: RosterFilters) {
   if (options.paymentStatus !== null && options.paymentStatus !== undefined) params.set('paymentStatus', STATUS_NAME[options.paymentStatus]);
   if (options.appAccess) params.set('appAccessState', options.appAccess);
   if (options.routineReviewDue) params.set('routineReviewDue', 'true');
+  if (options.sort && options.sort !== 'CoverageEnd') params.set('sort', options.sort);
+  if (options.descending) params.set('descending', 'true');
   return `/students/roster?${params.toString()}`;
 }
 
@@ -129,14 +138,15 @@ function useIdentityKey() {
   return state.status === 'authenticated' ? accountKey(state.account) : [];
 }
 
-/** Staff roster page (GymAdmin: whole gym; Trainer: only assigned fichas), ordered by coverage expiry. */
-export function useRoster(options: RosterFilters) {
+/** Staff roster page (GymAdmin: whole gym; Trainer: only assigned fichas), ordered by the selected column. */
+export function useRoster(options: RosterFilters, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false],
+    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false],
     queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath(options), signal)),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
@@ -215,28 +225,11 @@ export function useTrainerAssignment(studentId: number, enabled: boolean) {
   });
 }
 
-/* ---- Plan assignment (GymAdmin): Docs/GymPlans.md ---- */
-
-export function parsePlanAssignment(value: unknown): GymPlan | null {
-  const a = record(value);
-  return a.plan === null || a.plan === undefined ? null : parsePlan(a.plan);
-}
-
-export function usePlanAssignment(studentId: number, enabled: boolean) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: ['students', 'plan', ...identity, studentId],
-    queryFn: async ({ signal }) => parsePlanAssignment(await session.privateGet(`/students/${studentId}/plan`, signal)),
-    enabled: enabled && Number.isSafeInteger(studentId) && studentId > 0,
-  });
-}
-
-/** Trainer and plan assignment writes (CSRF); each success refreshes the ficha's assignment. */
+/** Trainer assignment writes (CSRF); each success refreshes the ficha's assignment. */
 export function useAssignmentMutations(studentId: number) {
   const { session } = useSession();
   const queryClient = useQueryClient();
-  const refresh = (kind: 'trainer' | 'plan') => queryClient.invalidateQueries({ queryKey: ['students', kind] });
+  const refresh = (kind: 'trainer') => queryClient.invalidateQueries({ queryKey: ['students', kind] });
   const assignTrainer = useMutation({
     mutationFn: async (trainerAccountId: string) => { await session.privatePut(`/students/${studentId}/trainer`, { trainerAccountId }); },
     onSuccess: () => refresh('trainer'),
@@ -245,26 +238,12 @@ export function useAssignmentMutations(studentId: number) {
     mutationFn: async () => { await session.privateDelete(`/students/${studentId}/trainer`); },
     onSuccess: () => refresh('trainer'),
   });
-  const assignPlan = useMutation({
-    mutationFn: async (planId: number) => { await session.privatePut(`/students/${studentId}/plan/${planId}`, undefined); },
-    onSuccess: () => refresh('plan'),
-  });
-  const clearPlan = useMutation({
-    mutationFn: async () => { await session.privateDelete(`/students/${studentId}/plan`); },
-    onSuccess: () => refresh('plan'),
-  });
-  return { assignTrainer, clearTrainer, assignPlan, clearPlan };
+  return { assignTrainer, clearTrainer };
 }
 
 export function trainerAssignmentError(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) return 'Ese entrenador ya no está disponible o la ficha no existe. Actualizá la página y probá de nuevo.';
   if (error instanceof ApiError && error.status === 400) return 'Elegí un entrenador de la lista.';
-  return errorMessage(error);
-}
-
-export function planAssignmentError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 409) return 'Ese plan está archivado. Elegí un plan activo.';
-  if (error instanceof ApiError && error.status === 404) return 'No encontramos el plan o la ficha. Actualizá la página y probá de nuevo.';
   return errorMessage(error);
 }
 
@@ -361,4 +340,36 @@ export function invitationConfirmError(error: unknown): string {
   if (error instanceof ApiError && error.status === 503) return 'El servicio de invitaciones no está disponible. Probá de nuevo en unos minutos: no se van a duplicar las invitaciones.';
   if (error instanceof ApiError && error.status < 500) return errorMessage(error);
   return `${errorMessage(error)} Si lo volvés a intentar, no se van a duplicar las invitaciones.`;
+}
+
+/** StudentEmailLookupResponse: the same-gym ficha with exactly this email (visible to the caller), used to avoid duplicates. */
+export interface FichaByEmail { id: number; firstName: string; lastName: string; isActive: boolean; appAccessState: AppAccessState }
+
+export function parseFichaByEmail(value: unknown): FichaByEmail {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid ficha');
+  const f = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(f.id) || (f.id as number) <= 0 || typeof f.firstName !== 'string' || typeof f.lastName !== 'string' ||
+    typeof f.isActive !== 'boolean' || typeof f.appAccessState !== 'string' || !(APP_ACCESS_STATES as readonly string[]).includes(f.appAccessState)) {
+    throw new Error('Invalid ficha');
+  }
+  return { id: f.id as number, firstName: f.firstName, lastName: f.lastName, isActive: f.isActive, appAccessState: f.appAccessState as AppAccessState };
+}
+
+/** Exact, case-insensitive ficha lookup by email (GET /api/students/lookup); `null` when none matches (404). */
+export function useFichaByEmail(email: string, enabled: boolean) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  const normalized = email.trim().toLowerCase();
+  return useQuery({
+    queryKey: ['students', 'lookup', ...identity, normalized],
+    queryFn: async ({ signal }) => {
+      try {
+        return parseFichaByEmail(await session.privateGet(`/students/lookup?email=${encodeURIComponent(normalized)}`, signal));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    enabled: enabled && normalized.length > 0,
+  });
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Badge, Button, EmptyState, Icon, MetricCard, Pagination, Person, SkeletonRows } from '@/components/ui';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ActionMenu, Badge, Button, EmptyState, Icon, MetricCard, Pagination, Person, SkeletonRows } from '@/components/ui';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { longDate } from '@/lib/dates';
@@ -10,11 +10,13 @@ import { HISTORY_PAGE_SIZE, useReceptionHistory, useReceptionSummary, useTodayRe
 import { resultBadge, resultDetail } from '../labels';
 import { ManualEntryModal } from '../components/ManualEntryModal';
 import { DeviceChip, HoursCard, OccupantsCard, RulesCard } from '../components/ReceptionCards';
+import { useReceptionWindow } from '../floating/ReceptionWindowProvider';
 import styles from './Reception.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
 
-function Metrics({ summary, change }: { summary: ReceptionSummary | undefined; change: number | undefined }) {
+function Metrics({ summary }: { summary: ReceptionSummary | undefined }) {
   const value = (render: (s: ReceptionSummary) => string) => (summary ? render(summary) : '—');
   const denied = summary ? summary.coverageExpiredDenials + summary.noPaymentDenials + summary.coverageNotStartedDenials : 0;
   const deniedDetail = summary
@@ -27,13 +29,10 @@ function Metrics({ summary, change }: { summary: ReceptionSummary | undefined; c
     : '';
   return (
     <section className={styles.g4} aria-label="Resumen de hoy">
-      <MetricCard label="Ingresos hoy" icon="success" value={value((s) => formatCount(s.admittedAttempts))}
-        delta={change === undefined || change === 0 ? undefined : change > 0 ? 'up' : 'down'}
-        context={change === undefined ? undefined : <>{change > 0 ? `+${formatCount(change)}` : change < 0 ? `−${formatCount(-change)}` : 'Igual'} <small>vs. ayer</small></>} />
+      <MetricCard label="Ingresos hoy" icon="success" value={value((s) => formatCount(s.admittedAttempts))} />
       <MetricCard label="Frenados por cuota" icon="lock" value={value(() => formatCount(denied))}
-        context={summary ? <small>{deniedDetail || 'Nadie quedó afuera hoy'}</small> : undefined} />
-      <MetricCard brand label="Cobrado en la puerta" icon="cash" value={value((s) => formatMoney(s.doorCollectedCents))}
-        context={<small>Pagos registrados a quien no pudo entrar</small>} />
+        context={deniedDetail ? <small>{deniedDetail}</small> : undefined} />
+      <MetricCard brand label="Cobrado en la puerta" icon="cash" value={value((s) => formatMoney(s.doorCollectedCents))} />
       <MetricCard label="En el gimnasio ahora" icon="users" value={value((s) => formatCount(s.currentOccupancy))}
         context={<small>Visitas abiertas sin salida</small>} />
     </section>
@@ -45,10 +44,11 @@ function HistoryTable() {
   const page = Math.max(1, Number.parseInt(params.get('pagina') ?? '1', 10) || 1);
   const history = useReceptionHistory(page);
   const data = history.data;
+  const navigate = useNavigate();
   return (
     <div className="sx-table-wrap">
       <div className="sx-card-head">
-        <div><h3>Ingresos de hoy</h3><p>{data ? `${longDate(data.businessDate)}, lo último primero` : 'Cargando…'}</p></div>
+        <div><h3>Ingresos de hoy</h3><p>{data ? longDate(data.businessDate) : 'Cargando…'}</p></div>
       </div>
       {history.isError && !data ? (
         <EmptyState title="No pudimos cargar los ingresos de hoy" art="error" role="alert"
@@ -60,7 +60,8 @@ function HistoryTable() {
       ) : (
         <>
           <div className="sx-table-scroll">
-            <table className={`sx-table ${styles.table}`}>
+            <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 720 }}>
+              <colgroup><col style={{ width: 96 }} /><col style={{ width: 260 }} /><col style={{ width: 168 }} /><col /><col className={dt.colActions} /></colgroup>
               <thead><tr><th scope="col">Hora</th><th scope="col">Alumno</th><th scope="col">Resultado</th><th scope="col">Detalle</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
               <tbody aria-busy={!data || undefined}>
                 {data ? data.items.map((item) => {
@@ -68,11 +69,11 @@ function HistoryTable() {
                   return (
                     <tr key={item.id}>
                       <td className={`sx-num ${styles.muted}`}>{formatTime(item.occurredAt)}</td>
-                      <td><Person name={item.studentName} /></td>
+                      <td className={dt.account}><Link to={`/students/${item.studentId}`} className={dt.personLink} aria-label={`Ver la ficha de ${item.studentName}`}><Person name={item.studentName} /></Link></td>
                       <td><Badge tone={badge.tone}>{badge.label}</Badge></td>
                       <td className={styles.det}>{resultDetail(item)}</td>
-                      <td className={styles.act}>
-                        <Link className="sx-btn sx-btn--ghost sx-btn--icon" to={`/students/${item.studentId}`} aria-label={`Ver la ficha de ${item.studentName}`}><Icon name="chevronRight" /></Link>
+                      <td className={dt.act}>
+                        <ActionMenu portal label={`Más acciones para ${item.studentName}`} actions={[{ label: 'Ver ficha', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}`) }]} />
                       </td>
                     </tr>
                   );
@@ -101,6 +102,7 @@ export function ReceptionScreen() {
   const summary = useReceptionSummary(isAdmin);
   const report = useTodayReport(isAdmin);
   const [manual, setManual] = useState(false);
+  const { openWindow } = useReceptionWindow();
 
   return (
     <>
@@ -112,13 +114,13 @@ export function ReceptionScreen() {
         <div className="sx-actions">
           {isAdmin ? <DeviceChip /> : <Link className="sx-btn sx-btn--ghost" to="/recepcion/tablets"><Icon name="tablet" />Registros sin conexión</Link>}
           <Button icon="search" onClick={() => setManual(true)}>Ingreso manual</Button>
-          <Link className="sx-btn sx-btn--primary" to="/recepcion/modo"><Icon name="scan" />Abrir modo recepción</Link>
+          <Button variant="primary" icon="scan" onClick={openWindow}>Abrir modo recepción</Button>
         </div>
       </div>
 
       {isAdmin ? (
         <div className={styles.stack}>
-          <Metrics summary={summary.data} change={report.data?.admittedVisitsChange} />
+          <Metrics summary={summary.data} />
           {summary.isError ? <p className={styles.err} role="alert">No pudimos cargar el resumen de hoy.</p> : null}
           <div className={styles.lay}>
             <div className={styles.left}>

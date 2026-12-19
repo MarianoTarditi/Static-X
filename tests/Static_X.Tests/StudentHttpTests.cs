@@ -749,7 +749,6 @@ public sealed partial class StudentHttpTests
         public Task<StudentTrainerResponse?> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> AssignTrainerAsync(int gymId, string actorId, Guid revision, int studentId, AssignTrainerRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> ClearTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<StudentImportResult>> ImportAsync(int gymId, string actorId, Guid revision, IReadOnlyList<StudentImportRow> rows, bool confirm, CancellationToken ct) => throw new NotSupportedException();
         public Task<StudentProfileResponse?> FindProfileAsync(int gymId, AccountRole role, int studentId, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) =>
             throw new InvalidOperationException("Simulated repository failure.");
         public Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) =>

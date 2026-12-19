@@ -9,11 +9,11 @@ import styles from './ReceptionCards.module.css';
 
 const when = (value: string) => `${formatDate(value, { short: true })} ${formatTime(value)}`;
 
-/** Tablet connection summary for the page head: online when a non-revoked tablet sent a heartbeat in the last 90 s. */
+/** Tablet connection summary for the page head (null without data or active tablets): online when a non-revoked tablet sent a heartbeat in the last 90 s. */
 export function deviceStatus(devices: ReceptionDevice[] | undefined): { online: boolean; title: string; detail: string } | null {
   if (!devices) return null;
   const active = devices.filter((device) => device.revokedAt === null);
-  if (active.length === 0) return { online: false, title: 'Sin tablets registradas', detail: 'Registrá la tablet de recepción' };
+  if (active.length === 0) return null;
   const online = active.filter((device) => device.isOnline);
   const latest = active.map((device) => device.lastContactAt).filter((value): value is string => value !== null)
     .reduce<string | null>((best, value) => (best === null || Date.parse(value) > Date.parse(best) ? value : best), null);
@@ -153,7 +153,6 @@ export function OccupantsCard() {
       {occupants.hasNextPage ? (
         <div className="sx-card-foot"><Button size="sm" variant="ghost" loading={occupants.isFetchingNextPage} onClick={() => void occupants.fetchNextPage()}>Ver más</Button></div>
       ) : null}
-      <p className={styles.tip}>Una salida que no se registra deja la visita abierta y puede inflar la ocupación.</p>
     </section>
   );
 }

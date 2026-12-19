@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, EmptyState, FeeBadge, FeeStatus, FilterMenu, Pagination, Person, SearchField, SkeletonRows } from '@/components/ui';
+import { ActionMenu, Button, EmptyState, FeeBadge, FeeStatus, FilterMenu, Pagination, Person, SearchField, SkeletonRows } from '@/components/ui';
+import type { MenuPoint } from '@/components/ui/Menu';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useCoverageList, type Coverage } from '../api';
 import type { PaymentStudent } from './RegisterPaymentModal';
 import styles from './Payments.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 export type FeeFilter = 'all' | 'expired' | 'soon' | 'current' | 'none';
 const STATUS: Record<Exclude<FeeFilter, 'all'>, FeeStatus> = {
@@ -30,13 +32,32 @@ export function CoveragePanel({ fee, search, page, onChange, onRegister }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
+  const [contextMenu, setContextMenu] = useState<{ id: number; point: MenuPoint } | null>(null);
+  /** Right click (or the keyboard context-menu key) opens the row menu; keyboard opens anchor to the row. */
+  const openMenu = (event: MouseEvent<HTMLTableRowElement>, item: Coverage) => {
+    if (!item.active || (event.target as Element).closest('a, button, input, [role="menu"]')) return;
+    event.preventDefault();
+    const keyboard = event.clientX === 0 && event.clientY === 0;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setContextMenu({ id: item.studentId, point: keyboard ? { x: rect.left + 24, y: rect.bottom } : { x: event.clientX, y: event.clientY } });
+  };
+  const onRowKey = (event: KeyboardEvent<HTMLTableRowElement>, item: Coverage) => {
+    if (event.target !== event.currentTarget || !item.active) return;
+    if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    setContextMenu({ id: item.studentId, point: { x: rect.left + 24, y: rect.bottom } });
+  };
+
   const list = useCoverageList({ page, pageSize: PAGE_SIZE, search, status: fee === 'all' ? null : STATUS[fee] });
   const data = list.data;
 
   const row = (item: Coverage) => (
-    <tr key={item.studentId}>
-      <td>
-        <Link to={`/students/${item.studentId}?tab=pagos`} className={styles.personLink} aria-label={`Ver la ficha de ${item.fullName}`}>
+    <tr key={item.studentId} className={item.active ? styles.menuRow : undefined} tabIndex={item.active ? 0 : undefined}
+      aria-keyshortcuts={item.active ? 'Shift+F10 ContextMenu' : undefined}
+      onContextMenu={(event) => openMenu(event, item)} onKeyDown={(event) => onRowKey(event, item)}>
+      <td className={dt.account}>
+        <Link to={`/students/${item.studentId}?tab=pagos`} className={dt.personLink} aria-label={`Ver la ficha de ${item.fullName}`}>
           <Person name={item.fullName} detail={item.active ? undefined : 'Ficha inactiva'} />
         </Link>
       </td>
@@ -49,10 +70,14 @@ export function CoveragePanel({ fee, search, page, onChange, onRegister }: {
         ) : <span className={styles.muted}>Sin pagos</span>}
       </td>
       <td className={styles.num}>{item.pricePer30DaysCents !== null ? <span className="sx-amount">{formatMoney(item.pricePer30DaysCents)}</span> : <span className={styles.muted}>—</span>}</td>
-      <td className={styles.act}>
+      <td className={dt.act}>
         {item.active ? (
-          <Button size="sm" icon="card" onClick={() => onRegister({ id: item.studentId, name: item.fullName })}
-            aria-label={`Registrar pago de ${item.fullName}`}>Registrar pago</Button>
+          <Button variant="ghost" iconOnly icon="card" title="Registrar pago" onClick={() => onRegister({ id: item.studentId, name: item.fullName })}
+            aria-label={`Registrar pago de ${item.fullName}`} />
+        ) : null}
+        {item.active ? (
+          <ActionMenu portal hideTrigger openAt={contextMenu?.id === item.studentId ? contextMenu.point : null} label={`Más acciones para ${item.fullName}`}
+            actions={[{ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister({ id: item.studentId, name: item.fullName }) }]} />
         ) : null}
       </td>
     </tr>
@@ -81,10 +106,11 @@ export function CoveragePanel({ fee, search, page, onChange, onRegister }: {
     body = (
       <>
         <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table}`}>
+          <table className={`sx-table ${dt.table} ${dt.fixed}`} style={{ minWidth: 680 }}>
+            <colgroup><col /><col style={{ width: 136 }} /><col style={{ width: 132 }} /><col style={{ width: 132 }} /><col style={{ width: 120 }} /><col className={dt.colActions} /></colgroup>
             <thead>
               <tr>
-                <th scope="col">Alumno</th><th scope="col">Cuota</th><th scope="col">Cubierta hasta</th><th scope="col">Último pago</th>
+                <th scope="col">Alumno</th><th scope="col">Cuota</th><th scope="col">Cubierto hasta</th><th scope="col">Último pago</th>
                 <th scope="col" className={styles.num}>Tarifa</th><th scope="col"><span className="visually-hidden">Acciones</span></th>
               </tr>
             </thead>

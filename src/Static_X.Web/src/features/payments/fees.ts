@@ -49,5 +49,5 @@ export function feeContext(status: FeeStatus, paidThrough: string | null, today:
     return `Venció el ${formatDate(paidThrough)}${ago > 0 ? `, hace ${plural(ago, 'día', 'días')}` : ', hoy'}`;
   }
   if (days === 0) return `Vence hoy, ${formatDate(paidThrough)}`;
-  return `Cubierta hasta el ${formatDate(paidThrough)}, ${days === 1 ? 'queda 1 día' : `quedan ${days} días`}`;
+  return `Cubierto hasta el ${formatDate(paidThrough)}, ${days === 1 ? 'queda 1 día' : `quedan ${days} días`}`;
 }

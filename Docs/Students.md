@@ -2,6 +2,8 @@
 
 ## Visit decline follow-up
 
+> **Removed (19/12/2026):** the dropout risk report below and the retention Excel export (`POST /api/students/retention/report/export`) were removed. `GET /api/students/retention/report` remains and now returns only `recordingStartedAt` and `current` (no `previous` period or `changePercentagePoints`).
+
 `GET /api/students/dropout-risk/report?page=1&pageSize=20` lists active fichas for the live administrator of the selected gym. `from` and `to` cover the last 28 completed Buenos Aires dates. Each item includes `studentId`, `studentName`, `lastVisitDate`, four `weeklyVisits` counts (oldest first), `paymentStatus`, `coverageEndExclusive`, `riskLevel`, and `reason`.
 
 Only admitted reception visits count. At least two are required in the older 14-day window. Zero visits in the newer window produces `high`; a nonzero count at least 50% lower produces `medium`. Today's visits can update `lastVisitDate` without changing completed-window counts. Fee status is context. Results put high alerts first, then order by ficha ID; page size is limited to 100.

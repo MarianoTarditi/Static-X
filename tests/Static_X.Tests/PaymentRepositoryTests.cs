@@ -1,4 +1,5 @@
 using BLL.DTOs.Payments;
+using BLL.Exceptions;
 using Entity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -43,11 +44,11 @@ public sealed class PaymentRepositoryTests
     public async Task Table_EmptyCoverageStatusFilteringAndBoundedSearchStayInsideGym(PaymentStatus status, int count)
     {
         await using var fixture = await PaymentFixture.CreateAsync();
-        var page = await fixture.Repository.ListAsync(1, "Ana", status, new DateOnly(2026, 11, 15), 0, 1, default);
+        var page = await fixture.Repository.ListAsync(1, "Ana", status, null, new DateOnly(2026, 11, 15), 0, 1, default);
         Assert.Equal(count, page.TotalCount);
         Assert.Equal(count, page.Items.Count);
         Assert.All(page.Items, item => Assert.Equal(1, item.Student.GymId));
-        Assert.Empty((await fixture.Repository.ListAsync(1, "Foreign", null, new DateOnly(2026, 11, 15), 0, 100, default)).Items);
+        Assert.Empty((await fixture.Repository.ListAsync(1, "Foreign", null, null, new DateOnly(2026, 11, 15), 0, 100, default)).Items);
     }
 
     [Theory]
@@ -61,7 +62,7 @@ public sealed class PaymentRepositoryTests
         await fixture.PayAsync(new DateOnly(2026, 11, 15));
         foreach (var filter in Enum.GetValues<PaymentStatus>())
         {
-            var result = await fixture.Repository.ListAsync(1, null, filter, new DateOnly(2026, 12, decemberDay), 0, 20, default);
+            var result = await fixture.Repository.ListAsync(1, null, filter, null, new DateOnly(2026, 12, decemberDay), 0, 20, default);
             Assert.Equal(filter == status ? 1 : 0, result.TotalCount);
         }
     }
@@ -102,7 +103,7 @@ public sealed class PaymentRepositoryTests
     public async Task MissingInitialPrice_RejectsPaymentAndInitialDateRulesAreIndependentOfHttp()
     {
         await using var fixture = await PaymentFixture.CreateAsync(false);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.ConfirmationAsync(new DateOnly(2026, 11, 15)));
+        Assert.Equal(PaymentRejectionReason.TariffMissing, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.ConfirmationAsync(new DateOnly(2026, 11, 15)))).Reason);
         foreach (var date in new DateOnly?[] { null, default(DateOnly), new DateOnly(2026, 11, 16) })
             await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.SetPriceAsync(1, AccountRole.GymAdmin, "admin", new SetPassPriceRequest { AmountCents = 1, InitialEffectiveFrom = date }, default));
         Assert.Empty(await fixture.Db.GymPassPrices.ToArrayAsync());

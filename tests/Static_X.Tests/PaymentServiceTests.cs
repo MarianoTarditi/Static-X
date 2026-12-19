@@ -1,5 +1,6 @@
 using BLL;
 using BLL.DTOs.Payments;
+using BLL.Exceptions;
 using DAL;
 using DAL.Repositories.Implementation;
 using DAL.Repositories.Interfaces;
@@ -133,9 +134,9 @@ public sealed class PaymentServiceTests
         await using var fixture = await PaymentFixture.CreateAsync();
         var pending = await fixture.ConfirmationAsync(new DateOnly(2026, 11, 15));
         var paid = await fixture.PayAsync(new DateOnly(2026, 11, 15));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, pending, default));
+        Assert.Equal(PaymentRejectionReason.StalePreview, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, pending, default))).Reason);
         Assert.True(await fixture.VoidAsync(paid.Id));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, pending, default));
+        Assert.Equal(PaymentRejectionReason.StalePreview, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, pending, default))).Reason);
         var replacement = await fixture.PayAsync(new DateOnly(2026, 11, 15));
         Assert.Equal(3, replacement.Sequence);
         Assert.Equal(paid.CoverageEndExclusive, replacement.CoverageEndExclusive);
@@ -148,10 +149,10 @@ public sealed class PaymentServiceTests
         var request = await fixture.ConfirmationAsync(new DateOnly(2026, 11, 15));
         var first = await fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, request, default);
         Assert.Equal(first.Id, (await fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, request, default)).Id);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.RegisterAsync(1, AccountRole.GymAdmin, "other", 1, request, default));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 2, request, default));
+        Assert.Equal(PaymentRejectionReason.IdempotencyConflict, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.GymAdmin, "other", 1, request, default))).Reason);
+        Assert.Equal(PaymentRejectionReason.IdempotencyConflict, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 2, request, default))).Reason);
         request.Method = PaymentMethod.Card;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, request, default));
+        Assert.Equal(PaymentRejectionReason.IdempotencyConflict, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, request, default))).Reason);
         request.Method = PaymentMethod.Cash;
         await fixture.VoidAsync(first.Id);
         var replay = await fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, request, default);
@@ -183,8 +184,13 @@ public sealed class PaymentServiceTests
         var error = await Record.ExceptionAsync(() => fixture.Service.PreviewAsync(1, AccountRole.Trainer, "trainer", scenario == "foreign" ? 2 : scenario == "missing" ? 99 : 1,
             new PaymentPreviewRequest { PaidOn = date, Method = scenario == "method" ? (PaymentMethod)99 : PaymentMethod.Transfer }, default));
         if (scenario is "foreign" or "missing") Assert.IsType<KeyNotFoundException>(error);
-        else if (scenario is "inactive" or "before-initial") Assert.IsType<InvalidOperationException>(error);
-        else Assert.IsType<ArgumentException>(error);
+        else if (scenario == "method") Assert.IsType<ArgumentException>(error);
+        else Assert.Equal(scenario switch
+        {
+            "inactive" => PaymentRejectionReason.StudentInactive,
+            "before-initial" => PaymentRejectionReason.TariffMissing,
+            _ => PaymentRejectionReason.PaidOnOutOfRange
+        }, Assert.IsType<PaymentRejectedException>(error).Reason);
         Assert.Equal(before, await fixture.Db.Payments.CountAsync());
     }
 
@@ -252,7 +258,7 @@ public sealed class PaymentServiceTests
         if (scenario == "tamper") request.PreviewToken = "not-a-protected-preview";
         if (scenario == "method") request.Method = PaymentMethod.Card;
         if (scenario == "business-day") fixture.Clock.Now = fixture.Clock.Now.AddDays(1);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, scenario == "actor" ? "another-actor" : "trainer", 1, request, default));
+        Assert.Equal(PaymentRejectionReason.StalePreview, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, scenario == "actor" ? "another-actor" : "trainer", 1, request, default))).Reason);
         Assert.Empty(await fixture.Db.Payments.ToArrayAsync());
         Assert.Equal(0, (await fixture.Db.Alumnos.AsNoTracking().SingleAsync(s => s.Id == 1)).PaymentRevision);
     }
@@ -384,7 +390,7 @@ internal sealed class ReplayMissOnceRepository : IPaymentRepository
     public Task<GymPassPrice> SetPriceAsync(GymPassPrice price, bool initial, CancellationToken cancellationToken) => inner.SetPriceAsync(price, initial, cancellationToken);
     public Task<IReadOnlyList<GymPassPrice>> PricesAsync(int gymId, CancellationToken cancellationToken) => inner.PricesAsync(gymId, cancellationToken);
     public Task<IReadOnlyList<Payment>> HistoryAsync(int gymId, int studentId, int skip, int take, CancellationToken cancellationToken) => inner.HistoryAsync(gymId, studentId, skip, take, cancellationToken);
-    public Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, DateOnly today, int skip, int take, CancellationToken cancellationToken) => inner.ListAsync(gymId, search, status, today, skip, take, cancellationToken);
+    public Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, bool? active, DateOnly today, int skip, int take, CancellationToken cancellationToken) => inner.ListAsync(gymId, search, status, active, today, skip, take, cancellationToken);
 }
 
 internal sealed class PaymentClock : TimeProvider

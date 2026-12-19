@@ -43,6 +43,25 @@ export function parseDisplayName(value: unknown): string | null {
   return name;
 }
 
+/** PersonalProfileResponse: display name plus the person's first and last name (empty when never set). */
+export interface PersonalProfile { displayName: string | null; firstName: string; lastName: string }
+
+/** PersonNameResponse / name fields: each at most 100 characters; missing fields read as empty. */
+export function parsePersonName(value: unknown): { firstName: string; lastName: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid name');
+  const v = value as Record<string, unknown>;
+  const read = (field: unknown) => {
+    if (field === null || field === undefined) return '';
+    if (typeof field !== 'string' || field.length > DISPLAY_NAME_MAX) throw new Error('Invalid name');
+    return field;
+  };
+  return { firstName: read(v.firstName), lastName: read(v.lastName) };
+}
+
+export function parsePersonalProfile(value: unknown): PersonalProfile {
+  return { displayName: parseDisplayName(value), ...parsePersonName(value) };
+}
+
 /** Control characters are rejected by the API; checked here so the form can explain it. */
 export const hasControlCharacters = (value: string) =>
   Array.from(value).some((character) => { const code = character.charCodeAt(0); return code < 32 || (code >= 127 && code < 160); });
@@ -58,7 +77,7 @@ export function usePersonalProfile() {
   const identity = useIdentityKey();
   return useQuery({
     queryKey: ['account', 'profile', ...identity],
-    queryFn: async ({ signal }) => parseDisplayName(await session.privateGet('/account/profile', signal)),
+    queryFn: async ({ signal }) => parsePersonalProfile(await session.privateGet('/account/profile', signal)),
   });
 }
 
@@ -69,7 +88,20 @@ export function useSavePersonalProfile() {
   const identity = useIdentityKey();
   return useMutation({
     mutationFn: async (displayName: string | null) => parseDisplayName(await session.privatePut('/account/profile', { displayName })),
-    onSuccess: (saved) => queryClient.setQueryData(['account', 'profile', ...identity], saved),
+    onSuccess: (saved) => queryClient.setQueryData<PersonalProfile>(['account', 'profile', ...identity],
+      (current) => ({ firstName: current?.firstName ?? '', lastName: current?.lastName ?? '', displayName: saved })),
+  });
+}
+
+/** Saves the person's own first and last name (CSRF PUT /api/account/profile/name). */
+export function useSavePersonalName() {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  const identity = useIdentityKey();
+  return useMutation({
+    mutationFn: async (input: { firstName: string; lastName: string }) => parsePersonName(await session.privatePut('/account/profile/name', input)),
+    onSuccess: (saved) => queryClient.setQueryData<PersonalProfile>(['account', 'profile', ...identity],
+      (current) => ({ displayName: current?.displayName ?? null, ...saved })),
   });
 }
 
@@ -121,5 +153,10 @@ export function confirmEmailError(error: unknown): string {
 
 export function profileError(error: unknown): string {
   if (error instanceof ApiError && error.status === 400) return `Ingresá un nombre de hasta ${DISPLAY_NAME_MAX} caracteres, sin símbolos especiales.`;
+  return errorMessage(error);
+}
+
+export function personNameError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 400) return `Ingresá nombre y apellido de hasta ${DISPLAY_NAME_MAX} caracteres, sin símbolos especiales.`;
   return errorMessage(error);
 }

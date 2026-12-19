@@ -39,7 +39,8 @@ public sealed partial class ActivationService : IActivationService
             var queued = new DateTimeOffset(DateTime.SpecifyKind(i.QueuedAt, DateTimeKind.Utc));
             var expires = new DateTimeOffset(DateTime.SpecifyKind(i.ExpiresAt, DateTimeKind.Utc));
             return new InvitationLifecycleResponse(i.AccountId, i.Email, i.Role,
-                i.RevokedAt != null ? "Cancelled" : expires <= now ? "Expired" : "Pending", queued, expires, queued.AddHours(1));
+                i.RevokedAt != null ? "Cancelled" : expires <= now ? "Expired" : "Pending", queued, expires, queued.AddHours(1),
+                i.RevokedAt is DateTime revoked ? new DateTimeOffset(DateTime.SpecifyKind(revoked, DateTimeKind.Utc)) : null);
         }).ToArray();
         return new InvitationListResponse(items, page.TotalCount);
     }
@@ -100,8 +101,17 @@ public sealed partial class ActivationService : IActivationService
         if (gymId <= 0 || string.IsNullOrWhiteSpace(request.Key) || request.Key.Length > 128 ||
             string.IsNullOrWhiteSpace(request.Email) || request.Email.Trim().Length > 256 ||
             !System.Net.Mail.MailAddress.TryCreate(request.Email.Trim(), out var address) || address.Address != request.Email.Trim() ||
-            (request.Role == Entity.AccountRole.Student ? request.StudentId is null or <= 0 : request.StudentId is not null))
+            (request.Role == Entity.AccountRole.Student ? request.StudentId is <= 0 : request.StudentId is not null))
             throw new ArgumentException("Invalid invitation input.");
+        var firstName = request.FirstName?.Trim();
+        var lastName = request.LastName?.Trim();
+        var hasName = !string.IsNullOrEmpty(firstName) && !string.IsNullOrEmpty(lastName);
+        if (firstName?.Length > 100 || lastName?.Length > 100 || request.Role == Entity.AccountRole.Trainer && !hasName ||
+            request.Role == Entity.AccountRole.Student && (request.StudentId is null ? !hasName : firstName is not null || lastName is not null))
+            throw new ArgumentException("Invalid invitation names.");
+        // Creating a ficha keeps the existing ficha-creation permission: GymAdmin only.
+        var createsStudent = request.Role == Entity.AccountRole.Student && request.StudentId is null;
+        if (createsStudent && actorRole != Entity.AccountRole.GymAdmin) throw new UnauthorizedAccessException();
         RequireKeyRing();
         var id = Guid.NewGuid();
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -109,8 +119,11 @@ public sealed partial class ActivationService : IActivationService
         var now = clock.GetUtcNow();
         try
         {
-            var account = await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId,
-                Hash(token), id, protectedToken, now, now.AddHours(24), ct);
+            var account = hasName
+                ? await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId, firstName, lastName,
+                    Hash(token), id, protectedToken, now, now.AddHours(24), ct)
+                : await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId,
+                    Hash(token), id, protectedToken, now, now.AddHours(24), ct);
             return account is null ? null : new AccountInvitationResponse(account.Id);
         }
         catch (DAL.Repositories.Exceptions.ProvisioningConflictException)
@@ -118,6 +131,7 @@ public sealed partial class ActivationService : IActivationService
             throw new BLL.Exceptions.ProvisioningConflictException();
         }
         catch (DAL.Repositories.Models.InvitationCooldownException) { throw new BLL.Exceptions.InvitationCooldownException(); }
+        catch (DAL.Repositories.Exceptions.DuplicateStudentEmailException) { throw new BLL.Exceptions.StudentEmailConflictException(); }
     }
 
     // Validate data and the key ring, generate a token and request creation with its hash and protected copy.

@@ -140,24 +140,6 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IReceptionRepository, ReceptionRepository>();
 builder.Services.AddScoped<IReceptionService, ReceptionService>();
-builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
-builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
-builder.Services.AddScoped<IWaitlistWhatsAppRepository, WaitlistWhatsAppRepository>();
-builder.Services.AddScoped<IWaitlistWhatsAppService, WaitlistWhatsAppService>();
-builder.Services.AddScoped<IWaitlistWhatsAppVerifier, WaitlistWhatsAppVerifier>();
-builder.Services.AddSingleton<MetaWhatsAppWebhook>();
-builder.Services.AddSingleton(new Entity.ClassWaitlistReconciliationSettings(
-    builder.Configuration.GetSection("ClassWaitlist:GymIds").GetChildren().Select(section =>
-        int.TryParse(section.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
-            ? id : throw new InvalidOperationException("ClassWaitlist:GymIds requires positive gym identifiers."))));
-builder.Services.AddScoped<IClassWaitlistReconciler, ClassWaitlistReconciler>();
-builder.Services.AddHostedService<ClassWaitlistWorker>();
-builder.Services.AddHostedService<FeeReminderSimulationWorker>();
-builder.Services.AddSingleton<IFeeReminderDeliverySimulator, LocalFeeReminderDeliverySimulator>();
-// Real Meta reminder delivery is registered only when explicitly enabled and fully valid; otherwise the local simulator remains.
-if (FeeReminderDeliveryOptions.Load(builder.Configuration) is { } feeReminderDelivery)
-    builder.Services.AddSingleton<IFeeReminderDeliveryTransport>(services => new MetaWhatsAppFeeReminderTransport(feeReminderDelivery,
-        services.GetRequiredService<ILogger<MetaWhatsAppFeeReminderTransport>>()));
 builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();
@@ -267,7 +249,9 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.Headers.RetryAfter = Math.Clamp(Math.Ceiling(seconds), 1, 900).ToString(CultureInfo.InvariantCulture);
         context.HttpContext.Response.Headers.CacheControl = "no-store";
         var path = context.HttpContext.Request.Path;
-        var title = path.StartsWithSegments("/api/trial-requests") ? "Se recibieron demasiadas solicitudes de prueba."
+        var title = path.Value?.Contains("/routine/ai-suggestions", StringComparison.OrdinalIgnoreCase) == true
+            ? "Alcanzaste el límite de borradores por hora. Intentá de nuevo más tarde."
+            : path.StartsWithSegments("/api/trial-requests") ? "Se recibieron demasiadas solicitudes de prueba."
             : path.StartsWithSegments("/api/account/login-email") ? "Se recibieron demasiadas solicitudes de cambio de correo."
             : "Se recibieron demasiadas solicitudes de recuperación.";
         await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = title }, cancellationToken);

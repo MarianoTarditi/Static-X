@@ -23,35 +23,6 @@ public sealed class NotificationsController : ControllerBase
         this.notifications = notifications;
     }
 
-    [HttpGet("preferences")]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Consultar mis preferencias de notificaciones")]
-    [ProducesResponseType<NotificationPreferencesResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ReadPreferences(CancellationToken cancellationToken)
-    {
-        if (SelectedScope() is not { } scope) return Forbid();
-        try { return Ok(await notifications.ReadPreferencesAsync(scope.Gym, scope.Actor, scope.Revision, cancellationToken)); }
-        catch (UnauthorizedAccessException) { return Forbid(); }
-    }
-
-    [HttpPut("preferences")]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Guardar mis preferencias de notificaciones")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> SavePreferences([FromBody] NotificationPreferencesRequest request, CancellationToken cancellationToken)
-    {
-        if (SelectedScope() is not { } scope) return Forbid();
-        try
-        {
-            await notifications.SavePreferencesAsync(scope.Gym, scope.Actor, scope.Revision, request, cancellationToken);
-            return NoContent();
-        }
-        catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
-        { return Problem(statusCode: 400, title: "Indique la preferencia para ambos tipos de aviso."); }
-    }
-
     [HttpGet]
     [AdministrativeQueryResponse]
     [EndpointSummary("Consultar mis notificaciones del gimnasio seleccionado")]

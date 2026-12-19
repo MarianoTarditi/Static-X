@@ -489,6 +489,29 @@ public sealed class PaymentHttpTests
     }
 
     [Fact]
+    public async Task Staff_TableActiveFilterKeepsOnlyMatchingFichasAndCountsThem()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.AddRange(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Active", Email = "BEA@EXAMPLE.INVALID" },
+                new Student { Id = 4, GymId = 1, FirstName = "Zoe", LastName = "Inactive", Email = "ZOE@EXAMPLE.INVALID", IsActive = false });
+            await db.SaveChangesAsync();
+        }
+        var status = (int)PaymentStatus.NoPayments;
+        var all = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}"))!;
+        Assert.Equal(3, all.TotalCount);
+        var active = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}&active=true&pageSize=1"))!;
+        Assert.Equal(2, active.TotalCount);
+        Assert.True(Assert.Single(active.Items).Active);
+        var inactive = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}&active=false"))!;
+        Assert.Equal(4, Assert.Single(inactive.Items).StudentId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await staff.GetAsync("/api/payments?active=maybe")).StatusCode);
+    }
+
+    [Fact]
     public async Task StaffConfirmation_ReturnsPersistedUtcReceiptTimestampOnRegistrationAndExactReplayOnly()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
@@ -619,6 +642,171 @@ public sealed class PaymentHttpTests
     }
 
     [Fact]
+    public async Task Receipt_ExposesExtensionStartOfTheRenewalSeparatelyFromContiguousCoverageStart()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin))).StatusCode);
+        using var renewal = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, renewal.StatusCode);
+        var paymentId = (await renewal.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        foreach (var (client, path) in new[] { (admin, $"/api/payments/{paymentId}/receipt"), (student, $"/api/student/me/payments/{paymentId}/receipt") })
+        {
+            using var response = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var receipt = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("2026-11-15", receipt.GetProperty("coverageStart").GetString());
+            Assert.Equal("2026-12-15", receipt.GetProperty("extensionStart").GetString());
+            Assert.Equal("2027-01-14", receipt.GetProperty("coverageEndExclusive").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-10-31", HttpStatusCode.Conflict, "urn:static-x:payment-tariff-missing")]
+    [InlineData("2026-11-16", HttpStatusCode.BadRequest, "urn:static-x:payment-date-out-of-range")]
+    public async Task Preview_RejectionsCarrySpecificProblemTypeAndSafeSpanishTitle(string paidOn, HttpStatusCode status, string type)
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn, method = 1 }), status, type);
+    }
+
+    [Fact]
+    public async Task Preview_RejectsDateBeforeLastValidPaymentAndInactiveStudentWithSpecificProblemTypes()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", await app.ConfirmationAsync(staff))).StatusCode);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-14", method = 1 }),
+            HttpStatusCode.BadRequest, "urn:static-x:payment-date-out-of-range");
+
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            await db.Alumnos.Where(row => row.Id == 1).ExecuteUpdateAsync(row => row.SetProperty(s => s.IsActive, false));
+        }
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-15", method = 1 }),
+            HttpStatusCode.Conflict, "urn:static-x:payment-student-inactive");
+    }
+
+    [Fact]
+    public async Task Register_StaleOrInvalidPreviewAndReusedKeyCarrySpecificProblemTypes()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        var first = await app.ConfirmationAsync(staff);
+        var stale = await app.ConfirmationAsync(staff);
+        var tampered = await app.ConfirmationAsync(staff);
+        tampered.PreviewToken = "not-a-protected-preview";
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", first)).StatusCode);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", stale), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", tampered), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
+        first.Method = PaymentMethod.Card;
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", first), HttpStatusCode.Conflict, "urn:static-x:payment-idempotency-conflict");
+    }
+
+    [Fact]
+    public async Task PlanStudent_IsChargedGeneralTariffIgnoringLegacyPlanPriceAndStalePreviewAfterTariffChangeIsRejected()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var plan = new GymPlan { GymId = 1, Name = "Legacy plan" };
+            db.Add(new StudentGymPlan { GymId = 1, StudentId = 1, Plan = plan });
+            await db.SaveChangesAsync();
+            db.GymPassPrices.Add(new GymPassPrice { GymId = 1, PlanId = plan.Id, AmountCents = 55500, CreatedBy = "legacy", EffectiveFrom = new DateOnly(2026, 11, 10) });
+            await db.SaveChangesAsync();
+        }
+
+        using var preview = await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-15", method = 1 });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        Assert.Equal(100099, (await preview.Content.ReadFromJsonAsync<PaymentPreviewResponse>())!.AmountCents);
+        using (var first = await app.PostAsync(staff, "/api/payments/students/1", await app.ConfirmationAsync(staff)))
+        {
+            Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+            Assert.Equal(100099, (await first.Content.ReadFromJsonAsync<PaymentResponse>())!.AmountCents);
+        }
+
+        var stale = await app.ConfirmationAsync(staff);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.GymPassPrices.Add(new GymPassPrice { GymId = 1, AmountCents = 120000, CreatedBy = "admin", EffectiveFrom = new DateOnly(2026, 11, 15) });
+            await db.SaveChangesAsync();
+        }
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", stale), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
+
+        using var registered = await app.PostAsync(staff, "/api/payments/students/1", await app.ConfirmationAsync(staff));
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+        Assert.Equal(120000, (await registered.Content.ReadFromJsonAsync<PaymentResponse>())!.AmountCents);
+    }
+
+    /// <summary>Asserts the status, machine-readable problem type and a non-empty title that never leaks internal diagnostics.</summary>
+    private static async Task AssertRejectionAsync(HttpResponseMessage response, HttpStatusCode status, string type)
+    {
+        using (response)
+        {
+            Assert.Equal(status, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(type, problem.GetProperty("type").GetString());
+            var title = problem.GetProperty("title").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(title));
+            foreach (var internalText in new[] { "Request a new preview", "Idempotency", "tariff", "ficha must", "precedes", "Payment state" })
+                Assert.DoesNotContain(internalText, title, StringComparison.Ordinal);
+            Assert.False(problem.TryGetProperty("detail", out _), "Internal exception text must not be exposed.");
+        }
+    }
+
+    [Fact]
+    public async Task Void_PaymentOfAnotherStudentOrMissing_Returns404WithoutVoiding()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Same", Email = "BEA@EXAMPLE.INVALID" });
+            await db.SaveChangesAsync();
+        }
+        using var created = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var paymentId = (await created.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        foreach (var path in new[]
+        {
+            $"/api/payments/students/3/{paymentId}/void",
+            $"/api/payments/students/2/{paymentId}/void",
+            "/api/payments/students/1/999999/void",
+            "/api/payments/students/999/999999/void"
+        })
+            Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(admin, path, new { reason = "Corrección" })).StatusCode);
+
+        using var scopeAfter = app.Factory.Services.CreateScope();
+        var after = scopeAfter.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        Assert.Null((await after.Payments.AsNoTracking().SingleAsync()).VoidedAt);
+        Assert.Equal(1, (await after.Alumnos.AsNoTracking().SingleAsync(s => s.Id == 1)).PaymentRevision);
+    }
+
+    [Fact]
+    public async Task Void_OwnPaymentThatIsNotTheLatestValid_Returns409()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var first = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var firstId = (await first.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+        using var renewal = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var renewalId = (await renewal.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(admin, $"/api/payments/students/1/{firstId}/void", new { reason = "Corrección" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.PostAsync(admin, $"/api/payments/students/1/{renewalId}/void", new { reason = "Corrección" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(admin, $"/api/payments/students/1/{renewalId}/void", new { reason = "Corrección" })).StatusCode);
+    }
+
+    [Fact]
     public async Task ClientPriceRoleGymAndDuration_CannotOverrideTrustedTerms_AndFractionalTariffIsRejected()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
@@ -714,8 +902,7 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
     private PaymentHttpApp(SqliteConnection connection, WebApplicationFactory<Program> factory, PaymentClock clock, PaymentFault fault)
     { this.connection = connection; Factory = factory; Clock = clock; Fault = fault; }
 
-    public static async Task<PaymentHttpApp> CreateAsync(IFeeReminderDeliverySimulator? reminderSimulator = null, bool enableDni = false,
-        IFeeReminderDeliveryTransport? reminderTransport = null)
+    public static async Task<PaymentHttpApp> CreateAsync(bool enableDni = false)
     {
         var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True"); await connection.OpenAsync();
         var clock = new PaymentClock(); var fault = new PaymentFault();
@@ -726,10 +913,6 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
             .ConfigureServices(services =>
             {
                 services.RemoveAll<IHostedService>();
-                if (reminderSimulator is not null)
-                    services.AddSingleton(reminderSimulator);
-                if (reminderTransport is not null)
-                    services.AddSingleton(reminderTransport);
                 services.RemoveAll<DbContextOptions<StaticXDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
                 services.AddDbContext<StaticXDbContext>(options => options.UseSqlite(connection).AddInterceptors(fault));

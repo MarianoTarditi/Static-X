@@ -46,7 +46,7 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         using var actor = await InvitationActorAsync(app, gym);
         foreach (var key in new[] { "one", "two", "three" })
-            Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest(key, key + "@example.invalid", AccountRole.Trainer))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(actor, InvitationsRoute, TestInvites.Request(key, key + "@example.invalid", AccountRole.Trainer))).StatusCode);
         string[] ids;
         using (var scope = app.Factory.Services.CreateScope())
         {
@@ -76,7 +76,7 @@ public sealed partial class AccountHttpTests
         using var first = await InvitationActorAsync(app, gym);
         using var second = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(second, gym, "actor@example.invalid", "CorrectPassword1!")).StatusCode);
-        using var invite = await app.PostAsync(first, InvitationsRoute, new InviteAccountRequest("first", "recipient@example.invalid", AccountRole.Trainer));
+        using var invite = await app.PostAsync(first, InvitationsRoute, TestInvites.Request("first", "recipient@example.invalid", AccountRole.Trainer));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         clock.Now = clock.Now.AddHours(1);
         var route = $"{InvitationsRoute}/{id}/resend?role=2";
@@ -100,7 +100,7 @@ public sealed partial class AccountHttpTests
         await using var app = await TestApp.CreateAsync(activation: true, clock: clock, tenantCommitInterceptor: interceptor);
         var gym = await app.CreateGymAsync();
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("first", "recipient@example.invalid", AccountRole.Trainer));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("first", "recipient@example.invalid", AccountRole.Trainer));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, id);
         clock.Now = clock.Now.AddHours(1);
@@ -147,7 +147,7 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         var student = await InvitationStudentAsync(app, gym);
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("first", "recipient@example.invalid", AccountRole.Student, student));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("first", "recipient@example.invalid", AccountRole.Student, student));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         clock.Now = clock.Now.AddHours(1);
         using (var scope = app.Factory.Services.CreateScope())
@@ -194,7 +194,7 @@ public sealed partial class AccountHttpTests
             gym = await app.CreateGymAsync();
             if (role == AccountRole.Student) student = await InvitationStudentAsync(app, gym);
             actor = await InvitationActorAsync(app, gym);
-            using var issued = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("original", "recipient@example.invalid", role, student));
+            using var issued = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("original", "recipient@example.invalid", role, student));
             Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
             id = (await issued.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         }
@@ -211,12 +211,15 @@ public sealed partial class AccountHttpTests
                 Assert.True(response.Headers.CacheControl?.NoStore);
                 var json = await response.Content.ReadFromJsonAsync<JsonElement>();
                 var item = Assert.Single(json.GetProperty("items").EnumerateArray());
-                Assert.Equal(new[] { "accountId", "email", "expiresAt", "nextResendAt", "queuedAt", "role", "status" }, item.EnumerateObject().Select(p => p.Name).Order());
+                Assert.Equal(new[] { "accountId", "email", "expiresAt", "nextResendAt", "queuedAt", "revokedAt", "role", "status" }, item.EnumerateObject().Select(p => p.Name).Order());
                 Assert.Equal(1, json.GetProperty("totalCount").GetInt32());
                 Assert.Equal(id, item.GetProperty("accountId").GetString());
                 Assert.Equal(expected, item.GetProperty("status").GetString());
                 Assert.Equal(queued, item.GetProperty("queuedAt").GetDateTimeOffset());
                 Assert.Equal(queued.AddHours(1), item.GetProperty("nextResendAt").GetDateTimeOffset());
+                // Cancelled invitations expose the persisted revocation date so the list never shows an empty date.
+                if (expected == "Cancelled") Assert.Equal(clock.Now, item.GetProperty("revokedAt").GetDateTimeOffset());
+                else Assert.Equal(JsonValueKind.Null, item.GetProperty("revokedAt").ValueKind);
             }
             await AssertState("Pending", start);
             string originalAccount;
@@ -242,9 +245,9 @@ public sealed partial class AccountHttpTests
             if (role != AccountRole.GymAdmin)
             {
                 Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(actor, InvitationsRoute,
-                    new InviteAccountRequest("original", "recipient@example.invalid", role, student))).StatusCode);
+                    TestInvites.Request("original", "recipient@example.invalid", role, student))).StatusCode);
                 Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute,
-                    new InviteAccountRequest("fresh", "recipient@example.invalid", role, student))).StatusCode);
+                    TestInvites.Request("fresh", "recipient@example.invalid", role, student))).StatusCode);
                 await AssertState("Cancelled", start);
             }
             using (var verify = app.Factory.Services.CreateScope())
@@ -265,7 +268,7 @@ public sealed partial class AccountHttpTests
             }
             clock.Now = start.AddHours(1);
             var fresh = role == AccountRole.GymAdmin ? await app.PostAsync(actor, resend, null) :
-                await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("fresh", "recipient@example.invalid", role, student));
+                await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("fresh", "recipient@example.invalid", role, student));
             using (fresh) Assert.Equal(role == AccountRole.GymAdmin ? HttpStatusCode.NoContent : HttpStatusCode.OK, fresh.StatusCode);
             await AssertState("Pending", clock.Now);
             Assert.NotEqual(oldToken, await InvitationTokenAsync(app, id));
@@ -282,6 +285,22 @@ public sealed partial class AccountHttpTests
             Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(actor, resend, null)).StatusCode);
             var empty = await actor.GetFromJsonAsync<InvitationListResponse>(list);
             Assert.Empty(empty!.Items);
+            // Activated accounts keep the persisted activation and latest-send dates for the invitations overview.
+            if (role == AccountRole.Trainer)
+            {
+                var trainers = await actor.GetFromJsonAsync<JsonElement>("/api/trainers?page=1&pageSize=20");
+                var trainer = Assert.Single(trainers.GetProperty("items").EnumerateArray());
+                Assert.Equal(clock.Now, trainer.GetProperty("activatedAt").GetDateTimeOffset());
+                Assert.Equal(clock.Now, trainer.GetProperty("lastInvitedAt").GetDateTimeOffset());
+            }
+            else if (role == AccountRole.Student)
+            {
+                var roster = await actor.GetFromJsonAsync<JsonElement>("/api/students/roster");
+                var row = Assert.Single(roster.GetProperty("items").EnumerateArray());
+                Assert.Equal("Active", row.GetProperty("appAccessState").GetString());
+                Assert.Equal(clock.Now, row.GetProperty("accessActivatedAt").GetDateTimeOffset());
+                Assert.Equal(clock.Now, row.GetProperty("lastInvitedAt").GetDateTimeOffset());
+            }
         }
     }
 
@@ -298,11 +317,11 @@ public sealed partial class AccountHttpTests
         await using var app = await TestApp.CreateAsync(activation: true, clock: clock);
         var gym = await app.CreateGymAsync();
         using var actor = await InvitationActorAsync(app, gym);
-        using var issued = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("first", "recipient@example.invalid", AccountRole.Trainer));
+        using var issued = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("first", "recipient@example.invalid", AccountRole.Trainer));
         var id = (await issued.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var old = await InvitationTokenAsync(app, id);
         clock.Now = clock.Now.AddSeconds(seconds);
-        using var response = legacy ? await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("second", "recipient@example.invalid", AccountRole.Trainer)) :
+        using var response = legacy ? await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("second", "recipient@example.invalid", AccountRole.Trainer)) :
             await app.PostAsync(actor, $"{InvitationsRoute}/{id}/resend?role=2", null);
         Assert.Equal((HttpStatusCode)status, response.StatusCode);
         Assert.Equal(status == 409, old == await InvitationTokenAsync(app, id));
@@ -325,7 +344,7 @@ public sealed partial class AccountHttpTests
         var other = await app.CreateGymAsync();
         using var creator = await InvitationActorAsync(app, other);
         var student = role == AccountRole.Student ? (int?)await InvitationStudentAsync(app, other) : null;
-        using var invite = await app.PostAsync(creator, InvitationsRoute, new InviteAccountRequest("foreign", "recipient@example.invalid", role, student));
+        using var invite = await app.PostAsync(creator, InvitationsRoute, TestInvites.Request("foreign", "recipient@example.invalid", role, student));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         if (actorRole == AccountRole.SuperAdmin) await app.CreateGlobalAsync("caller@example.invalid", "CorrectPassword1!");
         else await app.CreateAccountAsync(gym, "caller@example.invalid", "CorrectPassword1!", true, actorRole);
@@ -359,7 +378,7 @@ public sealed partial class AccountHttpTests
         await using var app = await TestApp.CreateAsync(activation: true, clock: clock, recoveryConcurrency: true);
         var gym = await app.CreateGymAsync();
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("first", "recipient@example.invalid", AccountRole.Trainer));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("first", "recipient@example.invalid", AccountRole.Trainer));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, id);
         clock.Now = clock.Now.AddHours(1);

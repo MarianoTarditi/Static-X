@@ -1,73 +1,20 @@
-import { useState } from 'react';
-import { Button, Field, Modal } from '@/components/ui';
-import { displayEmail } from '@/features/students/api';
+import { useState, type FormEvent } from 'react';
+import { Button, ConfirmDialog, Field, Modal, useToast } from '@/components/ui';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
-import type { Invitation, Trainer } from '../api';
-import styles from '../screens/Trainers.module.css';
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function newKey() {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
-/** Invites a Trainer by email. One opaque request key per modal keeps retries idempotent. */
-export function InviteTrainerModal({ onClose, onInvite }: { onClose: () => void; onInvite: (key: string, email: string) => Promise<void> }) {
-  const [key] = useState(newKey);
-  const [email, setEmail] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async () => {
-    const value = email.trim();
-    if (!EMAIL.test(value) || value.length > 256) { setError('Ingresá un email válido. Por ejemplo: carla@gmail.com'); return; }
-    setBusy(true);
-    setFormError(null);
-    try {
-      await onInvite(key, value);
-    } catch (caught) {
-      if (isAbort(caught)) return;
-      setFormError(caught instanceof ApiError && caught.status === 409
-        ? 'Ese email ya tiene una cuenta o una invitación reciente. Si es una invitación pendiente, reenviala desde la lista cuando pase una hora.'
-        : caught instanceof ApiError && caught.status === 400 ? 'Revisá el email: tiene que ser una dirección válida, sin nombre ni espacios.' : errorMessage(caught));
-    } finally { setBusy(false); }
-  };
-
-  return (
-    <Modal open onClose={onClose} busy={busy} title="Invitar entrenador"
-      description="Le llega un email con un link para crear su contraseña. Si no lo usa a tiempo, lo podés reenviar desde la lista."
-      footer={<>
-        <Button variant="secondary" onClick={onClose} disabled={busy}>Cancelar</Button>
-        <Button variant="primary" icon="mail" onClick={() => void submit()} loading={busy}>{busy ? 'Enviando…' : 'Enviar invitación'}</Button>
-      </>}>
-      <form className={styles.stack} noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-        <Field label="Email" type="email" autoComplete="off" maxLength={256} value={email} error={error ?? undefined}
-          hint="El email con el que va a ingresar a Static-X." onChange={(event) => { setEmail(event.target.value); setError(null); }} />
-        {formError ? <p className={styles.err} role="alert">{formError}</p> : null}
-      </form>
-    </Modal>
-  );
-}
+import { displayEmail } from '@/features/students/api';
+import { trainerName, useRenameTrainer, type Invitation, type Trainer } from '../api';
 
 /** Confirmation before pausing a Trainer's access. */
 export function DeactivateTrainerModal({ trainer, busy, onCancel, onConfirm }: {
   trainer: Trainer | null; busy: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
   return (
-    <Modal open={trainer !== null} onClose={onCancel} busy={busy} title={trainer ? `¿Desactivar el acceso de ${displayEmail(trainer.email)}?` : ''}
-      footer={<>
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>Cancelar</Button>
-        <Button variant="danger" onClick={onConfirm} loading={busy}>{busy ? 'Desactivando…' : 'Desactivar acceso'}</Button>
-      </>}>
-      <ul className={styles.effects}>
-        <li>Se cierra su sesión en todos los dispositivos y no puede volver a ingresar a este gimnasio.</li>
-        <li>Si tenía una invitación pendiente, queda en pausa hasta que lo reactives.</li>
-        <li>Su cuenta, sus datos y su acceso a otros gimnasios no cambian. Podés reactivarlo cuando quieras.</li>
-      </ul>
-    </Modal>
+    <ConfirmDialog open={trainer !== null} onCancel={onCancel} onConfirm={onConfirm} busy={busy} tone="danger"
+      title={trainer ? `¿Desactivar el acceso de ${trainerName(trainer) || displayEmail(trainer.email)}?` : ''}
+      confirmLabel="Desactivar acceso" busyLabel="Desactivando…"
+      effects={['Se cierra su sesión en todos los dispositivos y no puede volver a ingresar a este gimnasio.',
+        'Si tenía una invitación pendiente, queda en pausa hasta que lo reactives.',
+        'Su cuenta, sus datos y su acceso a otros gimnasios no cambian. Podés reactivarlo cuando quieras.']} />
   );
 }
 
@@ -76,16 +23,68 @@ export function CancelInvitationModal({ invitation, busy, onCancel, onConfirm }:
   invitation: Invitation | null; busy: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
   return (
-    <Modal open={invitation !== null} onClose={onCancel} busy={busy} title={invitation ? `¿Cancelar la invitación de ${displayEmail(invitation.email)}?` : ''}
+    <ConfirmDialog open={invitation !== null} onCancel={onCancel} onConfirm={onConfirm} busy={busy} tone="danger" cancelLabel="Volver"
+      title={invitation ? `¿Revocar la invitación de ${displayEmail(invitation.email)}?` : ''}
+      confirmLabel="Revocar invitación" busyLabel="Revocando…"
+      effects={['El link que le enviamos deja de funcionar enseguida.',
+        'No se borra la cuenta: podés invitarla de nuevo una hora después del último envío.',
+        'Si el email ya le llegó, igual no va a poder activar la cuenta con ese link.']} />
+  );
+}
+
+/** Spanish message for a failed trainer rename; 409 means the person also belongs to another gym. */
+export function renameTrainerError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 400) return `Completá nombre y apellido, de hasta ${NAME_MAX} caracteres cada uno.`;
+    if (error.status === 404) return 'No encontramos a este entrenador. Actualizá la lista y probá de nuevo.';
+    if (error.status === 409) return 'La persona pertenece a otro gimnasio, así que no podés editar su nombre. Pedile que lo cambie desde Mi cuenta.';
+  }
+  return errorMessage(error);
+}
+
+const NAME_MAX = 100;
+
+/** Form dialog to set or correct a Trainer's first and last name. */
+export function RenameTrainerModal({ trainer, onClose }: { trainer: Trainer; onClose: () => void }) {
+  const toast = useToast();
+  const rename = useRenameTrainer();
+  const [firstName, setFirstName] = useState(trainer.firstName);
+  const [lastName, setLastName] = useState(trainer.lastName);
+  const [error, setError] = useState<string>();
+  const first = firstName.trim();
+  const last = lastName.trim();
+  const dirty = first !== trainer.firstName || last !== trainer.lastName;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!first || !last || first.length > NAME_MAX || last.length > NAME_MAX) {
+      setError(`Completá nombre y apellido, de hasta ${NAME_MAX} caracteres cada uno.`);
+      return;
+    }
+    setError(undefined);
+    try {
+      await rename.mutateAsync({ accountId: trainer.accountId, firstName: first, lastName: last });
+      toast({ tone: 'success', title: 'Nombre actualizado', description: `Ahora se muestra como ${first} ${last}.` });
+      onClose();
+    } catch (failure) {
+      if (!isAbort(failure)) setError(renameTrainerError(failure));
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} busy={rename.isPending} title="Editar nombre"
+      description={`Cuenta de ${displayEmail(trainer.email)}. El cambio se ve en todo el gimnasio.`}
       footer={<>
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>Volver</Button>
-        <Button variant="danger" onClick={onConfirm} loading={busy}>{busy ? 'Cancelando…' : 'Cancelar invitación'}</Button>
+        <Button variant="secondary" onClick={onClose} disabled={rename.isPending}>Cancelar</Button>
+        <Button variant="primary" type="submit" form="rename-trainer-form" disabled={!dirty} loading={rename.isPending}>
+          {rename.isPending ? 'Guardando…' : 'Guardar nombre'}</Button>
       </>}>
-      <ul className={styles.effects}>
-        <li>El link que le enviamos deja de funcionar enseguida.</li>
-        <li>No se borra la cuenta: podés invitarla de nuevo una hora después del último envío.</li>
-        <li>Si el email ya le llegó, igual no va a poder activar la cuenta con ese link.</li>
-      </ul>
+      <form id="rename-trainer-form" onSubmit={(event) => void submit(event)} noValidate>
+        <Field label="Nombre" value={firstName} maxLength={NAME_MAX} required autoComplete="off" disabled={rename.isPending}
+          onChange={(event) => { setFirstName(event.target.value); setError(undefined); }} />
+        <Field label="Apellido" value={lastName} maxLength={NAME_MAX} required autoComplete="off" disabled={rename.isPending}
+          onChange={(event) => { setLastName(event.target.value); setError(undefined); }} error={error} />
+      </form>
     </Modal>
   );
 }

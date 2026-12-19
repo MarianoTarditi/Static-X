@@ -108,7 +108,7 @@ public sealed partial class StudentService : IStudentService
         var row = await repository.FindProfileRowAsync(gymId, studentId, now.UtcDateTime, today, today.AddDays(9), cancellationToken,
             ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));
         return row is null ? null : new StudentProfileResponse(mapper.Map<StudentRosterRowResponse>(row.Student), today,
-            row.TrainerAccountId, row.PlanId, row.PlanName, row.RegisteredOn);
+            row.TrainerAccountId, row.RegisteredOn);
     }
 
     /// <summary>Validates and normalizes filters and page bounds and maps persisted student records to public responses.</summary>
@@ -149,15 +149,18 @@ public sealed partial class StudentService : IStudentService
             throw new ArgumentOutOfRangeException(nameof(request.PaymentStatus));
         if (request.AppAccessState is StudentRosterAppAccessState appAccessState && !Enum.IsDefined(appAccessState))
             throw new ArgumentOutOfRangeException(nameof(request.AppAccessState));
+        if (!Enum.IsDefined(request.Sort))
+            throw new ArgumentOutOfRangeException(nameof(request.Sort));
 
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var now = time.GetUtcNow();
         var today = GetBusinessDate(now);
         // The last covered day is coverage end minus one. Up to seven days remaining means an end before today plus nine.
         var query = new StudentRosterQuery(request.Activo, search, request.PaymentStatus, request.AppAccessState,
-            now.UtcDateTime, today, today.AddDays(9), (int)offset, request.PageSize)
+            now.UtcDateTime, today, today.AddDays(9), (int)offset, request.PageSize, request.Sort, request.Descending)
         {
-            RoutineReviewDue = role == AccountRole.Trainer && request.RoutineReviewDue
+            RoutineReviewDue = role == AccountRole.Trainer && request.RoutineReviewDue,
+            DniLookup = dniLookup is { IsConfigured: true } ? dniLookup.Compute(gymId, search) : null
         };
         var result = await repository.ListRosterAsync(gymId, query, cancellationToken, ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));
         return new StudentRosterResponse(mapper.Map<StudentRosterRowResponse[]>(result.Items), request.Page, request.PageSize,

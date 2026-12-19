@@ -128,7 +128,7 @@ export function VideoLibraryScreen() {
                   <span className="sx-meta" role="alert">{uploading.error}</span>
                   {uploading.uncertain ? <span className="sx-meta">Puede que el video se haya subido igual: revisá la biblioteca antes de reintentar para no duplicarlo.</span> : null}
                   <span className={styles.uploadActions}>
-                    <Button size="sm" variant="primary" icon="refresh" onClick={() => void startUpload(uploading.input)}>Reintentar</Button>
+                    <Button size="sm" variant="primary" icon="refresh" onClick={() => void startUpload(uploading.input)}>Probar de nuevo</Button>
                     <Button size="sm" variant="ghost" onClick={() => setUploading(null)}>Descartar</Button>
                   </span>
                 </>

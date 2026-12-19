@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Button, Icon, Modal, useToast } from '@/components/ui';
+import { Button, ConfirmDialog, Icon, useToast } from '@/components/ui';
 import { formatBytes } from '@/lib/format';
 import { isAbort } from '@/lib/http';
 import { LIMITS, LOGO_PATH, logoError, useSettingsMutations } from '../api';
@@ -95,14 +95,11 @@ export function LogoEditor({ name }: { name: string }) {
           </span>
         </div>
       ) : null}
-      <p className={`sx-hint ${styles.logoHint}`}>{state === 'missing' ? 'Todavía no cargaste un logo. ' : ''}PNG, JPEG o WebP de hasta 1 MB y 1024 × 1024 px.</p>
+      <p className={`sx-hint ${styles.logoHint}`}>{state === 'missing' ? 'Sin logo. ' : ''}PNG, JPEG o WebP</p>
       {error ? <p className={styles.err} role="alert">{error}</p> : null}
-      <Modal open={confirming} onClose={() => setConfirming(false)} busy={removeLogo.isPending} title="¿Quitar el logo?"
-        description="Vas a poder cargar otro cuando quieras."
-        footer={<>
-          <Button onClick={() => setConfirming(false)} disabled={removeLogo.isPending}>Cancelar</Button>
-          <Button variant="danger" onClick={() => void remove()} loading={removeLogo.isPending}>Quitar logo</Button>
-        </>} />
+      <ConfirmDialog open={confirming} onCancel={() => setConfirming(false)} busy={removeLogo.isPending} title="¿Quitar el logo?"
+        description="Vas a poder cargar otro cuando quieras." tone="danger" confirmLabel="Quitar logo" busyLabel="Quitando…"
+        onConfirm={() => void remove()} />
     </div>
   );
 }

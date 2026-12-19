@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Icon } from '@/components/ui';
+import { useTabNavigation } from '@/components/ui/Tabs';
 import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
 import { dayTitle, exerciseSummary, type Routine } from '../api';
 import styles from './RoutineView.module.css';
@@ -15,6 +16,7 @@ export function RoutineView({ routine, initialDay = 0, progress }: {
   const [active, setActive] = useState(Math.min(initialDay, Math.max(0, routine.days.length - 1)));
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [playing, setPlaying] = useState<{ id: string; title: string } | null>(null);
+  const { setTabRef, onTabKeyDown } = useTabNavigation();
   const day = routine.days[active];
   if (!day) return null;
   const isCompleted = (key: string) => progress ? progress.marks?.has(key) ?? false : Boolean(done[key]);
@@ -25,8 +27,10 @@ export function RoutineView({ routine, initialDay = 0, progress }: {
       {routine.days.length > 1 ? (
         <div className={styles.dtabs} role="tablist" aria-label="Días de la rutina">
           {routine.days.map((item, index) => (
-            <button key={index} type="button" role="tab" aria-selected={index === active} className={index === active ? styles.on : undefined}
-              title={dayTitle(item, index)} onClick={() => setActive(index)}>Día {index + 1}</button>
+            <button key={index} ref={(node) => setTabRef(index, node)} type="button" role="tab" aria-selected={index === active}
+              tabIndex={index === active ? 0 : -1} className={index === active ? styles.on : undefined}
+              title={dayTitle(item, index)} onClick={() => setActive(index)}
+              onKeyDown={(event) => onTabKeyDown(event, index, routine.days.length, setActive)}>Día {index + 1}</button>
           ))}
         </div>
       ) : null}

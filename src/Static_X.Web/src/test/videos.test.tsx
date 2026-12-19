@@ -94,7 +94,7 @@ describe('VideoLibraryScreen', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Subir video' }));
     expect(await screen.findByText('El archivo es demasiado grande. Elegí un MP4 de hasta 100 MB.')).toBeInTheDocument();
     expect(screen.queryByText(/Request Entity/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Probar de nuevo' })).toBeInTheDocument();
   });
 
   it('deletes only after confirmation, with the current revision', async () => {

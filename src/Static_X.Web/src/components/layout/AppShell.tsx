@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import { Icon } from '@/components/ui';
 import { useAccount, useSession } from '@/app/SessionProvider';
+import { ReceptionWindowProvider } from '@/features/reception/floating/ReceptionWindowProvider';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import styles from './Layout.module.css';
@@ -11,7 +12,7 @@ export function AppShell() {
   const { state } = useSession();
   const message = state.status === 'authenticated' ? state.message : undefined;
   return (
-    <>
+    <ReceptionWindowProvider>
       <a className="sx-skip" href="#content">Saltar al contenido</a>
       <div className="sx-app">
         <Sidebar account={account} />
@@ -23,6 +24,6 @@ export function AppShell() {
           </main>
         </div>
       </div>
-    </>
+    </ReceptionWindowProvider>
   );
 }

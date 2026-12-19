@@ -14,11 +14,12 @@ import { ApiError, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import {
   EXPORT_FILE_NAME, EXPORT_LIMIT, STUDENT_PAGE_SIZE, exportError, fullName, useRoster, useRosterCount, useStudentExport,
-  type AppAccessState, type RosterStudent, type StudentFilter,
+  type AppAccessState, type RosterSort, type RosterStudent, type StudentFilter,
 } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
-import { DeactivateStudentModal } from '../components/DeactivateStudentModal';
+import { DeactivateStudentDialog, RestoreAccessDialog } from '../components/StudentConfirmDialogs';
 import { BulkInviteModal } from '../components/BulkInviteModal';
+import { InviteUserDialog } from '@/features/invitations/components/InviteUserDialog';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { StudentsTable } from '../components/StudentsTable';
 import styles from '../components/Students.module.css';
@@ -36,9 +37,11 @@ const FEE_FROM_PARAM: Record<string, FeeFilter> = { vencidas: 'expired', 'por-ve
 
 type AppFilter = 'all' | AppAccessState;
 const APP_PARAM: Record<AppFilter, string | null> = {
-  all: null, Active: 'activa', PendingInvitation: 'invitacion', NoAccount: 'sin-cuenta', Unavailable: 'no-disponible',
+  all: null, Active: 'activa', PendingInvitation: 'invitacion', NoAccount: 'sin-cuenta',
+  InactiveFicha: 'ficha-inactiva', AccessSuspended: 'suspendido', InvitationExpired: 'invitacion-vencida',
 };
-const APP_FROM_PARAM: Record<string, AppFilter> = { activa: 'Active', invitacion: 'PendingInvitation', 'sin-cuenta': 'NoAccount', 'no-disponible': 'Unavailable' };
+const APP_FROM_PARAM: Record<string, AppFilter> = { activa: 'Active', invitacion: 'PendingInvitation', 'sin-cuenta': 'NoAccount',
+  'ficha-inactiva': 'InactiveFicha', suspendido: 'AccessSuspended', 'invitacion-vencida': 'InvitationExpired' };
 
 /** Export selection retained across pages and filters, discarded when the signed-in identity or gym changes. */
 function useExportSelection(owner: string) {
@@ -70,16 +73,19 @@ export function StudentsScreen() {
   const isAdmin = access.gymAdmin(account);
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const filter = FILTERS[params.get('estado') ?? ''] ?? 'active';
+  const filter = FILTERS[params.get('estado') ?? ''] ?? 'all';
   const fee = FEE_FROM_PARAM[params.get('cuota') ?? ''] ?? 'all';
   const app = APP_FROM_PARAM[params.get('app') ?? ''] ?? 'all';
+  const sort = (['Student', 'CoverageEnd', 'LastPayment'] as const).includes(params.get('sort') as RosterSort)
+    ? params.get('sort') as RosterSort : 'CoverageEnd';
+  const descending = params.get('descending') === 'true';
   const isTrainer = access.trainer(account);
   const routineReviewDue = isTrainer && params.get('rutinas') === 'por-revisar';
   const search = params.get('search') ?? '';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [draft, setDraft] = useState(search);
   const gymName = useCurrentGymName();
-  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue });
+  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending });
   const active = useRosterCount('active');
   const inactive = useRosterCount('inactive');
   const actions = useStudentActions();
@@ -87,6 +93,7 @@ export function StudentsScreen() {
   const exporter = useStudentExport();
   const [registering, setRegistering] = useState<PaymentStudent | null>(null);
   const [inviting, setInviting] = useState<number[] | null>(null);
+  const [invitingUser, setInvitingUser] = useState(false);
   const queryClient = useQueryClient();
   // Payment registration lives in the payments feature; refresh the roster's cuota columns when its dialog closes.
   const closeRegister = () => { setRegistering(null); void queryClient.invalidateQueries({ queryKey: ['students', 'roster'] }); };
@@ -168,11 +175,13 @@ export function StudentsScreen() {
   } else {
     body = (
       <>
-        <StudentsTable students={data?.items} loading={!data} selection={isAdmin ? selection : undefined}
+        <StudentsTable students={data?.items} loading={!data} selection={isAdmin ? selection : undefined} sort={sort} descending={descending}
+          onSort={(nextSort) => update({ sort: nextSort === 'CoverageEnd' ? null : nextSort, descending: nextSort === sort && !descending ? 'true' : null, page: null })}
           onRegister={(student) => setRegistering({ id: student.id, name: fullName(student) })}
           {...(isAdmin ? {
             onEdit: actions.openEdit, onDeactivate: actions.openDeactivate,
             onReactivate: (student: RosterStudent) => void actions.reactivate(student),
+            onRestoreAccess: actions.openRestoreAccess,
           } : {})} />
         {data ? (
           <Pagination className={styles.pagination} page={data.page} pageSize={STUDENT_PAGE_SIZE} totalCount={data.totalCount}
@@ -187,36 +196,36 @@ export function StudentsScreen() {
     <>
       <div className="sx-page-head">
         <div><h1>Alumnos</h1><p>{summary}</p></div>
-        {isAdmin ? (
+        {isAdmin || isTrainer ? (
           <div className="sx-actions">
-            <Button variant="primary" icon="userPlus" onClick={actions.openCreate}>Nueva ficha</Button>
+            {isAdmin ? <Button variant="secondary" icon="userPlus" onClick={actions.openCreate}>Nueva ficha</Button> : null}
+            <Button variant="primary" icon="mail" onClick={() => setInvitingUser(true)}>Invitar alumno</Button>
           </div>
         ) : null}
       </div>
 
       <div className="sx-table-wrap">
         <div className={`sx-filterbar ${styles.filters}`}>
-          <Segmented label="Estado de la ficha" value={filter} onChange={(value) => update({ estado: value === 'active' ? null : FILTER_PARAM[value], page: null })}
+          <Segmented label="Estado de la ficha" value={filter} onChange={(value) => update({ estado: value === 'all' ? null : FILTER_PARAM[value], page: null })}
             options={[
-              { value: 'active', label: 'Activas', count: counts.active },
-              { value: 'inactive', label: 'Inactivas', count: counts.inactive },
-              { value: 'all', label: 'Todas', count: total },
+              { value: 'all', label: 'Todos', count: total },
+              { value: 'active', label: 'Activos', count: counts.active },
+              { value: 'inactive', label: 'Inactivos', count: counts.inactive },
             ]} />
-          <SearchField className="grow" label="Buscar alumnos" placeholder="Nombre o apellido" value={draft}
+          <SearchField className="grow" label="Buscar alumnos" placeholder="Buscá por nombre, apellido o DNI" value={draft}
             maxLength={320} onChange={(event) => setDraft(event.target.value)} />
           <FilterMenu label="Cuota" value={fee} onChange={(value) => update({ cuota: FEE_PARAM[value], page: null })}
             options={[
               { value: 'all', label: 'Todas' }, { value: 'expired', label: 'Vencida' }, { value: 'soon', label: 'Por vencer' },
               { value: 'current', label: 'Al día' }, { value: 'none', label: 'Sin pagos' },
             ]} />
-          <FilterMenu label="App" icon="smartphone" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
+          <FilterMenu label="Sistema" icon="smartphone" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
             options={[
               { value: 'all', label: 'Todas' },
-              ...(['Active', 'PendingInvitation', 'NoAccount', 'Unavailable'] as const).map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
+              ...(['Active', 'PendingInvitation', 'InvitationExpired', 'AccessSuspended', 'NoAccount', 'InactiveFicha'] as const).map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
             ]} />
-          {isTrainer ? <Button size="sm" aria-pressed={routineReviewDue}
+          {isTrainer ? <Button className={styles.reviewAction} size="sm" aria-pressed={routineReviewDue}
             onClick={() => update({ rutinas: routineReviewDue ? null : 'por-revisar', page: null })}>Rutinas por revisar</Button> : null}
-          <span className={`sx-meta ${styles.sortMeta}`}>Ordenado por vencimiento</span>
         </div>
         {isAdmin && selected > 0 ? (
           <div className="sx-bulkbar" role="region" aria-label="Fichas seleccionadas">
@@ -236,10 +245,16 @@ export function StudentsScreen() {
       {actions.editing ? (
         <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
       ) : null}
-      <DeactivateStudentModal student={actions.deactivating} busy={actions.deactivateBusy}
+      <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
+      <RestoreAccessDialog student={actions.restoring} busy={actions.restoreBusy}
+        onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
       {registering ? <RegisterPaymentModal open student={registering} onClose={closeRegister} /> : null}
       {inviting ? <BulkInviteModal studentIds={inviting} onClose={() => setInviting(null)} /> : null}
+      {invitingUser ? <InviteUserDialog allowTrainer={false} onClose={() => setInvitingUser(false)}
+        onSelectFichas={(ids) => { setInvitingUser(false); setInviting(ids); }}
+        onInvited={() => { setInvitingUser(false); void queryClient.invalidateQueries({ queryKey: ['students'] });
+          toast({ tone: 'success', title: 'Invitación enviada', description: 'Creamos la ficha del alumno y le enviamos la invitación.' }); }} /> : null}
     </>
   );
 }

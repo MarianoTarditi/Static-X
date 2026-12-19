@@ -4,7 +4,8 @@ namespace Entity;
 public sealed class StudentRosterQuery
 {
     public StudentRosterQuery(bool? active, string? name, PaymentStatus? paymentStatus, StudentRosterAppAccessState? appAccessState,
-        DateTime utcNow, DateOnly businessDate, DateOnly expiringBefore, int offset, int pageSize)
+        DateTime utcNow, DateOnly businessDate, DateOnly expiringBefore, int offset, int pageSize,
+        StudentRosterSort sort = StudentRosterSort.CoverageEnd, bool descending = false)
     {
         Active = active;
         Name = name;
@@ -15,6 +16,8 @@ public sealed class StudentRosterQuery
         ExpiringBefore = expiringBefore;
         Offset = offset;
         PageSize = pageSize;
+        Sort = sort;
+        Descending = descending;
     }
 
     public bool? Active { get; }
@@ -26,5 +29,8 @@ public sealed class StudentRosterQuery
     public DateOnly ExpiringBefore { get; }
     public int Offset { get; }
     public int PageSize { get; }
+    public StudentRosterSort Sort { get; }
+    public bool Descending { get; }
     public bool RoutineReviewDue { get; init; }
+    public string? DniLookup { get; init; }
 }

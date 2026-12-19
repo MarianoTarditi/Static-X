@@ -7,12 +7,22 @@ public sealed class TrainerAccountProjection
     public string Email { get; }
     public bool IsEnabled { get; }
     public bool EmailConfirmed { get; }
+    public DateTime? ActivatedAt { get; }
+    public DateTime? LastInvitedAt { get; }
+    public DateTime? DeactivatedAt { get; }
+    public string FirstName { get; }
+    public string LastName { get; }
 
-    public TrainerAccountProjection(string accountId, string email, bool isEnabled, bool emailConfirmed)
+    public TrainerAccountProjection(string accountId, string email, bool isEnabled, bool emailConfirmed, DateTime? activatedAt = null, DateTime? lastInvitedAt = null, DateTime? deactivatedAt = null, string firstName = "", string lastName = "")
     {
+        FirstName = firstName;
+        LastName = lastName;
         AccountId = accountId;
         Email = email;
         IsEnabled = isEnabled;
         EmailConfirmed = emailConfirmed;
+        ActivatedAt = activatedAt;
+        LastInvitedAt = lastInvitedAt;
+        DeactivatedAt = deactivatedAt;
     }
 }

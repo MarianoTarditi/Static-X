@@ -165,7 +165,7 @@ public sealed class PersonSessionCutoverTests
             await db.SaveChangesAsync();
             studentId = student.Id;
             Assert.NotNull(await invite.ServiceProvider.GetRequiredService<IActivationService>().InviteAsync(second, AccountRole.GymAdmin,
-                new InviteAccountRequest("accept-rollback", person.Email, AccountRole.Student, studentId)));
+                TestInvites.Request("accept-rollback", person.Email, AccountRole.Student, studentId)));
             var invitation = await db.ActivationInvitations.SingleAsync();
             token = invite.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("Static-X.ActivationDelivery.v1", invitation.Id.ToString("N"))
                 .Unprotect((await db.ActivationOutbox.SingleAsync()).ProtectedToken);
@@ -327,7 +327,7 @@ public sealed class PersonSessionCutoverTests
             originalStamp = identity.SecurityStamp!;
             originalHash = identity.PasswordHash!;
             Assert.Equal(person.Id, (await invite.ServiceProvider.GetRequiredService<IActivationService>().InviteAsync(second, AccountRole.GymAdmin,
-                new InviteAccountRequest("existing-owner", person.Email, AccountRole.Student, studentId)))!.AccountId);
+                TestInvites.Request("existing-owner", person.Email, AccountRole.Student, studentId)))!.AccountId);
             var invitation = await db.ActivationInvitations.SingleAsync();
             Assert.True(invitation.RequiresOwnershipAcceptance);
             Assert.Null((await db.Alumnos.AsNoTracking().SingleAsync(s => s.Id == studentId)).AccountId);

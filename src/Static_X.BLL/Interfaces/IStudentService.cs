@@ -5,6 +5,8 @@ namespace BLL.Services.Interfaces;
 
 public interface IStudentService
 {
+    Task<StudentEmailLookupResponse?> FindByEmailAsync(int gymId, AccountRole role, string? email, CancellationToken cancellationToken = default,
+        string? trainerId = null, Guid? revision = null) => throw new NotSupportedException();
     Task<bool?> ReadStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
     Task<bool?> SetStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, StudentDniRequest request,
         CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
@@ -12,9 +14,6 @@ public interface IStudentService
     Task<StudentTrainerResponse?> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct);
     Task<bool> AssignTrainerAsync(int gymId, string actorId, Guid revision, int studentId, AssignTrainerRequest request, CancellationToken ct);
     Task<bool> ClearTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct);
-    Task<IReadOnlyList<StudentImportResult>> ImportAsync(int gymId, string actorId, Guid revision, IReadOnlyList<StudentImportRow> rows, bool confirm, CancellationToken ct);
-    Task<StudentVisitDeclinePageResponse> ReadVisitDeclinesAsync(int gymId, string actorId, Guid revision,
-        StudentVisitDeclineRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     Task<StudentRetentionReportResponse> ReadRetentionAsync(int gymId, string actorId, Guid revision,
         StudentMovementReportRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();

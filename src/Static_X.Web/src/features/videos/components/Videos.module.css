@@ -35,7 +35,6 @@
 .chooser { color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .textarea { min-height: 88px; resize: vertical; height: auto; }
 .err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
-.effects { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 16px; }
 
 /* Player */

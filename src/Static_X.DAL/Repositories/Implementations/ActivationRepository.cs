@@ -11,6 +11,8 @@ namespace DAL.Repositories.Implementation;
 /// <summary>Persists gym creation and manages activation invitations through transactions.</summary>
 public sealed partial class ActivationRepository : IActivationRepository
 {
+    private static readonly TimeZoneInfo StudentBusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+
     /// <summary>Accepts an invitation for the authenticated person and links only the explicit student record without changing credentials.</summary>
     public async Task<Account?> AcceptMembershipAsync(string accountId, string securityStamp, string tokenHash, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -180,13 +182,22 @@ public sealed partial class ActivationRepository : IActivationRepository
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
         InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);
 
+    /// <summary>Creates an invitation that may also create a new Student ficha or name a new person, all in one gym-serialized transaction.</summary>
+    public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName,
+        string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
+        InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken,
+            firstName: firstName, lastName: lastName);
+
     /// <summary>Persists a single invitation and rechecks bulk authority and recipient inside the gym lock.</summary>
     private async Task<Account?> InviteCoreAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken,
-        string? bulkActor = null, Guid bulkRevision = default)
+        string? bulkActor = null, Guid bulkRevision = default, string? firstName = null, string? lastName = null)
     {
+        var hasName = !string.IsNullOrWhiteSpace(firstName) && !string.IsNullOrWhiteSpace(lastName);
+        var createsStudent = role == AccountRole.Student && studentId is null && hasName && bulkActor is null;
         if (gymId <= 0 || role is not (AccountRole.Trainer or AccountRole.Student) ||
-            (role == AccountRole.Student ? studentId is null or <= 0 : studentId is not null))
+            (role == AccountRole.Student ? !createsStudent && studentId is null or <= 0 : studentId is not null) ||
+            (role == AccountRole.Trainer && firstName is not null && !hasName))
             throw new ArgumentException("Invalid invitation target.");
         await using var transaction = bulkActor is null
             ? await context.Database.BeginTransactionAsync(cancellationToken)
@@ -202,13 +213,28 @@ public sealed partial class ActivationRepository : IActivationRepository
             .SingleOrDefaultAsync(r => r.GymId == gymId && r.Key == key, cancellationToken);
         if (previous is not null)
         {
-            if (previous.NormalizedEmail != normalized || previous.Role != role || previous.StudentId != studentId)
+            if (previous.NormalizedEmail != normalized || previous.Role != role ||
+                (createsStudent ? previous.StudentId is null : previous.StudentId != studentId))
                 throw new ProvisioningConflictException();
             return new Account(previous.AccountId, previous.GymId, previous.NormalizedEmail, previous.Role);
         }
 
         Student? student = null;
-        if (studentId is int selectedId)
+        if (createsStudent)
+        {
+            // The ficha, pending membership, request snapshot and outbox commit together or not at all.
+            var fichaEmail = email.Trim().ToUpperInvariant();
+            if (await context.Alumnos.AnyAsync(s => s.GymId == gymId && s.Email == fichaEmail, cancellationToken))
+                throw new DuplicateStudentEmailException();
+            student = new Student { GymId = gymId, IsActive = true, FirstName = firstName!.Trim(), LastName = lastName!.Trim(), Email = fichaEmail };
+            context.Alumnos.Add(student);
+            var utc = now.ToUniversalTime();
+            context.Set<StudentMovement>().Add(new StudentMovement { Student = student, GymId = gymId, Kind = StudentMovementKind.Registration,
+                OccurredAt = utc, BusinessDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utc, StudentBusinessZone).DateTime) });
+            await context.SaveChangesAsync(cancellationToken);
+            studentId = student.Id;
+        }
+        else if (studentId is int selectedId)
         {
             student = await context.Alumnos.SingleOrDefaultAsync(s => s.Id == selectedId && s.GymId == gymId, cancellationToken);
             if (student is null) return null;
@@ -222,7 +248,8 @@ public sealed partial class ActivationRepository : IActivationRepository
         {
             if (student?.AccountId is not null) throw new ProvisioningConflictException();
             var id = Guid.NewGuid().ToString("N");
-            account = new IdentityAccount { Id = id, UserName = id, Email = email, GymId = gymId, Role = role };
+            account = new IdentityAccount { Id = id, UserName = id, Email = email, GymId = gymId, Role = role,
+                FirstName = hasName ? firstName!.Trim() : string.Empty, LastName = hasName ? lastName!.Trim() : string.Empty };
             if (!(await users.CreateAsync(account)).Succeeded) throw new ProvisioningConflictException();
             context.GymMemberships.Add(new GymMembership { AccountId = id, GymId = gymId, Role = role });
             if (student is not null)

@@ -57,7 +57,7 @@ describe('cuota state derivation (mirrors the API)', () => {
     expect(paidThroughFrom('2026-12-15')).toBe('2026-12-14');
     expect(feeContext(FeeStatus.Expired, '2026-11-28', today)).toBe('Venció el 28/11/2026, hace 5 días');
     expect(feeContext(FeeStatus.ExpiringSoon, '2026-12-03', today)).toBe('Vence hoy, 03/12/2026');
-    expect(feeContext(FeeStatus.Current, '2026-12-27', today)).toBe('Cubierta hasta el 27/12/2026, quedan 24 días');
+    expect(feeContext(FeeStatus.Current, '2026-12-27', today)).toBe('Cubierto hasta el 27/12/2026, quedan 24 días');
     expect(feeContext(FeeStatus.NoPayments, null, today)).toBe('Todavía no registró pagos');
   });
 });
@@ -78,7 +78,9 @@ describe('business calendar', () => {
   it('compares the same stretch of the previous month', () => {
     expect(previousStretch('2026-12-03')).toEqual({ from: '2026-11-01', to: '2026-11-03' });
     expect(previousStretch('2026-03-31')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
-    expect(changeText(1_134_000_00, 1_067_800_00)?.text).toBe('6,2 % arriba del');
+    expect(changeText(1_134_000_00, 1_067_800_00)?.text).toBe('6\u00a0% arriba del');
+    expect(changeText(95_000, 100_000)).toEqual({ text: '5\u00a0% abajo del', delta: 'down' });
+    expect(changeText(100_400, 100_000)?.text).toBe('igual que el');
     expect(changeText(100, 0)).toBeNull();
     expect(monthRanges('2026-12-03', 2)).toEqual([{ from: '2026-11-01', to: '2026-11-30' }, { from: '2026-12-01', to: '2026-12-03' }]);
   });

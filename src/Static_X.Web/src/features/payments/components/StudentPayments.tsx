@@ -10,6 +10,7 @@ import { deriveFeeStatus, methodLabel, paidThroughFrom } from '../fees';
 import { MethodLabel } from './MethodLabel';
 import { VoidPaymentModal, type VoidTarget } from './VoidPaymentModal';
 import styles from './Payments.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 const CYCLE_DAYS = 30;
 
@@ -25,14 +26,29 @@ export function useStudentCoverage(studentId: number) {
 }
 
 /** Brand coverage card: "Cubierta hasta", remaining days and the 30-day cycle meter. */
-export function CoverageCard({ latest, status, today, loaded }: { latest: Payment | null; status: FeeStatus | null; today: string; loaded: boolean }) {
-  if (!loaded) return <Skeleton width="100%" height={136} />;
+export function CoverageCard({ latest, status, today, loaded, compact = false, onViewHistory }: { latest: Payment | null; status: FeeStatus | null; today: string; loaded: boolean; compact?: boolean; onViewHistory?: () => void }) {
+  if (!compact) return <CoverageBand latest={latest} status={status} today={today} loaded={loaded} compact={false} />;
+  return (
+    <section className="sx-card sx-coverage-card" aria-labelledby="coverage-card-title">
+      <div className="sx-card-head"><div><h2 id="coverage-card-title">Cuota</h2><p>Estado del ciclo de 30 días.</p></div></div>
+      <div className="sx-card-body sx-coverage-card__body">
+        <CoverageBand latest={latest} status={status} today={today} loaded={loaded} compact />
+        {onViewHistory && loaded ? <Button className="sx-coverage-card__cta" variant="secondary" size="sm" icon="receipt" onClick={onViewHistory}>Ver el historial de pagos</Button> : null}
+      </div>
+    </section>
+  );
+}
+
+/** Gradient coverage band shared by the full and compact coverage cards. */
+function CoverageBand({ latest, status, today, loaded, compact }: { latest: Payment | null; status: FeeStatus | null; today: string; loaded: boolean; compact: boolean }) {
+  const cls = compact ? 'sx-coverage sx-coverage--compact' : 'sx-coverage';
+  if (!loaded) return <Skeleton width="100%" height={compact ? 96 : 136} />;
   if (!latest || status === null || status === FeeStatus.NoPayments) {
     return (
-      <div className="sx-coverage">
+      <div className={cls}>
         <span className="k">Cubierta hasta</span>
         <div className="v">Sin pagos</div>
-        <span className="s">Registrá el primer pago para empezar el ciclo de 30 días</span>
+        <span className="s">{compact ? 'Registrá el primer pago' : 'Registrá el primer pago para empezar el ciclo de 30 días'}</span>
         <div className="sx-meter"><span style={{ width: '0%' }} /></div>
       </div>
     );
@@ -42,7 +58,7 @@ export function CoverageCard({ latest, status, today, loaded }: { latest: Paymen
   const left = Math.max(0, remaining);
   const elapsed = Math.min(100, Math.max(0, ((CYCLE_DAYS - Math.min(left, CYCLE_DAYS)) / CYCLE_DAYS) * 100));
   return (
-    <div className="sx-coverage">
+    <div className={cls}>
       <span className="k">{status === FeeStatus.Expired ? 'Venció el' : 'Cubierta hasta'}</span>
       <div className="v">{formatDate(paidThrough)}</div>
       <span className="s">
@@ -56,24 +72,28 @@ export function CoverageCard({ latest, status, today, loaded }: { latest: Paymen
 }
 
 /** Tariff, last payment, method and the year's total (only when the whole ledger is loaded). */
-export function PaymentFactsCard({ latest, payments, complete, today }: { latest: Payment | null; payments: Payment[]; complete: boolean; today: string }) {
+export function PaymentFactsCard({ latest, payments, complete, today, showHint = true }: { latest: Payment | null; payments: Payment[]; complete: boolean; today: string; showHint?: boolean }) {
   const prices = usePrices();
   const { current } = tariffOn(prices.data ?? [], today);
   const year = today.slice(0, 4);
   const yearTotal = payments.filter((payment) => !payment.isVoid && payment.paidOn.startsWith(year)).reduce((sum, payment) => sum + payment.amountCents, 0);
   return (
-    <div className="sx-card">
+    <section className="sx-card sx-facts-card" aria-labelledby="payment-facts-title">
+      <div className="sx-card-head"><div><h2 id="payment-facts-title">Tarifa y pagos</h2><p>Valor vigente y último cobro.</p></div></div>
       <div className="sx-card-body">
         <dl className="sx-summary">
-          <dt>Tarifa vigente</dt><dd>{prices.data ? (current ? formatMoney(current.amountCents) : 'Sin tarifa') : '…'}</dd>
+          <dt>Tarifa general vigente</dt>
+          <dd>{prices.isError
+            ? <Button size="sm" icon="refresh" onClick={() => void prices.refetch()}>Probar de nuevo</Button>
+            : prices.data ? (current ? formatMoney(current.amountCents) : 'Sin tarifa') : 'Cargando tarifa…'}</dd>
           {current ? <><dt>Desde</dt><dd>{formatDate(current.effectiveFrom)}</dd></> : null}
           <dt>Último pago</dt><dd>{latest ? formatDate(latest.paidOn) : '—'}</dd>
           <dt>Medio</dt><dd>{latest ? methodLabel(latest.method) : '—'}</dd>
           {complete ? <><dt>Pagado en {year}</dt><dd>{formatMoney(yearTotal)}</dd></> : null}
         </dl>
       </div>
-      <div className="sx-card-foot"><p className="sx-hint" style={{ margin: 0 }}>El monto de cada pago lo fija la tarifa del gimnasio; no se edita a mano.</p></div>
-    </div>
+      {showHint ? <div className="sx-card-foot"><p className="sx-hint" style={{ margin: 0 }}>El monto se calcula con la tarifa aplicable al período; no se edita a mano.</p></div> : null}
+    </section>
   );
 }
 
@@ -98,7 +118,8 @@ export function PaymentHistory({ studentId, studentName, coverage }: { studentId
   } else {
     body = (
       <div className="sx-table-scroll">
-        <table className={`sx-table ${styles.table}`}>
+        <table className={`sx-table ${dt.table} ${dt.fixed}`} style={{ minWidth: 760 }}>
+          <colgroup><col style={{ width: 88 }} /><col style={{ width: 150 }} /><col /><col style={{ width: 150 }} /><col style={{ width: 128 }} /><col style={{ width: 150 }} /><col className={dt.colActions} /></colgroup>
           <thead>
             <tr>
               <th scope="col">N°</th><th scope="col">Fecha de pago</th><th scope="col">Período cubierto</th><th scope="col">Medio</th>
@@ -124,10 +145,10 @@ export function PaymentHistory({ studentId, studentName, coverage }: { studentId
                     {payment.isVoid && payment.audit?.voidReason ? <small className={styles.voidr}>{payment.audit.voidReason}</small> : null}
                   </span>
                 </td>
-                <td className={styles.act}>
-                  <ActionMenu label={`Acciones del pago N° ${payment.id}`} actions={[
+                <td className={dt.act}>
+                  <ActionMenu portal label={`Acciones del pago N° ${payment.id}`} actions={[
                     { label: 'Ver recibo', icon: 'receipt', onSelect: () => navigate(`/payments/${payment.id}/recibo`) },
-                    { label: 'Imprimir', icon: 'file', onSelect: () => navigate(`/payments/${payment.id}/recibo?imprimir=1`) },
+                    { label: 'Imprimir', icon: 'print', onSelect: () => navigate(`/payments/${payment.id}/recibo?imprimir=1`) },
                     ...(isAdmin && latest && payment.id === latest.id ? [{
                       label: 'Anular pago', icon: 'ban' as const, danger: true,
                       onSelect: () => setVoiding({ studentId, paymentId: payment.id, studentName, amountCents: payment.amountCents }),
@@ -145,7 +166,7 @@ export function PaymentHistory({ studentId, studentName, coverage }: { studentId
   return (
     <div className="sx-table-wrap">
       <div className="sx-card-head" style={{ background: 'var(--surface)' }}>
-        <div><h3>Historial de pagos</h3><p>Del más reciente al más antiguo, incluye anulados</p></div>
+        <div><h2>Historial de pagos</h2><p>Del más reciente al más antiguo, incluye anulados</p></div>
       </div>
       {body}
       {history.hasNextPage ? (

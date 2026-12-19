@@ -27,6 +27,15 @@ public sealed class AccountProfile : Profile
             .ForCtorParam("accountId", options => options.MapFrom(source => source.AccountId))
             .ForCtorParam("email", options => options.MapFrom(source => source.Email))
             .ForCtorParam("isEnabled", options => options.MapFrom(source => source.IsEnabled))
-            .ForCtorParam("emailConfirmed", options => options.MapFrom(source => source.EmailConfirmed));
+            .ForCtorParam("emailConfirmed", options => options.MapFrom(source => source.EmailConfirmed))
+            .ForCtorParam("activatedAt", options => options.MapFrom(source => Utc(source.ActivatedAt)))
+            .ForCtorParam("lastInvitedAt", options => options.MapFrom(source => Utc(source.LastInvitedAt)))
+            .ForCtorParam("deactivatedAt", options => options.MapFrom(source => Utc(source.DeactivatedAt)))
+            .ForCtorParam("firstName", options => options.MapFrom(source => source.FirstName))
+            .ForCtorParam("lastName", options => options.MapFrom(source => source.LastName));
     }
+
+    /// <summary>Marks a persisted UTC timestamp as UTC without shifting it.</summary>
+    private static DateTimeOffset? Utc(DateTime? value) =>
+        value is DateTime utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null;
 }

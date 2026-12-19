@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
-import { ActionMenu, Avatar, Badge, Breadcrumbs, Button, EmptyState, FeeStatus, Icon, Skeleton, Tabs } from '@/components/ui';
+import { ActionMenu, Avatar, Badge, Button, EmptyState, FeeStatus, Icon, Skeleton, Tabs } from '@/components/ui';
 import { RoutineTab } from '@/features/routines/components/RoutineTab';
 import { RegisterPaymentModal } from '@/features/payments/components/RegisterPaymentModal';
 import { CoverageCard, PaymentFactsCard, PaymentHistory, useStudentCoverage } from '@/features/payments/components/StudentPayments';
@@ -11,12 +11,11 @@ import { useAllTrainers } from '@/features/trainers/api';
 import { formatDate } from '@/lib/format';
 import { ApiError } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
+import { canRestoreAccess, displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { AssignmentsCard } from '../components/AssignmentsCard';
-import { DeactivateStudentModal } from '../components/DeactivateStudentModal';
+import { DeactivateStudentDialog, RestoreAccessDialog } from '../components/StudentConfirmDialogs';
 import { StudentFormModal } from '../components/StudentFormModal';
-import { StudentDniCard } from '../components/StudentDniCard';
 import { useStudentActions } from '../useStudentActions';
 import styles from './StudentProfile.module.css';
 
@@ -27,9 +26,10 @@ const FEE: Record<FeeStatus, { tone: 'success' | 'warning' | 'danger' | 'neutral
   [FeeStatus.Current]: { tone: 'success', label: 'Cuota al día' }, [FeeStatus.ExpiringSoon]: { tone: 'warning', label: 'Cuota por vencer' },
   [FeeStatus.Expired]: { tone: 'danger', label: 'Cuota vencida' }, [FeeStatus.NoPayments]: { tone: 'neutral', label: 'Sin pagos' },
 };
-const APP_BADGE: Record<AppAccessState, { tone: 'success' | 'info' | 'neutral'; label: string }> = {
+const APP_BADGE: Record<AppAccessState, { tone: 'success' | 'info' | 'warning' | 'neutral'; label: string }> = {
   Active: { tone: 'success', label: 'Usa la app' }, PendingInvitation: { tone: 'info', label: 'Invitación a la app enviada' },
-  NoAccount: { tone: 'neutral', label: 'Sin cuenta en la app' }, Unavailable: { tone: 'neutral', label: 'App no disponible' },
+  NoAccount: { tone: 'neutral', label: 'Sin cuenta en la app' }, InactiveFicha: { tone: 'neutral', label: 'Ficha inactiva' },
+  AccessSuspended: { tone: 'warning', label: 'Acceso a la app suspendido' }, InvitationExpired: { tone: 'warning', label: 'Invitación a la app vencida' },
 };
 
 /** Assigned coach in the header (GymAdmin only: the assignment endpoint is administrative). */
@@ -48,6 +48,8 @@ export function StudentProfileScreen() {
   const { id } = useParams();
   const studentId = /^\d{1,10}$/.test(id ?? '') ? Number(id) : NaN;
   const navigate = useNavigate();
+  /** Returns to the previous screen, or to the roster when the record was opened directly. */
+  const goBack = () => { if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1); else navigate('/students'); };
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
   const query = useStudentProfile(studentId);
@@ -72,7 +74,7 @@ export function StudentProfileScreen() {
   if (!Number.isSafeInteger(studentId) || studentId <= 0 || status === 404 || status === 403) {
     return (
       <>
-        <Breadcrumbs items={[{ label: 'Alumnos', to: '/students' }, { label: 'Ficha no encontrada' }]} />
+        <BackButton onClick={goBack} />
         <div className="sx-card">
           <EmptyState title={isAdmin ? 'No encontramos esta ficha' : 'No podés ver esta ficha'} art="search"
             action={<Button variant="primary" onClick={() => navigate('/students')}>Volver a Alumnos</Button>}>
@@ -100,7 +102,7 @@ export function StudentProfileScreen() {
   const app = student ? APP_BADGE[student.appAccessState] : null;
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Alumnos', to: '/students' }, { label: student ? name : 'Cargando…' }]} />
+      <BackButton onClick={goBack} />
 
       <section className={`sx-card ${styles.hero}`} aria-busy={!student || undefined}>
         {student && fee && app ? (
@@ -122,11 +124,12 @@ export function StudentProfileScreen() {
                 </div>
               </div>
             </div>
-            <div className="sx-actions">
+            <div className={isAdmin ? `sx-actions ${styles.heroActions}` : 'sx-actions'}>
               {isAdmin ? <Button icon="edit" onClick={() => actions.openEdit(student)}>Editar ficha</Button> : null}
               {student.activo ? <Button variant="primary" icon="card" onClick={() => setRegistering(true)}>Registrar pago</Button> : null}
               {isAdmin ? (
                 <ActionMenu label="Más acciones" triggerClassName={`sx-btn sx-btn--secondary sx-btn--icon ${styles.moreTrigger}`} actions={[
+                  ...(canRestoreAccess(student) ? [{ label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => actions.openRestoreAccess(student) }] : []),
                   student.activo
                     ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => actions.openDeactivate(student) }
                     : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => void actions.reactivate(student) },
@@ -147,41 +150,38 @@ export function StudentProfileScreen() {
 
       <div role="tabpanel" aria-label={tab === 'summary' ? 'Resumen' : tab === 'payments' ? 'Pagos' : 'Rutina'} className={styles.panel}>
         {tab === 'summary' ? (
-          <section className={styles.cols}>
-            <div className={styles.side}>
-              <div className="sx-card">
-                <div className="sx-card-head"><div><h3>Datos de la ficha</h3></div></div>
+          <section className={`${styles.cols} ${styles.summaryCols}`}>
+            <div className={styles.main}>
+              <section className={`sx-card ${styles.mainCard}`} aria-labelledby="student-data-title">
+                <div className="sx-card-head"><div><h2 id="student-data-title">Resumen del alumno</h2><p>Datos de la ficha y acceso a la app.</p></div></div>
                 <div className="sx-card-body">
                   {student ? (
-                    <dl className="sx-summary">
-                      <dt>Nombre</dt><dd>{student.nombre}</dd>
-                      <dt>Apellido</dt><dd>{student.apellido}</dd>
-                      <dt>Email</dt><dd style={{ overflowWrap: 'anywhere' }}>{displayEmail(student.email)}</dd>
-                      <dt>Estado</dt><dd>{student.activo ? 'Activa' : 'Inactiva'}</dd>
-                      <dt>App</dt><dd>{APP_ACCESS_LABEL[student.appAccessState]}</dd>
-                      <dt>Alta</dt><dd>{profile?.registeredOn ? formatDate(profile.registeredOn) : 'Sin registro'}</dd>
-                      {isAdmin ? null : <><dt>Plan</dt><dd>{profile?.plan?.name ?? 'Sin plan asignado'}</dd></>}
+                    <dl className={styles.facts}>
+                      <div><dt>Nombre</dt><dd>{student.nombre}</dd></div>
+                      <div><dt>Apellido</dt><dd>{student.apellido}</dd></div>
+                      <div><dt>Email</dt><dd className={styles.wrap}>{displayEmail(student.email)}</dd></div>
+                      <div><dt>Estado de la ficha</dt><dd>{student.activo ? 'Activa' : 'Inactiva'}</dd></div>
+                      <div><dt>App</dt><dd>{APP_ACCESS_LABEL[student.appAccessState]}</dd></div>
+                      <div><dt>Alumno desde</dt><dd>{profile?.registeredOn ? formatDate(profile.registeredOn) : 'Sin registro'}</dd></div>
                     </dl>
                   ) : <div className={styles.skelText}><Skeleton width="100%" height={12} /><Skeleton width="80%" height={12} /><Skeleton width="90%" height={12} /></div>}
                 </div>
-              </div>
+              </section>
+            </div>
+            <aside className={styles.side} aria-label="Cuota y entrenador">
+              <CoverageCard compact latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} onViewHistory={() => setTab('payments')} />
               {isAdmin && student ? <AssignmentsCard studentId={studentId} studentName={name} /> : null}
-              {isAdmin && student ? <StudentDniCard key={studentId} studentId={studentId} /> : null}
-            </div>
-            <div className={styles.side}>
-              <CoverageCard latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} />
-              {coverage.loaded ? (
-                <Button className={styles.sideLink} variant="ghost" icon="receipt" onClick={() => setTab('payments')}>Ver el historial de pagos</Button>
-              ) : null}
-            </div>
+            </aside>
           </section>
         ) : tab === 'payments' ? (
-          <section className={styles.cols}>
-            <div className={styles.side}>
-              <CoverageCard latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} />
-              <PaymentFactsCard latest={coverage.latest} payments={coverage.payments} complete={coverage.loaded && !coverage.history.hasNextPage} today={coverage.today} />
+          <section className={`${styles.cols} ${styles.summaryCols} ${styles.paymentsCols}`}>
+            <div className={styles.main}>
+              <PaymentHistory studentId={studentId} studentName={name} coverage={coverage} />
             </div>
-            <PaymentHistory studentId={studentId} studentName={name} coverage={coverage} />
+            <aside className={styles.side} aria-label="Resumen de cobertura">
+              <CoverageCard compact latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} />
+              <PaymentFactsCard latest={coverage.latest} payments={coverage.payments} complete={coverage.loaded && !coverage.history.hasNextPage} today={coverage.today} showHint={false} />
+            </aside>
           </section>
         ) : (
           <RoutineTab studentId={studentId} studentActive={student?.activo ?? false} />
@@ -192,8 +192,19 @@ export function StudentProfileScreen() {
         <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
       ) : null}
       {registering && student ? <RegisterPaymentModal open student={{ id: student.id, name }} onClose={closeRegister} /> : null}
-      <DeactivateStudentModal student={actions.deactivating} busy={actions.deactivateBusy}
+      <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
+      <RestoreAccessDialog student={actions.restoring} busy={actions.restoreBusy}
+        onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
     </>
+  );
+}
+
+/** Back arrow with label shown above the student record. */
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className={`sx-btn sx-btn--ghost sx-btn--sm ${styles.back}`} onClick={onClick}>
+      <Icon name="chevronLeft" />Regresar
+    </button>
   );
 }

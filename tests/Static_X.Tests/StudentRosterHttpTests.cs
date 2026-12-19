@@ -4,6 +4,7 @@ using System.Text.Json;
 using BLL.DTOs.Activations;
 using DAL;
 using Entity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -39,7 +40,7 @@ public sealed partial class StudentHttpTests
         Assert.Equal(1, page.GetProperty("pageSize").GetInt32());
         Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
         var row = Assert.Single(page.GetProperty("items").EnumerateArray());
-        Assert.Equal(new[] { "activo", "apellido", "appAccessState", "email", "id", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus" }, row.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "accessActivatedAt", "accessRestorable", "activo", "apellido", "appAccessState", "email", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registeredOn" }, row.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(second.Id, row.GetProperty("id").GetInt32());
         Assert.False(row.GetProperty("activo").GetBoolean());
         Assert.Equal("Ana%_", row.GetProperty("nombre").GetString());
@@ -47,7 +48,7 @@ public sealed partial class StudentHttpTests
         Assert.Equal(second.Email, row.GetProperty("email").GetString());
         Assert.Equal("NoPayments", row.GetProperty("paymentStatus").GetString());
         Assert.Equal("NoAccount", row.GetProperty("appAccessState").GetString());
-        foreach (var field in new[] { "paidThrough", "lastPaidOn", "lastPaymentMethod" })
+        foreach (var field in new[] { "paidThrough", "lastPaidOn", "lastPaymentMethod", "accessActivatedAt", "lastInvitedAt" })
             Assert.Equal(JsonValueKind.Null, row.GetProperty(field).ValueKind);
         var activeMatches = await ReadRosterAsync(client, "?search=ana%25_&activo=true&paymentStatus=NoPayments&appAccessState=NoAccount");
         Assert.Equal(first.Id, Assert.Single(activeMatches.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
@@ -88,6 +89,7 @@ public sealed partial class StudentHttpTests
     [InlineData("paymentStatus=Expired%2CExpiringSoon")]
     [InlineData("paymentStatus=Expired&paymentStatus=ExpiringSoon")]
     [InlineData("activo=true&activo=false")]
+    [InlineData("sort=Student&sort=LastPayment")]
     public async Task StudentRoster_RejectsMultipleValuesForOneStateFilter(string query)
     {
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
@@ -119,6 +121,8 @@ public sealed partial class StudentHttpTests
     [InlineData("paymentStatus=missing")]
     [InlineData("appAccessState=100")]
     [InlineData("appAccessState=missing")]
+    [InlineData("sort=100")]
+    [InlineData("sort=missing")]
     [InlineData("search=")]
     public async Task StudentRoster_RejectsInvalidQueryWithoutChangingTheRoster(string query)
     {
@@ -211,6 +215,34 @@ public sealed partial class StudentHttpTests
     }
 
     [Fact]
+    public async Task StudentRoster_SortsStudentCoverageAndLastPaymentBeforePaging()
+    {
+        await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
+        var gym = await app.GymAsync();
+        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        var zulu = RosterFicha(db, gym, "Zulu", "Alpha");
+        var alpha = RosterFicha(db, gym, "Alpha", "Zulu");
+        var noPayment = RosterFicha(db, gym, "Sin", "Pago");
+        var price = new GymPassPrice { GymId = gym, AmountCents = 1000, EffectiveFrom = RosterToday.AddDays(-100), CreatedAt = RosterNow, CreatedBy = "actor" };
+        db.GymPassPrices.Add(price);
+        await db.SaveChangesAsync();
+        AddRosterPayment(db, zulu, price.Id, RosterToday.AddDays(20));
+        AddRosterPayment(db, alpha, price.Id, RosterToday.AddDays(10));
+        await db.SaveChangesAsync();
+
+        var byStudent = await ReadRosterAsync(client, "?sort=Student");
+        Assert.Equal(new[] { alpha.Id, noPayment.Id, zulu.Id }, byStudent.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()));
+        var byStudentDescending = await ReadRosterAsync(client, "?sort=Student&descending=true");
+        Assert.Equal(new[] { zulu.Id, noPayment.Id, alpha.Id }, byStudentDescending.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()));
+        var byCoverageDescending = await ReadRosterAsync(client, "?descending=true");
+        Assert.Equal(new[] { zulu.Id, alpha.Id, noPayment.Id }, byCoverageDescending.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()));
+        var byLastPayment = await ReadRosterAsync(client, "?sort=LastPayment");
+        Assert.Equal(new[] { alpha.Id, zulu.Id, noPayment.Id }, byLastPayment.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()));
+    }
+
+    [Fact]
     public async Task StudentRoster_ProjectsAllCoverageFieldsFromHighestValidSequence()
     {
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
@@ -249,24 +281,24 @@ public sealed partial class StudentHttpTests
         foreach (var (name, state, linked, existing, condition) in new[]
         {
             ("Accepted", "Active", true, true, "accepted"),
-            ("InactiveAccepted", "Unavailable", true, true, "inactive-accepted"),
-            ("OtherGym", "Unavailable", true, true, "foreign"),
-            ("WrongRole", "Unavailable", true, true, "wrong-role"),
-            ("Blocked", "Unavailable", true, true, "blocked"),
-            ("Suspended", "Unavailable", true, true, "suspended"),
-            ("DisabledPerson", "Unavailable", true, true, "disabled"),
-            ("Unconfirmed", "Unavailable", true, false, "accepted"),
+            ("InactiveAccepted", "InactiveFicha", true, true, "inactive-accepted"),
+            ("OtherGym", "InvitationExpired", true, true, "foreign"),
+            ("WrongRole", "InvitationExpired", true, true, "wrong-role"),
+            ("Blocked", "AccessSuspended", true, true, "blocked"),
+            ("Suspended", "AccessSuspended", true, true, "suspended"),
+            ("DisabledPerson", "AccessSuspended", true, true, "disabled"),
+            ("Unconfirmed", "InvitationExpired", true, false, "accepted"),
             ("NewPending", "PendingInvitation", true, false, "pending"),
             ("ExistingPending", "PendingInvitation", false, true, "pending"),
-            ("ExpiredAtNow", "Unavailable", true, false, "expired"),
+            ("ExpiredAtNow", "InvitationExpired", true, false, "expired"),
             ("NewerRevoked", "NoAccount", false, true, "revoked"),
-            ("NewerConsumed", "Unavailable", true, false, "consumed"),
-            ("WrongMode", "Unavailable", true, false, "wrong-mode"),
+            ("NewerConsumed", "InvitationExpired", true, false, "consumed"),
+            ("WrongMode", "InvitationExpired", true, false, "wrong-mode"),
             ("InactivePending", "NoAccount", false, true, "inactive-pending"),
-            ("PendingBlocked", "Unavailable", true, false, "pending-blocked"),
+            ("PendingBlocked", "AccessSuspended", true, false, "pending-blocked"),
             ("PendingDisabled", "NoAccount", false, true, "pending-disabled"),
             ("EmailOnly", "NoAccount", false, true, "other-ficha"),
-            ("StaleSnapshot", "Unavailable", true, false, "stale-snapshot")
+            ("StaleSnapshot", "InvitationExpired", true, false, "stale-snapshot")
         })
         {
             var id = Guid.NewGuid().ToString("N");
@@ -304,6 +336,9 @@ public sealed partial class StudentHttpTests
         Assert.Equal(expected.Count, page.GetProperty("totalCount").GetInt32());
         var rows = page.GetProperty("items").EnumerateArray().ToDictionary(r => r.GetProperty("nombre").GetString()!, r => r.GetProperty("appAccessState").GetString());
         foreach (var (name, state) in expected) Assert.Equal(state, rows[name]);
+        var restorable = page.GetProperty("items").EnumerateArray().Where(r => r.GetProperty("accessRestorable").GetBoolean())
+            .Select(r => r.GetProperty("nombre").GetString());
+        Assert.Equal(["Suspended"], restorable);
         foreach (var state in expected.Values.Distinct())
         {
             var filtered = await ReadRosterAsync(client, $"?appAccessState={state}");
@@ -342,7 +377,7 @@ public sealed partial class StudentHttpTests
         }
 
         using var invite = new HttpRequestMessage(HttpMethod.Post, invitations)
-            { Content = JsonContent.Create(new InviteAccountRequest("roster-parity", recipient, AccountRole.Student, student)) };
+            { Content = JsonContent.Create(TestInvites.Request("roster-parity", recipient, AccountRole.Student, student)) };
         invite.Headers.Add("X-CSRF-TOKEN", await app.TokenAsync(trainer));
         using var issued = await trainer.SendAsync(invite);
         Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
@@ -354,7 +389,79 @@ public sealed partial class StudentHttpTests
         using var canceled = await trainer.SendAsync(cancel);
         Assert.Equal(HttpStatusCode.NoContent, canceled.StatusCode);
         Assert.Empty(await canceled.Content.ReadAsStringAsync());
-        await AssertStates(existingPerson ? "NoAccount" : "Unavailable", "Cancelled");
+        await AssertStates(existingPerson ? "NoAccount" : "InvitationExpired", "Cancelled");
+    }
+
+    [Fact]
+    public async Task StudentReactivate_RestoresOnlyGymSuspendedAccessOfAnActiveFicha()
+    {
+        await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
+        var gym = await app.GymAsync();
+        var other = await app.GymAsync();
+        using var admin = await app.LoginAsync(gym, AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var foreignAdmin = await app.LoginAsync(other, AccountRole.GymAdmin);
+        int suspendedId, blockedId;
+        using (var seed = app.Factory.Services.CreateScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            Student Linked(string name, bool blocked, bool suspended)
+            {
+                var id = Guid.NewGuid().ToString("N");
+                var email = $"{name.ToUpperInvariant()}@EXAMPLE.INVALID";
+                db.Users.Add(new IdentityAccount { Id = id, UserName = id, Email = email, NormalizedEmail = email, IsEnabled = true,
+                    EmailConfirmed = true, PasswordHash = "fixture" });
+                var ficha = RosterFicha(db, gym, name, "Student", email: email);
+                ficha.AccountId = id;
+                db.GymMemberships.Add(new GymMembership { AccountId = id, GymId = gym, Role = AccountRole.Student, IsAccepted = true,
+                    IsEnabled = false, IsBlocked = blocked, StudentAccessSuspended = suspended });
+                return ficha;
+            }
+            var suspended = Linked("Suspended", blocked: false, suspended: true);
+            var blocked = Linked("Blocked", blocked: true, suspended: false);
+            await db.SaveChangesAsync();
+            (suspendedId, blockedId) = (suspended.Id, blocked.Id);
+        }
+        async Task<GymMembership> Membership(int studentId)
+        {
+            using var scope = app.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var account = await db.Alumnos.AsNoTracking().Where(s => s.Id == studentId).Select(s => s.AccountId).SingleAsync();
+            return await db.GymMemberships.AsNoTracking().SingleAsync(m => m.AccountId == account && m.GymId == gym);
+        }
+        async Task<HttpStatusCode> Reactivate(HttpClient client, int id)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/students/{id}/reactivate");
+            request.Headers.Add("X-CSRF-TOKEN", await app.TokenAsync(client));
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        var before = await Membership(suspendedId);
+        Assert.Equal(HttpStatusCode.Forbidden, await Reactivate(trainer, suspendedId));
+        Assert.Equal(HttpStatusCode.NotFound, await Reactivate(foreignAdmin, suspendedId));
+        Assert.Equal(before.Revision, (await Membership(suspendedId)).Revision);
+
+        Assert.Equal(HttpStatusCode.OK, await Reactivate(admin, suspendedId));
+        var restored = await Membership(suspendedId);
+        Assert.False(restored.StudentAccessSuspended);
+        Assert.True(restored.IsEnabled);
+        Assert.NotEqual(before.Revision, restored.Revision);
+        Assert.Equal(HttpStatusCode.OK, await Reactivate(admin, suspendedId));
+        Assert.Equal(restored.Revision, (await Membership(suspendedId)).Revision);
+
+        // A blocked membership is not a gym suspension: the call cannot unblock it and the roster keeps it non-restorable.
+        var blockedBefore = await Membership(blockedId);
+        Assert.Equal(HttpStatusCode.OK, await Reactivate(admin, blockedId));
+        var blockedAfter = await Membership(blockedId);
+        Assert.True(blockedAfter.IsBlocked);
+        Assert.False(blockedAfter.IsEnabled);
+        Assert.Equal(blockedBefore.Revision, blockedAfter.Revision);
+
+        var rows = (await ReadRosterAsync(admin)).GetProperty("items").EnumerateArray()
+            .ToDictionary(r => r.GetProperty("nombre").GetString()!, r => (r.GetProperty("appAccessState").GetString(), r.GetProperty("accessRestorable").GetBoolean()));
+        Assert.Equal(("Active", false), rows["Suspended"]);
+        Assert.Equal(("AccessSuspended", false), rows["Blocked"]);
     }
 
     private static async Task<JsonElement> ReadRosterAsync(HttpClient client, string query = "")

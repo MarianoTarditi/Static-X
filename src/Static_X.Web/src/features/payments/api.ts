@@ -33,9 +33,9 @@ export interface Coverage {
   businessDate: string; paidThrough: string | null; coverageEndExclusive: string | null; status: FeeStatus;
 }
 export interface PassPrice { id: number; amountCents: number; effectiveFrom: string }
-/** Trusted preview: total = base tariff (plan price at coverage start, or the general tariff) + enrollment fee − cash discount. */
+/** Trusted preview: the amount is the general gym tariff effective at the payment date. */
 export interface PaymentPreview {
-  revision: number; amountCents: number; baseAmountCents: number; enrollmentFeeCents: number; cashDiscountCents: number;
+  revision: number; amountCents: number;
   extensionStart: string; coverageStart: string; coverageEndExclusive: string; previewToken: string;
 }
 export type VoidState = 'all' | 'valid' | 'voided';
@@ -139,7 +139,7 @@ export function parsePrice(value: unknown): PassPrice {
   return { id: id(p.id), amountCents: cents(p.amountCents), effectiveFrom: date(p.effectiveFrom) };
 }
 
-/** Validates the amount breakdown shared by preview and receipt: total = base + enrollment fee − cash discount. */
+/** Validates a receipt's amount breakdown (historical payments may carry an enrollment fee or cash discount). */
 function breakdown(source: Record<string, unknown>) {
   const amountCents = cents(source.amountCents);
   const baseAmountCents = count(source.baseAmountCents);
@@ -153,24 +153,31 @@ export function parsePreview(value: unknown): PaymentPreview {
   const p = record(value);
   if (typeof p.previewToken !== 'string' || !p.previewToken) throw new Error('Invalid preview');
   return {
-    revision: count(p.revision), ...breakdown(p), extensionStart: date(p.extensionStart), coverageStart: date(p.coverageStart),
+    revision: count(p.revision), amountCents: cents(p.amountCents), extensionStart: date(p.extensionStart), coverageStart: date(p.coverageStart),
     coverageEndExclusive: date(p.coverageEndExclusive), previewToken: p.previewToken,
   };
 }
 
-/** Printable receipt (staff or own Student); the receipt number is the payment ID. Internal audit is never included. */
+/**
+ * Printable receipt (staff or own Student); the receipt number is the payment ID. Internal audit is never included.
+ * extensionStart is the first day paid by this payment; coverageStart is the start of the contiguous coverage it extends.
+ */
 export interface PaymentReceipt {
   id: number; gymName: string; studentName: string; paidOn: string; registeredAt: string; method: PaymentMethod;
   amountCents: number; baseAmountCents: number; enrollmentFeeCents: number; cashDiscountCents: number;
-  coverageStart: string; coverageEndExclusive: string; isVoid: boolean;
+  extensionStart: string; coverageStart: string; coverageEndExclusive: string; isVoid: boolean;
 }
 
 export function parseReceipt(value: unknown): PaymentReceipt {
   const r = record(value);
   if (typeof r.isVoid !== 'boolean') throw new Error('Invalid receipt');
+  const coverageStart = date(r.coverageStart);
   return {
     id: id(r.id), gymName: text(r.gymName), studentName: text(r.studentName), paidOn: date(r.paidOn), registeredAt: timestamp(r.registeredAt),
-    method: method(r.method), ...breakdown(r), coverageStart: date(r.coverageStart), coverageEndExclusive: date(r.coverageEndExclusive), isVoid: r.isVoid,
+    method: method(r.method), ...breakdown(r), coverageStart,
+    // Older APIs omit extensionStart; their receipt period falls back to the coverage start.
+    extensionStart: r.extensionStart === undefined ? coverageStart : date(r.extensionStart),
+    coverageEndExclusive: date(r.coverageEndExclusive), isVoid: r.isVoid,
   };
 }
 
@@ -234,133 +241,13 @@ export function transactionsPath(options: {
 }
 
 /** Builds GET /api/payments (coverage table) query strings. */
-export function coveragePath(options: { page?: number; pageSize?: number; search?: string; status?: FeeStatus | null }) {
+export function coveragePath(options: { page?: number; pageSize?: number; search?: string; status?: FeeStatus | null; active?: boolean }) {
   const params = new URLSearchParams({ page: String(options.page ?? 1), pageSize: String(options.pageSize ?? 20) });
   const search = options.search?.trim();
   if (search) params.set('search', search);
   if (options.status !== null && options.status !== undefined) params.set('status', String(options.status));
+  if (options.active !== undefined) params.set('active', String(options.active));
   return `/payments?${params.toString()}`;
-}
-
-export type ReminderPhase = 'before' | 'due' | 'overdue';
-export interface ReminderSchedule {
-  beforeEnabled: boolean; beforeTime: string;
-  dueEnabled: boolean; dueTime: string;
-  overdueEnabled: boolean; overdueTime: string;
-}
-
-const reminderTime = (value: unknown) => {
-  if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new Error('Invalid reminder time');
-  return value;
-};
-
-export function useReminderSchedule() {
-  const { session, state } = useSession();
-  const identity = useIdentityKey();
-  const client = useQueryClient();
-  const key = ['payments', 'reminder-schedule', ...identity];
-  const schedule = useQuery({
-    queryKey: key,
-    enabled: state.status === 'authenticated' && !state.busy,
-    queryFn: async ({ signal }): Promise<ReminderSchedule> => {
-      const data = record(await session.privateGet('/payments/reminders/schedule', signal));
-      if (typeof data.beforeEnabled !== 'boolean' || typeof data.dueEnabled !== 'boolean' || typeof data.overdueEnabled !== 'boolean')
-        throw new Error('Invalid reminder stage flag');
-      return { beforeEnabled: data.beforeEnabled, beforeTime: reminderTime(data.beforeTime),
-        dueEnabled: data.dueEnabled, dueTime: reminderTime(data.dueTime), overdueEnabled: data.overdueEnabled, overdueTime: reminderTime(data.overdueTime) };
-    },
-  });
-  const save = useMutation({
-    mutationFn: (settings: ReminderSchedule) => session.privatePut('/payments/reminders/schedule', settings),
-    onSuccess: (_, settings) => {
-      client.setQueryData(key, settings);
-      return client.invalidateQueries({ queryKey: ['payments', 'reminder-preview', ...identity] });
-    },
-  });
-  return { schedule, save };
-}
-type ReminderSimulationStatus = 'eligible' | 'noConsent' | 'unverifiedWhatsApp' | 'renewed';
-export type ReminderActivityStatus = 'pending' | 'simulated' | 'omitted' | 'uncertain' | 'accepted' | 'rejected' | 'ambiguous';
-export type ReminderDeliveryEvidence = 'sent' | 'delivered' | 'read' | 'failed' | 'conflict';
-const reminderActivityStatuses: readonly string[] = ['pending', 'simulated', 'omitted', 'uncertain', 'accepted', 'rejected', 'ambiguous'];
-const reminderDeliveryEvidence: readonly string[] = ['sent', 'delivered', 'read', 'failed', 'conflict'];
-
-export function useReminderActivity(page: number, status: ReminderActivityStatus | '') {
-  const { session, state } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: ['payments', 'reminder-activity', ...identity, page, status],
-    enabled: state.status === 'authenticated' && !state.busy,
-    queryFn: async ({ signal }) => {
-      const params = new URLSearchParams({ page: String(page), pageSize: '20' });
-      if (status) params.set('status', status);
-      return parsePage(await session.privateGet(`/payments/reminders/activity?${params}`, signal), (value) => {
-        const row = record(value);
-        const { phase, status, omissionReason, studentName } = row;
-        if (typeof studentName !== 'string' || (phase !== 'before' && phase !== 'due' && phase !== 'overdue') ||
-            typeof status !== 'string' || !reminderActivityStatuses.includes(status))
-          throw new Error('Invalid reminder activity item');
-        if (status === 'omitted' ? omissionReason !== 'scheduleChanged' && omissionReason !== 'coverageChanged' &&
-            omissionReason !== 'verificationChanged' && omissionReason !== 'recipientUnavailable' && omissionReason !== 'expired' : omissionReason !== null)
-          throw new Error('Invalid reminder omission reason');
-        const deliveryEvidence = row.deliveryEvidence ?? null;
-        if (deliveryEvidence !== null && (typeof deliveryEvidence !== 'string' || !reminderDeliveryEvidence.includes(deliveryEvidence)))
-          throw new Error('Invalid reminder delivery evidence');
-        return { studentId: id(row.studentId), studentName, businessDate: date(row.businessDate), phase, status: status as ReminderActivityStatus, omissionReason,
-          deliveryEvidence: deliveryEvidence as ReminderDeliveryEvidence | null } as const;
-      });
-    },
-  });
-}
-
-export function useReminderSimulation(historyPage: number, showHistory: boolean) {
-  const { session, state } = useSession();
-  const identity = useIdentityKey();
-  const client = useQueryClient();
-  const key = ['payments', 'reminder-simulations', ...identity];
-  const history = useQuery({
-    queryKey: [...key, historyPage],
-    enabled: showHistory && state.status === 'authenticated' && !state.busy,
-    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/payments/reminders/simulations?page=${historyPage}&pageSize=20`, signal), (value) => {
-      const item = record(value);
-      if (typeof item.studentName !== 'string') throw new Error('Invalid reminder name');
-      const phase = item.phase;
-      const deliveryStatus = item.deliveryStatus;
-      if (phase !== 'before' && phase !== 'due' && phase !== 'overdue') throw new Error('Invalid reminder phase');
-      if (deliveryStatus !== 'eligible' && deliveryStatus !== 'noConsent' && deliveryStatus !== 'unverifiedWhatsApp' && deliveryStatus !== 'renewed')
-        throw new Error('Invalid reminder delivery status');
-      return { studentId: id(item.studentId), studentName: item.studentName, businessDate: date(item.businessDate), dueOn: date(item.dueOn),
-        scheduledTime: item.scheduledTime == null ? null : reminderTime(item.scheduledTime),
-        phase, deliveryStatus: deliveryStatus satisfies ReminderSimulationStatus } as const;
-    }),
-  });
-  const run = useMutation({
-    mutationFn: async (input: { phase: ReminderPhase; businessDate: string }) => count(await session.privatePost('/payments/reminders/simulations', input)),
-    onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: key }),
-      client.invalidateQueries({ queryKey: ['payments', 'reminder-activity', ...identity] }),
-    ]),
-  });
-  return { history, run };
-}
-
-export function useReminderPreview(phase: ReminderPhase, page: number) {
-  const { session, state } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: ['payments', 'reminder-preview', ...identity, phase, page],
-    enabled: state.status === 'authenticated' && !state.busy,
-    queryFn: async ({ signal }) => {
-      const response = record(await session.privateGet(`/payments/reminders/preview?phase=${phase}&page=${page}&pageSize=20`, signal));
-      return { businessDate: date(response.businessDate), scheduledTime: response.scheduledTime === null ? null : reminderTime(response.scheduledTime), ...parsePage(response, (value) => {
-        const item = record(value);
-        if (typeof item.studentName !== 'string') throw new Error('Invalid reminder name');
-        const status = item.deliveryStatus;
-        if (status !== 'noConsent' && status !== 'unverifiedWhatsApp' && status !== 'eligible') throw new Error('Invalid reminder delivery status');
-        return { studentId: id(item.studentId), studentName: item.studentName, dueOn: date(item.dueOn), deliveryStatus: status as 'noConsent' | 'unverifiedWhatsApp' | 'eligible' };
-      }) };
-    },
-  });
 }
 
 function useIdentityKey() {

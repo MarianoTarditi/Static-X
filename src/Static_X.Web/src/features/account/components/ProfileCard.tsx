@@ -3,7 +3,7 @@ import { Avatar, Button, Field, Skeleton, useToast } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
 import { roleLabel } from '@/app/roles';
 import { isAbort } from '@/lib/http';
-import { DISPLAY_NAME_MAX, hasControlCharacters, profileError, usePersonalProfile, useSavePersonalProfile } from '../api';
+import { DISPLAY_NAME_MAX, hasControlCharacters, personNameError, profileError, usePersonalProfile, useSavePersonalName, useSavePersonalProfile } from '../api';
 import styles from '../screens/Account.module.css';
 
 /** Edits the display name once it has loaded; the form starts from the persisted value. */
@@ -45,14 +45,14 @@ function NameForm({ saved, onChangeEmail }: { saved: string | null; onChangeEmai
           </div>
         </div>
         <div className={styles.f2}>
-          <Field label="Nombre y apellido" value={name} maxLength={DISPLAY_NAME_MAX} autoComplete="name" disabled={save.isPending}
+          <Field label="Nombre visible" value={name} maxLength={DISPLAY_NAME_MAX} autoComplete="nickname" disabled={save.isPending}
             onChange={(event) => { setName(event.target.value); setError(undefined); }} error={error}
-            hint="Es el nombre que ve el equipo del gimnasio. Si lo dejás vacío, mostramos tu correo." />
+            hint="Es el nombre que ve el equipo del gimnasio." />
           <div className={styles.fl}>
             <label className="sx-label" htmlFor="account-email">Email</label>
             <input id="account-email" className={`sx-input ${styles.ro}`} value={email} readOnly aria-describedby="account-email-hint" />
             <p className="sx-hint" id="account-email-hint">
-              Es el correo con el que iniciás sesión. Para cambiarlo te mandamos un código al correo nuevo.{' '}
+              Es el correo con el que iniciás sesión.{' '}
               <button type="button" className={`sx-link ${styles.linkButton}`} onClick={onChangeEmail}>Cambiar</button>
             </p>
           </div>
@@ -60,6 +60,52 @@ function NameForm({ saved, onChangeEmail }: { saved: string | null; onChangeEmai
       </div>
       <div className={`sx-card-foot ${styles.foot}`}>
         <Button variant="primary" type="submit" disabled={!dirty} loading={save.isPending}>{save.isPending ? 'Guardando…' : 'Guardar cambios'}</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Edits the person's own first and last name (both required), saved separately from the display name. */
+function PersonNameForm({ saved }: { saved: { firstName: string; lastName: string } }) {
+  const toast = useToast();
+  const save = useSavePersonalName();
+  const [firstName, setFirstName] = useState(saved.firstName);
+  const [lastName, setLastName] = useState(saved.lastName);
+  const [error, setError] = useState<string>();
+  const first = firstName.trim();
+  const last = lastName.trim();
+  const dirty = first !== saved.firstName || last !== saved.lastName;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!dirty) return;
+    if (!first || !last || first.length > DISPLAY_NAME_MAX || last.length > DISPLAY_NAME_MAX || hasControlCharacters(first) || hasControlCharacters(last)) {
+      setError(`Completá nombre y apellido, de hasta ${DISPLAY_NAME_MAX} caracteres cada uno y sin símbolos especiales.`);
+      return;
+    }
+    setError(undefined);
+    try {
+      const persisted = await save.mutateAsync({ firstName: first, lastName: last });
+      setFirstName(persisted.firstName);
+      setLastName(persisted.lastName);
+      toast({ tone: 'success', title: 'Nombre actualizado', description: `Guardamos ${persisted.firstName} ${persisted.lastName}.` });
+    } catch (failure) {
+      if (!isAbort(failure)) setError(personNameError(failure));
+    }
+  };
+
+  return (
+    <form onSubmit={(event) => void submit(event)} noValidate aria-label="Nombre y apellido">
+      <div className="sx-card-body">
+        <div className={styles.f2}>
+          <Field label="Nombre" value={firstName} maxLength={DISPLAY_NAME_MAX} autoComplete="given-name" disabled={save.isPending} required
+            onChange={(event) => { setFirstName(event.target.value); setError(undefined); }} error={error} />
+          <Field label="Apellido" value={lastName} maxLength={DISPLAY_NAME_MAX} autoComplete="family-name" disabled={save.isPending} required
+            onChange={(event) => { setLastName(event.target.value); setError(undefined); }} />
+        </div>
+      </div>
+      <div className={`sx-card-foot ${styles.foot}`}>
+        <Button variant="primary" type="submit" disabled={!dirty} loading={save.isPending}>{save.isPending ? 'Guardando…' : 'Guardar nombre y apellido'}</Button>
       </div>
     </form>
   );
@@ -84,7 +130,10 @@ export function ProfileCard({ onChangeEmail }: { onChangeEmail: () => void }) {
           </p>
         </div>
       ) : (
-        <NameForm saved={profile.data} onChangeEmail={onChangeEmail} />
+        <>
+          <NameForm saved={profile.data.displayName} onChangeEmail={onChangeEmail} />
+          <PersonNameForm saved={profile.data} />
+        </>
       )}
     </div>
   );

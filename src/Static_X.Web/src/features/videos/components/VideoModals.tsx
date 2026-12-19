@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
-import { Button, Field, Icon, Modal, Select } from '@/components/ui';
+import { Button, ConfirmDialog, Field, Icon, Modal, Select } from '@/components/ui';
 import { formatBytes } from '@/lib/format';
 import { isAbort } from '@/lib/http';
 import { CATEGORY_LABEL, contentUrl, validateFile, videoError, type LibraryVideo, type UploadInput, type VideoCategory } from '../api';
@@ -125,17 +125,11 @@ export function ReplaceVideoModal({ video, onClose, onReplace }: {
 /** Irreversible deletion with its effects listed. */
 export function DeleteVideoModal({ video, busy, onCancel, onConfirm }: { video: LibraryVideo | null; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   return (
-    <Modal open={video !== null} onClose={onCancel} busy={busy} title={video ? `¿Eliminar ${video.title}?` : ''}
-      footer={<>
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>Cancelar</Button>
-        <Button variant="danger" icon="trash" onClick={onConfirm} loading={busy}>{busy ? 'Eliminando…' : 'Eliminar video'}</Button>
-      </>}>
-      <ul className={styles.effects}>
-        <li>Sale de la biblioteca y nadie del gimnasio lo puede volver a ver.</li>
-        <li>El archivo se borra del almacenamiento privado en los próximos minutos.</li>
-        <li>No se puede deshacer. Si lo necesitás de nuevo, lo tenés que volver a subir.</li>
-      </ul>
-    </Modal>
+    <ConfirmDialog open={video !== null} onCancel={onCancel} onConfirm={onConfirm} busy={busy} title={video ? `¿Eliminar ${video.title}?` : ''}
+      tone="danger" confirmIcon="trash" confirmLabel="Eliminar video" busyLabel="Eliminando…"
+      effects={['Sale de la biblioteca y nadie del gimnasio lo puede volver a ver.',
+        'El archivo se borra del almacenamiento privado en los próximos minutos.',
+        'No se puede deshacer. Si lo necesitás de nuevo, lo tenés que volver a subir.']} />
   );
 }
 

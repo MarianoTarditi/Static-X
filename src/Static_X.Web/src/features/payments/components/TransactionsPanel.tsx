@@ -6,8 +6,8 @@ import { isIsoDate, monthName, monthTitle } from '@/lib/dates';
 import { useCollections, useTransactions, type Collections, type PaymentTransaction } from '../api';
 import { methodLabel, PaymentMethod } from '../fees';
 import { MethodLabel } from './MethodLabel';
-import { VoidPaymentModal, type VoidTarget } from './VoidPaymentModal';
 import styles from './Payments.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 export type Period = 'today' | 'month' | 'voided' | 'range';
 /** Inclusive paid-on range opened from the collections report (?desde=&hasta=). */
@@ -35,7 +35,6 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
   const navigate = useNavigate();
   const [draft, setDraft] = useState(search);
   const [lastSearch, setLastSearch] = useState(search);
-  const [voiding, setVoiding] = useState<VoidTarget | null>(null);
   if (search !== lastSearch) { setLastSearch(search); setDraft(search); }
 
   useEffect(() => {
@@ -68,8 +67,8 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
   const row = (item: PaymentTransaction) => (
     <tr key={item.id} className={item.isVoid ? styles.isVoid : undefined}>
       <td className={`sx-num ${styles.muted}`}>N° {item.id}</td>
-      <td>
-        <Link to={`/students/${item.studentId}?tab=pagos`} className={styles.personLink} aria-label={`Ver los pagos de ${item.studentName}`}>
+      <td className={dt.account}>
+        <Link to={`/students/${item.studentId}?tab=pagos`} className={dt.personLink} aria-label={`Ver los pagos de ${item.studentName}`}>
           <Person name={item.studentName} detail={`Pagó el ${formatDate(item.paidOn, { short: true })}`} />
         </Link>
       </td>
@@ -81,13 +80,11 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
           {item.isVoid ? <Badge tone="danger">Anulado</Badge> : null}
         </span>
       </td>
-      <td className={styles.act}>
-        <ActionMenu label={`Acciones del recibo N° ${item.id}`} actions={[
+      <td className={dt.act}>
+        <ActionMenu portal label={`Acciones del recibo N° ${item.id}`} actions={[
           { label: 'Ver recibo', icon: 'receipt', onSelect: () => navigate(`/payments/${item.id}/recibo`) },
-          { label: 'Imprimir', icon: 'file', onSelect: () => navigate(`/payments/${item.id}/recibo?imprimir=1`) },
+          { label: 'Imprimir', icon: 'print', onSelect: () => navigate(`/payments/${item.id}/recibo?imprimir=1`) },
           { label: 'Ver ficha y pagos', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}?tab=pagos`) },
-          ...(item.isVoid ? [] : [{ label: 'Anular pago', icon: 'ban' as const, danger: true,
-            onSelect: () => setVoiding({ studentId: item.studentId, paymentId: item.id, studentName: item.studentName, amountCents: item.amountCents }) }]),
         ]} />
       </td>
     </tr>
@@ -118,7 +115,8 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
     body = (
       <>
         <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table}`}>
+          <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 720 }}>
+            <colgroup><col style={{ width: 96 }} /><col /><col style={{ width: 128 }} /><col style={{ width: 136 }} /><col style={{ width: 120 }} /><col className={dt.colActions} /></colgroup>
             <thead>
               <tr>
                 <th scope="col">Recibo</th><th scope="col">Alumno</th><th scope="col">{period === 'today' ? 'Hora' : 'Registrado'}</th>
@@ -167,7 +165,6 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
           ]} />
       </div>
       {body}
-      <VoidPaymentModal target={voiding} onClose={() => setVoiding(null)} />
     </div>
   );
 }

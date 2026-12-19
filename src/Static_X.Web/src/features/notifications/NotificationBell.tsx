@@ -9,33 +9,23 @@ import { centsToPesosInput, formatCount, formatDate } from '@/lib/format';
 import { isAbort } from '@/lib/http';
 import styles from './NotificationBell.module.css';
 
-type Notice = { id: string; businessDate: string; readAt: string | null } & (
-  { kind: 'cashClosingDiscrepancy' | 'paymentVoided'; cents: number } |
-  { kind: 'classCancelled'; className: string; classStartsAt: string; releasedBookings: number }
-);
-const classSchedule = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short',
-});
+type Notice = { id: string; businessDate: string; readAt: string | null; kind: 'cashClosingDiscrepancy' | 'paymentVoided'; cents: number };
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value);
 
 function parsePage(value: unknown): { items: Notice[]; unreadCount: number; nextBeforeId: string | null } {
   const p = value as Record<string, unknown> | null;
   if (!p || typeof p.unreadCount !== 'number' || !Number.isSafeInteger(p.unreadCount) || p.unreadCount < 0 ||
       !Array.isArray(p.items) || (p.nextBeforeId !== null && !validId(p.nextBeforeId))) throw new Error('Invalid inbox page');
-  return { unreadCount: p.unreadCount, nextBeforeId: p.nextBeforeId, items: p.items.map((value: unknown) => {
+  return { unreadCount: p.unreadCount, nextBeforeId: p.nextBeforeId, items: p.items.flatMap((value: unknown): Notice[] => {
     const item = value as Record<string, unknown> | null;
     if (!item || !validId(item.id) || !isIsoDate(item.businessDate) ||
         (item.readAt !== null && (typeof item.readAt !== 'string' || !Number.isFinite(Date.parse(item.readAt))))) throw new Error('Invalid inbox entry');
     const common = { id: item.id, businessDate: item.businessDate, readAt: item.readAt };
-    if (item.kind === 'classCancelled') {
-      if (typeof item.className !== 'string' || typeof item.classStartsAt !== 'string' || !Number.isFinite(Date.parse(item.classStartsAt)) ||
-          typeof item.releasedBookings !== 'number' || !Number.isSafeInteger(item.releasedBookings) || item.releasedBookings < 0) throw new Error('Invalid class cancellation notice');
-      return { ...common, kind: item.kind, className: item.className, classStartsAt: item.classStartsAt, releasedBookings: item.releasedBookings };
-    }
-    if (item.kind !== 'cashClosingDiscrepancy' && item.kind !== 'paymentVoided') throw new Error('Invalid notice kind');
+    // Unknown kinds (such as notices from archived modules) are skipped instead of breaking the inbox.
+    if (item.kind !== 'cashClosingDiscrepancy' && item.kind !== 'paymentVoided') return [];
     const cents = item.kind === 'paymentVoided' ? item.amountCents : item.differenceCents;
     if (typeof cents !== 'number' || !Number.isSafeInteger(cents)) throw new Error('Invalid notice amount');
-    return { ...common, kind: item.kind, cents };
+    return [{ ...common, kind: item.kind, cents }];
   }) };
 }
 
@@ -116,8 +106,8 @@ export function NotificationInbox({ account, history = false }: { account: Accou
             <button type="button" className={!unreadOnly ? 'is-active' : undefined} aria-pressed={!unreadOnly} onClick={() => selectFilter(false)}>Todas</button>
             <button type="button" className={unreadOnly ? 'is-active' : undefined} aria-pressed={unreadOnly} onClick={() => selectFilter(true)}>Sin leer</button>
           </div>
-          {error ? <p role="alert">No se pudo confirmar la lectura. Vuelva a intentarlo.</p> : null}
-          {inbox.isError ? <p role="alert">No se pudieron cargar las notificaciones. <Button size="sm" onClick={() => void inbox.refetch()}>Reintentar</Button></p> : null}
+          {error ? <p role="alert">No pudimos confirmar la lectura. Probá de nuevo.</p> : null}
+          {inbox.isError ? <p role="alert">No pudimos cargar las notificaciones. <Button size="sm" onClick={() => void inbox.refetch()}>Probar de nuevo</Button></p> : null}
           {inbox.isPending ? <p role="status">Cargando notificaciones…</p> : null}
           {inbox.data ? (
             <>
@@ -127,14 +117,10 @@ export function NotificationInbox({ account, history = false }: { account: Accou
                 <ul className={styles.list}>
                   {groups.get(day)!.map((item) => (
                     <li key={item.id} className={item.readAt ? styles.item : `${styles.item} ${styles.unread}`}>
-                      <Icon name={item.kind === 'classCancelled' ? 'calendar' : 'cash'} />
-                      <div>{item.kind === 'classCancelled' ? (
-                        <><strong>Clase cancelada</strong><p>{item.className} · {classSchedule.format(new Date(item.classStartsAt))}</p>
-                          <p>{formatCount(item.releasedBookings)} {item.releasedBookings === 1 ? 'reserva liberada' : 'reservas liberadas'}</p></>
-                      ) : (
-                        <><strong>{item.kind === 'paymentVoided' ? 'Pago anulado' : 'Cierre de caja con diferencia'}</strong>
-                          <p>{formatDate(item.businessDate)} · {item.kind === 'paymentVoided' ? 'Importe anulado:' : item.cents < 0 ? 'Faltante de' : 'Sobrante de'} $ {centsToPesosInput(Math.abs(item.cents))}</p></>
-                      )}
+                      <Icon name="cash" />
+                      <div>
+                        <strong>{item.kind === 'paymentVoided' ? 'Pago anulado' : 'Cierre de caja con diferencia'}</strong>
+                        <p>{formatDate(item.businessDate)} · {item.kind === 'paymentVoided' ? 'Importe anulado:' : item.cents < 0 ? 'Faltante de' : 'Sobrante de'} $ {centsToPesosInput(Math.abs(item.cents))}</p>
                         {!item.readAt ? <Button size="sm" variant="ghost" disabled={mark.isPending} onClick={() => void updateRead(item.id)}>Marcar como leída</Button> : null}
                       </div>
                     </li>
@@ -148,10 +134,9 @@ export function NotificationInbox({ account, history = false }: { account: Accou
               </div>
             </>
           ) : beforeId ? <Button size="sm" onClick={() => setCursors([])}>Volver al inicio</Button> : null}
-          <div className={styles.footer}>
-            <Link to="/account#notification-preferences" onClick={() => setOpen(false)}>Elegir qué me llega</Link>
-            {!history ? <Link to="/notificaciones" onClick={() => setOpen(false)}>Ver todas</Link> : null}
-          </div>
+          {!history ? <div className={styles.footer}>
+            <Link to="/notificaciones" onClick={() => setOpen(false)}>Ver todas</Link>
+          </div> : null}
         </section>
       ) : null}
     </div>

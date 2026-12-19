@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Breadcrumbs, Button, EmptyState, Field, Modal, Person, Skeleton, SkeletonRows, useToast } from '@/components/ui';
+import { ActionMenu, Badge, Breadcrumbs, Button, EmptyState, ConfirmDialog, Field, Modal, Person, SkeletonRows, useToast } from '@/components/ui';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { fullName, useStudent } from '@/features/students/api';
@@ -15,6 +15,7 @@ import { parseDeviceLink, saveDeviceLink, useDeviceHeartbeat } from '../deviceLi
 import { DeviceLinkControl } from '../components/DeviceLinkControl';
 import { kindLabel } from '../labels';
 import styles from './ReceptionDevices.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 const when = (value: string) => `${formatDate(value, { short: true })} ${formatTime(value)}`;
 const NAME_MAX = 80;
@@ -112,17 +113,18 @@ function DevicesCard() {
         <EmptyState title="Todavía no registraste tablets">Registrá la tablet de recepción para ver si está conectada.</EmptyState>
       ) : (
         <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table}`}>
+          <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 600 }}>
+            <colgroup><col /><col style={{ width: 160 }} /><col style={{ width: 260 }} /><col className={dt.colActions} /></colgroup>
             <thead><tr><th scope="col">Tablet</th><th scope="col">Estado</th><th scope="col">Último contacto</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
             <tbody aria-busy={!devices.data || undefined}>
               {devices.data ? items.map((device) => (
                 <tr key={device.id}>
-                  <td><strong>{device.name}</strong></td>
+                  <td className={dt.ellipsis} title={device.name}><strong>{device.name}</strong></td>
                   <td><DeviceState device={device} /></td>
                   <td className={styles.muted}>{device.lastContactAt ? when(device.lastContactAt) : 'Nunca'}{device.revokedAt ? `, revocada el ${when(device.revokedAt)}` : ''}</td>
-                  <td className={styles.act}>
+                  <td className={dt.act}>
                     {device.revokedAt ? null : (
-                      <Button size="sm" variant="ghost" icon="ban" aria-label={`Revocar ${device.name}`} onClick={() => setRevoking(device)}>Revocar</Button>
+                      <ActionMenu portal label={`Más acciones para ${device.name}`} actions={[{ label: 'Revocar tablet', icon: 'ban', danger: true, onSelect: () => setRevoking(device) }]} />
                     )}
                   </td>
                 </tr>
@@ -138,9 +140,9 @@ function DevicesCard() {
         </div>
       ) : null}
       {registering ? <RegisterDeviceModal onClose={() => setRegistering(false)} /> : null}
-      <Modal open={revoking !== null} title={`¿Revocar ${revoking?.name ?? 'la tablet'}?`} onClose={() => setRevoking(null)} busy={revokeDevice.isPending}
+      <ConfirmDialog open={revoking !== null} title={`¿Revocar ${revoking?.name ?? 'la tablet'}?`} onCancel={() => setRevoking(null)} busy={revokeDevice.isPending}
         description="Su credencial deja de funcionar y se conserva el último contacto. Para volver a usarla, registrala de nuevo."
-        footer={<><Button onClick={() => setRevoking(null)} disabled={revokeDevice.isPending}>Cancelar</Button><Button variant="danger" loading={revokeDevice.isPending} onClick={() => void confirmRevoke()}>Revocar tablet</Button></>} />
+        tone="danger" confirmLabel="Revocar tablet" busyLabel="Revocando…" onConfirm={() => void confirmRevoke()} />
     </section>
   );
 }
@@ -148,7 +150,7 @@ function DevicesCard() {
 function OfflineStudent({ studentId }: { studentId: number }) {
   const student = useStudent(studentId);
   const name = student.data ? fullName(student.data) : `Ficha ${studentId}`;
-  return <Link to={`/students/${studentId}`} className={styles.personLink}><Person name={name} /></Link>;
+  return <Link to={`/students/${studentId}`} className={dt.personLink}><Person name={name} /></Link>;
 }
 
 function OfflineCard({ deviceNames }: { deviceNames: Map<string, string> }) {
@@ -178,22 +180,21 @@ function OfflineCard({ deviceNames }: { deviceNames: Map<string, string> }) {
         <EmptyState title="No pudimos cargar los registros" art="error" role="alert" action={<Button icon="refresh" onClick={() => void records.refetch()}>Probar de nuevo</Button>}>
           Revisá tu conexión y probá de nuevo.
         </EmptyState>
-      ) : !records.data ? (
-        <div className={styles.skel} aria-hidden="true"><Skeleton width="100%" height={36} /><Skeleton width="100%" height={36} /></div>
-      ) : items.length === 0 ? (
+      ) : records.data && items.length === 0 ? (
         <EmptyState title="No hay registros pendientes">Cuando una tablet vuelva a conectarse, sus registros aparecen acá para revisarlos.</EmptyState>
       ) : (
         <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table}`}>
+          <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 820 }}>
+            <colgroup><col /><col style={{ width: 112 }} /><col style={{ width: 200 }} /><col style={{ width: 180 }} /><col style={{ width: 232 }} /></colgroup>
             <thead><tr><th scope="col">Alumno</th><th scope="col">Tipo</th><th scope="col">Anotado</th><th scope="col">Tablet</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
-            <tbody>
-              {items.map((record) => (
+            <tbody aria-busy={!records.data || undefined}>
+              {!records.data ? <SkeletonRows rows={3} columns={5} /> : items.map((record) => (
                 <tr key={record.id}>
-                  <td><OfflineStudent studentId={record.studentId} /></td>
+                  <td className={dt.account}><OfflineStudent studentId={record.studentId} /></td>
                   <td><Badge tone={record.kind === 'Entry' ? 'info' : 'neutral'}>{kindLabel(record.kind)}</Badge></td>
                   <td className={styles.muted}>{when(record.capturedAt)}<small className={styles.sub}>Recibido {when(record.receivedAt)}</small></td>
                   <td className={styles.muted}>{deviceNames.get(record.deviceId) ?? 'Tablet de recepción'}</td>
-                  <td className={styles.act}>
+                  <td className={dt.act}>
                     <span className={styles.actions}>
                       <Button size="sm" icon="check" loading={busy === record.id && reviewOffline.variables?.disposition === 'Acknowledged'} disabled={busy !== null}
                         aria-label={`Confirmar el registro ${record.id}`} onClick={() => void review(record, 'Acknowledged')}>Confirmar</Button>
