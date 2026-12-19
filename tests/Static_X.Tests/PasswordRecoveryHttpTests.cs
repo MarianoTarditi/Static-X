@@ -339,6 +339,27 @@ public sealed partial class AccountHttpTests
     }
 
     [Fact]
+    public async Task ForgotPassword_DispatchGreetsPersonByPersistedName()
+    {
+        await using var app = await TestApp.CreateAsync(activation: true);
+        await app.CreateGlobalAsync("named@example.invalid", "CorrectPassword1!");
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var person = await db.Users.SingleAsync(u => u.Email == "named@example.invalid");
+            person.FirstName = "Lucía";
+            person.LastName = "Fernández";
+            await db.SaveChangesAsync();
+        }
+        using var client = app.Client();
+        using var response = await app.PostAsync(client, "/api/account/forgot-password", new { email = "named@example.invalid" });
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var sender = new RecoverySender();
+        Assert.True(await DispatchRecoveryAsync(app, sender));
+        Assert.Equal("Lucía Fernández", sender.RecipientName);
+    }
+
+    [Fact]
     public async Task ForgotPassword_CoalescesUnsentButNeverInvalidatesAlreadySentLink()
     {
         await using var app = await TestApp.CreateAsync(activation: true);
@@ -351,6 +372,7 @@ public sealed partial class AccountHttpTests
         }
         var sender = new RecoverySender();
         await DispatchRecoveryAsync(app, sender);
+        Assert.Null(sender.RecipientName);
         var firstToken = sender.Token;
         var secondToken = await RecoveryLinkAsync(app, client, "member@example.invalid", null);
         using (var check = app.Factory.Services.CreateScope())
@@ -454,8 +476,11 @@ public sealed partial class AccountHttpTests
         public Action? BeforeSend { get; set; }
         public List<(string Key, string From, string To, string Link)> Attempts { get; } = [];
         public string Token => Uri.UnescapeDataString(new Uri(Attempts.Last().Link).Fragment["#reset-password=".Length..]);
-        public Task<bool> SendAsync(string idempotencyKey, string from, string to, string link, CancellationToken cancellationToken)
+        public string? RecipientName { get; private set; }
+        public Task<bool> SendAsync(string idempotencyKey, string from, string to, string link, string? recipientName,
+            CancellationToken cancellationToken)
         {
+            RecipientName = recipientName;
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
             Attempts.Add((idempotencyKey, from, to, link));

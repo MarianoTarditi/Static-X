@@ -11,12 +11,52 @@ public sealed class EmailLayoutTests
 
     public static TheoryData<string> Kinds => new() { "activation", "password-recovery", "login-email-change" };
 
-    private static EmailContent Build(string kind) => kind switch
+    private static EmailContent Build(string kind, bool named = false) => kind switch
     {
-        "activation" => StaticXEmails.Activation(Link),
-        "password-recovery" => StaticXEmails.PasswordRecovery(Link),
-        _ => StaticXEmails.LoginEmailChange("483920"),
+        "activation" => named ? StaticXEmails.Activation(Link, "Lucía Fernández", "Fénix Gym") : StaticXEmails.Activation(Link),
+        "password-recovery" => named ? StaticXEmails.PasswordRecovery(Link, "Lucía Fernández") : StaticXEmails.PasswordRecovery(Link),
+        _ => named ? StaticXEmails.LoginEmailChange("483920", "Lucía Fernández") : StaticXEmails.LoginEmailChange("483920"),
     };
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void EveryEmail_GreetsGenericallyWithoutNameOrGym(string kind)
+    {
+        var content = Build(kind);
+        var html = EmailLayout.RenderHtml(content);
+        var text = EmailLayout.RenderText(content);
+        Assert.Contains(">Hola:</p>", html);
+        Assert.Contains("\nHola:\n", text);
+        Assert.Contains("\n--\nStatic-X · Gestión de gimnasios\n", text);
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void EveryEmail_GreetsByNameAndShowsGymOnlyForInvitations(string kind)
+    {
+        var content = Build(kind, named: true);
+        var html = EmailLayout.RenderHtml(content);
+        var text = EmailLayout.RenderText(content);
+        Assert.Contains("Hola, Lucía Fernández:", html);
+        Assert.Contains("Hola, Lucía Fernández:", text);
+        if (kind == "activation")
+        {
+            Assert.Contains("Fénix Gym</strong> · Static-X · Gestión de gimnasios", html);
+            Assert.Contains("--\nFénix Gym · Static-X · Gestión de gimnasios\n", text);
+        }
+        else Assert.DoesNotContain("Fénix", html);
+    }
+
+    [Fact]
+    public void SenderNames_AreHtmlEncoded()
+    {
+        var html = EmailLayout.RenderHtml(StaticXEmails.Activation(Link, "<b>Ana</b> & Co", "<Gym> & \"X\""));
+        Assert.Contains("Hola, &lt;b&gt;Ana&lt;/b&gt; &amp; Co:", html);
+        Assert.Contains("&lt;Gym&gt; &amp; &quot;X&quot;", html);
+        Assert.DoesNotContain("<b>Ana", html);
+        Assert.Contains("Hola, &lt;b&gt;Ana&lt;/b&gt;:", EmailLayout.RenderHtml(StaticXEmails.PasswordRecovery(Link, "<b>Ana</b>")));
+        Assert.Contains("Hola, &lt;b&gt;Ana&lt;/b&gt;:", EmailLayout.RenderHtml(StaticXEmails.LoginEmailChange("1", "<b>Ana</b>")));
+    }
 
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -80,7 +120,7 @@ public sealed class EmailLayoutTests
         var transport = DispatchProxy.Create<IResend, LanguagePolicyTests.RecordingTransport>();
         var recording = (LanguagePolicyTests.RecordingTransport)(object)transport;
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            new ResendActivationEmailSender(transport).SendAsync("k", "from@example.test", "to@example.test", Link, default));
+            new ResendActivationEmailSender(transport).SendAsync("k", "from@example.test", "to@example.test", Link, null, null, default));
         var message = Assert.IsType<EmailMessage>(recording.Arguments![1]);
         Assert.Equal("Activá tu cuenta de Static-X", message.Subject);
         Assert.Contains("Activar cuenta", message.HtmlBody);
@@ -96,7 +136,7 @@ public sealed class EmailLayoutTests
         Directory.CreateDirectory(directory);
         foreach (var kind in new[] { "activation", "password-recovery", "login-email-change" })
         {
-            var content = Build(kind);
+            var content = Build(kind, named: true);
             File.WriteAllText(Path.Combine(directory, kind + ".html"), EmailLayout.RenderHtml(content));
             File.WriteAllText(Path.Combine(directory, kind + ".txt"), "Asunto: " + content.Subject + "\n\n" + EmailLayout.RenderText(content));
         }

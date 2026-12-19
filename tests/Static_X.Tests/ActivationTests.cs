@@ -437,8 +437,31 @@ public sealed class ActivationTests
         Assert.StartsWith("https://app.example.com/activate#activation=", sender.Link);
         Assert.DoesNotContain('?', sender.Link);
         Assert.Equal("admin@example.com", sender.To);
+        Assert.Null(sender.RecipientName);
+        Assert.Equal("North", sender.GymName);
         Assert.NotNull((await fixture.Context.ActivationOutbox.AsNoTracking().SingleAsync()).SentAt);
         Assert.Equal(string.Empty, (await fixture.Context.ActivationOutbox.AsNoTracking().SingleAsync()).ProtectedToken);
+    }
+
+    [Fact]
+    public async Task Dispatch_GymAdminInvitation_PassesPersistedPersonAndGymNames()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.Service.ProvisionAsync(new ProvisionGymRequest("request-a", "North", "admin@example.com"));
+        var person = await fixture.Context.Users.SingleAsync();
+        person.FirstName = "Ana";
+        person.LastName = "Pérez";
+        (await fixture.Context.Gimnasios.SingleAsync()).DisplayName = "North Fitness";
+        await fixture.Context.SaveChangesAsync();
+        fixture.Configuration["Resend:ApiKey"] = "re_test_only";
+        fixture.Configuration["Resend:FromAddress"] = "sender@example.com";
+        fixture.Configuration["Activation:FrontendUrl"] = "https://app.example.com/activate";
+        var sender = new FakeSender();
+        var dispatcher = new ActivationDispatcher(fixture.DeliveryRepository, fixture.Protection,
+            fixture.Configuration, TimeProvider.System, sender);
+        Assert.True(await dispatcher.DispatchOneAsync());
+        Assert.Equal("Ana Pérez", sender.RecipientName);
+        Assert.Equal("North Fitness", sender.GymName);
     }
 
     [Fact]
@@ -590,8 +613,13 @@ public sealed class ActivationTests
         public string Key { get; private set; } = string.Empty;
         public string Link { get; private set; } = string.Empty;
         public string To { get; private set; } = string.Empty;
-        public Task<bool> SendAsync(string idempotencyKey, string from, string to, string link, CancellationToken ct)
+        public string? RecipientName { get; private set; }
+        public string? GymName { get; private set; }
+        public Task<bool> SendAsync(string idempotencyKey, string from, string to, string link,
+            string? recipientName, string? gymName, CancellationToken ct)
         {
+            RecipientName = recipientName;
+            GymName = gymName;
             Calls++;
             Key = idempotencyKey;
             Link = link;

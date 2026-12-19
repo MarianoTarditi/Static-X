@@ -22,7 +22,7 @@ public sealed class PasswordRecoveryEmailSenderTests
         await using var provider = services.BuildServiceProvider();
         var sender = new ResendPasswordRecoveryEmailSender(provider.GetRequiredService<ResendClient>());
         const string link = "https://frontend.example.invalid/reset#reset-password=fake-envelope";
-        var result = await sender.SendAsync("password-recovery/test-id", "sender@example.invalid", "recipient@example.invalid", link, default);
+        var result = await sender.SendAsync("password-recovery/test-id", "sender@example.invalid", "recipient@example.invalid", link, null, default);
         Assert.Equal(accepted, result);
         Assert.Equal(1, handler.Calls);
         Assert.Equal("password-recovery/test-id", handler.Key);

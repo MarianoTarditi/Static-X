@@ -27,8 +27,8 @@ public sealed class LanguagePolicyTests
         using var cancellation = new CancellationTokenSource();
         const string link = "https://example.invalid/activate#activation=USER-TOKEN";
         await Assert.ThrowsAsync<OperationCanceledException>(() => recovery
-            ? new ResendPasswordRecoveryEmailSender(transport).SendAsync("machine-key", "Static-X <from@example.test>", "User.Name@example.test", link, cancellation.Token)
-            : new ResendActivationEmailSender(transport).SendAsync("machine-key", "Static-X <from@example.test>", "User.Name@example.test", link, cancellation.Token));
+            ? new ResendPasswordRecoveryEmailSender(transport).SendAsync("machine-key", "Static-X <from@example.test>", "User.Name@example.test", link, null, cancellation.Token)
+            : new ResendActivationEmailSender(transport).SendAsync("machine-key", "Static-X <from@example.test>", "User.Name@example.test", link, null, null, cancellation.Token));
         Assert.Equal(1, recording.Calls);
         Assert.Equal("machine-key", recording.Arguments![0]);
         var message = Assert.IsType<EmailMessage>(recording.Arguments[1]);

@@ -168,6 +168,47 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
+    [InlineData(AccountRole.Trainer, false)]
+    [InlineData(AccountRole.Trainer, true)]
+    [InlineData(AccountRole.Student, false)]
+    [InlineData(AccountRole.Student, true)]
+    public async Task InvitationDelivery_LeasesRecipientAndGymNamesFromPersistedData(AccountRole role, bool named)
+    {
+        await using var app = await TestApp.CreateAsync(activation: true);
+        var gym = await app.CreateGymAsync();
+        int? student = role == AccountRole.Student ? await InvitationStudentAsync(app, gym) : null;
+        using var actor = await InvitationActorAsync(app, gym);
+        using var issued = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("names", "named@example.invalid", role, student));
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        var id = (await issued.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
+        string gymName;
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var person = await db.Users.SingleAsync(u => u.Id == id);
+            person.FirstName = named ? "Pedro" : string.Empty;
+            person.LastName = named ? "Gómez" : string.Empty;
+            if (student is not null)
+            {
+                var ficha = await db.Alumnos.SingleAsync(s => s.Id == student);
+                ficha.FirstName = named ? "Lucía" : " ";
+                ficha.LastName = named ? "Fernández" : " ";
+            }
+            var row = await db.Gimnasios.SingleAsync(g => g.Id == gym);
+            row.DisplayName = named ? "Fénix Gym" : null;
+            gymName = named ? "Fénix Gym" : row.Name;
+            await db.SaveChangesAsync();
+        }
+        using var deliveryScope = app.Factory.Services.CreateScope();
+        var lease = await deliveryScope.ServiceProvider.GetRequiredService<IActivationDeliveryRepository>()
+            .LeaseDueAsync(DateTimeOffset.UtcNow, default);
+        Assert.NotNull(lease);
+        Assert.Equal(gymName, lease!.GymName);
+        // The ficha snapshot wins for Students; the person name is the fallback and absence yields a generic greeting.
+        Assert.Equal(named ? (role == AccountRole.Student ? "Lucía Fernández" : "Pedro Gómez") : null, lease.RecipientName);
+    }
+
+    [Theory]
     [InlineData(AccountRole.GymAdmin)]
     [InlineData(AccountRole.Trainer)]
     [InlineData(AccountRole.Student)]

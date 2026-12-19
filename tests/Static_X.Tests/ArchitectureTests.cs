@@ -54,7 +54,7 @@ public class ArchitectureTests
         Assert.Null(typeof(Gym).GetProperty("Nombre"));
         Assert.All(new[] { "Key", "AccountId" }, name => Assert.Null(typeof(GymProvisioningRecord).GetProperty(name)));
         Assert.All(new[] { "LeaseOwner", "Email", "JobId" }, name => Assert.Null(typeof(ActivationDelivery).GetProperty(name)));
-        Assert.Equal(new[] { "OutboxEntryId", "InvitationId", "LeaseId", "RecipientEmail", "ProtectedToken" },
+        Assert.Equal(new[] { "OutboxEntryId", "InvitationId", "LeaseId", "RecipientEmail", "ProtectedToken", "RecipientName", "GymName" },
             typeof(ActivationDelivery).GetConstructors().Single().GetParameters().Select(parameter => parameter.Name));
         Assert.Equal(new[] { 1, 2, 3, 4 }, Enum.GetValues<AccountRole>().Select(role => (int)role));
     }

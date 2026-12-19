@@ -76,7 +76,7 @@ public static class EmailLayout
 
         html.Append("<tr><td style=\"padding:24px 32px 0;font-family:").Append(Font).Append(";font-size:12px;line-height:1.6;color:").Append(TextMuted)
             .Append(";text-align:center;\">");
-        if (content.GymName is not null) html.Append("<strong style=\"color:").Append(Text).Append(";\">").Append(E(content.GymName)).Append("</strong><br>");
+        if (content.GymName is not null) html.Append("<strong style=\"color:").Append(Text).Append(";\">").Append(E(content.GymName)).Append("</strong> · ");
         html.Append("Static-X · Gestión de gimnasios<br>").Append(E(AutomaticNotice)).Append("</td></tr>");
         html.Append("</table></td></tr></table></body></html>");
         return html.ToString();
@@ -92,7 +92,7 @@ public static class EmailLayout
         if (content.Code is not null) text.Append("Código: ").Append(content.Code).Append("\n\n");
         foreach (var paragraph in content.Closing) text.Append(paragraph).Append("\n\n");
         text.Append("--\n");
-        if (content.GymName is not null) text.Append(content.GymName).Append('\n');
+        if (content.GymName is not null) text.Append(content.GymName).Append(" · ");
         text.Append("Static-X · Gestión de gimnasios\n").Append(AutomaticNotice).Append('\n');
         return text.ToString();
     }

@@ -354,7 +354,8 @@ public sealed partial class AccountRepository : IAccountRepository
                 await RevokeAsync(request.Id, owner, utc, cancellationToken);
                 continue;
             }
-            return new PasswordRecoveryDelivery(request.Id, owner, user.Email!, request.ProtectedPayload);
+            return new PasswordRecoveryDelivery(request.Id, owner, user.Email!, request.ProtectedPayload,
+                (user.FirstName + " " + user.LastName).Trim());
         }
         return null;
     }

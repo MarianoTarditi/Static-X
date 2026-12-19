@@ -63,12 +63,27 @@ public sealed class ActivationDeliveryRepository : IActivationDeliveryRepository
                 .ExecuteUpdateAsync(s => s.SetProperty(o => o.LeaseOwner, owner)
                     .SetProperty(o => o.LeaseExpiresAt, utc.AddMinutes(5)), cancellationToken);
             if (claimed != 1) continue;
-            return await (from o in context.ActivationOutbox.AsNoTracking()
-                          join i in EligibleInvitations(utc).AsNoTracking() on o.InvitationId equals i.Id
-                          join u in context.Users.AsNoTracking() on i.AccountId equals u.Id
-                          where o.Id == candidate.Id && o.LeaseOwner == owner
-                          select new ActivationDelivery(o.Id, i.Id, owner, u.Email!, o.ProtectedToken))
-                .SingleOrDefaultAsync(cancellationToken);
+            var leased = await (from o in context.ActivationOutbox.AsNoTracking()
+                                join i in EligibleInvitations(utc).AsNoTracking() on o.InvitationId equals i.Id
+                                join u in context.Users.AsNoTracking() on i.AccountId equals u.Id
+                                where o.Id == candidate.Id && o.LeaseOwner == owner
+                                select new
+                                {
+                                    o.Id, InvitationId = i.Id, u.Email, o.ProtectedToken, u.FirstName, u.LastName,
+                                    // A Student invitation greets the explicitly selected ficha holder from the persisted request snapshot.
+                                    Student = (from r in context.TenantInvitationRequests
+                                               join s in context.Alumnos on r.StudentId equals s.Id
+                                               where i.ExpectedRole == AccountRole.Student && r.GymId == i.GymId && r.AccountId == u.Id &&
+                                                   r.Role == AccountRole.Student && s.GymId == i.GymId
+                                               orderby r.Key
+                                               select s.FirstName + " " + s.LastName).FirstOrDefault(),
+                                    Gym = context.Gimnasios.Where(g => g.Id == i.GymId)
+                                        .Select(g => g.DisplayName ?? g.Name).FirstOrDefault()
+                                }).SingleOrDefaultAsync(cancellationToken);
+            if (leased is null) return null;
+            var recipient = string.IsNullOrWhiteSpace(leased.Student) ? leased.FirstName + " " + leased.LastName : leased.Student;
+            return new ActivationDelivery(leased.Id, leased.InvitationId, owner, leased.Email!, leased.ProtectedToken,
+                recipient, leased.Gym);
         }
         return null;
     }

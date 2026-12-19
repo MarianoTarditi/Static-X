@@ -12,9 +12,9 @@ public sealed class ResendPasswordRecoveryEmailSender : IPasswordRecoveryEmailSe
         this.resend = resend;
     }
 
-    public async Task<bool> SendAsync(string idempotencyKey, string from, string to, string link, CancellationToken cancellationToken)
+    public async Task<bool> SendAsync(string idempotencyKey, string from, string to, string link, string? recipientName, CancellationToken cancellationToken)
     {
-        var content = StaticXEmails.PasswordRecovery(link);
+        var content = StaticXEmails.PasswordRecovery(link, recipientName);
         var response = await resend.EmailSendAsync(idempotencyKey, new EmailMessage
         {
             From = from, To = to, Subject = content.Subject,
