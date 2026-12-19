@@ -4,7 +4,7 @@ import type { MenuAction, MenuPoint } from '@/components/ui/Menu';
 import { ActionMenu, Badge, FeeBadge, FeeStatus, Person, SkeletonRows } from '@/components/ui';
 import { MethodLabel } from '@/features/payments/components/MethodLabel';
 import { formatDate } from '@/lib/format';
-import { displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
+import { canRestoreAccess, displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
 import { AppAccess } from './AppAccess';
 import styles from './Students.module.css';
 import dt from '@/components/ui/DataTable.module.css';
@@ -30,10 +30,12 @@ export interface StudentsTableProps {
   onEdit?: (student: RosterStudent) => void;
   onDeactivate?: (student: RosterStudent) => void;
   onReactivate?: (student: RosterStudent) => void;
+  /** GymAdmin only: restores an app access the gym suspended (shown only when the roster marks it restorable). */
+  onRestoreAccess?: (student: RosterStudent) => void;
 }
 
 /** Presentational roster table (StudentsScreen preview), limited to the columns the API provides. */
-export function StudentsTable({ students, loading, sort, descending, onSort, selection, onRegister, onEdit, onDeactivate, onReactivate }: StudentsTableProps) {
+export function StudentsTable({ students, loading, sort, descending, onSort, selection, onRegister, onEdit, onDeactivate, onReactivate, onRestoreAccess }: StudentsTableProps) {
   const rows = loading || !students ? undefined : students;
   const selectedOnPage = rows && selection ? rows.filter((student) => selection.ids.has(student.id)).length : 0;
   const allOnPage = rows !== undefined && rows.length > 0 && selectedOnPage === rows.length;
@@ -58,6 +60,8 @@ export function StudentsTable({ students, loading, sort, descending, onSort, sel
       : { label: 'Editar rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}/rutina`) });
     if (manage) {
       actions.push({ label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) });
+      if (onRestoreAccess && canRestoreAccess(student))
+        actions.push({ label: 'Reactivar acceso', icon: 'rotate', onSelect: () => onRestoreAccess(student) });
       actions.push(student.activo
         ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) }
         : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => onReactivate!(student) });

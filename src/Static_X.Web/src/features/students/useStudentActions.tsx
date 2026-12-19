@@ -10,6 +10,7 @@ export function useStudentActions() {
   const [editing, setEditing] = useState<Student | null>(null);
   const [creating, setCreating] = useState(false);
   const [deactivating, setDeactivating] = useState<Student | null>(null);
+  const [restoring, setRestoring] = useState<Student | null>(null);
 
   const doReactivate = async (student: Student) => {
     try {
@@ -37,9 +38,28 @@ export function useStudentActions() {
     }
   };
 
+  /** Restores a gym-suspended app access through the same ficha reactivation endpoint, which clears only that suspension. */
+  const confirmRestoreAccess = async () => {
+    if (!restoring) return;
+    const student = restoring;
+    try {
+      await reactivate.mutateAsync(student.id);
+      setRestoring(null);
+      toast({ tone: 'success', title: 'Acceso reactivado', description: `${fullName(student)} ya puede volver a ingresar a la app.` });
+    } catch (error) {
+      if (isAbort(error)) return;
+      setRestoring(null);
+      toast({ tone: 'danger', title: 'No pudimos reactivar el acceso', description: errorMessage(error) });
+    }
+  };
+
   return {
-    creating, editing, deactivating,
+    creating, editing, deactivating, restoring,
     deactivateBusy: deactivate.isPending,
+    restoreBusy: reactivate.isPending,
+    openRestoreAccess: setRestoring,
+    closeRestoreAccess: () => setRestoring(null),
+    confirmRestoreAccess,
     openCreate: () => setCreating(true),
     closeCreate: () => setCreating(false),
     openEdit: setEditing,

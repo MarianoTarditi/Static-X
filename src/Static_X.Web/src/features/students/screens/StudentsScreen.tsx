@@ -18,6 +18,7 @@ import {
 } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { DeactivateStudentModal } from '../components/DeactivateStudentModal';
+import { RestoreAccessModal } from '../components/RestoreAccessModal';
 import { BulkInviteModal } from '../components/BulkInviteModal';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { StudentsTable } from '../components/StudentsTable';
@@ -179,6 +180,7 @@ export function StudentsScreen() {
           {...(isAdmin ? {
             onEdit: actions.openEdit, onDeactivate: actions.openDeactivate,
             onReactivate: (student: RosterStudent) => void actions.reactivate(student),
+            onRestoreAccess: actions.openRestoreAccess,
           } : {})} />
         {data ? (
           <Pagination className={styles.pagination} page={data.page} pageSize={STUDENT_PAGE_SIZE} totalCount={data.totalCount}
@@ -243,6 +245,8 @@ export function StudentsScreen() {
       ) : null}
       <DeactivateStudentModal student={actions.deactivating} busy={actions.deactivateBusy}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
+      <RestoreAccessModal student={actions.restoring} busy={actions.restoreBusy}
+        onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
       {registering ? <RegisterPaymentModal open student={registering} onClose={closeRegister} /> : null}
       {inviting ? <BulkInviteModal studentIds={inviting} onClose={() => setInviting(null)} /> : null}
     </>

@@ -97,6 +97,11 @@ internal static class StudentRosterQueries
                             ? StudentRosterAppAccessState.AccessSuspended
                             // Never admitted: expired, revoked or superseded invitation, unconfirmed email or stale link.
                             : StudentRosterAppAccessState.InvitationExpired,
+                    // Restorable only when the gym-owned suspension is the sole cause: enabled person, accepted unblocked membership.
+                    AccessRestorable = !admitted && !pending && s.AccountId != null && s.IsActive &&
+                        context.Users.Any(u => u.Id == s.AccountId && u.IsEnabled) && context.GymMemberships.Any(m =>
+                            m.GymId == gymId && m.AccountId == s.AccountId && m.Role == AccountRole.Student &&
+                            m.StudentAccessSuspended && m.IsAccepted && !m.IsBlocked && !m.IsEnabled),
                     // Display dates for the access state, read from persisted invitation, outbox and registration history.
                     AccessActivatedAt = s.AccountId == null ? null : context.ActivationInvitations
                         .Where(i => i.GymId == gymId && i.AccountId == s.AccountId && i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null)

@@ -28,7 +28,7 @@ const ROWS = [
 
 const page = (items: unknown[], totalCount = items.length) => ({ items, page: 1, pageSize: 20, totalCount, businessDate: BUSINESS_DATE });
 
-function rosterHandler(rows = ROWS) {
+function rosterHandler(rows: Array<{ nombre: string; apellido: string }> = ROWS) {
   return (call: RecordedCall) => {
     const params = new URL(call.path, 'https://localhost').searchParams;
     if (params.get('pageSize') === '1') return json(page([], params.get('activo') === 'true' ? 214 : 23));
@@ -251,6 +251,31 @@ describe('StudentsScreen', () => {
     expect(window.location.pathname).toBe('/students');
   });
 
+  it('restores a gym-suspended app access after confirmation, from the menu and the right-click menu', async () => {
+    const suspended = { ...ROWS[0], id: 4, nombre: 'Sofía', apellido: 'Vera', appAccessState: 'AccessSuspended', accessRestorable: true };
+    const blocked = { ...ROWS[0], id: 5, nombre: 'Tomás', apellido: 'Gil', appAccessState: 'AccessSuspended', accessRestorable: false };
+    const { calls } = studentsApi({
+      'GET /api/students/roster': rosterHandler([suspended, blocked]),
+      'PATCH /api/students/4/reactivate': () => json({ id: 4, nombre: 'Sofía', apellido: 'Vera', email: 'JULIPAZ@GMAIL.COM', activo: true }),
+    });
+    render(<App session={createSession()} />);
+    const blockedRow = await screen.findByRole('row', { name: /Tomás Gil/ });
+    fireEvent.contextMenu(within(blockedRow).getByText('Acceso suspendido'), { clientX: 10, clientY: 10 });
+    const blockedMenu = await screen.findByRole('menu', { name: 'Más acciones para Tomás Gil' });
+    expect(within(blockedMenu).queryByRole('menuitem', { name: 'Reactivar acceso' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    fireEvent.contextMenu(within(screen.getByRole('row', { name: /Sofía Vera/ })).getByText('Acceso suspendido'), { clientX: 10, clientY: 10 });
+    expect(within(await screen.findByRole('menu', { name: 'Más acciones para Sofía Vera' })).getByRole('menuitem', { name: 'Reactivar acceso' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Sofía Vera' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reactivar acceso' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Reactivar el acceso de Sofía Vera a la app?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reactivar acceso' }));
+    expect(await screen.findByText('Acceso reactivado')).toBeInTheDocument();
+    const patch = calls.find((call) => call.method === 'PATCH' && call.path === '/api/students/4/reactivate');
+    expect(patch?.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+  });
+
   it('opens the last student action menu outside the clipped table and positions it above when space is limited', async () => {
     studentsApi();
     vi.stubGlobal('innerHeight', 300);
@@ -404,6 +429,23 @@ describe('StudentProfileScreen', () => {
     expect(screen.getByText('Cuota vencida')).toBeInTheDocument();
     expect(screen.getByText('Usa la app')).toBeInTheDocument();
     expect(await screen.findByText('Entrenador: carla@example.com')).toBeInTheDocument();
+  });
+
+  it('offers Reactivar acceso on the ficha only when the gym suspended the access', async () => {
+    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: true } }) });
+    render(<App session={createSession()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' });
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reactivar acceso' }));
+    expect(await screen.findByRole('dialog', { name: '¿Reactivar el acceso de Julieta Paz a la app?' })).toBeInTheDocument();
+  });
+
+  it('hides Reactivar acceso on the ficha when the access is not restorable by the gym', async () => {
+    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: false } }) });
+    render(<App session={createSession()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' });
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    expect(screen.queryByRole('menuitem', { name: 'Reactivar acceso' })).not.toBeInTheDocument();
   });
 
   it('offers void only for the latest valid payment and requires a reason', async () => {

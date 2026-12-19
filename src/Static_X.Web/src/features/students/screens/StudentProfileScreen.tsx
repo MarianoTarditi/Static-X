@@ -11,10 +11,11 @@ import { useAllTrainers } from '@/features/trainers/api';
 import { formatDate } from '@/lib/format';
 import { ApiError } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
+import { canRestoreAccess, displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { AssignmentsCard } from '../components/AssignmentsCard';
 import { DeactivateStudentModal } from '../components/DeactivateStudentModal';
+import { RestoreAccessModal } from '../components/RestoreAccessModal';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { useStudentActions } from '../useStudentActions';
 import styles from './StudentProfile.module.css';
@@ -129,6 +130,7 @@ export function StudentProfileScreen() {
               {student.activo ? <Button variant="primary" icon="card" onClick={() => setRegistering(true)}>Registrar pago</Button> : null}
               {isAdmin ? (
                 <ActionMenu label="Más acciones" triggerClassName={`sx-btn sx-btn--secondary sx-btn--icon ${styles.moreTrigger}`} actions={[
+                  ...(canRestoreAccess(student) ? [{ label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => actions.openRestoreAccess(student) }] : []),
                   student.activo
                     ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => actions.openDeactivate(student) }
                     : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => void actions.reactivate(student) },
@@ -193,6 +195,8 @@ export function StudentProfileScreen() {
       {registering && student ? <RegisterPaymentModal open student={{ id: student.id, name }} onClose={closeRegister} /> : null}
       <DeactivateStudentModal student={actions.deactivating} busy={actions.deactivateBusy}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
+      <RestoreAccessModal student={actions.restoring} busy={actions.restoreBusy}
+        onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
     </>
   );
 }

@@ -28,7 +28,12 @@ export interface RosterStudent extends Student {
   accessActivatedAt: string | null;
   lastInvitedAt: string | null;
   registeredOn: string | null;
+  /** True when the gym suspended this app access and reactivating it restores the login (otherwise it needs no gym action). */
+  accessRestorable: boolean;
 }
+/** True for an active ficha whose app access the gym itself suspended (not a blocked or disabled account). */
+export const canRestoreAccess = (student: RosterStudent) =>
+  student.activo && student.appAccessState === 'AccessSuspended' && student.accessRestorable;
 export interface RosterPage { items: RosterStudent[]; page: number; pageSize: number; totalCount: number; businessDate: string }
 /** StudentProfileResponse: roster fields plus the current trainer assignment and the recorded registration date. */
 export interface StudentProfile {
@@ -82,6 +87,7 @@ export function parseRosterStudent(value: unknown): RosterStudent {
     ...student, paymentStatus, paidThrough: optionalDate(s.paidThrough), lastPaidOn: optionalDate(s.lastPaidOn), lastPaymentMethod,
     appAccessState: s.appAccessState as AppAccessState,
     accessActivatedAt: optionalTimestamp(s.accessActivatedAt), lastInvitedAt: optionalTimestamp(s.lastInvitedAt), registeredOn: optionalDate(s.registeredOn),
+    accessRestorable: s.accessRestorable === true,
   };
 }
 

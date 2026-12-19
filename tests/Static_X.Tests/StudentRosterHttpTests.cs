@@ -4,6 +4,7 @@ using System.Text.Json;
 using BLL.DTOs.Activations;
 using DAL;
 using Entity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -39,7 +40,7 @@ public sealed partial class StudentHttpTests
         Assert.Equal(1, page.GetProperty("pageSize").GetInt32());
         Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
         var row = Assert.Single(page.GetProperty("items").EnumerateArray());
-        Assert.Equal(new[] { "accessActivatedAt", "activo", "apellido", "appAccessState", "email", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registeredOn" }, row.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "accessActivatedAt", "accessRestorable", "activo", "apellido", "appAccessState", "email", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registeredOn" }, row.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(second.Id, row.GetProperty("id").GetInt32());
         Assert.False(row.GetProperty("activo").GetBoolean());
         Assert.Equal("Ana%_", row.GetProperty("nombre").GetString());
@@ -335,6 +336,9 @@ public sealed partial class StudentHttpTests
         Assert.Equal(expected.Count, page.GetProperty("totalCount").GetInt32());
         var rows = page.GetProperty("items").EnumerateArray().ToDictionary(r => r.GetProperty("nombre").GetString()!, r => r.GetProperty("appAccessState").GetString());
         foreach (var (name, state) in expected) Assert.Equal(state, rows[name]);
+        var restorable = page.GetProperty("items").EnumerateArray().Where(r => r.GetProperty("accessRestorable").GetBoolean())
+            .Select(r => r.GetProperty("nombre").GetString());
+        Assert.Equal(["Suspended"], restorable);
         foreach (var state in expected.Values.Distinct())
         {
             var filtered = await ReadRosterAsync(client, $"?appAccessState={state}");
@@ -386,6 +390,78 @@ public sealed partial class StudentHttpTests
         Assert.Equal(HttpStatusCode.NoContent, canceled.StatusCode);
         Assert.Empty(await canceled.Content.ReadAsStringAsync());
         await AssertStates(existingPerson ? "NoAccount" : "InvitationExpired", "Cancelled");
+    }
+
+    [Fact]
+    public async Task StudentReactivate_RestoresOnlyGymSuspendedAccessOfAnActiveFicha()
+    {
+        await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
+        var gym = await app.GymAsync();
+        var other = await app.GymAsync();
+        using var admin = await app.LoginAsync(gym, AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(gym, AccountRole.Trainer);
+        using var foreignAdmin = await app.LoginAsync(other, AccountRole.GymAdmin);
+        int suspendedId, blockedId;
+        using (var seed = app.Factory.Services.CreateScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            Student Linked(string name, bool blocked, bool suspended)
+            {
+                var id = Guid.NewGuid().ToString("N");
+                var email = $"{name.ToUpperInvariant()}@EXAMPLE.INVALID";
+                db.Users.Add(new IdentityAccount { Id = id, UserName = id, Email = email, NormalizedEmail = email, IsEnabled = true,
+                    EmailConfirmed = true, PasswordHash = "fixture" });
+                var ficha = RosterFicha(db, gym, name, "Student", email: email);
+                ficha.AccountId = id;
+                db.GymMemberships.Add(new GymMembership { AccountId = id, GymId = gym, Role = AccountRole.Student, IsAccepted = true,
+                    IsEnabled = false, IsBlocked = blocked, StudentAccessSuspended = suspended });
+                return ficha;
+            }
+            var suspended = Linked("Suspended", blocked: false, suspended: true);
+            var blocked = Linked("Blocked", blocked: true, suspended: false);
+            await db.SaveChangesAsync();
+            (suspendedId, blockedId) = (suspended.Id, blocked.Id);
+        }
+        async Task<GymMembership> Membership(int studentId)
+        {
+            using var scope = app.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var account = await db.Alumnos.AsNoTracking().Where(s => s.Id == studentId).Select(s => s.AccountId).SingleAsync();
+            return await db.GymMemberships.AsNoTracking().SingleAsync(m => m.AccountId == account && m.GymId == gym);
+        }
+        async Task<HttpStatusCode> Reactivate(HttpClient client, int id)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/students/{id}/reactivate");
+            request.Headers.Add("X-CSRF-TOKEN", await app.TokenAsync(client));
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        var before = await Membership(suspendedId);
+        Assert.Equal(HttpStatusCode.Forbidden, await Reactivate(trainer, suspendedId));
+        Assert.Equal(HttpStatusCode.NotFound, await Reactivate(foreignAdmin, suspendedId));
+        Assert.Equal(before.Revision, (await Membership(suspendedId)).Revision);
+
+        Assert.Equal(HttpStatusCode.OK, await Reactivate(admin, suspendedId));
+        var restored = await Membership(suspendedId);
+        Assert.False(restored.StudentAccessSuspended);
+        Assert.True(restored.IsEnabled);
+        Assert.NotEqual(before.Revision, restored.Revision);
+        Assert.Equal(HttpStatusCode.OK, await Reactivate(admin, suspendedId));
+        Assert.Equal(restored.Revision, (await Membership(suspendedId)).Revision);
+
+        // A blocked membership is not a gym suspension: the call cannot unblock it and the roster keeps it non-restorable.
+        var blockedBefore = await Membership(blockedId);
+        Assert.Equal(HttpStatusCode.OK, await Reactivate(admin, blockedId));
+        var blockedAfter = await Membership(blockedId);
+        Assert.True(blockedAfter.IsBlocked);
+        Assert.False(blockedAfter.IsEnabled);
+        Assert.Equal(blockedBefore.Revision, blockedAfter.Revision);
+
+        var rows = (await ReadRosterAsync(admin)).GetProperty("items").EnumerateArray()
+            .ToDictionary(r => r.GetProperty("nombre").GetString()!, r => (r.GetProperty("appAccessState").GetString(), r.GetProperty("accessRestorable").GetBoolean()));
+        Assert.Equal(("Active", false), rows["Suspended"]);
+        Assert.Equal(("AccessSuspended", false), rows["Blocked"]);
     }
 
     private static async Task<JsonElement> ReadRosterAsync(HttpClient client, string query = "")
