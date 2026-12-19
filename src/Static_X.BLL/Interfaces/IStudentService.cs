@@ -5,6 +5,8 @@ namespace BLL.Services.Interfaces;
 
 public interface IStudentService
 {
+    Task<StudentEmailLookupResponse?> FindByEmailAsync(int gymId, AccountRole role, string? email, CancellationToken cancellationToken = default,
+        string? trainerId = null, Guid? revision = null) => throw new NotSupportedException();
     Task<bool?> ReadStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
     Task<bool?> SetStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, StudentDniRequest request,
         CancellationToken cancellationToken) => throw new UnauthorizedAccessException();

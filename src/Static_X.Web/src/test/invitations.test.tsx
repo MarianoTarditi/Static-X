@@ -191,23 +191,52 @@ describe('InvitationsScreen trainer management', () => {
 
   it('warns when the new email already has a ficha and offers to use it instead', async () => {
     const { calls } = trainersApi({
-      'GET /api/students/roster': (call) => json({ items: new URL(call.path, 'https://localhost').searchParams.get('search')
-        ? [{ id: 44, nombre: 'Ana', apellido: 'Paz', email: 'ANA@GMAIL.COM', activo: true, paymentStatus: 'NoPayments', paidThrough: null,
-          lastPaidOn: null, lastPaymentMethod: null, appAccessState: 'NoAccount' }] : [],
-      page: 1, pageSize: 20, totalCount: 1, businessDate: '2026-12-03' }),
+      'GET /api/students/lookup': (call) => (new URL(call.path, 'https://localhost').searchParams.get('email') === 'ana@gmail.com'
+        ? json({ id: 44, firstName: 'Ana', lastName: 'Paz', isActive: true, appAccessState: 'NoAccount' }) : json({ status: 404 }, 404)),
       'POST /api/accounts/invitations/students/bulk/preview': () => json({ previewToken: 'token', rows: [] }),
     });
     render(<App session={createSession()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Invitar usuario' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invitar usuario' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mail nuevo' }));
-    await userEvent.type(within(dialog).getByLabelText('Mail'), 'ana@gmail.com');
+    await userEvent.type(within(dialog).getByLabelText('Mail'), ' ANA@gmail.com');
     expect(await within(dialog).findByText(/Ya hay una ficha con ese mail/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Ana Paz')).toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith('/api/students/roster') && call.path.includes('ana%40gmail.com'))).toBe(false);
     expect(within(dialog).getByRole('button', { name: 'Crear ficha e invitar' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Usar esa ficha' }));
     expect(await screen.findByRole('dialog', { name: 'Invitar a la app' })).toBeInTheDocument();
     await waitFor(() => expect(calls.find((call) => call.path === '/api/accounts/invitations/students/bulk/preview')?.body).toMatchObject({ studentIds: [44] }));
     expect(calls.some((call) => call.method === 'POST' && call.path === '/api/accounts/invitations')).toBe(false);
+  });
+
+  it('edits a trainer name from the row menu and explains a shared-person conflict', async () => {
+    let conflict = false;
+    const { calls } = trainersApi({
+      'PATCH /api/trainers/acc-carla/name': () => (conflict ? json({ status: 409, title: 'x' }, 409) : json({ firstName: 'Carla', lastName: 'Ruiz' })),
+    });
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    expect(within((await within(main).findByText('carla@gmail.com')).closest('tr')!).getByText('Sin nombre cargado: editalo desde Más acciones')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Más acciones para carla@gmail.com' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Editar nombre' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar nombre' });
+    const save = within(dialog).getByRole('button', { name: 'Guardar nombre' });
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), ' Carla ');
+    await userEvent.click(save);
+    expect(await within(dialog).findByText('Completá nombre y apellido, de hasta 100 caracteres cada uno.')).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+    await userEvent.type(within(dialog).getByLabelText('Apellido'), 'Ruiz');
+    conflict = true;
+    await userEvent.click(save);
+    expect(await within(dialog).findByText(/La persona pertenece a otro gimnasio/)).toBeInTheDocument();
+    conflict = false;
+    await userEvent.click(save);
+    expect(await screen.findByText('Nombre actualizado')).toBeInTheDocument();
+    const patch = calls.filter((call) => call.method === 'PATCH').at(-1)!;
+    expect(patch.path).toBe('/api/trainers/acc-carla/name');
+    expect(patch.body).toEqual({ firstName: 'Carla', lastName: 'Ruiz' });
+    expect(patch.headers.get(CSRF_HEADER)).toBe('csrf-admin');
   });
 
   it('shows the trainer name with the email in the list', async () => {

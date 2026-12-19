@@ -162,6 +162,18 @@ describe('StudentsScreen', () => {
     await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired') && call.path.includes('appAccessState=PendingInvitation'))).toBe(true));
   });
 
+  it('opens the shared invite dialog preset to Alumno from the page header, also for trainers', async () => {
+    studentsApi({}, TRAINER);
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    expect(screen.queryByRole('button', { name: 'Nueva ficha' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('searchbox', { name: 'Buscar alumnos' })).toHaveAttribute('placeholder', 'Buscá por nombre, apellido o DNI');
+    await userEvent.click(screen.getByRole('button', { name: 'Invitar alumno' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar alumno' });
+    expect(within(dialog).queryByRole('button', { name: /Entrenador/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('searchbox', { name: 'Buscar fichas' })).toHaveAttribute('placeholder', 'Buscá por nombre, apellido o DNI');
+  });
+
   it('creates a ficha with the CSRF header and shows a Spanish confirmation', async () => {
     const { calls } = studentsApi({
       'POST /api/students': (call) => json({ id: 4, ...(call.body as object), activo: true }, 201),

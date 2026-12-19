@@ -19,6 +19,16 @@ public interface IAccountRepository
     Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken);
     Task<TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken);
     Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken);
+    Task<PersonNameUpdateStatus> SetTrainerNameAsync(int gymId, string accountId, string firstName, string lastName,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    async Task<(bool Found, string? DisplayName, string FirstName, string LastName)> ReadPersonalProfileAsync(string accountId, string stamp,
+        CancellationToken ct)
+    {
+        var (found, displayName) = await ReadDisplayNameAsync(accountId, stamp, ct);
+        return (found, displayName, string.Empty, string.Empty);
+    }
+    Task<bool> WritePersonalNameAsync(string accountId, string stamp, string firstName, string lastName, CancellationToken ct) =>
+        throw new NotSupportedException();
     Task EnqueueAsync(string email, DateTimeOffset now, CancellationToken cancellationToken);
     Task<string?> ResetAsync(string token, string password, DateTimeOffset now, CancellationToken cancellationToken);
     Task CleanupAsync(DateTimeOffset now, CancellationToken cancellationToken);

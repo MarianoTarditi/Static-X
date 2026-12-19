@@ -159,7 +159,8 @@ public sealed partial class StudentService : IStudentService
         var query = new StudentRosterQuery(request.Activo, search, request.PaymentStatus, request.AppAccessState,
             now.UtcDateTime, today, today.AddDays(9), (int)offset, request.PageSize, request.Sort, request.Descending)
         {
-            RoutineReviewDue = role == AccountRole.Trainer && request.RoutineReviewDue
+            RoutineReviewDue = role == AccountRole.Trainer && request.RoutineReviewDue,
+            DniLookup = dniLookup is { IsConfigured: true } ? dniLookup.Compute(gymId, search) : null
         };
         var result = await repository.ListRosterAsync(gymId, query, cancellationToken, ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));
         return new StudentRosterResponse(mapper.Map<StudentRosterRowResponse[]>(result.Items), request.Page, request.PageSize,

@@ -32,4 +32,5 @@ public sealed class StudentRosterQuery
     public StudentRosterSort Sort { get; }
     public bool Descending { get; }
     public bool RoutineReviewDue { get; init; }
+    public string? DniLookup { get; init; }
 }

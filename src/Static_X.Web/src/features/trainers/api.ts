@@ -137,3 +137,18 @@ export function useTrainerMutations() {
 
 /** Trainer full name; empty for legacy accounts created before names were required. */
 export const trainerName = (trainer: Pick<Trainer, 'firstName' | 'lastName'>) => `${trainer.firstName} ${trainer.lastName}`.trim();
+
+/** Sets a same-gym Trainer's first and last name (CSRF PATCH /api/trainers/{id}/name); refreshes trainer and inventory queries. */
+export function useRenameTrainer() {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { accountId: string; firstName: string; lastName: string }) => {
+      await session.privatePatch(`/trainers/${encode(input.accountId)}/name`, { firstName: input.firstName, lastName: input.lastName });
+    },
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['trainers'] }),
+      queryClient.invalidateQueries({ queryKey: ['invitations'] }),
+    ]),
+  });
+}

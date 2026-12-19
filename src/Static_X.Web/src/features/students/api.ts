@@ -341,3 +341,35 @@ export function invitationConfirmError(error: unknown): string {
   if (error instanceof ApiError && error.status < 500) return errorMessage(error);
   return `${errorMessage(error)} Si lo volvés a intentar, no se van a duplicar las invitaciones.`;
 }
+
+/** StudentEmailLookupResponse: the same-gym ficha with exactly this email (visible to the caller), used to avoid duplicates. */
+export interface FichaByEmail { id: number; firstName: string; lastName: string; isActive: boolean; appAccessState: AppAccessState }
+
+export function parseFichaByEmail(value: unknown): FichaByEmail {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid ficha');
+  const f = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(f.id) || (f.id as number) <= 0 || typeof f.firstName !== 'string' || typeof f.lastName !== 'string' ||
+    typeof f.isActive !== 'boolean' || typeof f.appAccessState !== 'string' || !(APP_ACCESS_STATES as readonly string[]).includes(f.appAccessState)) {
+    throw new Error('Invalid ficha');
+  }
+  return { id: f.id as number, firstName: f.firstName, lastName: f.lastName, isActive: f.isActive, appAccessState: f.appAccessState as AppAccessState };
+}
+
+/** Exact, case-insensitive ficha lookup by email (GET /api/students/lookup); `null` when none matches (404). */
+export function useFichaByEmail(email: string, enabled: boolean) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  const normalized = email.trim().toLowerCase();
+  return useQuery({
+    queryKey: ['students', 'lookup', ...identity, normalized],
+    queryFn: async ({ signal }) => {
+      try {
+        return parseFichaByEmail(await session.privateGet(`/students/lookup?email=${encodeURIComponent(normalized)}`, signal));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    enabled: enabled && normalized.length > 0,
+  });
+}

@@ -326,7 +326,7 @@ export function createSession() {
     queryClient, restore, login, logout, privateGet, selectMembership, changePassword, revokeSession, confirmLoginEmail,
     privatePost: (path: string, body: unknown) => privateWrite(path, 'POST', body),
     privatePut: (path: string, body: unknown) => privateWrite(path, 'PUT', body),
-    privatePatch: (path: string) => privateWrite(path, 'PATCH', undefined),
+    privatePatch: (path: string, body?: unknown) => privateWrite(path, 'PATCH', body),
     privateDelete: (path: string) => privateWrite(path, 'DELETE', undefined),
     /** CSRF-protected write with contract headers (for example `X-Class-Revision`); `body` undefined sends no body. */
     privateWriteWithHeaders: (path: string, method: 'POST' | 'PUT', body: unknown, headers: Record<string, string>) =>

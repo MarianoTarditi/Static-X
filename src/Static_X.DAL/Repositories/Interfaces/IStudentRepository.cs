@@ -6,6 +6,8 @@ namespace DAL.Repositories.Interfaces;
 // The gym identifier must come from a trusted caller, never from an unauthenticated request.
 public interface IStudentRepository
 {
+    Task<StudentRosterRow?> FindRosterRowByEmailAsync(int gymId, string normalizedEmail, DateTime utcNow, DateOnly businessDate,
+        DateOnly expiringBefore, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) => throw new NotSupportedException();
     Task<bool?> ReadStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
     Task<bool?> SetStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, string? lookup, CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
     Task<IReadOnlyList<Student>> ReadSelectedForExportAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct);

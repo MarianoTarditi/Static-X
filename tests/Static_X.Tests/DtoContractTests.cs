@@ -29,7 +29,7 @@ public sealed class DtoContractTests
     private static readonly Type[] Contracts =
     [
         typeof(LoginRequest), typeof(AccountResponse), typeof(CsrfResponse), typeof(ChangePasswordRequest),
-        typeof(PersonalProfileRequest), typeof(PersonalProfileResponse),
+        typeof(PersonalProfileRequest), typeof(PersonalProfileResponse), typeof(PersonNameRequest), typeof(PersonNameResponse), typeof(StudentEmailLookupResponse),
         typeof(AccountSessionResponse),
         typeof(RequestLoginEmailChange), typeof(ConfirmLoginEmailChange),
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
@@ -211,7 +211,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(121, actions.Length);
+        Assert.Equal(124, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -371,7 +371,9 @@ public sealed class DtoContractTests
             ["PersonalProfileRequest"] = ["displayName"],
             ["RequestLoginEmailChange"] = ["currentPassword", "newEmail"],
             ["ConfirmLoginEmailChange"] = ["code"],
-            ["PersonalProfileResponse"] = ["displayName"],
+            ["PersonalProfileResponse"] = ["displayName", "firstName", "lastName"],
+            ["PersonNameRequest"] = ["firstName", "lastName"],
+            ["PersonNameResponse"] = ["firstName", "lastName"],
             ["AccountSessionResponse"] = ["createdAt", "expiresAt", "id", "isCurrent"],
             ["ActivateAccountRequest"] = ["password", "token"],
             ["InviteAccountRequest"] = ["email", "firstName", "key", "lastName", "role", "studentId"],

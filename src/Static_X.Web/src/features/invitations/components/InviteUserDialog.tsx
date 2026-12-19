@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Role } from '@/app/roles';
 import { Button, Field, Modal, Pagination, Person, SearchField, Segmented } from '@/components/ui';
-import { displayEmail, fullName, INVITATION_LIMIT, useRoster, type RosterStudent } from '@/features/students/api';
+import { displayEmail, fullName, INVITATION_LIMIT, useFichaByEmail, useRoster, type FichaByEmail } from '@/features/students/api';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { useInvitationActions } from '../api';
 import styles from '../screens/Invitations.module.css';
@@ -25,12 +25,11 @@ function useDebounced<T>(value: T, delay = 300): T {
   return debounced;
 }
 
-/** Fichas whose email matches exactly (case-insensitive), looked up through the roster search. */
+/** The ficha whose email matches exactly (case-insensitive) through the dedicated lookup; never a roster text search. */
 function useFichaWithEmail(email: string, enabled: boolean) {
   const valid = enabled && EMAIL.test(email);
-  const roster = useRoster({ page: 1, pageSize: 5, filter: 'all', search: email }, valid);
-  const match = valid ? roster.data?.items.find((student) => student.email.toLowerCase() === email.toLowerCase()) : undefined;
-  return { match, refetch: roster.refetch };
+  const lookup = useFichaByEmail(email, valid);
+  return { match: valid ? lookup.data ?? undefined : undefined, refetch: lookup.refetch };
 }
 
 /** Existing active fichas without account, selectable for the protected bulk preview. */
@@ -39,7 +38,7 @@ function FichaSearch({ selected, onChange }: { selected: number[]; onChange: (id
   const [search, setSearch] = useState('');
   const roster = useRoster({ page, filter: 'active', appAccess: 'NoAccount', search });
   return <div className={styles.modalStack}>
-    <SearchField label="Buscar fichas" placeholder="Nombre, apellido o mail" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+    <SearchField label="Buscar fichas" placeholder="Buscá por nombre, apellido o DNI" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
     {roster.isError ? <p role="alert">No pudimos cargar las fichas. <Button size="sm" onClick={() => void roster.refetch()}>Probar de nuevo</Button></p>
       : !roster.data ? <p role="status">Cargando fichas…</p>
         : roster.data.items.length === 0 ? <p>No hay fichas disponibles para invitar.</p>
@@ -54,10 +53,10 @@ function FichaSearch({ selected, onChange }: { selected: number[]; onChange: (id
 }
 
 /** Warns that the email already has a ficha and offers to invite that ficha instead of duplicating it. */
-function ExistingFicha({ student, onUse }: { student: RosterStudent; onUse: () => void }) {
-  const invitable = student.activo && student.appAccessState === 'NoAccount';
+function ExistingFicha({ student, onUse }: { student: FichaByEmail; onUse: () => void }) {
+  const invitable = student.isActive && student.appAccessState === 'NoAccount';
   return <div className={styles.notice} role="status">
-    <p>Ya hay una ficha con ese mail: <strong>{fullName(student)}</strong>.</p>
+    <p>Ya hay una ficha con ese mail: <strong>{`${student.firstName} ${student.lastName}`.trim()}</strong>.</p>
     {invitable ? <Button size="sm" icon="mail" onClick={onUse}>Usar esa ficha</Button>
       : <p className="sx-hint">Esa ficha ya tiene cuenta, una invitación o está inactiva. Gestionala desde la lista.</p>}
   </div>;

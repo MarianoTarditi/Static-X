@@ -10,7 +10,7 @@ Use one person email/password to sign in at `/login`. Gym access comes from expl
    | Available memberships | What happens after login |
    | --- | --- |
    | None | `/memberships` shows **No available gym memberships**. You remain signed in and can refresh availability or contact your gym administrator. |
-   | One | The API selects it automatically. Gym administrators/trainers enter `/students`; Students enter `/account`. |
+   | One | The API selects it automatically. Gym administrators enter `/students`; trainers enter their Panel at `/dashboard`; Students enter `/account`. |
    | Several | `/memberships` offers **Gym workspace**, listing gym names and roles. Choose an available membership to enter its workspace. |
 
 3. Use **Switch gym** (`/memberships`) or the selector on **Account** (`/account`) to change workspaces. Selection cannot create or admit a membership. Suspended gyms and unavailable memberships are not usable choices; refresh the list after access changes.

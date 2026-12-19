@@ -19,6 +19,7 @@ import {
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { DeactivateStudentDialog, RestoreAccessDialog } from '../components/StudentConfirmDialogs';
 import { BulkInviteModal } from '../components/BulkInviteModal';
+import { InviteUserDialog } from '@/features/invitations/components/InviteUserDialog';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { StudentsTable } from '../components/StudentsTable';
 import styles from '../components/Students.module.css';
@@ -92,6 +93,7 @@ export function StudentsScreen() {
   const exporter = useStudentExport();
   const [registering, setRegistering] = useState<PaymentStudent | null>(null);
   const [inviting, setInviting] = useState<number[] | null>(null);
+  const [invitingUser, setInvitingUser] = useState(false);
   const queryClient = useQueryClient();
   // Payment registration lives in the payments feature; refresh the roster's cuota columns when its dialog closes.
   const closeRegister = () => { setRegistering(null); void queryClient.invalidateQueries({ queryKey: ['students', 'roster'] }); };
@@ -194,9 +196,10 @@ export function StudentsScreen() {
     <>
       <div className="sx-page-head">
         <div><h1>Alumnos</h1><p>{summary}</p></div>
-        {isAdmin ? (
+        {isAdmin || isTrainer ? (
           <div className="sx-actions">
-            <Button variant="primary" icon="userPlus" onClick={actions.openCreate}>Nueva ficha</Button>
+            {isAdmin ? <Button variant="secondary" icon="userPlus" onClick={actions.openCreate}>Nueva ficha</Button> : null}
+            <Button variant="primary" icon="mail" onClick={() => setInvitingUser(true)}>Invitar alumno</Button>
           </div>
         ) : null}
       </div>
@@ -209,7 +212,7 @@ export function StudentsScreen() {
               { value: 'active', label: 'Activos', count: counts.active },
               { value: 'inactive', label: 'Inactivos', count: counts.inactive },
             ]} />
-          <SearchField className="grow" label="Buscar alumnos" placeholder="Nombre o apellido" value={draft}
+          <SearchField className="grow" label="Buscar alumnos" placeholder="Buscá por nombre, apellido o DNI" value={draft}
             maxLength={320} onChange={(event) => setDraft(event.target.value)} />
           <FilterMenu label="Cuota" value={fee} onChange={(value) => update({ cuota: FEE_PARAM[value], page: null })}
             options={[
@@ -248,6 +251,10 @@ export function StudentsScreen() {
         onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
       {registering ? <RegisterPaymentModal open student={registering} onClose={closeRegister} /> : null}
       {inviting ? <BulkInviteModal studentIds={inviting} onClose={() => setInviting(null)} /> : null}
+      {invitingUser ? <InviteUserDialog allowTrainer={false} onClose={() => setInvitingUser(false)}
+        onSelectFichas={(ids) => { setInvitingUser(false); setInviting(ids); }}
+        onInvited={() => { setInvitingUser(false); void queryClient.invalidateQueries({ queryKey: ['students'] });
+          toast({ tone: 'success', title: 'Invitación enviada', description: 'Creamos la ficha del alumno y le enviamos la invitación.' }); }} /> : null}
     </>
   );
 }

@@ -18,7 +18,10 @@ internal static class StudentRosterQueries
         if (criteria.Name is string name)
         {
             // Fold both operands in SQL so provider-specific casing cannot disagree with .NET casing.
-            students = students.Where(s => (s.FirstName + " " + s.LastName).ToUpper().Contains(EF.Parameter(name).ToUpper()));
+            var dniLookup = criteria.DniLookup;
+            // An exact gym-bound DNI lookup value, when supplied, widens the text match without exposing the stored DNI.
+            students = students.Where(s => (s.FirstName + " " + s.LastName).ToUpper().Contains(EF.Parameter(name).ToUpper()) ||
+                (dniLookup != null && s.DniLookup == dniLookup));
         }
 
         var rows = Project(context, gymId, students, criteria.UtcNow, criteria.BusinessDate, criteria.ExpiringBefore, trainer is not null);

@@ -7,7 +7,7 @@ import { ActionMenu, Button, EmptyState, Pagination, Person, Segmented, SearchFi
 import { BulkInviteModal } from '@/features/students/components/BulkInviteModal';
 import { displayEmail, fullName, type RosterStudent } from '@/features/students/api';
 import { trainerName, useTrainerMutations, type Invitation, type Trainer } from '@/features/trainers/api';
-import { CancelInvitationModal, DeactivateTrainerModal } from '@/features/trainers/components/TrainerModals';
+import { CancelInvitationModal, DeactivateTrainerModal, RenameTrainerModal } from '@/features/trainers/components/TrainerModals';
 import { InviteUserDialog } from '../components/InviteUserDialog';
 import type { MenuAction, MenuPoint } from '@/components/ui/Menu';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -98,6 +98,7 @@ export function InvitationsScreen() {
   const [studentIds, setStudentIds] = useState<number[] | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const [deactivating, setDeactivating] = useState<Trainer | null>(null);
+  const [renaming, setRenaming] = useState<Trainer | null>(null);
   const [now] = useState(() => Date.now());
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -209,6 +210,7 @@ export function InvitationsScreen() {
                   disabled: !canResend || invitationActions.resend.isPending, onSelect: () => void resend(pendingInvitation, revoked) }] : []),
                 ...(pendingInvitation && entry.status !== 'revoked'
                   ? [{ label: 'Revocar invitación', icon: 'ban' as const, danger: true, onSelect: () => setRevoking(pendingInvitation) }] : []),
+                ...(entry.trainer && account.role === Role.GymAdmin ? [{ label: 'Editar nombre', icon: 'edit' as const, onSelect: () => setRenaming(entry.trainer!) }] : []),
                 ...(entry.trainer ? [entry.trainer.isEnabled
                   ? { label: 'Desactivar acceso', icon: 'ban' as const, danger: true, onSelect: () => setDeactivating(entry.trainer!) }
                   : { label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => void changeTrainer(entry.trainer!, true) }] : []),
@@ -216,7 +218,7 @@ export function InvitationsScreen() {
               const isSelected = selected.has(entry.key);
               return <tr key={entry.key} className={isSelected ? 'is-selected' : undefined} onContextMenu={menu.length > 0 ? (event) => openMenu(event, entry.key) : (event) => event.preventDefault()}>
                 <td className={styles.check} data-row-ignore><input type="checkbox" className="sx-check" aria-label={`Seleccionar ${who}`} checked={isSelected} onChange={() => toggle(entry.key)} /></td>
-                <td data-label="Cuenta" className={`lead ${styles.account}`} title={entry.name === '—' ? entry.email : `${entry.name} · ${entry.email}`}><Person name={who} detail={entry.name === '—' ? undefined : entry.email} /></td>
+                <td data-label="Cuenta" className={`lead ${styles.account}`} title={entry.name === '—' ? entry.email : `${entry.name} · ${entry.email}`}><Person name={who} detail={entry.name !== '—' ? entry.email : entry.trainer ? 'Sin nombre cargado: editalo desde Más acciones' : undefined} /></td>
                 <td data-label="Rol" className={styles.role}>{entry.role === 'student' ? 'Alumno' : 'Entrenador'}</td>
                 <td data-label="Estado"><span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span></td>
                 <td data-label="Fecha" className="sx-num">{entry.date
@@ -236,6 +238,7 @@ export function InvitationsScreen() {
         description: type === 'student' ? 'Creamos la ficha del alumno y le enviamos la invitación.' : undefined }); }} /> : null}
     {studentIds ? <BulkInviteModal studentIds={studentIds} onClose={() => { setStudentIds(null); void queryClient.invalidateQueries({ queryKey: ['invitations'] }); }} /> : null}
     <CancelInvitationModal invitation={revoking} busy={invitationActions.revoke.isPending} onCancel={() => setRevoking(null)} onConfirm={() => void revoke()} />
+    {renaming ? <RenameTrainerModal trainer={renaming} onClose={() => setRenaming(null)} /> : null}
     <DeactivateTrainerModal trainer={deactivating} busy={trainerActions.deactivate.isPending} onCancel={() => setDeactivating(null)} onConfirm={() => { if (deactivating) void changeTrainer(deactivating, false); }} />
   </>;
 }
