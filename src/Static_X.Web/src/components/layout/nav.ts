@@ -10,7 +10,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: 'Paneles',
     items: [
-      { to: '/dashboard', label: 'Panel', icon: 'home', visible: access.gymAdmin },
+      { to: '/dashboard', label: 'Panel', icon: 'home', visible: access.staff },
       { to: '/reportes', label: 'Reportes', icon: 'chart', visible: access.gymAdmin },
     ],
   },

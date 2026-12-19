@@ -13,6 +13,8 @@ import { businessToday, longDate, monthName, monthShort, monthStart, monthTitle 
 import { formatCount, formatDate, formatMillions, formatMoney, formatTime, wholePercent } from '@/lib/format';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { useDashboard } from '../api';
+import dt from '@/components/ui/DataTable.module.css';
+import { useOpenRecord } from '../useOpenRecord';
 import styles from './Dashboard.module.css';
 
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
@@ -205,6 +207,7 @@ export function DashboardScreen() {
   const overdue = useCoverageList({ status: FeeStatus.Expired, active: true, pageSize: 5 });
   const latest = useRecentPayments(5);
   const actions = useStudentActions();
+  const openRecord = useOpenRecord();
   const [registering, setRegistering] = useState<{ student: PaymentStudent | null } | null>(null);
 
   const students = dashboard.data;
@@ -249,7 +252,7 @@ export function DashboardScreen() {
         <FeeStateCard summary={s} month={m} />
       </section>
 
-      <section className={`${styles.grid2b} ${styles.rowsTight}`}>
+      <section className={styles.grid2b}>
         <div className="sx-card">
           <div className="sx-card-head">
             <div><h3>Cuotas vencidas</h3><p>Alumnos activos. El monto es la tarifa general vigente.</p></div>
@@ -259,16 +262,28 @@ export function DashboardScreen() {
             : !overdue.data ? <SkeletonList />
               : overdueRows.length === 0 ? <p className={styles.empty}>No hay cuotas vencidas. Todos los alumnos activos están al día o por vencer.</p>
                 : (
-                  <ul className="sx-rows">
-                    {overdueRows.map((row) => (
-                      <li key={row.studentId}>
-                        <Person name={row.fullName} detail={feeContext(row.status, row.paidThrough, today)} />
-                        {row.pricePer30DaysCents !== null ? <span className="sx-amount">{formatMoney(row.pricePer30DaysCents)}</span> : null}
-                        <Button size="sm" icon="card" aria-label={`Registrar pago de ${row.fullName}`}
-                          onClick={() => setRegistering({ student: { id: row.studentId, name: row.fullName } })}>Registrar pago</Button>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="sx-table-scroll">
+                    <table className={`sx-table ${dt.table} ${dt.fixed} ${styles.panelTable}`}>
+                      <colgroup><col /><col className={styles.colAmount} /><col className={styles.colAction} /></colgroup>
+                      <thead><tr><th scope="col">Alumno</th><th scope="col" className="sx-num">Tarifa</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
+                      <tbody>
+                        {overdueRows.map((row) => (
+                          <tr key={row.studentId} className={styles.row} onClick={(event) => openRecord(event, row.studentId)} onAuxClick={(event) => openRecord(event, row.studentId)}>
+                            <td className={dt.account}>
+                              <Link to={`/students/${row.studentId}`} className={dt.personLink} aria-label={`Ver la ficha de ${row.fullName}`}>
+                                <Person name={row.fullName} detail={feeContext(row.status, row.paidThrough, today)} />
+                              </Link>
+                            </td>
+                            <td className="sx-num">{row.pricePer30DaysCents !== null ? <span className="sx-amount">{formatMoney(row.pricePer30DaysCents)}</span> : <span className={dt.muted}>—</span>}</td>
+                            <td className={dt.act}>
+                              <Button size="sm" icon="card" aria-label={`Registrar pago de ${row.fullName}`}
+                                onClick={() => setRegistering({ student: { id: row.studentId, name: row.fullName } })}><span className={styles.actionText}>Registrar pago</span></Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
         </div>
         <div className="sx-card">
@@ -280,15 +295,25 @@ export function DashboardScreen() {
             : !latest.data ? <SkeletonList />
               : latest.data.items.length === 0 ? <p className={styles.empty}>Todavía no hay pagos hoy.</p>
                 : (
-                  <ul className={`sx-rows ${styles.recentRows}`}>
-                    {latest.data.items.map((item) => (
-                      <li key={item.id}>
-                        <Person name={item.studentName} detail={recentDetail(item, latest.data.businessDate)} />
-                        {item.isVoid ? <Badge tone="danger">Anulado</Badge> : <MethodLabel method={item.method} />}
-                        <span className={`sx-amount ${styles.amountCell}`}>{formatMoney(item.amountCents)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="sx-table-scroll">
+                    <table className={`sx-table ${dt.table} ${dt.fixed} ${styles.panelTable}`}>
+                      <colgroup><col /><col className={styles.colMethod} /><col className={styles.colAmount} /></colgroup>
+                      <thead><tr><th scope="col">Alumno</th><th scope="col">Medio</th><th scope="col" className="sx-num">Monto</th></tr></thead>
+                      <tbody>
+                        {latest.data.items.map((item) => (
+                          <tr key={item.id} className={styles.row} onClick={(event) => openRecord(event, item.studentId)} onAuxClick={(event) => openRecord(event, item.studentId)}>
+                            <td className={styles.wrapPerson}>
+                              <Link to={`/students/${item.studentId}`} className={dt.personLink} aria-label={`Ver la ficha de ${item.studentName}`}>
+                                <Person name={item.studentName} detail={recentDetail(item, latest.data.businessDate)} />
+                              </Link>
+                            </td>
+                            <td>{item.isVoid ? <Badge tone="danger">Anulado</Badge> : <MethodLabel method={item.method} />}</td>
+                            <td className="sx-num"><span className="sx-amount">{formatMoney(item.amountCents)}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
         </div>
       </section>

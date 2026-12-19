@@ -9,7 +9,7 @@ import { NotFoundScreen } from '@/features/errors/screens/NotFoundScreen';
 import { RouteErrorScreen } from '@/features/errors/screens/RouteErrorScreen';
 import { MembershipSelectionScreen } from '@/features/memberships/screens/MembershipSelectionScreen';
 import { NotificationHistoryScreen } from '@/features/notifications/NotificationHistoryScreen';
-import { DashboardScreen } from '@/features/dashboard/screens/DashboardScreen';
+import { PanelScreen } from '@/features/dashboard/screens/PanelScreen';
 import { SettingsScreen } from '@/features/gym-settings/screens/SettingsScreen';
 import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
 import { ReceiptScreen } from '@/features/payments/screens/ReceiptScreen';
@@ -46,6 +46,7 @@ const appRoutes: RouteObject[] = [
       {
         element: <RequireAccess allow={access.staff} />,
         children: [
+          { path: '/dashboard', element: <PanelScreen /> },
           { path: '/students', element: <StudentsScreen /> },
           { path: '/students/:id', element: <StudentProfileScreen /> },
           { path: '/payments', element: <PaymentsScreen /> },
@@ -57,7 +58,6 @@ const appRoutes: RouteObject[] = [
       {
         element: <RequireAccess allow={access.gymAdmin} />,
         children: [
-          { path: '/dashboard', element: <DashboardScreen /> },
           { path: '/trainers', element: <Navigate to="/invitaciones" replace /> },
           { path: '/invitaciones', element: <InvitationsScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
