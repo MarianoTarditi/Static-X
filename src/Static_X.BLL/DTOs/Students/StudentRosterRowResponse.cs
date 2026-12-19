@@ -9,7 +9,7 @@ public sealed class StudentRosterRowResponse
     public StudentRosterRowResponse(int id, string nombre, string apellido, string email, bool activo,
         PaymentStatus paymentStatus, DateOnly? paidThrough, DateOnly? lastPaidOn, PaymentMethod? lastPaymentMethod,
         StudentRosterAppAccessState appAccessState, DateTimeOffset? accessActivatedAt = null, DateTimeOffset? lastInvitedAt = null,
-        DateOnly? registeredOn = null, bool accessRestorable = false)
+        DateOnly? registeredOn = null, bool accessRestorable = false, bool registered = false)
     {
         Id = id;
         Nombre = nombre;
@@ -25,6 +25,7 @@ public sealed class StudentRosterRowResponse
         LastInvitedAt = lastInvitedAt;
         RegisteredOn = registeredOn;
         AccessRestorable = accessRestorable;
+        Registered = registered;
     }
 
     public int Id { get; }
@@ -44,4 +45,6 @@ public sealed class StudentRosterRowResponse
     public DateTimeOffset? LastInvitedAt { get; }
     public DateOnly? RegisteredOn { get; }
     public bool AccessRestorable { get; }
+    /// <summary>Whether the ficha belongs to a student who registered at least once (accepted membership or consumed invitation).</summary>
+    public bool Registered { get; }
 }

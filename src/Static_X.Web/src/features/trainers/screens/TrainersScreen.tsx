@@ -11,7 +11,7 @@ import { formatDate } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { trainerName, useAllTrainers, useTrainerInvitations, useTrainerMutations, type Invitation, type Trainer } from '../api';
-import { CancelInvitationModal, DeactivateTrainerModal, RenameTrainerModal } from '../components/TrainerModals';
+import { CancelInvitationModal, DeactivateTrainerModal } from '../components/TrainerModals';
 
 type Status = 'active' | 'pending' | 'expired' | 'revoked' | 'disabled';
 type Filter = 'all' | 'active' | 'pending' | 'disabled';
@@ -51,7 +51,6 @@ export function TrainersScreen() {
   const [search, setSearch] = useState('');
   const [inviting, setInviting] = useState(false);
   const [studentIds, setStudentIds] = useState<number[] | null>(null);
-  const [renaming, setRenaming] = useState<Trainer | null>(null);
   const [deactivating, setDeactivating] = useState<Trainer | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -102,7 +101,7 @@ export function TrainersScreen() {
   const columns: DataTableColumn<Row>[] = [
     { key: 'trainer', header: 'Entrenador', className: dt.account, title: (row) => `${trainerName(row.trainer) || 'Sin nombre'} · ${displayEmail(row.trainer.email)}`,
       cell: (row) => <Person name={trainerName(row.trainer) || displayEmail(row.trainer.email)}
-        detail={trainerName(row.trainer) ? displayEmail(row.trainer.email) : 'Sin nombre cargado: editalo desde Más acciones'} /> },
+        detail={trainerName(row.trainer) ? displayEmail(row.trainer.email) : undefined} /> },
     { key: 'status', header: 'Estado de la cuenta', width: '240px', cell: (row) => {
       const status = STATUS[row.status];
       return <span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span>;
@@ -114,7 +113,6 @@ export function TrainersScreen() {
   const rowActions = (row: Row): MenuAction[] => {
     const pending = row.invitation && row.status !== 'active' && row.status !== 'disabled' ? row.invitation : undefined;
     return [
-      { label: 'Editar nombre', icon: 'edit', onSelect: () => setRenaming(row.trainer) },
       ...(pending && row.status !== 'revoked' ? [{ label: 'Reenviar invitación', icon: 'refresh' as const,
         disabled: Date.parse(pending.nextResendAt) > now || mutations.resend.isPending, onSelect: () => void resend(pending) }] : []),
       ...(pending && row.status === 'revoked' ? [{ label: 'Enviar invitación', icon: 'mail' as const,
@@ -161,7 +159,6 @@ export function TrainersScreen() {
         description: type === 'trainer' ? 'Le enviamos la invitación al entrenador.' : createdFicha
           ? 'Creamos la ficha del alumno y le enviamos la invitación.' : 'Le enviamos la invitación al alumno.' }); }} /> : null}
     {studentIds ? <BulkInviteModal studentIds={studentIds} onClose={() => setStudentIds(null)} /> : null}
-    {renaming ? <RenameTrainerModal trainer={renaming} onClose={() => setRenaming(null)} /> : null}
     <DeactivateTrainerModal trainer={deactivating} busy={mutations.deactivate.isPending} error={confirmError}
       onCancel={() => { setDeactivating(null); setConfirmError(null); }} onConfirm={() => { if (deactivating) void changeAccess(deactivating, false); }} />
     <CancelInvitationModal invitation={revoking} busy={mutations.cancel.isPending} error={confirmError}

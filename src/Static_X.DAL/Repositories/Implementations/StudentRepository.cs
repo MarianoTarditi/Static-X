@@ -135,35 +135,77 @@ public sealed partial class StudentRepository : IStudentRepository
         // Preserve the historical unlinked save/refresh and post-save cancellation contract.
         // AccountId is a concurrency token: an invitation that binds after this read makes this write fail closed.
         if (student.AccountId is null)
-            return await SaveStateAsync(student, active, cancellationToken);
+            return await SaveStateAsync(student, active, false, cancellationToken);
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
         await context.Entry(student).ReloadAsync(cancellationToken);
         if (context.Entry(student).State == EntityState.Detached || student.GymId != gymId)
             throw new DbUpdateConcurrencyException("The student is no longer available in the requested gym.");
+        var accessChanged = false;
         if (student.AccountId is not null)
         {
-            var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == student.AccountId &&
-                m.GymId == gymId && m.Role == AccountRole.Student, cancellationToken);
-            if (membership is null || membership.IsEnabled != (membership.IsAccepted && !membership.IsBlocked && !membership.StudentAccessSuspended))
-                throw new InvalidOperationException("The explicit student membership is missing or inconsistent.");
+            var registered = await IsRegisteredAsync(gymId, student.AccountId, cancellationToken);
+            // Once registered, the ficha can no longer be deactivated: only the student can be unenrolled.
+            if (!active && registered) throw new StudentRegistrationStateException(true);
+            var membership = await ReadStudentMembershipAsync(gymId, student.AccountId, cancellationToken);
             if (membership.StudentAccessSuspended != !active)
             {
                 membership.IsEnabled = active && membership.IsAccepted && !membership.IsBlocked;
                 membership.StudentAccessSuspended = !active;
                 membership.Revision = Guid.NewGuid();
+                accessChanged = registered;
             }
         }
-        var persisted = await SaveStateAsync(student, active, cancellationToken);
+        var persisted = await SaveStateAsync(student, active, accessChanged, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return persisted;
     }
 
-    /// <summary>Saves only record state and refreshes its data while checking the original link against concurrent changes.</summary>
-    private async Task<Student> SaveStateAsync(Student student, bool active, CancellationToken cancellationToken)
+    /// <summary>Suspends a registered student's same-gym access while keeping the ficha and its history active.</summary>
+    public async Task<Student?> UnenrollAsync(int gymId, int studentId, CancellationToken cancellationToken)
     {
-        var changed = context.Entry(student).Property(s => s.IsActive).OriginalValue != active;
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
+        var student = await context.Alumnos.SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
+        if (student is null) return null;
+        if (student.AccountId is null || !await IsRegisteredAsync(gymId, student.AccountId, cancellationToken))
+            throw new StudentRegistrationStateException(false);
+        var membership = await ReadStudentMembershipAsync(gymId, student.AccountId, cancellationToken);
+        // A no-op repeat preserves the membership revision and records no movement.
+        if (!membership.StudentAccessSuspended)
+        {
+            membership.IsEnabled = false;
+            membership.StudentAccessSuspended = true;
+            membership.Revision = Guid.NewGuid();
+            AddMovement(student, StudentMovementKind.Deactivation);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return await FindAsync(gymId, studentId, cancellationToken);
+    }
+
+    /// <summary>Applies the roster registration predicate: an accepted Student membership or a consumed Student invitation.</summary>
+    private async Task<bool> IsRegisteredAsync(int gymId, string accountId, CancellationToken cancellationToken) =>
+        await context.GymMemberships.AnyAsync(m => m.GymId == gymId && m.AccountId == accountId &&
+            m.Role == AccountRole.Student && m.IsAccepted, cancellationToken) ||
+        await context.ActivationInvitations.AnyAsync(i => i.GymId == gymId && i.AccountId == accountId &&
+            i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null, cancellationToken);
+
+    /// <summary>Reads the explicit consistent same-gym Student membership for a linked ficha.</summary>
+    private async Task<GymMembership> ReadStudentMembershipAsync(int gymId, string accountId, CancellationToken cancellationToken)
+    {
+        var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == accountId &&
+            m.GymId == gymId && m.Role == AccountRole.Student, cancellationToken);
+        if (membership is null || membership.IsEnabled != (membership.IsAccepted && !membership.IsBlocked && !membership.StudentAccessSuspended))
+            throw new InvalidOperationException("The explicit student membership is missing or inconsistent.");
+        return membership;
+    }
+
+    /// <summary>Saves only record state and refreshes its data while checking the original link against concurrent changes.</summary>
+    private async Task<Student> SaveStateAsync(Student student, bool active, bool accessChanged, CancellationToken cancellationToken)
+    {
+        var changed = context.Entry(student).Property(s => s.IsActive).OriginalValue != active || accessChanged;
         var movement = changed ? AddMovement(student, active ? StudentMovementKind.Reactivation : StudentMovementKind.Deactivation) : null;
         student.IsActive = active;
         // Force an UPDATE even for an idempotent call so a concurrent deletion cannot produce false success.

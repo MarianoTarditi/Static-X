@@ -17,7 +17,7 @@ import {
   type AppAccessState, type RosterSort, type RosterStudent, type StudentFilter,
 } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
-import { DeactivateStudentDialog, RestoreAccessDialog } from '../components/StudentConfirmDialogs';
+import { DeactivateStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
 import { BulkInviteModal } from '../components/BulkInviteModal';
 import { InviteUserDialog } from '@/features/invitations/components/InviteUserDialog';
 import { StudentFormModal } from '../components/StudentFormModal';
@@ -73,7 +73,8 @@ export type RosterSegment = 'fichas' | 'students';
 /** System-state filter options per segment: account states that can occur in that segment. */
 const SEGMENT_APP_FILTERS: Record<RosterSegment, readonly AppAccessState[]> = {
   fichas: ['NoAccount', 'PendingInvitation', 'InvitationExpired', 'InactiveFicha'],
-  students: ['Active', 'AccessSuspended', 'InactiveFicha'],
+  // A registered student is never an inactive ficha: it is active or unenrolled («Dado de baja»).
+  students: ['Active', 'AccessSuspended'],
 };
 
 /** Roster screen for one segment: ficha state, cuota and app filters, name search, pagination, export and ficha actions (GET /api/students/roster). */
@@ -86,7 +87,8 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const isAdmin = access.gymAdmin(account);
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const filter = FILTERS[params.get('estado') ?? ''] ?? 'all';
+  // Ficha state applies only to Fichas: a registered student's ficha always stays active.
+  const filter = fichas ? FILTERS[params.get('estado') ?? ''] ?? 'all' : 'all';
   const fee = FEE_FROM_PARAM[params.get('cuota') ?? ''] ?? 'all';
   const requestedApp = APP_FROM_PARAM[params.get('app') ?? ''] ?? 'all';
   const app: AppFilter = requestedApp !== 'all' && SEGMENT_APP_FILTERS[segment].includes(requestedApp) ? requestedApp : 'all';
@@ -100,8 +102,9 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const [draft, setDraft] = useState(search);
   const gymName = useCurrentGymName();
   const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending, registered });
-  const active = useRosterCount('active', registered);
-  const inactive = useRosterCount('inactive', registered);
+  // Fichas count by ficha state; Alumnos by system state (active or unenrolled), since their ficha always stays active.
+  const active = useRosterCount(fichas ? 'active' : 'all', registered, fichas ? undefined : 'Active');
+  const inactive = useRosterCount(fichas ? 'inactive' : 'all', registered, fichas ? undefined : 'AccessSuspended');
   const actions = useStudentActions();
   const selection = useExportSelection([...accountKey(account), segment].join('|'));
   const exporter = useStudentExport();
@@ -149,8 +152,8 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
     : fichas
       ? `${formatCount(counts.active)} ${counts.active === 1 ? 'ficha activa' : 'fichas activas'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'inactiva' : 'inactivas'} de personas sin cuenta en el sistema${where}.`
       : isAdmin
-        ? `${formatCount(counts.active)} ${counts.active === 1 ? 'alumno registrado activo' : 'alumnos registrados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'inactivo' : 'inactivos'}${where}.`
-        : `Tenés ${formatCount(counts.active)} ${counts.active === 1 ? 'alumno asignado activo' : 'alumnos asignados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'inactivo' : 'inactivos'}${where}.`;
+        ? `${formatCount(counts.active)} ${counts.active === 1 ? 'alumno registrado activo' : 'alumnos registrados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'dado de baja' : 'dados de baja'}${where}.`
+        : `Tenés ${formatCount(counts.active)} ${counts.active === 1 ? 'alumno asignado activo' : 'alumnos asignados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'dado de baja' : 'dados de baja'}${where}.`;
   const noun = fichas ? 'ficha' : 'alumno';
   const nouns = fichas ? 'fichas' : 'alumnos';
 
@@ -193,12 +196,17 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
 
   const selected = selection.ids.size;
   const toolbar = <>
-    <Segmented label="Estado de la ficha" value={filter} onChange={(value) => update({ estado: value === 'all' ? null : FILTER_PARAM[value], page: null })}
+    {fichas ? <Segmented label="Estado de la ficha" value={filter} onChange={(value) => update({ estado: value === 'all' ? null : FILTER_PARAM[value], page: null })}
       options={[
         { value: 'all', label: 'Todos', count: total },
-        { value: 'active', label: fichas ? 'Activas' : 'Activos', count: counts.active },
-        { value: 'inactive', label: fichas ? 'Inactivas' : 'Inactivos', count: counts.inactive },
-      ]} />
+        { value: 'active', label: 'Activas', count: counts.active },
+        { value: 'inactive', label: 'Inactivas', count: counts.inactive },
+      ]} /> : <Segmented label="Estado del alumno" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
+      options={[
+        { value: 'all', label: 'Todos', count: total },
+        { value: 'Active', label: 'Activos', count: counts.active },
+        { value: 'AccessSuspended', label: 'Dados de baja', count: counts.inactive },
+      ]} />}
     <SearchField className="grow" label={`Buscar ${nouns}`} placeholder="Buscá por nombre, apellido o DNI" value={draft}
       maxLength={320} onChange={(event) => setDraft(event.target.value)} />
     <FilterMenu label="Cuota" value={fee} onChange={(value) => update({ cuota: FEE_PARAM[value], page: null })}
@@ -206,11 +214,11 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
         { value: 'all', label: 'Todas' }, { value: 'expired', label: 'Vencida' }, { value: 'soon', label: 'Por vencer' },
         { value: 'current', label: 'Al día' }, { value: 'none', label: 'Sin pagos' },
       ]} />
-    <FilterMenu label="Sistema" icon="smartphone" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
+    {fichas ? <FilterMenu label="Sistema" icon="smartphone" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
       options={[
         { value: 'all', label: 'Todas' },
         ...SEGMENT_APP_FILTERS[segment].map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
-      ]} />
+      ]} /> : null}
     {isTrainer ? <Button className={styles.reviewAction} size="sm" aria-pressed={routineReviewDue}
       onClick={() => update({ rutinas: routineReviewDue ? null : 'por-revisar', page: null })}>Rutinas por revisar</Button> : null}
   </>;
@@ -243,7 +251,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
         {...(isAdmin ? {
           onEdit: actions.openEdit, onDeactivate: actions.openDeactivate,
           onReactivate: (student: RosterStudent) => void actions.reactivate(student),
-          onRestoreAccess: actions.openRestoreAccess,
+          onUnenroll: actions.openUnenroll, onReactivateStudent: actions.openReactivateStudent,
         } : {})} />
 
       {actions.creating ? <StudentFormModal open mode="create" onClose={actions.closeCreate} onSubmit={actions.submitCreate} /> : null}
@@ -252,8 +260,10 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
       ) : null}
       <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy} error={actions.deactivateError}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
-      <RestoreAccessDialog student={actions.restoring} busy={actions.restoreBusy} error={actions.restoreError}
-        onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
+      <UnenrollStudentDialog student={actions.unenrolling} busy={actions.unenrollBusy} error={actions.unenrollError}
+        onCancel={actions.closeUnenroll} onConfirm={() => void actions.confirmUnenroll()} />
+      <ReactivateStudentDialog student={actions.restoring} busy={actions.restoreBusy} error={actions.restoreError}
+        onCancel={actions.closeReactivateStudent} onConfirm={() => void actions.confirmReactivateStudent()} />
       {registering ? <RegisterPaymentModal open student={registering} onClose={closeRegister} /> : null}
       {inviting ? <BulkInviteModal studentIds={inviting} onClose={() => { setInviting(null); void queryClient.invalidateQueries({ queryKey: ['students'] }); }} /> : null}
       {invitingUser ? <InviteUserDialog allowTrainer={isAdmin} singleFicha={!isAdmin} initialFicha={invitingUser.ficha} onClose={() => setInvitingUser(null)}

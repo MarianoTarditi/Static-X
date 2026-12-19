@@ -192,15 +192,51 @@ public sealed partial class StudentsController : ControllerBase
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<StudentResponse>> DeactivateStudent(int id, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
         if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
-        var student = await students.DeactivateAsync(gymId, id, cancellationToken);
-        return student is null
-            ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
-            : Ok(student);
+        try
+        {
+            var student = await students.DeactivateAsync(gymId, id, cancellationToken);
+            return student is null
+                ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
+                : Ok(student);
+        }
+        catch (StudentRegistrationStateException) { return RegistrationConflict(true); }
     }
+
+    /// <summary>Unenrolls a registered student: suspends its same-gym access and keeps the ficha active with its history.</summary>
+    [HttpPatch("{id:int}/unenroll")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<StudentResponse>> UnenrollStudent(int id, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
+        try
+        {
+            var student = await students.UnenrollAsync(gymId, id, cancellationToken);
+            return student is null
+                ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
+                : Ok(student);
+        }
+        catch (StudentRegistrationStateException) { return RegistrationConflict(false); }
+    }
+
+    /// <summary>Maps a segment mismatch to a coded Spanish conflict.</summary>
+    private ObjectResult RegistrationConflict(bool registered) => Conflict(new ProblemDetails
+    {
+        Status = 409,
+        Title = registered
+            ? "El alumno ya está registrado: no podés desactivar su ficha. Dalo de baja como alumno."
+            : "Esta ficha todavía no tiene un alumno registrado. Desactivá la ficha en su lugar.",
+        Extensions = { ["code"] = registered ? "student_registered" : "student_not_registered" }
+    });
 
     /// <summary>Reactivates a student ficha in the authenticated session gym.</summary>
     [HttpPatch("{id:int}/reactivate")]

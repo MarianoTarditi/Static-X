@@ -19,8 +19,6 @@ public interface IAccountRepository
     Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken);
     Task<TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken);
     Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken);
-    Task<PersonNameUpdateStatus> SetTrainerNameAsync(int gymId, string accountId, string firstName, string lastName,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
     async Task<(bool Found, string? DisplayName, string FirstName, string LastName)> ReadPersonalProfileAsync(string accountId, string stamp,
         CancellationToken ct)
     {

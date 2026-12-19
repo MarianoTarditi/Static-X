@@ -16,8 +16,12 @@ export const APP_ACCESS_LABEL: Record<AppAccessState, string> = {
   InactiveFicha: 'Ficha inactiva', AccessSuspended: 'Acceso suspendido', InvitationExpired: 'Invitación vencida',
 };
 
-/** App admission state with its icon (sx-access), never color alone. */
-export function AppAccess({ state }: { state: AppAccessState }) {
+/** Alumnos wording: a registered student whose access is suspended reads «Dado de baja». */
+export const UNENROLLED_LABEL = 'Dado de baja';
+
+/** App admission state with its icon (sx-access), never color alone; registered students read «Dado de baja» when suspended. */
+export function AppAccess({ state, registered = false }: { state: AppAccessState; registered?: boolean }) {
   const access = ACCESS[state];
-  return <span className={access.className}><Icon name={access.icon} />{access.label}</span>;
+  const label = registered && (state === 'AccessSuspended' || state === 'InactiveFicha') ? UNENROLLED_LABEL : access.label;
+  return <span className={access.className}><Icon name={access.icon} />{label}</span>;
 }

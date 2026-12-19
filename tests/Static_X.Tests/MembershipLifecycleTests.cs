@@ -260,9 +260,11 @@ public sealed class MembershipLifecycleTests
             using var change = app.Factory.Services.CreateScope();
             var db = change.ServiceProvider.GetRequiredService<StaticXDbContext>();
             var before = await db.GymMemberships.AsNoTracking().SingleAsync();
-            var result = await change.ServiceProvider.GetRequiredService<IStudentRepository>().SetActiveAsync(gym, studentId, active, default);
+            var repository = change.ServiceProvider.GetRequiredService<IStudentRepository>();
+            // A registered student keeps an active ficha: only the student can be unenrolled.
+            var result = !active && !pending ? await repository.UnenrollAsync(gym, studentId, default) : await repository.SetActiveAsync(gym, studentId, active, default);
             Assert.NotNull(result);
-            Assert.Equal(active, result.IsActive);
+            Assert.Equal(active || !pending, result.IsActive);
             var after = await db.GymMemberships.AsNoTracking().SingleAsync();
             Assert.Equal(personId, after.AccountId);
             Assert.Equal(AccountRole.Student, after.Role);

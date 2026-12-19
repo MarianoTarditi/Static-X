@@ -246,7 +246,7 @@ public sealed partial class AccountHttpTests
                 .CreateProtector("Static-X.PasswordRecoveryDelivery.v1", job.Id.ToString("N")).Unprotect(job.ProtectedPayload);
             stamp = (await db.Users.SingleAsync(u => u.Id == accountId)).SecurityStamp!;
         }
-        Assert.Equal(HttpStatusCode.OK, (await InvitationPatchAsync(app, actor, student, "deactivate")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await InvitationPatchAsync(app, actor, student, "unenroll")).StatusCode);
         foreach (var session in new[] { current, copied }) Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, null, "member@example.invalid", "CorrectPassword1!")).StatusCode);
         Assert.Null((await anonymous.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
@@ -403,13 +403,23 @@ public sealed partial class AccountHttpTests
             ? app.PostAsync(second, "/api/account/activation", new { token, password = "CorrectPassword1!" })
             : app.PostAsync(second, InvitationsRoute, TestInvites.Request("race-reissue", "member@example.invalid", AccountRole.Student, student));
         var results = await Task.WhenAll(writer, InvitationPatchAsync(app, actor, student, "deactivate"));
-        Assert.Equal(HttpStatusCode.OK, results[1].StatusCode);
         Assert.Contains(results[0].StatusCode, new[] { HttpStatusCode.OK, operation == "activate" ? HttpStatusCode.BadRequest : HttpStatusCode.Conflict });
         using var verify = app.Factory.Services.CreateScope();
         var db = verify.ServiceProvider.GetRequiredService<StaticXDbContext>();
         var user = await db.Users.SingleAsync(u => u.Id == id);
         Assert.True(user.IsEnabled);
         Assert.False(user.StudentAccessSuspended);
+        if (results[1].StatusCode == HttpStatusCode.Conflict)
+        {
+            // Activation won the mutex: the ficha now belongs to a registered student and cannot be deactivated.
+            Assert.Equal("activate", operation);
+            Assert.Equal(HttpStatusCode.OK, results[0].StatusCode);
+            Assert.True((await db.GymMemberships.SingleAsync(m => m.AccountId == id && m.GymId == gym)).IsEnabled);
+            Assert.True((await db.Alumnos.SingleAsync()).IsActive);
+            foreach (var response in results) response.Dispose();
+            return;
+        }
+        Assert.Equal(HttpStatusCode.OK, results[1].StatusCode);
         var membership = await db.GymMemberships.SingleAsync(m => m.AccountId == id && m.GymId == gym);
         Assert.False(membership.IsEnabled);
         Assert.True(membership.StudentAccessSuspended);

@@ -189,6 +189,15 @@ public sealed partial class StudentService : IStudentService
     public Task<StudentResponse?> ReactivateAsync(int gymId, int studentId, CancellationToken cancellationToken = default) =>
         SetActiveAsync(gymId, studentId, true, cancellationToken);
 
+    /// <summary>Unenrolls a registered student by suspending its same-gym access while keeping the ficha active.</summary>
+    public async Task<StudentResponse?> UnenrollAsync(int gymId, int studentId, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(studentId);
+        var student = await repository.UnenrollAsync(gymId, studentId, cancellationToken);
+        return student is null ? null : mapper.Map<StudentResponse>(student);
+    }
+
     /// <summary>Validates identifiers and maps persisted state to a public response.</summary>
     private async Task<StudentResponse?> SetActiveAsync(int gymId, int studentId, bool active, CancellationToken cancellationToken)
     {

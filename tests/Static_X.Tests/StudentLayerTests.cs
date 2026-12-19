@@ -753,6 +753,7 @@ public sealed class StudentLayerTests
         public int Offset { get; private set; }
         public int PageSize { get; private set; }
         public bool? Active { get; private set; }
+        public Task<Student?> UnenrollAsync(int gimnasioId, int studentId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Student?> SetActiveAsync(int gimnasioId, int studentId, bool active, CancellationToken cancellationToken)
         {
             Calls++;

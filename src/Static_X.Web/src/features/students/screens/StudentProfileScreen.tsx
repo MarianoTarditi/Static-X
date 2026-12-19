@@ -11,10 +11,10 @@ import { useAllTrainers } from '@/features/trainers/api';
 import { formatDate } from '@/lib/format';
 import { ApiError } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { canRestoreAccess, displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
+import { canReactivateStudent, canUnenroll, displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { AssignmentsCard } from '../components/AssignmentsCard';
-import { DeactivateStudentDialog, RestoreAccessDialog } from '../components/StudentConfirmDialogs';
+import { DeactivateStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { useStudentActions } from '../useStudentActions';
 import styles from './StudentProfile.module.css';
@@ -31,6 +31,8 @@ const APP_BADGE: Record<AppAccessState, { tone: 'success' | 'info' | 'warning' |
   NoAccount: { tone: 'neutral', label: 'Sin cuenta en la app' }, InactiveFicha: { tone: 'neutral', label: 'Ficha inactiva' },
   AccessSuspended: { tone: 'warning', label: 'Acceso a la app suspendido' }, InvitationExpired: { tone: 'warning', label: 'Invitación a la app vencida' },
 };
+
+const UNENROLLED_BADGE = { tone: 'warning' as const, label: 'Dado de baja' };
 
 /** Assigned coach in the header (GymAdmin only: the assignment endpoint is administrative). */
 function HeroTrainer({ studentId }: { studentId: number }) {
@@ -99,7 +101,8 @@ export function StudentProfileScreen() {
 
   const name = student ? fullName(student) : '';
   const fee = student ? FEE[student.paymentStatus] : null;
-  const app = student ? APP_BADGE[student.appAccessState] : null;
+  // A registered student's ficha is never inactive: a suspended registered student reads «Dado de baja».
+  const app = !student ? null : student.registered && canReactivateStudent(student) ? UNENROLLED_BADGE : APP_BADGE[student.appAccessState];
   return (
     <>
       <BackButton onClick={goBack} />
@@ -118,7 +121,7 @@ export function StudentProfileScreen() {
                   {profile?.registeredOn ? <span><Icon name="calendar" />Alumno desde {formatDate(profile.registeredOn)}</span> : null}
                 </p>
                 <div className={styles.badges}>
-                  {student.activo ? <Badge tone="success">Ficha activa</Badge> : <Badge>Ficha inactiva</Badge>}
+                  {student.registered ? null : student.activo ? <Badge tone="success">Ficha activa</Badge> : <Badge>Ficha inactiva</Badge>}
                   <Badge tone={fee.tone}>{fee.label}</Badge>
                   <Badge tone={app.tone}>{app.label}</Badge>
                 </div>
@@ -129,10 +132,14 @@ export function StudentProfileScreen() {
               {student.activo ? <Button variant="primary" icon="card" onClick={() => setRegistering(true)}>Registrar pago</Button> : null}
               {isAdmin ? (
                 <ActionMenu label="Más acciones" triggerClassName={`sx-btn sx-btn--secondary sx-btn--icon ${styles.moreTrigger}`} actions={[
-                  ...(canRestoreAccess(student) ? [{ label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => actions.openRestoreAccess(student) }] : []),
+                  ...(student.registered ? [
+                    ...(canReactivateStudent(student) ? [{ label: 'Reactivar alumno', icon: 'rotate' as const, onSelect: () => actions.openReactivateStudent(student) }] : []),
+                    ...(canUnenroll(student) ? [{ label: 'Dar de baja', icon: 'ban' as const, danger: true, onSelect: () => actions.openUnenroll(student) }] : []),
+                  ] : [
                   student.activo
-                    ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => actions.openDeactivate(student) }
-                    : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => void actions.reactivate(student) },
+                    ? { label: 'Desactivar ficha', icon: 'ban' as const, danger: true, onSelect: () => actions.openDeactivate(student) }
+                    : { label: 'Reactivar ficha', icon: 'rotate' as const, onSelect: () => void actions.reactivate(student) },
+                  ]),
                 ]} />
               ) : null}
             </div>
@@ -194,8 +201,10 @@ export function StudentProfileScreen() {
       {registering && student ? <RegisterPaymentModal open student={{ id: student.id, name }} onClose={closeRegister} /> : null}
       <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
-      <RestoreAccessDialog student={actions.restoring} busy={actions.restoreBusy}
-        onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
+      <UnenrollStudentDialog student={actions.unenrolling} busy={actions.unenrollBusy} error={actions.unenrollError}
+        onCancel={actions.closeUnenroll} onConfirm={() => void actions.confirmUnenroll()} />
+      <ReactivateStudentDialog student={actions.restoring} busy={actions.restoreBusy}
+        onCancel={actions.closeReactivateStudent} onConfirm={() => void actions.confirmReactivateStudent()} />
     </>
   );
 }

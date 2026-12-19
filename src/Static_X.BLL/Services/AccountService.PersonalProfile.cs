@@ -36,18 +36,6 @@ public sealed partial class AccountService
             ? new PersonNameResponse(firstName, lastName) : null;
     }
 
-    /// <summary>Validates the administrator and target before naming a Trainer owned only by this gym.</summary>
-    public Task<PersonNameUpdateStatus> SetTrainerNameAsync(int gymId, AccountRole actorRole, string accountId, PersonNameRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        ValidateTrainerActor(gymId, actorRole);
-        if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450)
-            throw new ArgumentException("Invalid account identifier.", nameof(accountId));
-        var (firstName, lastName) = NormalizePersonName(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        return repository.SetTrainerNameAsync(gymId, accountId, firstName, lastName, cancellationToken);
-    }
-
     /// <summary>Trims both names and requires each to be present, printable and at most 100 characters.</summary>
     private static (string FirstName, string LastName) NormalizePersonName(PersonNameRequest? request)
     {

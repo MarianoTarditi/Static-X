@@ -31,7 +31,7 @@ const page = (items: unknown[], totalCount = items.length) => ({ items, page: 1,
 function rosterHandler(rows: Array<{ nombre: string; apellido: string }> = ROWS) {
   return (call: RecordedCall) => {
     const params = new URL(call.path, 'https://localhost').searchParams;
-    if (params.get('pageSize') === '1') return json(page([], params.get('activo') === 'true' ? 214 : 23));
+    if (params.get('pageSize') === '1') return json(page([], params.get('activo') === 'true' || params.get('appAccessState') === 'Active' ? 214 : 23));
     const search = params.get('search')?.toLowerCase();
     const items = search ? rows.filter((row) => `${row.nombre} ${row.apellido}`.toLowerCase().includes(search)) : rows;
     return json(page(items));
@@ -77,7 +77,7 @@ describe('StudentsScreen', () => {
     render(<App session={createSession()} />);
     expect(await screen.findByRole('link', { name: 'Ver la ficha de Julieta Paz' })).toHaveAttribute('href', '/students/1');
     expect(screen.getByText('julipaz@gmail.com')).toBeInTheDocument();
-    expect(await screen.findByText('214 alumnos registrados activos y 23 inactivos en Fénix Training Club.')).toBeInTheDocument();
+    expect(await screen.findByText('214 alumnos registrados activos y 23 dados de baja en Fénix Training Club.')).toBeInTheDocument();
     const julieta = screen.getByRole('row', { name: /Julieta Paz/ });
     expect(within(julieta).getByText('Vencida')).toBeInTheDocument();
     expect(within(julieta).getByText('28/11/2026')).toBeInTheDocument();
@@ -105,20 +105,22 @@ describe('StudentsScreen', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/students/1/rutina'));
   });
 
-  it('shows Todos first by default and switches between active and inactive students', async () => {
+  it('shows Todos first by default and switches between active and unenrolled students', async () => {
     const { calls } = studentsApi();
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
-    const state = screen.getByRole('group', { name: 'Estado de la ficha' });
+    const state = screen.getByRole('group', { name: 'Estado del alumno' });
+    expect(screen.queryByRole('group', { name: 'Estado de la ficha' })).not.toBeInTheDocument();
     expect(within(state).getAllByRole('button').map((button) => button.textContent?.trim()))
-      .toEqual(['Todos 237', 'Activos 214', 'Inactivos 23']);
+      .toEqual(['Todos 237', 'Activos 214', 'Dados de baja 23']);
     expect(within(state).getByRole('button', { name: /Todos/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(calls.some((call) => call.path.includes('/students/roster?') && call.path.includes('pageSize=20') && !call.path.includes('activo='))).toBe(true);
+    expect(calls.some((call) => call.path.includes('/students/roster?') && call.path.includes('pageSize=20') && !call.path.includes('appAccessState='))).toBe(true);
 
     await userEvent.click(within(state).getByRole('button', { name: /Activos/ }));
-    await waitFor(() => expect(calls.some((call) => call.path.includes('pageSize=20') && call.path.includes('activo=true'))).toBe(true));
-    await userEvent.click(within(state).getByRole('button', { name: /Inactivos/ }));
-    await waitFor(() => expect(calls.some((call) => call.path.includes('pageSize=20') && call.path.includes('activo=false'))).toBe(true));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('pageSize=20') && call.path.includes('appAccessState=Active'))).toBe(true));
+    await userEvent.click(within(state).getByRole('button', { name: /Dados de baja/ }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('pageSize=20') && call.path.includes('appAccessState=AccessSuspended'))).toBe(true));
+    expect(calls.some((call) => call.path.includes('pageSize=20') && call.path.includes('activo='))).toBe(false);
     await userEvent.click(within(state).getByRole('button', { name: /Todos/ }));
     expect(within(state).getByRole('button', { name: /Todos/ })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -157,8 +159,8 @@ describe('StudentsScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: /Cuota: Todas/ }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Vencida' }));
     await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired'))).toBe(true));
-    await userEvent.click(screen.getByRole('button', { name: /Sistema: Todas/ }));
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Acceso suspendido' }));
+    expect(screen.queryByRole('button', { name: /Sistema/ })).not.toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('group', { name: 'Estado del alumno' })).getByRole('button', { name: /Dados de baja/ }));
     await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired') && call.path.includes('appAccessState=AccessSuspended') && call.path.includes('registered=true'))).toBe(true));
   });
 
@@ -296,29 +298,52 @@ describe('StudentsScreen', () => {
     expect(window.location.pathname).toBe('/students');
   });
 
-  it('restores a gym-suspended app access after confirmation, from the menu and the right-click menu', async () => {
-    const suspended = { ...ROWS[0], id: 4, nombre: 'Sofía', apellido: 'Vera', appAccessState: 'AccessSuspended', accessRestorable: true };
-    const blocked = { ...ROWS[0], id: 5, nombre: 'Tomás', apellido: 'Gil', appAccessState: 'AccessSuspended', accessRestorable: false };
+  it('reactivates an unenrolled student after confirmation, from the menu and the right-click menu', async () => {
+    const suspended = { ...ROWS[0], id: 4, nombre: 'Sofía', apellido: 'Vera', appAccessState: 'AccessSuspended', accessRestorable: true, registered: true };
+    const blocked = { ...ROWS[0], id: 5, nombre: 'Tomás', apellido: 'Gil', appAccessState: 'AccessSuspended', accessRestorable: false, registered: true };
     const { calls } = studentsApi({
       'GET /api/students/roster': rosterHandler([suspended, blocked]),
       'PATCH /api/students/4/reactivate': () => json({ id: 4, nombre: 'Sofía', apellido: 'Vera', email: 'JULIPAZ@GMAIL.COM', activo: true }),
     });
     render(<App session={createSession()} />);
     const blockedRow = await screen.findByRole('row', { name: /Tomás Gil/ });
-    fireEvent.contextMenu(within(blockedRow).getByText('Acceso suspendido'), { clientX: 10, clientY: 10 });
+    fireEvent.contextMenu(within(blockedRow).getByText('Dado de baja'), { clientX: 10, clientY: 10 });
     const blockedMenu = await screen.findByRole('menu', { name: 'Más acciones para Tomás Gil' });
-    expect(within(blockedMenu).queryByRole('menuitem', { name: 'Reactivar acceso' })).not.toBeInTheDocument();
+    expect(within(blockedMenu).queryByRole('menuitem', { name: 'Reactivar alumno' })).not.toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
-    fireEvent.contextMenu(within(screen.getByRole('row', { name: /Sofía Vera/ })).getByText('Acceso suspendido'), { clientX: 10, clientY: 10 });
-    expect(within(await screen.findByRole('menu', { name: 'Más acciones para Sofía Vera' })).getByRole('menuitem', { name: 'Reactivar acceso' })).toBeInTheDocument();
+    fireEvent.contextMenu(within(screen.getByRole('row', { name: /Sofía Vera/ })).getByText('Dado de baja'), { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole('menu', { name: 'Más acciones para Sofía Vera' });
+    expect(within(menu).getByRole('menuitem', { name: 'Reactivar alumno' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Desactivar ficha' })).not.toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Sofía Vera' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Reactivar acceso' }));
-    const dialog = await screen.findByRole('dialog', { name: '¿Reactivar el acceso de Sofía Vera a la app?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Reactivar acceso' }));
-    expect(await screen.findByText('Acceso reactivado')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reactivar alumno' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Reactivar a Sofía Vera como alumno?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reactivar alumno' }));
+    expect(await screen.findByText('Alumno reactivado')).toBeInTheDocument();
     const patch = calls.find((call) => call.method === 'PATCH' && call.path === '/api/students/4/reactivate');
     expect(patch?.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+  });
+
+  it('unenrolls a registered student instead of deactivating its ficha', async () => {
+    const registered = { ...ROWS[0], nombre: 'Julieta', apellido: 'Paz', registered: true };
+    const { calls } = studentsApi({
+      'GET /api/students/roster': rosterHandler([registered]),
+      'PATCH /api/students/1/unenroll': () => json({ id: 1, nombre: 'Julieta', apellido: 'Paz', email: 'JULIPAZ@GMAIL.COM', activo: true }),
+    });
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    expect(screen.queryByText('Ficha inactiva')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Julieta Paz' }));
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
+      .toEqual(['Registrar pago', 'Ver rutina', 'Editar ficha', 'Dar de baja']);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Dar de baja' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Dar de baja a Julieta Paz?' });
+    expect(within(dialog).getByText('Se conserva todo su historial: pagos, asistencias, rutinas y observaciones.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Dar de baja' }));
+    expect(await screen.findByText('Alumno dado de baja')).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'PATCH' && call.path === '/api/students/1/unenroll')).toBe(true);
+    expect(calls.some((call) => call.path.endsWith('/deactivate'))).toBe(false);
   });
 
   it('opens the last student action menu outside the clipped table and positions it above when space is limited', async () => {
@@ -476,21 +501,25 @@ describe('StudentProfileScreen', () => {
     expect(await screen.findByText('Entrenador: carla@example.com')).toBeInTheDocument();
   });
 
-  it('offers Reactivar acceso on the ficha only when the gym suspended the access', async () => {
-    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: true } }) });
+  it('offers Reactivar alumno on an unenrolled registered student, never the ficha actions', async () => {
+    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: true, registered: true } }) });
     render(<App session={createSession()} />);
     await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' });
     await userEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Reactivar acceso' }));
-    expect(await screen.findByRole('dialog', { name: '¿Reactivar el acceso de Julieta Paz a la app?' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Desactivar ficha' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Ficha inactiva')).not.toBeInTheDocument();
+    expect(screen.getByText('Dado de baja')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reactivar alumno' }));
+    expect(await screen.findByRole('dialog', { name: '¿Reactivar a Julieta Paz como alumno?' })).toBeInTheDocument();
   });
 
-  it('hides Reactivar acceso on the ficha when the access is not restorable by the gym', async () => {
-    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: false } }) });
+  it('offers Dar de baja instead of Reactivar alumno when the access is not restorable by the gym', async () => {
+    profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: false, registered: true } }) });
     render(<App session={createSession()} />);
     await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' });
     await userEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
-    expect(screen.queryByRole('menuitem', { name: 'Reactivar acceso' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Reactivar alumno' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Dar de baja' })).toBeInTheDocument();
   });
 
   it('offers void only for the latest valid payment and requires a reason', async () => {

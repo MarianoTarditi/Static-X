@@ -41,31 +41,6 @@ public sealed partial class AccountRepository
             .SetProperty(person => person.ConcurrencyStamp, concurrencyStamp), ct) == 1;
     }
 
-    /// <summary>Sets a same-gym Trainer's names under the tenant mutex only when the person has no membership or authority elsewhere.</summary>
-    public async Task<PersonNameUpdateStatus> SetTrainerNameAsync(int gymId, string accountId, string firstName, string lastName,
-        CancellationToken cancellationToken)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
-        if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450)
-            throw new ArgumentException("Invalid account identifier.", nameof(accountId));
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1) return PersonNameUpdateStatus.NotFound;
-        var isTrainer = await context.GymMemberships.AsNoTracking().AnyAsync(m =>
-            m.AccountId == accountId && m.GymId == gymId && m.Role == AccountRole.Trainer, cancellationToken);
-        if (!isTrainer) return PersonNameUpdateStatus.NotFound;
-        var shared = await context.GymMemberships.AsNoTracking().AnyAsync(m => m.AccountId == accountId && m.GymId != gymId, cancellationToken) ||
-            await context.Users.AsNoTracking().AnyAsync(u => u.Id == accountId && u.IsPlatformAdministrator, cancellationToken);
-        if (shared) return PersonNameUpdateStatus.SharedPerson;
-        var concurrencyStamp = Guid.NewGuid().ToString();
-        var updated = await context.Users.Where(u => u.Id == accountId).ExecuteUpdateAsync(setters => setters
-            .SetProperty(u => u.FirstName, firstName)
-            .SetProperty(u => u.LastName, lastName)
-            .SetProperty(u => u.ConcurrencyStamp, concurrencyStamp), cancellationToken);
-        if (updated != 1) return PersonNameUpdateStatus.NotFound;
-        await transaction.CommitAsync(cancellationToken);
-        return PersonNameUpdateStatus.Updated;
-    }
-
     /// <summary>Scopes profile operations to the live person independently of gym membership.</summary>
     private IQueryable<IdentityAccount> PersonalProfile(string accountId, string stamp) => context.Users.Where(person =>
         person.Id == accountId && person.SecurityStamp == stamp && person.IsEnabled && person.EmailConfirmed && person.PasswordHash != null);

@@ -40,7 +40,7 @@ public sealed partial class StudentHttpTests
         Assert.Equal(1, page.GetProperty("pageSize").GetInt32());
         Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
         var row = Assert.Single(page.GetProperty("items").EnumerateArray());
-        Assert.Equal(new[] { "accessActivatedAt", "accessRestorable", "activo", "apellido", "appAccessState", "email", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registeredOn" }, row.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "accessActivatedAt", "accessRestorable", "activo", "apellido", "appAccessState", "email", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registered", "registeredOn" }, row.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(second.Id, row.GetProperty("id").GetInt32());
         Assert.False(row.GetProperty("activo").GetBoolean());
         Assert.Equal("Ana%_", row.GetProperty("nombre").GetString());
@@ -281,7 +281,7 @@ public sealed partial class StudentHttpTests
         foreach (var (name, state, linked, existing, condition) in new[]
         {
             ("Accepted", "Active", true, true, "accepted"),
-            ("InactiveAccepted", "InactiveFicha", true, true, "inactive-accepted"),
+            ("InactiveAccepted", "AccessSuspended", true, true, "inactive-accepted"),
             ("OtherGym", "InvitationExpired", true, true, "foreign"),
             ("WrongRole", "InvitationExpired", true, true, "wrong-role"),
             ("Blocked", "AccessSuspended", true, true, "blocked"),

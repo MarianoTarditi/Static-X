@@ -26,7 +26,7 @@ public sealed partial class StudentFlowHttpTests
         var id = (await joinedBefore.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
 
         app.Clock.Now = cutoff.AddDays(3);
-        using var firstDrop = await SendAsync(admin, HttpMethod.Patch, "/api/students/1/deactivate");
+        using var firstDrop = await SendAsync(admin, HttpMethod.Patch, "/api/students/1/unenroll");
         Assert.Equal(HttpStatusCode.OK, firstDrop.StatusCode);
         using var secondDrop = await SendAsync(admin, HttpMethod.Patch, $"/api/students/{id}/deactivate");
         Assert.Equal(HttpStatusCode.OK, secondDrop.StatusCode);

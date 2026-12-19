@@ -178,7 +178,7 @@ public sealed class ReceptionQrHttpTests
         using var replay = await app.PostAsync(admin, Scan, new { pass });
         await ProblemAsync(replay, HttpStatusCode.BadRequest, Invalid);
         var token = (await admin.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
-        using var deactivate = new HttpRequestMessage(HttpMethod.Patch, "/api/students/1/deactivate");
+        using var deactivate = new HttpRequestMessage(HttpMethod.Patch, "/api/students/1/unenroll");
         deactivate.Headers.Add("X-CSRF-TOKEN", token);
         using var deactivated = await admin.SendAsync(deactivate);
         Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);

@@ -3,7 +3,7 @@ import type { MenuAction } from '@/components/ui/Menu';
 import { Badge, DataTable, FeeBadge, FeeStatus, Person, type DataTableColumn, type DataTableProps } from '@/components/ui';
 import { MethodLabel } from '@/features/payments/components/MethodLabel';
 import { formatDate } from '@/lib/format';
-import { canRestoreAccess, displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
+import { canReactivateStudent, canUnenroll, displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
 import { AppAccess } from './AppAccess';
 import styles from './Students.module.css';
 import dt from '@/components/ui/DataTable.module.css';
@@ -33,13 +33,15 @@ export interface StudentsTableProps extends Pick<DataTableProps<RosterStudent>, 
   onEdit?: (student: RosterStudent) => void;
   onDeactivate?: (student: RosterStudent) => void;
   onReactivate?: (student: RosterStudent) => void;
-  /** GymAdmin only: restores an app access the gym suspended (shown only when the roster marks it restorable). */
-  onRestoreAccess?: (student: RosterStudent) => void;
+  /** GymAdmin only, registered students: «Dar de baja» suspends the access and keeps the ficha active. */
+  onUnenroll?: (student: RosterStudent) => void;
+  /** GymAdmin only, registered students: «Reactivar alumno» restores an unenrolled student. */
+  onReactivateStudent?: (student: RosterStudent) => void;
 }
 
 /** Roster table shared by Fichas and Alumnos, built on the shared DataTable. */
 export function StudentsTable({ students, loading, sort, descending, onSort, label = 'Alumnos', selection, onRegister, onInvite, onEdit, onDeactivate,
-  onReactivate, onRestoreAccess, ...shell }: StudentsTableProps) {
+  onReactivate, onUnenroll, onReactivateStudent, ...shell }: StudentsTableProps) {
   const navigate = useNavigate();
   const manage = Boolean(onEdit && onDeactivate && onReactivate);
   const sortable = (column: RosterSort) => ({ active: sort === column, descending, onSort: () => onSort(column) });
@@ -65,7 +67,7 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
         {student.lastPaymentMethod ? <MethodLabel method={student.lastPaymentMethod} /> : null}
       </span>
     ) : <span className={dt.muted}>{student.paymentStatus === FeeStatus.NoPayments ? 'Nunca' : '—'}</span> },
-    { key: 'access', header: 'Estado en sistema', width: '210px', cell: (student) => <AppAccess state={student.appAccessState} /> },
+    { key: 'access', header: 'Estado en sistema', width: '210px', cell: (student) => <AppAccess state={student.appAccessState} registered={student.registered} /> },
   ];
   const rowActions = (student: RosterStudent): MenuAction[] => {
     const actions: MenuAction[] = [];
@@ -77,9 +79,13 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
       : { label: 'Editar rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}/rutina`) });
     if (manage) {
       actions.push({ label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) });
-      if (onRestoreAccess && canRestoreAccess(student))
-        actions.push({ label: 'Reactivar acceso', icon: 'rotate', onSelect: () => onRestoreAccess(student) });
-      actions.push(student.activo
+      // A registered student's ficha is never deactivated: only the student is unenrolled or reactivated.
+      if (student.registered) {
+        if (onReactivateStudent && canReactivateStudent(student))
+          actions.push({ label: 'Reactivar alumno', icon: 'rotate', onSelect: () => onReactivateStudent(student) });
+        if (onUnenroll && canUnenroll(student))
+          actions.push({ label: 'Dar de baja', icon: 'ban', danger: true, onSelect: () => onUnenroll(student) });
+      } else actions.push(student.activo
         ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) }
         : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => onReactivate!(student) });
     }

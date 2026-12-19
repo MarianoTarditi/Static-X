@@ -8,7 +8,7 @@ import dt from '@/components/ui/DataTable.module.css';
 import { BulkInviteModal } from '@/features/students/components/BulkInviteModal';
 import { displayEmail, fullName, type RosterStudent } from '@/features/students/api';
 import { trainerName, useTrainerMutations, type Invitation, type Trainer } from '@/features/trainers/api';
-import { CancelInvitationModal, DeactivateTrainerModal, RenameTrainerModal } from '@/features/trainers/components/TrainerModals';
+import { CancelInvitationModal, DeactivateTrainerModal } from '@/features/trainers/components/TrainerModals';
 import { InviteUserDialog } from '../components/InviteUserDialog';
 import type { MenuAction } from '@/components/ui/Menu';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -26,7 +26,7 @@ const STATUS: Record<Entry['status'], { label: string; icon: IconName; tone: str
   noAccount: { label: 'Sin cuenta', icon: 'user', tone: '' }, active: { label: 'Activa', icon: 'success', tone: 'is-on' },
   pending: { label: 'Pendiente', icon: 'mail', tone: 'is-pending' }, expired: { label: 'Vencida', icon: 'clock', tone: styles.warning ?? '' },
   revoked: { label: 'Revocada', icon: 'close', tone: '' }, disabled: { label: 'Acceso desactivado', icon: 'lock', tone: '' },
-  inactive: { label: 'Ficha inactiva', icon: 'ban', tone: '' }, suspended: { label: 'Acceso suspendido', icon: 'lock', tone: 'is-warning' },
+  inactive: { label: 'Ficha inactiva', icon: 'ban', tone: '' }, suspended: { label: 'Dado de baja', icon: 'lock', tone: 'is-warning' },
 };
 /** What the «Fecha» column means for each state (tooltip and accessible detail). */
 const DATE_MEANING: Record<Entry['status'], string> = {
@@ -64,7 +64,8 @@ function entriesFor(students: RosterStudent[], trainers: Trainer[], invitations:
     ...students.map((student): Entry => ({
       key: `student-${student.id}`, name: fullName(student), email: displayEmail(student.email), role: 'student', student, date: studentDate(student),
       status: student.appAccessState === 'Active' ? 'active' : student.appAccessState === 'PendingInvitation' ? 'pending'
-        : student.appAccessState === 'InvitationExpired' ? 'expired' : student.appAccessState === 'AccessSuspended' ? 'suspended'
+        // A registered student is never an inactive ficha: a legacy inactive registered ficha reads as unenrolled.
+        : student.appAccessState === 'InvitationExpired' ? 'expired' : student.appAccessState === 'AccessSuspended' || (student.registered && student.appAccessState === 'InactiveFicha') ? 'suspended'
         : student.appAccessState === 'InactiveFicha' ? 'inactive' : 'noAccount',
     })),
     ...trainers.map((trainer): Entry => {
@@ -99,7 +100,6 @@ export function InvitationsScreen() {
   const [studentIds, setStudentIds] = useState<number[] | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const [deactivating, setDeactivating] = useState<Trainer | null>(null);
-  const [renaming, setRenaming] = useState<Trainer | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   const [search, setSearch] = useState('');
@@ -178,7 +178,6 @@ export function InvitationsScreen() {
         disabled: !canResend || invitationActions.resend.isPending, onSelect: () => void resend(pendingInvitation, revoked) }] : []),
       ...(pendingInvitation && !revoked
         ? [{ label: 'Revocar invitación', icon: 'ban' as const, danger: true, onSelect: () => setRevoking(pendingInvitation) }] : []),
-      ...(entry.trainer && account.role === Role.GymAdmin ? [{ label: 'Editar nombre', icon: 'edit' as const, onSelect: () => setRenaming(entry.trainer!) }] : []),
       ...(entry.trainer ? [entry.trainer.isEnabled
         ? { label: 'Desactivar acceso', icon: 'ban' as const, danger: true, onSelect: () => setDeactivating(entry.trainer!) }
         : { label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => void changeTrainer(entry.trainer!, true) }] : []),
@@ -187,7 +186,7 @@ export function InvitationsScreen() {
   const who = (entry: Entry) => (entry.name === '—' ? entry.email : entry.name);
   const columns: DataTableColumn<Entry>[] = [
     { key: 'account', header: 'Cuenta', className: dt.account, title: (entry) => (entry.name === '—' ? entry.email : `${entry.name} · ${entry.email}`),
-      cell: (entry) => <Person name={who(entry)} detail={entry.name !== '—' ? entry.email : entry.trainer ? 'Sin nombre cargado: editalo desde Más acciones' : undefined} /> },
+      cell: (entry) => <Person name={who(entry)} detail={entry.name !== '—' ? entry.email : undefined} /> },
     { key: 'role', header: 'Rol', width: '140px', className: dt.secondary, cell: (entry) => (entry.role === 'student' ? 'Alumno' : 'Entrenador') },
     { key: 'status', header: 'Estado de la cuenta', width: '240px', cell: (entry) => {
       const status = STATUS[entry.status];
@@ -233,7 +232,6 @@ export function InvitationsScreen() {
         description: type === 'student' ? (createdFicha ? 'Creamos la ficha del alumno y le enviamos la invitación.' : 'Le enviamos la invitación al alumno.') : undefined }); }} /> : null}
     {studentIds ? <BulkInviteModal studentIds={studentIds} onClose={() => { setStudentIds(null); void queryClient.invalidateQueries({ queryKey: ['invitations'] }); }} /> : null}
     <CancelInvitationModal invitation={revoking} busy={invitationActions.revoke.isPending} error={confirmError} onCancel={() => { setRevoking(null); setConfirmError(null); }} onConfirm={() => void revoke()} />
-    {renaming ? <RenameTrainerModal trainer={renaming} onClose={() => setRenaming(null)} /> : null}
     <DeactivateTrainerModal trainer={deactivating} busy={trainerActions.deactivate.isPending} error={confirmError} onCancel={() => { setDeactivating(null); setConfirmError(null); }} onConfirm={() => { if (deactivating) void changeTrainer(deactivating, false); }} />
   </>;
 }

@@ -35,7 +35,8 @@ public sealed class StudentProfile : Profile
             .ForCtorParam("accessActivatedAt", options => options.MapFrom(source => Utc(source.AccessActivatedAt)))
             .ForCtorParam("lastInvitedAt", options => options.MapFrom(source => Utc(source.LastInvitedAt)))
             .ForCtorParam("registeredOn", options => options.MapFrom(source => source.RegisteredOn))
-            .ForCtorParam("accessRestorable", options => options.MapFrom(source => source.AccessRestorable));
+            .ForCtorParam("accessRestorable", options => options.MapFrom(source => source.AccessRestorable))
+            .ForCtorParam("registered", options => options.MapFrom(source => source.Registered));
     }
 
     /// <summary>Marks a persisted UTC timestamp as UTC without shifting it.</summary>

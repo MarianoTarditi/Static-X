@@ -30,10 +30,14 @@ export interface RosterStudent extends Student {
   registeredOn: string | null;
   /** True when the gym suspended this app access and reactivating it restores the login (otherwise it needs no gym action). */
   accessRestorable: boolean;
+  /** True once the person registered (accepted invitation or account): the row belongs to Alumnos, never to Fichas. */
+  registered: boolean;
 }
-/** True for an active ficha whose app access the gym itself suspended (not a blocked or disabled account). */
-export const canRestoreAccess = (student: RosterStudent) =>
-  student.activo && student.appAccessState === 'AccessSuspended' && student.accessRestorable;
+/** True for a registered student the gym unenrolled (or a legacy inactive ficha): «Reactivar alumno» restores the access. */
+export const canReactivateStudent = (student: RosterStudent) =>
+  student.registered && (!student.activo || (student.appAccessState === 'AccessSuspended' && student.accessRestorable));
+/** True for a registered student that can still be unenrolled («Dar de baja»); a registered ficha is never deactivated. */
+export const canUnenroll = (student: RosterStudent) => student.registered && !canReactivateStudent(student);
 export interface RosterPage { items: RosterStudent[]; page: number; pageSize: number; totalCount: number; businessDate: string }
 /** StudentProfileResponse: roster fields plus the current trainer assignment and the recorded registration date. */
 export interface StudentProfile {
@@ -87,7 +91,7 @@ export function parseRosterStudent(value: unknown): RosterStudent {
     ...student, paymentStatus, paidThrough: optionalDate(s.paidThrough), lastPaidOn: optionalDate(s.lastPaidOn), lastPaymentMethod,
     appAccessState: s.appAccessState as AppAccessState,
     accessActivatedAt: optionalTimestamp(s.accessActivatedAt), lastInvitedAt: optionalTimestamp(s.lastInvitedAt), registeredOn: optionalDate(s.registeredOn),
-    accessRestorable: s.accessRestorable === true,
+    accessRestorable: s.accessRestorable === true, registered: s.registered === true,
   };
 }
 
@@ -151,13 +155,13 @@ export function useRoster(options: RosterFilters, enabled = true) {
   });
 }
 
-/** Total count for a ficha state (pageSize=1), used by the segmented control. */
-export function useRosterCount(filter: Exclude<StudentFilter, 'all'>, registered?: boolean) {
+/** Total count for a ficha state and optional system state (pageSize=1), used by the segmented control. */
+export function useRosterCount(filter: StudentFilter, registered?: boolean, appAccess?: AppAccessState) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['students', 'count', ...identity, filter, registered ?? null],
-    queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath({ page: 1, pageSize: 1, filter, registered }), signal)).totalCount,
+    queryKey: ['students', 'count', ...identity, filter, registered ?? null, appAccess ?? null],
+    queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath({ page: 1, pageSize: 1, filter, registered, appAccess }), signal)).totalCount,
   });
 }
 
@@ -183,7 +187,7 @@ export function useStudentProfile(id: number) {
   });
 }
 
-/** Create, update, deactivate and reactivate; every success refreshes all student queries. */
+/** Create, update, deactivate, reactivate and unenroll; every success refreshes all student queries. */
 export function useStudentMutations() {
   const { session } = useSession();
   const queryClient = useQueryClient();
@@ -204,7 +208,12 @@ export function useStudentMutations() {
     mutationFn: async (id: number) => parseStudent(await session.privatePatch(`/students/${id}/reactivate`)),
     onSuccess: refresh,
   });
-  return { create, update, deactivate, reactivate };
+  /** Unenrolls a registered student (PATCH /students/{id}/unenroll): suspends its access and keeps the ficha with its history. */
+  const unenroll = useMutation({
+    mutationFn: async (id: number) => parseStudent(await session.privatePatch(`/students/${id}/unenroll`)),
+    onSuccess: refresh,
+  });
+  return { create, update, deactivate, reactivate, unenroll };
 }
 
 /* ---- Trainer assignment (GymAdmin): Docs/StudentTrainerAssignments.md ---- */

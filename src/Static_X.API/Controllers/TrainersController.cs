@@ -68,43 +68,6 @@ public sealed class TrainersController : ControllerBase
     public Task<IActionResult> Reactivate(string accountId, CancellationToken cancellationToken) =>
         SetEnabledAsync(accountId, true, cancellationToken);
 
-
-    [HttpPatch("{accountId}/name")]
-    [AdministrativeQueryResponse]
-    [RequestSizeLimit(8192)]
-    [EndpointSummary("Set the first and last name of a same-gym Trainer whose person belongs to no other gym.")]
-    [ProducesResponseType<PersonNameResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> SetName(string accountId, [FromBody] PersonNameRequest request, CancellationToken cancellationToken)
-    {
-        if (!TryGetActorGym(out var gymId)) return Forbid();
-        try
-        {
-            return await accounts.SetTrainerNameAsync(gymId, AccountRole.GymAdmin, accountId, request, cancellationToken) switch
-            {
-                PersonNameUpdateStatus.Updated => Ok(new PersonNameResponse(request.FirstName!.Trim(), request.LastName!.Trim())),
-                PersonNameUpdateStatus.SharedPerson => Conflict(new ProblemDetails
-                {
-                    Status = 409,
-                    Title = "La persona pertenece a otro gimnasio y no podés editar su nombre.",
-                    Extensions = { ["code"] = "person_shared" }
-                }),
-                _ => NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al entrenador." })
-            };
-        }
-        catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Ingresá nombre y apellido válidos de hasta 100 caracteres."); }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogError("Trainer name change failed.");
-            return Problem(statusCode: 500, title: "No se pudo actualizar el nombre del entrenador.");
-        }
-    }
     private async Task<IActionResult> SetEnabledAsync(string accountId, bool enabled, CancellationToken cancellationToken)
     {
         if (!TryGetActorGym(out var gymId)) return Forbid();

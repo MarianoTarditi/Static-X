@@ -17,6 +17,7 @@ public sealed class StudentRosterRow
     public StudentRosterAppAccessState AppAccessState { get; init; }
     /// <summary>True when the only access cause is the gym-owned Student membership suspension, restorable by ficha reactivation.</summary>
     public bool AccessRestorable { get; init; }
+    public bool Registered { get; init; }
     public DateTime? AccessActivatedAt { get; init; }
     public DateTime? LastInvitedAt { get; init; }
     public DateOnly? RegisteredOn { get; init; }

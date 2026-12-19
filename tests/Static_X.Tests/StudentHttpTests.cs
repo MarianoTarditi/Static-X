@@ -755,6 +755,7 @@ public sealed partial class StudentHttpTests
             throw new InvalidOperationException("Simulated repository failure.");
         public Task<StudentResponse?> DeactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> ReactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
+        public Task<StudentResponse?> UnenrollAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> UpdateAsync(int gimnasioId, int studentId, UpdateStudentRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse> AddAsync(int gimnasioId, CreateStudentRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> FindAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) => throw new InvalidOperationException("SELECT secret FROM credentials");

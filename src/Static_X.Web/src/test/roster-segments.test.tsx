@@ -171,7 +171,8 @@ describe('EntrenadoresScreen', () => {
     expect(within(screen.getByRole('row', { name: /ana@gmail.com/ })).getByText('Acceso desactivado')).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole('row', { name: /Sergio Díaz/ })).getByRole('button', { name: 'Más acciones para Sergio Díaz' }));
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual(['Editar nombre', 'Reenviar invitación', 'Cancelar invitación', 'Desactivar acceso']);
+      .toEqual(['Reenviar invitación', 'Cancelar invitación', 'Desactivar acceso']);
+    expect(screen.queryByRole('menuitem', { name: 'Editar nombre' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Invitar usuario' })).toBeInTheDocument();
   });
 
