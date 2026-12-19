@@ -48,9 +48,12 @@ function StudentPicker({ onPick }: { onPick: (student: PaymentStudent) => void }
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   useEffect(() => {
-    const timer = window.setTimeout(() => { setPage(1); setSearch(draft.trim()); }, 300);
+    const next = draft.trim();
+    // Only a changed search term resets paging; otherwise the mount-time timer would undo an early page change.
+    if (next === search) return undefined;
+    const timer = window.setTimeout(() => { setPage(1); setSearch(next); }, 300);
     return () => window.clearTimeout(timer);
-  }, [draft]);
+  }, [draft, search]);
   const list = useCoverageList({ search, page, pageSize: 8 });
   const data = draft.trim() === search && !list.isPlaceholderData ? list.data : undefined;
   const rows = data?.items.filter((row) => row.active) ?? [];
