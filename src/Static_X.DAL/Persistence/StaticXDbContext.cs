@@ -142,6 +142,8 @@ namespace DAL
             {
                 account.Property(a => a.Email).IsRequired();
                 account.Property(a => a.DisplayName).HasMaxLength(100);
+                account.Property(a => a.FirstName).HasMaxLength(100).IsRequired().HasDefaultValue(string.Empty);
+                account.Property(a => a.LastName).HasMaxLength(100).IsRequired().HasDefaultValue(string.Empty);
                 account.Property(a => a.NormalizedEmail).IsRequired();
                 account.Property(a => a.IsEnabled).HasDefaultValue(true);
                 account.Property(a => a.Role).HasConversion<string>().HasMaxLength(16).IsRequired();

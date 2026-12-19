@@ -39,7 +39,8 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, actor == AccountRole.SuperAdmin ? null : gym,
             "actor@example.invalid", "CorrectPassword1!")).StatusCode);
         using var response = await app.PostAsync(client, InvitationsRoute, new
-        { key = "matrix", email = "recipient@example.invalid", role = grant, studentId = grant == AccountRole.Student ? (int?)studentId : null, gymId = other, actorRole = 1 });
+        { key = "matrix", email = "recipient@example.invalid", role = grant, studentId = grant == AccountRole.Student ? (int?)studentId : null,
+            firstName = grant == AccountRole.Trainer ? "Ana" : null, lastName = grant == AccountRole.Trainer ? "Pérez" : null, gymId = other, actorRole = 1 });
         var allowed = actor == AccountRole.GymAdmin && grant is AccountRole.Trainer or AccountRole.Student ||
             actor == AccountRole.Trainer && grant == AccountRole.Student;
         Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
@@ -136,12 +137,12 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         var student = role == AccountRole.Student ? (int?)await InvitationStudentAsync(app, gym) : null;
         using var actor = await InvitationActorAsync(app, gym);
-        var firstBody = new InviteAccountRequest("first", " Mixed@Example.invalid ", role, student);
+        var firstBody = TestInvites.Request("first", " Mixed@Example.invalid ", role, student);
         using var first = await app.PostAsync(actor, InvitationsRoute, firstBody);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var accountId = (await first.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var oldToken = await InvitationTokenAsync(app, accountId);
-        using var retry = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("first", "mixed@example.invalid", role, student));
+        using var retry = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("first", "mixed@example.invalid", role, student));
         Assert.Equal(await first.Content.ReadAsStringAsync(), await retry.Content.ReadAsStringAsync());
         using (var scope = app.Factory.Services.CreateScope())
         {
@@ -154,10 +155,10 @@ public sealed partial class AccountHttpTests
             Assert.Single(await db.ActivationOutbox.ToListAsync());
             if (student is not null) Assert.Equal("contact@example.invalid", (await db.Alumnos.SingleAsync()).Email);
         }
-        using var conflict = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("first", "different@example.invalid", role, student));
+        using var conflict = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("first", "different@example.invalid", role, student));
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
         clock.Now = clock.Now.AddHours(1);
-        using var reissue = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("second", "mixed@example.invalid", role, student));
+        using var reissue = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("second", "mixed@example.invalid", role, student));
         Assert.Equal(await first.Content.ReadAsStringAsync(), await reissue.Content.ReadAsStringAsync());
         var token = await InvitationTokenAsync(app, accountId);
         Assert.NotEqual(oldToken, token);
@@ -170,9 +171,9 @@ public sealed partial class AccountHttpTests
         Assert.False(activated.Headers.Contains("Set-Cookie"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(anonymous, "/api/account/activation", new { token, password = "DifferentPassword1!" })).StatusCode);
-        using var afterActivationRetry = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("first", "mixed@example.invalid", role, student));
+        using var afterActivationRetry = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("first", "mixed@example.invalid", role, student));
         Assert.Equal(await first.Content.ReadAsStringAsync(), await afterActivationRetry.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("third", "mixed@example.invalid", role, student))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("third", "mixed@example.invalid", role, student))).StatusCode);
         using var verification = app.Factory.Services.CreateScope();
         var context = verification.ServiceProvider.GetRequiredService<StaticXDbContext>();
         var persisted = await context.Users.SingleAsync(u => u.Id == accountId);
@@ -201,10 +202,10 @@ public sealed partial class AccountHttpTests
             Assert.True((await scope.ServiceProvider.GetRequiredService<UserManager<IdentityAccount>>().CreateAsync(user)).Succeeded);
         }
         else Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(actor, InvitationsRoute,
-            new InviteAccountRequest("original", "recipient@example.invalid", scenario == "other-role" ? AccountRole.Trainer : AccountRole.Student,
+            TestInvites.Request("original", "recipient@example.invalid", scenario == "other-role" ? AccountRole.Trainer : AccountRole.Student,
                 scenario == "other-role" ? null : first))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute,
-            new InviteAccountRequest("adopt", "recipient@example.invalid", AccountRole.Student, second))).StatusCode);
+            TestInvites.Request("adopt", "recipient@example.invalid", AccountRole.Student, second))).StatusCode);
         using var check = app.Factory.Services.CreateScope();
         var db = check.ServiceProvider.GetRequiredService<StaticXDbContext>();
         Assert.Null((await db.Alumnos.SingleAsync(s => s.Id == second)).AccountId);
@@ -218,7 +219,7 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         var student = await InvitationStudentAsync(app, gym);
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("lifecycle", "member@example.invalid", AccountRole.Student, student));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("lifecycle", "member@example.invalid", AccountRole.Student, student));
         var accountId = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, accountId);
         using var current = app.Client();
@@ -267,7 +268,7 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         var student = await InvitationStudentAsync(app, gym);
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("pending", "member@example.invalid", AccountRole.Student, student));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("pending", "member@example.invalid", AccountRole.Student, student));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, id);
         using var deliveryScope = app.Factory.Services.CreateScope();
@@ -279,7 +280,7 @@ public sealed partial class AccountHttpTests
         await deliveries.CompleteAsync(lease, DateTimeOffset.UtcNow, false, default);
         using var anonymous = app.Client();
         Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(anonymous, "/api/account/activation", new { token, password = "CorrectPassword1!" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("reissue-paused", "member@example.invalid", AccountRole.Student, student))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("reissue-paused", "member@example.invalid", AccountRole.Student, student))).StatusCode);
         using (var scope = app.Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
@@ -313,7 +314,7 @@ public sealed partial class AccountHttpTests
         using var actor = await InvitationActorAsync(app, gym);
         var email = new string('a', 64) + "@" + new string('b', length - 69) + ".com";
         Assert.Equal(length, email.Length);
-        using var response = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("boundary", " " + email + " ", AccountRole.Student, student));
+        using var response = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("boundary", " " + email + " ", AccountRole.Student, student));
         Assert.Equal((HttpStatusCode)status, response.StatusCode);
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
@@ -334,7 +335,7 @@ public sealed partial class AccountHttpTests
         var other = await app.CreateGymAsync();
         var student = await InvitationStudentAsync(app, gym);
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("binding", "member@example.invalid", AccountRole.Student, student));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("binding", "member@example.invalid", AccountRole.Student, student));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, id);
         using (var scope = app.Factory.Services.CreateScope())
@@ -366,7 +367,7 @@ public sealed partial class AccountHttpTests
         using var first = await InvitationActorAsync(app, gym);
         using var second = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(second, gym, "actor@example.invalid", "CorrectPassword1!")).StatusCode);
-        var body = new InviteAccountRequest("concurrent", "member@example.invalid", AccountRole.Student, student);
+        var body = TestInvites.Request("concurrent", "member@example.invalid", AccountRole.Student, student);
         var responses = await Task.WhenAll(app.PostAsync(first, InvitationsRoute, body), app.PostAsync(second, InvitationsRoute, body));
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
         Assert.Equal(await responses[0].Content.ReadAsStringAsync(), await responses[1].Content.ReadAsStringAsync());
@@ -389,14 +390,14 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         var student = await InvitationStudentAsync(app, gym);
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("race", "member@example.invalid", AccountRole.Student, student));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("race", "member@example.invalid", AccountRole.Student, student));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, id);
         using var second = app.Client();
         if (operation == "reissue") Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(second, gym, "actor@example.invalid", "CorrectPassword1!")).StatusCode);
         var writer = operation == "activate"
             ? app.PostAsync(second, "/api/account/activation", new { token, password = "CorrectPassword1!" })
-            : app.PostAsync(second, InvitationsRoute, new InviteAccountRequest("race-reissue", "member@example.invalid", AccountRole.Student, student));
+            : app.PostAsync(second, InvitationsRoute, TestInvites.Request("race-reissue", "member@example.invalid", AccountRole.Student, student));
         var results = await Task.WhenAll(writer, InvitationPatchAsync(app, actor, student, "deactivate"));
         Assert.Equal(HttpStatusCode.OK, results[1].StatusCode);
         Assert.Contains(results[0].StatusCode, new[] { HttpStatusCode.OK, operation == "activate" ? HttpStatusCode.BadRequest : HttpStatusCode.Conflict });
@@ -425,7 +426,7 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         var student = await InvitationStudentAsync(app, gym);
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("contact", "login@example.invalid", AccountRole.Student, student));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("contact", "login@example.invalid", AccountRole.Student, student));
         var accountId = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/students/{student}")
         { Content = JsonContent.Create(new { nombre = "Updated", apellido = "Student", email = "newcontact@example.invalid", accountId = "spoof" }) };
@@ -452,13 +453,13 @@ public sealed partial class AccountHttpTests
         string? originalToken = null;
         if (reissue)
         {
-            using var initial = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("before", "member@example.invalid", AccountRole.Student, student));
+            using var initial = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("before", "member@example.invalid", AccountRole.Student, student));
             originalId = (await initial.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
             originalToken = await InvitationTokenAsync(app, originalId);
         }
         clock.Now = clock.Now.AddHours(1);
         interceptor.Fail = true;
-        using var failed = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("fail", "member@example.invalid", AccountRole.Student, student));
+        using var failed = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("fail", "member@example.invalid", AccountRole.Student, student));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
         using (var verify = app.Factory.Services.CreateScope())
         {
@@ -489,8 +490,8 @@ public sealed partial class AccountHttpTests
         using var second = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(second, gym, "actor@example.invalid", "CorrectPassword1!")).StatusCode);
         var results = await Task.WhenAll(
-            app.PostAsync(first, InvitationsRoute, new InviteAccountRequest("first", "first@example.invalid", AccountRole.Student, student)),
-            app.PostAsync(second, InvitationsRoute, new InviteAccountRequest("second", "second@example.invalid", AccountRole.Student, student)));
+            app.PostAsync(first, InvitationsRoute, TestInvites.Request("first", "first@example.invalid", AccountRole.Student, student)),
+            app.PostAsync(second, InvitationsRoute, TestInvites.Request("second", "second@example.invalid", AccountRole.Student, student)));
         var winner = Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
         var id = (await winner.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
@@ -510,7 +511,7 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         var student = await InvitationStudentAsync(app, gym);
         using var actor = await InvitationActorAsync(app, gym);
-        using var invitation = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("claims", "member@example.invalid", AccountRole.Student, student));
+        using var invitation = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("claims", "member@example.invalid", AccountRole.Student, student));
         var id = (await invitation.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, id);
         using var first = app.Client();
@@ -605,7 +606,7 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         using var actor = await InvitationActorAsync(app, gym);
         var key = new string('k', length);
-        using var response = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest(key, "trainer@example.invalid", AccountRole.Trainer));
+        using var response = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request(key, "trainer@example.invalid", AccountRole.Trainer));
         Assert.Equal((HttpStatusCode)status, response.StatusCode);
         using var verify = app.Factory.Services.CreateScope();
         var db = verify.ServiceProvider.GetRequiredService<StaticXDbContext>();
@@ -623,9 +624,9 @@ public sealed partial class AccountHttpTests
         var first = await InvitationStudentAsync(app, gym);
         var second = await InvitationStudentAsync(app, gym, email: "other-contact@example.invalid");
         using var actor = await InvitationActorAsync(app, gym);
-        using var original = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("snapshot", "member@example.invalid", AccountRole.Student, first));
+        using var original = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("snapshot", "member@example.invalid", AccountRole.Student, first));
         Assert.Equal(HttpStatusCode.OK, original.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("snapshot", "member@example.invalid",
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("snapshot", "member@example.invalid",
             field == "role" ? AccountRole.Trainer : AccountRole.Student, field == "role" ? null : second))).StatusCode);
         using var verify = app.Factory.Services.CreateScope();
         var db = verify.ServiceProvider.GetRequiredService<StaticXDbContext>();
@@ -644,8 +645,8 @@ public sealed partial class AccountHttpTests
         var other = await app.CreateGymAsync();
         var foreign = await InvitationStudentAsync(app, other);
         using var actor = await InvitationActorAsync(app, gym);
-        using var first = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("foreign", "member@example.invalid", AccountRole.Student, foreign));
-        using var second = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("missing", "member@example.invalid", AccountRole.Student, int.MaxValue));
+        using var first = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("foreign", "member@example.invalid", AccountRole.Student, foreign));
+        using var second = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("missing", "member@example.invalid", AccountRole.Student, int.MaxValue));
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
         Assert.Equal(await first.Content.ReadAsStringAsync(), await second.Content.ReadAsStringAsync());
@@ -661,7 +662,7 @@ public sealed partial class AccountHttpTests
         var gym = await app.CreateGymAsync();
         var student = await InvitationStudentAsync(app, gym);
         using var actor = await InvitationActorAsync(app, gym);
-        using var response = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("active-claim", "member@example.invalid", AccountRole.Student, student));
+        using var response = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("active-claim", "member@example.invalid", AccountRole.Student, student));
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.True(interceptor.Applied);
         using var verify = app.Factory.Services.CreateScope();

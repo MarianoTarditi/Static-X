@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ActionMenu, Badge, Breadcrumbs, Button, EmptyState, Field, Modal, Person, SkeletonRows, useToast } from '@/components/ui';
+import { ActionMenu, Badge, Breadcrumbs, Button, EmptyState, ConfirmDialog, Field, Modal, Person, SkeletonRows, useToast } from '@/components/ui';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { fullName, useStudent } from '@/features/students/api';
@@ -140,9 +140,9 @@ function DevicesCard() {
         </div>
       ) : null}
       {registering ? <RegisterDeviceModal onClose={() => setRegistering(false)} /> : null}
-      <Modal open={revoking !== null} title={`¿Revocar ${revoking?.name ?? 'la tablet'}?`} onClose={() => setRevoking(null)} busy={revokeDevice.isPending}
+      <ConfirmDialog open={revoking !== null} title={`¿Revocar ${revoking?.name ?? 'la tablet'}?`} onCancel={() => setRevoking(null)} busy={revokeDevice.isPending}
         description="Su credencial deja de funcionar y se conserva el último contacto. Para volver a usarla, registrala de nuevo."
-        footer={<><Button onClick={() => setRevoking(null)} disabled={revokeDevice.isPending}>Cancelar</Button><Button variant="danger" loading={revokeDevice.isPending} onClick={() => void confirmRevoke()}>Revocar tablet</Button></>} />
+        tone="danger" confirmLabel="Revocar tablet" busyLabel="Revocando…" onConfirm={() => void confirmRevoke()} />
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useBlocker, useParams } from 'react-router-dom';
-import { Breadcrumbs, Button, EmptyState, Icon, Modal, SearchField, Segmented, Skeleton, useToast } from '@/components/ui';
+import { Breadcrumbs, Button, ConfirmDialog, EmptyState, Icon, Modal, SearchField, Segmented, Skeleton, useToast } from '@/components/ui';
 import { useTabNavigation } from '@/components/ui/Tabs';
 import { fullName, useStudent } from '@/features/students/api';
 import { CATEGORY_LABEL, useVideos, type LibraryVideo, type VideoCategory } from '@/features/videos/api';
@@ -348,19 +348,14 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
         </Modal>
       ) : null}
 
-      <Modal open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} busy={publish.isPending} title="¿Salir sin publicar la rutina?"
-        footer={<>
-          <Button variant="secondary" disabled={publish.isPending} onClick={() => blocker.proceed?.()}>Descartar cambios</Button>
-          <Button variant="primary" icon="checkBold" loading={publish.isPending} onClick={() => void (async () => {
-            const ok = await save();
-            if (ok) blocker.proceed?.(); else blocker.reset?.();
-          })()}>{publish.isPending ? 'Publicando…' : 'Publicar y salir'}</Button>
-        </>}>
-        <ul className={styles.issues} style={{ margin: 0, paddingLeft: 20 }}>
-          <li>Tenés cambios en la rutina de {studentName || 'este alumno'} que todavía no publicaste.</li>
-          <li>Si descartás, el alumno sigue viendo la última versión publicada.</li>
-        </ul>
-      </Modal>
+      <ConfirmDialog open={blocker.state === 'blocked'} onDismiss={() => blocker.reset?.()} busy={publish.isPending} title="¿Salir sin publicar la rutina?"
+        cancelLabel="Descartar cambios" onCancel={() => blocker.proceed?.()} confirmIcon="checkBold" confirmLabel="Publicar y salir" busyLabel="Publicando…"
+        onConfirm={() => void (async () => {
+          const ok = await save();
+          if (ok) blocker.proceed?.(); else blocker.reset?.();
+        })()}
+        effects={[<>Tenés cambios en la rutina de {studentName || 'este alumno'} que todavía no publicaste.</>,
+          'Si descartás, el alumno sigue viendo la última versión publicada.']} />
     </>
   );
 }

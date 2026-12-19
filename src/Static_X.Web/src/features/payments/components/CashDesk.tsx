@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { useAccount } from '@/app/SessionProvider';
-import { Badge, Button, EmptyState, Icon, Modal, Pagination, Skeleton, useToast } from '@/components/ui';
+import { Badge, Button, EmptyState, ConfirmDialog, Icon, Modal, Pagination, Skeleton, useToast } from '@/components/ui';
 import { longDate } from '@/lib/dates';
 import { centsToPesosInput, formatCount, formatDate, formatMoney, formatTime, pesosToCents } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
@@ -90,11 +90,8 @@ function DiscrepancyModal({ open, preview, countedCents, busy, error, onBack, on
   };
   const message = missing ? 'Contá qué pasó para cerrar con diferencia. Por ejemplo: Se dio mal un vuelto a la tarde' : error;
   return (
-    <Modal open={open} onClose={onBack} busy={busy} title="La caja no coincide"
-      footer={<>
-        <Button variant="secondary" onClick={onBack} disabled={busy}>Volver a contar</Button>
-        <Button variant="primary" onClick={submit} loading={busy}>{busy ? 'Cerrando…' : 'Cerrar con diferencia'}</Button>
-      </>}>
+    <ConfirmDialog open={open} onCancel={onBack} busy={busy} title="La caja no coincide" cancelLabel="Volver a contar"
+      confirmLabel="Cerrar con diferencia" busyLabel="Cerrando…" onConfirm={submit}>
       <dl className={`sx-summary ${styles.sm}`}>
         <dt>Efectivo según los pagos</dt><dd>{formatMoney(preview.expectedCashCents)}</dd>
         <dt>Efectivo contado</dt><dd>{formatMoney(countedCents)}</dd>
@@ -106,7 +103,7 @@ function DiscrepancyModal({ open, preview, countedCents, busy, error, onBack, on
         onChange={(event) => { setText(event.target.value); setMissing(false); }} />
       {message ? <p className="sx-error-text" id={`${fieldId}-hint`} role="alert">{message}</p>
         : <p className="sx-hint" id={`${fieldId}-hint`}>Queda en el historial de cierres, a la vista de la administración. Hasta 500 caracteres.</p>}
-    </Modal>
+    </ConfirmDialog>
   );
 }
 

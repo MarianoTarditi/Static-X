@@ -3,8 +3,8 @@ import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 import { Role, type TenantRole } from '@/app/roles';
 
-/** TrainerResponse contract: opaque account ID, normalized email, membership enablement and person confirmation. */
-export interface Trainer { accountId: string; email: string; isEnabled: boolean; emailConfirmed: boolean; activatedAt: string | null; lastInvitedAt: string | null; deactivatedAt: string | null }
+/** TrainerResponse contract: opaque account ID, normalized email, first/last name (empty for legacy accounts), membership enablement and person confirmation. */
+export interface Trainer { accountId: string; email: string; firstName: string; lastName: string; isEnabled: boolean; emailConfirmed: boolean; activatedAt: string | null; lastInvitedAt: string | null; deactivatedAt: string | null }
 export interface TrainerPage { items: Trainer[]; page: number; pageSize: number; totalCount: number }
 /** InvitationLifecycleResponse contract; status is "Pending", "Expired" or "Cancelled" (machine values). */
 export type InvitationStatus = 'Pending' | 'Expired' | 'Cancelled';
@@ -36,7 +36,8 @@ export function parseTrainerPage(value: unknown): TrainerPage {
   const items = p.items.map((item: unknown) => {
     const t = record(item);
     if (typeof t.email !== 'string' || typeof t.isEnabled !== 'boolean' || typeof t.emailConfirmed !== 'boolean') throw new Error('Invalid trainer');
-    return { accountId: opaqueId(t.accountId), email: t.email, isEnabled: t.isEnabled, emailConfirmed: t.emailConfirmed,
+    return { accountId: opaqueId(t.accountId), email: t.email,
+      firstName: typeof t.firstName === 'string' ? t.firstName : '', lastName: typeof t.lastName === 'string' ? t.lastName : '', isEnabled: t.isEnabled, emailConfirmed: t.emailConfirmed,
       activatedAt: optionalTimestamp(t.activatedAt), lastInvitedAt: optionalTimestamp(t.lastInvitedAt),
       deactivatedAt: optionalTimestamp(t.deactivatedAt) };
   });
@@ -123,13 +124,6 @@ export function useTrainerMutations() {
     mutationFn: async (accountId: string) => { await session.privatePatch(`/trainers/${encode(accountId)}/reactivate`); },
     onSuccess: refresh,
   });
-  const invite = useMutation({
-    mutationFn: async ({ key, email }: { key: string; email: string }) => {
-      const value = record(await session.privatePost('/accounts/invitations', { key, email, role: Role.Trainer }));
-      return opaqueId(value.accountId);
-    },
-    onSuccess: refresh,
-  });
   const resend = useMutation({
     mutationFn: async (accountId: string) => { await session.privatePost(`/accounts/invitations/${encode(accountId)}/resend?role=${Role.Trainer}`, undefined); },
     onSuccess: refresh,
@@ -138,5 +132,8 @@ export function useTrainerMutations() {
     mutationFn: async (accountId: string) => { await session.privatePost(`/accounts/invitations/${encode(accountId)}/cancel?role=${Role.Trainer}`, undefined); },
     onSuccess: refresh,
   });
-  return { deactivate, reactivate, invite, resend, cancel };
+  return { deactivate, reactivate, resend, cancel };
 }
+
+/** Trainer full name; empty for legacy accounts created before names were required. */
+export const trainerName = (trainer: Pick<Trainer, 'firstName' | 'lastName'>) => `${trainer.firstName} ${trainer.lastName}`.trim();

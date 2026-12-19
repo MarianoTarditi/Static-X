@@ -59,7 +59,7 @@ public sealed class TenantInvitationSliceTests
         var repository = new InvitationRepositorySpy();
         var service = new ActivationService(repository, new EphemeralDataProtectionProvider(), new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Activation:KeyRingPath"] = Path.GetTempPath() }).Build(), TimeProvider.System);
-        var request = new InviteAccountRequest("matrix", " recipient@example.invalid ", grant, grant == AccountRole.Student ? 23 : null);
+        var request = TestInvites.Request("matrix", " recipient@example.invalid ", grant, grant == AccountRole.Student ? 23 : null);
         var allowed = actor == AccountRole.GymAdmin && grant is AccountRole.Trainer or AccountRole.Student || actor == AccountRole.Trainer && grant == AccountRole.Student;
         if (!allowed)
         {
@@ -90,7 +90,7 @@ public sealed class TenantInvitationSliceTests
     {
         var repository = new InvitationRepositorySpy();
         var service = new ActivationService(repository, new EphemeralDataProtectionProvider(), new ConfigurationBuilder().Build(), TimeProvider.System);
-        var request = new InviteAccountRequest(scenario == "key" ? new string('k', 129) : scenario == "key-blank" ? " " : "valid",
+        var request = TestInvites.Request(scenario == "key" ? new string('k', 129) : scenario == "key-blank" ? " " : "valid",
             scenario == "email" ? "Name <recipient@example.invalid>" : scenario == "email-long" ? new string('a', 257) + "@example.invalid" : scenario == "email-blank" ? " " : "recipient@example.invalid",
             scenario == "trainer" ? AccountRole.Trainer : scenario == "enum" ? (AccountRole)99 : AccountRole.Student,
             scenario == "student" ? null : scenario == "negative-student" ? -1 : 23);
@@ -313,6 +313,13 @@ public sealed class TenantInvitationSliceTests
             Assert.Equal(TimeSpan.FromHours(24), expiresAt - now);
             Assert.NotEmpty(protectedToken);
             return Task.FromResult<Account?>(new Account("persisted", gymId, email, role));
+        }
+        public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName,
+            string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(firstName));
+            Assert.False(string.IsNullOrWhiteSpace(lastName));
+            return InviteAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);
         }
         public Task<int> ProvisionAsync(string key, string gymName, string email, string tokenHash, Guid invitationId, string protectedToken,
             DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) => throw new NotSupportedException();

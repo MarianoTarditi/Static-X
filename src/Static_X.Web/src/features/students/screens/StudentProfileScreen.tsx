@@ -14,8 +14,7 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { canRestoreAccess, displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { AssignmentsCard } from '../components/AssignmentsCard';
-import { DeactivateStudentModal } from '../components/DeactivateStudentModal';
-import { RestoreAccessModal } from '../components/RestoreAccessModal';
+import { DeactivateStudentDialog, RestoreAccessDialog } from '../components/StudentConfirmDialogs';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { useStudentActions } from '../useStudentActions';
 import styles from './StudentProfile.module.css';
@@ -193,9 +192,9 @@ export function StudentProfileScreen() {
         <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
       ) : null}
       {registering && student ? <RegisterPaymentModal open student={{ id: student.id, name }} onClose={closeRegister} /> : null}
-      <DeactivateStudentModal student={actions.deactivating} busy={actions.deactivateBusy}
+      <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
-      <RestoreAccessModal student={actions.restoring} busy={actions.restoreBusy}
+      <RestoreAccessDialog student={actions.restoring} busy={actions.restoreBusy}
         onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
     </>
   );

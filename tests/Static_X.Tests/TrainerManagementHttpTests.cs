@@ -38,7 +38,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal((1, 2, 3), (body.GetProperty("page").GetInt32(), body.GetProperty("pageSize").GetInt32(), body.GetProperty("totalCount").GetInt32()));
         var items = body.GetProperty("items").EnumerateArray().ToArray();
         Assert.Equal(new[] { "a-pending", "b-disabled" }, items.Select(i => i.GetProperty("accountId").GetString()));
-        Assert.All(items, i => Assert.Equal(new[] { "accountId", "email", "isEnabled", "emailConfirmed", "activatedAt", "lastInvitedAt", "deactivatedAt" }, i.EnumerateObject().Select(p => p.Name)));
+        Assert.All(items, i => Assert.Equal(new[] { "accountId", "email", "isEnabled", "emailConfirmed", "activatedAt", "lastInvitedAt", "deactivatedAt", "firstName", "lastName" }, i.EnumerateObject().Select(p => p.Name)));
         Assert.False(items[0].GetProperty("isEnabled").GetBoolean());
         Assert.False(items[0].GetProperty("emailConfirmed").GetBoolean());
         Assert.False(items[1].GetProperty("isEnabled").GetBoolean());
@@ -288,7 +288,7 @@ public sealed partial class AccountHttpTests
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("trainer-pending", "pending@example.invalid", AccountRole.Trainer));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("trainer-pending", "pending@example.invalid", AccountRole.Trainer));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, id);
         using var scope = app.Factory.Services.CreateScope();
@@ -300,7 +300,7 @@ public sealed partial class AccountHttpTests
         await deliveries.CompleteAsync(lease, DateTimeOffset.UtcNow, false, default);
         using var anonymous = app.Client();
         Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(anonymous, "/api/account/activation", new { token, password = "CorrectPassword1!" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("paused", "pending@example.invalid", AccountRole.Trainer))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("paused", "pending@example.invalid", AccountRole.Trainer))).StatusCode);
         Assert.Null(await deliveries.LeaseDueAsync(DateTimeOffset.UtcNow, default));
         Assert.Equal(HttpStatusCode.NoContent, (await TrainerPatchAsync(actor, id, "reactivate")).StatusCode);
         using (var verify = app.Factory.Services.CreateScope())
@@ -329,13 +329,13 @@ public sealed partial class AccountHttpTests
         await using var app = await TestApp.CreateAsync(activation: true, recoveryConcurrency: true);
         var gym = await app.CreateGymAsync();
         using var actor = await InvitationActorAsync(app, gym);
-        using var invite = await app.PostAsync(actor, InvitationsRoute, new InviteAccountRequest("trainer-race", "pending@example.invalid", AccountRole.Trainer));
+        using var invite = await app.PostAsync(actor, InvitationsRoute, TestInvites.Request("trainer-race", "pending@example.invalid", AccountRole.Trainer));
         var id = (await invite.Content.ReadFromJsonAsync<AccountInvitationResponse>())!.AccountId;
         var token = await InvitationTokenAsync(app, id);
         using var second = app.Client();
         if (operation == "reissue") Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(second, gym, "actor@example.invalid", "CorrectPassword1!")).StatusCode);
         var writer = operation == "activate" ? app.PostAsync(second, "/api/account/activation", new { token, password = "CorrectPassword1!" }) :
-            app.PostAsync(second, InvitationsRoute, new InviteAccountRequest("trainer-race-second", "pending@example.invalid", AccountRole.Trainer));
+            app.PostAsync(second, InvitationsRoute, TestInvites.Request("trainer-race-second", "pending@example.invalid", AccountRole.Trainer));
         var results = await Task.WhenAll(writer, TrainerPatchAsync(actor, id, "deactivate"));
         Assert.Equal(HttpStatusCode.NoContent, results[1].StatusCode);
         Assert.Contains(results[0].StatusCode, new[] { HttpStatusCode.OK, operation == "activate" ? HttpStatusCode.BadRequest : HttpStatusCode.Conflict });

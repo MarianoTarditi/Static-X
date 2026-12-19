@@ -10,6 +10,7 @@ export { Icon } from './Icon';
 export { ActionMenu } from './Menu';
 export { MetricCard } from './MetricCard';
 export { Modal } from './Modal';
+export { ConfirmDialog } from './ConfirmDialog';
 export { Pagination } from './Pagination';
 export { Person } from './Person';
 export { SearchField } from './SearchField';

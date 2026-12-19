@@ -131,7 +131,12 @@ public sealed class AccountInvitationsController : ControllerBase
                 : Ok(result);
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "La solicitud de invitación no es válida."); }
+        catch (ArgumentException) { return Problem(statusCode: 400, title: "La solicitud de invitación no es válida. Revisá el mail, el nombre y el apellido."); }
+        catch (BLL.Exceptions.StudentEmailConflictException)
+        {
+            return Problem(statusCode: 409, type: "urn:static-x:student-email-conflict",
+                title: "Ya existe una ficha con ese mail. Usá esa ficha para invitar al alumno.");
+        }
         catch (BLL.Exceptions.ProvisioningConflictException) { return Problem(statusCode: 409, title: "La invitación entra en conflicto con el estado actual."); }
         catch (BLL.Exceptions.InvitationCooldownException) { return Problem(statusCode: 409, title: "Puede reenviar la invitación una hora después de la última solicitud de envío."); }
         catch (InvalidOperationException) { return Problem(statusCode: 503, title: "El servicio de invitaciones no está disponible."); }

@@ -377,7 +377,7 @@ public sealed partial class StudentHttpTests
         }
 
         using var invite = new HttpRequestMessage(HttpMethod.Post, invitations)
-            { Content = JsonContent.Create(new InviteAccountRequest("roster-parity", recipient, AccountRole.Student, student)) };
+            { Content = JsonContent.Create(TestInvites.Request("roster-parity", recipient, AccountRole.Student, student)) };
         invite.Headers.Add("X-CSRF-TOKEN", await app.TokenAsync(trainer));
         using var issued = await trainer.SendAsync(invite);
         Assert.Equal(HttpStatusCode.OK, issued.StatusCode);

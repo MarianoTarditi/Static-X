@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Badge, Button, Icon, Modal, Skeleton, useToast } from '@/components/ui';
+import { Badge, Button, ConfirmDialog, Icon, Skeleton, useToast } from '@/components/ui';
 import { useSession } from '@/app/SessionProvider';
 import { BUSINESS_TIME_ZONE, businessToday } from '@/lib/dates';
 import { formatDate } from '@/lib/format';
@@ -96,15 +96,12 @@ export function SessionsSection() {
           </div>
         ) : null}
       </div>
-      <Modal open={closing !== null} onClose={() => setClosing(null)} busy={busy}
+      <ConfirmDialog open={closing !== null} onCancel={() => setClosing(null)} busy={busy} tone="danger"
+        confirmLabel="Cerrar sesión" busyLabel="Cerrando…" onConfirm={() => void confirm()}
         title={closing?.isCurrent ? '¿Cerrar la sesión actual?' : '¿Cerrar esta sesión?'}
         description={closing?.isCurrent
           ? 'Vas a salir de Static-X en este dispositivo. Tus otras sesiones siguen abiertas.'
-          : closing ? `La sesión iniciada el ${when(closing.createdAt)} se cierra en su próxima acción. Las demás siguen abiertas.` : undefined}
-        footer={<>
-          <Button variant="secondary" onClick={() => setClosing(null)} disabled={busy}>Cancelar</Button>
-          <Button variant="danger" onClick={() => void confirm()} loading={busy}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</Button>
-        </>} />
+          : closing ? `La sesión iniciada el ${when(closing.createdAt)} se cierra en su próxima acción. Las demás siguen abiertas.` : undefined} />
     </>
   );
 }

@@ -2,11 +2,13 @@ import { useState, type MouseEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Role } from '@/app/roles';
-import { ActionMenu, Button, EmptyState, Modal, Pagination, Person, SearchField, Segmented, SkeletonRows, useToast } from '@/components/ui';
+import { useAccount } from '@/app/SessionProvider';
+import { ActionMenu, Button, EmptyState, Pagination, Person, Segmented, SearchField, SkeletonRows, useToast } from '@/components/ui';
 import { BulkInviteModal } from '@/features/students/components/BulkInviteModal';
-import { displayEmail, fullName, INVITATION_LIMIT, useRoster, type RosterStudent } from '@/features/students/api';
-import { useTrainerMutations, type Invitation, type Trainer } from '@/features/trainers/api';
-import { CancelInvitationModal, DeactivateTrainerModal, InviteTrainerModal } from '@/features/trainers/components/TrainerModals';
+import { displayEmail, fullName, type RosterStudent } from '@/features/students/api';
+import { trainerName, useTrainerMutations, type Invitation, type Trainer } from '@/features/trainers/api';
+import { CancelInvitationModal, DeactivateTrainerModal } from '@/features/trainers/components/TrainerModals';
+import { InviteUserDialog } from '../components/InviteUserDialog';
 import type { MenuAction, MenuPoint } from '@/components/ui/Menu';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { formatDate } from '@/lib/format';
@@ -68,7 +70,7 @@ function entriesFor(students: RosterStudent[], trainers: Trainer[], invitations:
       const invitation = byTrainer.get(trainer.accountId);
       const status: Entry['status'] = !trainer.isEnabled ? 'disabled' : trainer.emailConfirmed ? 'active'
         : invitation?.status === 'Expired' ? 'expired' : invitation?.status === 'Cancelled' ? 'revoked' : 'pending';
-      return { key: `trainer-${trainer.accountId}`, name: '—', email: displayEmail(trainer.email), role: 'trainer', trainer, invitation,
+      return { key: `trainer-${trainer.accountId}`, name: trainerName(trainer) || '—', email: displayEmail(trainer.email), role: 'trainer', trainer, invitation,
         date: trainerDate(status, trainer, invitation), dateMeaning: status === 'disabled' && trainer.deactivatedAt ? 'Desactivado' : undefined, status };
     }),
     // The student roster has no account ID. Show invitation records independently rather than attributing a link to a ficha by email.
@@ -77,31 +79,6 @@ function entriesFor(students: RosterStudent[], trainers: Trainer[], invitations:
       status: invitation.status === 'Pending' ? 'pending' : invitation.status === 'Expired' ? 'expired' : 'revoked', date: invitationDate(invitation),
     })),
   ];
-}
-
-/** Selects existing active fichas before the protected bulk preview and confirmation. */
-function StudentSelector({ onClose, onSelect }: { onClose: () => void; onSelect: (ids: number[]) => void }) {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<number[]>([]);
-  const roster = useRoster({ page, filter: 'active', appAccess: 'NoAccount', search });
-  return <Modal open onClose={onClose} title="Invitar alumno" description="Elegí fichas activas sin cuenta para revisar sus invitaciones."
-    footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" icon="mail" disabled={selected.length === 0}
-      onClick={() => onSelect(selected)}>Revisar invitaciones ({selected.length})</Button></>}>
-    <div className={styles.modalStack}>
-      <SearchField label="Buscar alumnos" placeholder="Nombre o apellido" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-      {roster.isError ? <p role="alert">No pudimos cargar las fichas. <Button size="sm" onClick={() => void roster.refetch()}>Probar de nuevo</Button></p>
-        : !roster.data ? <p role="status">Cargando fichas…</p>
-          : roster.data.items.length === 0 ? <p>No hay fichas disponibles para invitar.</p>
-            : <div className={styles.selection}>{roster.data.items.map((student) => <label key={student.id} className={styles.selectionRow}>
-              <input type="checkbox" className="sx-check" checked={selected.includes(student.id)} disabled={selected.length >= INVITATION_LIMIT && !selected.includes(student.id)}
-                onChange={() => setSelected((current) => current.includes(student.id) ? current.filter((id) => id !== student.id) : [...current, student.id])} />
-              <span><Person name={fullName(student)} detail={displayEmail(student.email)} /></span>
-            </label>)}</div>}
-      {roster.data && roster.data.totalCount > 20 ? <Pagination page={roster.data.page} pageSize={20} totalCount={roster.data.totalCount}
-        noun="alumnos" onPageChange={setPage} /> : null}
-    </div>
-  </Modal>;
 }
 
 /** Gym account and invitation overview for selected administrators. */
@@ -116,8 +93,8 @@ export function InvitationsScreen() {
   // `rol` is also read so links created while the role dropdown existed keep working.
   const filter: Filter = FILTER_FROM_PARAM[params.get('filtro') ?? params.get('rol') ?? ''] ?? 'all';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
-  const [invitingTrainer, setInvitingTrainer] = useState(false);
-  const [selectingStudent, setSelectingStudent] = useState(false);
+  const account = useAccount();
+  const [inviting, setInviting] = useState(false);
   const [studentIds, setStudentIds] = useState<number[] | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const [deactivating, setDeactivating] = useState<Trainer | null>(null);
@@ -191,8 +168,7 @@ export function InvitationsScreen() {
 
   return <>
     <div className="sx-page-head"><div><h1>Invitaciones</h1><p>Estado de las cuentas y los envíos del gimnasio.</p></div>
-      <div className="sx-actions"><Button icon="userPlus" onClick={() => setInvitingTrainer(true)}>Invitar entrenador</Button>
-        <Button variant="primary" icon="mail" onClick={() => setSelectingStudent(true)}>Invitar alumno</Button></div>
+      <div className="sx-actions"><Button variant="primary" icon="userPlus" onClick={() => setInviting(true)}>Invitar usuario</Button></div>
     </div>
     <div className="sx-table-wrap">
       <div className={`sx-filterbar ${styles.filters}`}>
@@ -254,11 +230,10 @@ export function InvitationsScreen() {
             {inventory.data ? <Pagination className={styles.pagination} page={currentPage} pageSize={PAGE_SIZE} totalCount={filtered.length}
               noun={filtered.length === 1 ? 'cuenta' : 'cuentas'} onPageChange={goToPage} /> : null}</>}
     </div>
-    {invitingTrainer ? <InviteTrainerModal onClose={() => setInvitingTrainer(false)} onInvite={async (key, email) => {
-      await trainerActions.invite.mutateAsync({ key, email }); setInvitingTrainer(false);
-      void queryClient.invalidateQueries({ queryKey: ['invitations'] }); toast({ tone: 'success', title: 'Invitación enviada' });
-    }} /> : null}
-    {selectingStudent ? <StudentSelector onClose={() => setSelectingStudent(false)} onSelect={(ids) => { setSelectingStudent(false); setStudentIds(ids); }} /> : null}
+    {inviting ? <InviteUserDialog allowTrainer={account.role === Role.GymAdmin} onClose={() => setInviting(false)}
+      onSelectFichas={(ids) => { setInviting(false); setStudentIds(ids); }}
+      onInvited={(type) => { setInviting(false); toast({ tone: 'success', title: 'Invitación enviada',
+        description: type === 'student' ? 'Creamos la ficha del alumno y le enviamos la invitación.' : undefined }); }} /> : null}
     {studentIds ? <BulkInviteModal studentIds={studentIds} onClose={() => { setStudentIds(null); void queryClient.invalidateQueries({ queryKey: ['invitations'] }); }} /> : null}
     <CancelInvitationModal invitation={revoking} busy={invitationActions.revoke.isPending} onCancel={() => setRevoking(null)} onConfirm={() => void revoke()} />
     <DeactivateTrainerModal trainer={deactivating} busy={trainerActions.deactivate.isPending} onCancel={() => setDeactivating(null)} onConfirm={() => { if (deactivating) void changeTrainer(deactivating, false); }} />

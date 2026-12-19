@@ -137,20 +137,85 @@ describe('InvitationsScreen trainer management', () => {
     expect(await screen.findByText('Acceso reactivado')).toBeInTheDocument();
   });
 
-  it('invites a trainer by email with role 2 and an opaque request key', async () => {
+  it('invites a trainer with required first name, last name and email through «Invitar usuario»', async () => {
     const { calls } = trainersApi({ 'POST /api/accounts/invitations': () => json({ accountId: 'acc-new' }) });
     render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Invitar entrenador' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Invitar entrenador' });
-    await userEvent.type(within(dialog).getByLabelText('Email'), 'nuevo');
+    expect(screen.queryByRole('button', { name: 'Invitar entrenador' })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Invitar usuario' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar usuario' });
+    await userEvent.click(within(within(dialog).getByRole('group', { name: 'Tipo de usuario' })).getByRole('button', { name: 'Entrenador' }));
+    await userEvent.type(within(dialog).getByLabelText('Mail'), 'nuevo');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Enviar invitación' }));
-    expect(within(dialog).getByText('Ingresá un email válido. Por ejemplo: carla@gmail.com')).toBeInTheDocument();
-    await userEvent.type(within(dialog).getByLabelText('Email'), '@gmail.com');
+    expect(within(dialog).getByText('Ingresá un mail válido. Por ejemplo: carla@gmail.com')).toBeInTheDocument();
+    expect(within(dialog).getByText('Ingresá el nombre.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Ingresá el apellido.')).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+    await userEvent.type(within(dialog).getByLabelText('Mail'), '@gmail.com');
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Laura');
+    await userEvent.type(within(dialog).getByLabelText('Apellido'), 'Gómez');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Enviar invitación' }));
     expect(await screen.findByText('Invitación enviada', { selector: 'strong' })).toBeInTheDocument();
     const post = calls.find((call) => call.method === 'POST' && call.path === '/api/accounts/invitations')!;
-    expect(post.body).toMatchObject({ email: 'nuevo@gmail.com', role: 2 });
+    expect(post.body).toMatchObject({ email: 'nuevo@gmail.com', role: 2, firstName: 'Laura', lastName: 'Gómez' });
     expect((post.body as { key: string }).key.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the typed email when switching between Alumno and Entrenador', async () => {
+    trainersApi();
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Invitar usuario' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar usuario' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mail nuevo' }));
+    await userEvent.type(within(dialog).getByLabelText('Mail'), 'keep@gmail.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Entrenador' }));
+    expect(within(dialog).getByLabelText('Mail')).toHaveValue('keep@gmail.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Alumno' }));
+    expect(within(dialog).getByLabelText('Mail')).toHaveValue('keep@gmail.com');
+  });
+
+  it('creates a ficha and its invitation from a new email with first and last name', async () => {
+    const { calls } = trainersApi({ 'POST /api/accounts/invitations': () => json({ accountId: 'acc-student' }) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Invitar usuario' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar usuario' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mail nuevo' }));
+    await userEvent.type(within(dialog).getByLabelText('Mail'), 'ana@gmail.com');
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Ana');
+    await userEvent.type(within(dialog).getByLabelText('Apellido'), 'Paz');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Crear ficha e invitar' }));
+    expect(await screen.findByText('Invitación enviada', { selector: 'strong' })).toBeInTheDocument();
+    const post = calls.find((call) => call.method === 'POST' && call.path === '/api/accounts/invitations')!;
+    expect(post.body).toMatchObject({ email: 'ana@gmail.com', role: 3, firstName: 'Ana', lastName: 'Paz' });
+    expect(post.body).not.toHaveProperty('studentId');
+  });
+
+  it('warns when the new email already has a ficha and offers to use it instead', async () => {
+    const { calls } = trainersApi({
+      'GET /api/students/roster': (call) => json({ items: new URL(call.path, 'https://localhost').searchParams.get('search')
+        ? [{ id: 44, nombre: 'Ana', apellido: 'Paz', email: 'ANA@GMAIL.COM', activo: true, paymentStatus: 'NoPayments', paidThrough: null,
+          lastPaidOn: null, lastPaymentMethod: null, appAccessState: 'NoAccount' }] : [],
+      page: 1, pageSize: 20, totalCount: 1, businessDate: '2026-12-03' }),
+      'POST /api/accounts/invitations/students/bulk/preview': () => json({ previewToken: 'token', rows: [] }),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Invitar usuario' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar usuario' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mail nuevo' }));
+    await userEvent.type(within(dialog).getByLabelText('Mail'), 'ana@gmail.com');
+    expect(await within(dialog).findByText(/Ya hay una ficha con ese mail/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Crear ficha e invitar' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Usar esa ficha' }));
+    expect(await screen.findByRole('dialog', { name: 'Invitar a la app' })).toBeInTheDocument();
+    await waitFor(() => expect(calls.find((call) => call.path === '/api/accounts/invitations/students/bulk/preview')?.body).toMatchObject({ studentIds: [44] }));
+    expect(calls.some((call) => call.method === 'POST' && call.path === '/api/accounts/invitations')).toBe(false);
+  });
+
+  it('shows the trainer name with the email in the list', async () => {
+    trainersApi({ 'GET /api/trainers': () => json({ items: [{ ...TRAINERS[0], firstName: 'Carla', lastName: 'Ruiz' }], page: 1, pageSize: 20, totalCount: 1 }) });
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    expect(await within(main).findByText('Carla Ruiz')).toBeInTheDocument();
+    expect(within(main).getByText('carla@gmail.com')).toBeInTheDocument();
   });
 
   it('filters roles and revokes only a pending invitation after confirmation', async () => {
@@ -202,8 +267,8 @@ describe('InvitationsScreen trainer management', () => {
       'POST /api/accounts/invitations/students/bulk/preview': () => json({ previewToken: 'token', rows: [] }),
     });
     render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Invitar alumno' }));
-    const selector = await screen.findByRole('dialog', { name: 'Invitar alumno' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Invitar usuario' }));
+    const selector = await screen.findByRole('dialog', { name: 'Invitar usuario' });
     await userEvent.click(await within(selector).findByRole('checkbox'));
     await userEvent.click(within(selector).getByRole('button', { name: 'Revisar invitaciones (1)' }));
     expect(await screen.findByRole('dialog', { name: 'Invitar a la app' })).toBeInTheDocument();

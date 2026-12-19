@@ -50,7 +50,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.OK, oldBeforeConfirmation.StatusCode);
 
         using var invited = await app.PostAsync(inviter, "/api/accounts/invitations",
-            new InviteAccountRequest("email-change-boundary", oldEmail, AccountRole.Trainer, null));
+            TestInvites.Request("email-change-boundary", oldEmail, AccountRole.Trainer, null));
         Assert.Equal(HttpStatusCode.OK, invited.StatusCode);
         using var blocked = await app.PostAsync(person, confirmPath, new { code });
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);

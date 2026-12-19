@@ -62,5 +62,17 @@ export function useInvitationActions() {
     mutationFn: async (invitation: Invitation) => session.privatePost(`/accounts/invitations/${encodeURIComponent(invitation.accountId)}/cancel?role=${invitation.role}`, undefined),
     onSuccess: refresh,
   });
-  return { resend, revoke };
+  const invite = useMutation({
+    mutationFn: async (input: InviteUserInput) => {
+      const body = input.role === Role.Trainer || input.studentId === undefined
+        ? { key: input.key, email: input.email, role: input.role, firstName: input.firstName, lastName: input.lastName }
+        : { key: input.key, email: input.email, role: input.role, studentId: input.studentId };
+      await session.privatePost('/accounts/invitations', body);
+    },
+    onSuccess: refresh,
+  });
+  return { resend, revoke, invite };
 }
+
+/** POST /api/accounts/invitations: a Trainer (names required) or a Student, either an existing ficha or a new one created with its invitation. */
+export interface InviteUserInput { key: string; email: string; role: typeof Role.Trainer | typeof Role.Student; firstName?: string; lastName?: string; studentId?: number }

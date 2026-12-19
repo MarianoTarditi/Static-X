@@ -57,7 +57,7 @@ public sealed class MembershipLifecycleTests
         using (var arrange = app.Factory.Services.CreateScope())
         {
             var invitation = await arrange.ServiceProvider.GetRequiredService<IActivationService>().InviteAsync(gym, AccountRole.GymAdmin,
-                new InviteAccountRequest("pending-trainer-state", "pending-trainer@example.invalid", AccountRole.Trainer));
+                TestInvites.Request("pending-trainer-state", "pending-trainer@example.invalid", AccountRole.Trainer));
             personId = invitation!.AccountId;
             revision = (await arrange.ServiceProvider.GetRequiredService<StaticXDbContext>().GymMemberships.SingleAsync()).Revision;
         }
@@ -244,7 +244,7 @@ public sealed class MembershipLifecycleTests
             if (pending)
             {
                 var invitation = await arrange.ServiceProvider.GetRequiredService<IActivationService>().InviteAsync(gym, AccountRole.GymAdmin,
-                    new InviteAccountRequest("student-lifecycle", "student-login@example.invalid", AccountRole.Student, studentId));
+                    TestInvites.Request("student-lifecycle", "student-login@example.invalid", AccountRole.Student, studentId));
                 personId = invitation!.AccountId;
             }
             else
@@ -396,7 +396,7 @@ public sealed class MembershipLifecycleTests
             }
             var service = invite.ServiceProvider.GetRequiredService<IActivationService>();
             var invited = await service.InviteAsync(gym, AccountRole.GymAdmin,
-                new InviteAccountRequest("membership-invite", "recipient@example.invalid", role, studentId));
+                TestInvites.Request("membership-invite", "recipient@example.invalid", role, studentId));
             Assert.NotNull(invited);
             accountId = invited.AccountId;
             var membership = Assert.Single(await db.GymMemberships.AsNoTracking().ToArrayAsync());
@@ -410,7 +410,7 @@ public sealed class MembershipLifecycleTests
             token = invite.ServiceProvider.GetRequiredService<IDataProtectionProvider>()
                 .CreateProtector("Static-X.ActivationDelivery.v1", invitation.Id.ToString("N")).Unprotect(outbox.ProtectedToken);
             var retry = await service.InviteAsync(gym, AccountRole.GymAdmin,
-                new InviteAccountRequest("membership-invite", "recipient@example.invalid", role, studentId));
+                TestInvites.Request("membership-invite", "recipient@example.invalid", role, studentId));
             Assert.Equal(accountId, retry!.AccountId);
             Assert.Equal(1, await db.GymMemberships.CountAsync());
             Assert.Equal(1, await db.ActivationOutbox.CountAsync());

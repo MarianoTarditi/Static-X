@@ -5,7 +5,8 @@ export type ApiErrorCode =
   | 'payment-student-inactive'
   | 'payment-date-out-of-range'
   | 'payment-preview-stale'
-  | 'payment-idempotency-conflict';
+  | 'payment-idempotency-conflict'
+  | 'student-email-conflict';
 
 /** Error raised for any non-success status, with an allowlisted code when recognized. */
 export class ApiError extends Error {
@@ -26,6 +27,7 @@ const PROBLEM_CODES: readonly { type: string; code: ApiErrorCode; prefix: string
   { type: 'urn:static-x:payment-date-out-of-range', code: 'payment-date-out-of-range', prefix: '/payments/', status: 400 },
   { type: 'urn:static-x:payment-preview-stale', code: 'payment-preview-stale', prefix: '/payments/', status: 409 },
   { type: 'urn:static-x:payment-idempotency-conflict', code: 'payment-idempotency-conflict', prefix: '/payments/', status: 409 },
+  { type: 'urn:static-x:student-email-conflict', code: 'student-email-conflict', prefix: '/accounts/invitations', status: 409 },
 ];
 
 /** Reads an allowlisted problem code for this path and status; never surfaces server text. */

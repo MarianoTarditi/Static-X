@@ -139,13 +139,14 @@ function useIdentityKey() {
 }
 
 /** Staff roster page (GymAdmin: whole gym; Trainer: only assigned fichas), ordered by the selected column. */
-export function useRoster(options: RosterFilters) {
+export function useRoster(options: RosterFilters, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
     queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false],
     queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath(options), signal)),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

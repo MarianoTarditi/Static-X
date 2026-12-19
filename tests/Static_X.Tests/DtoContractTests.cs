@@ -123,9 +123,9 @@ public sealed class DtoContractTests
                 "{\"students\":{\"total\":42,\"active\":36,\"inactive\":6,\"activeWithoutAccount\":12}}"),
             (new TrainerListRequest(), "{\"page\":1,\"pageSize\":20}"),
             (new TrainerResponse("opaque", "trainer@example.invalid", false, true),
-                "{\"accountId\":\"opaque\",\"email\":\"trainer@example.invalid\",\"isEnabled\":false,\"emailConfirmed\":true,\"activatedAt\":null,\"lastInvitedAt\":null,\"deactivatedAt\":null}"),
+                "{\"accountId\":\"opaque\",\"email\":\"trainer@example.invalid\",\"isEnabled\":false,\"emailConfirmed\":true,\"activatedAt\":null,\"lastInvitedAt\":null,\"deactivatedAt\":null,\"firstName\":\"\",\"lastName\":\"\"}"),
             (new TrainerListResponse(new[] { new TrainerResponse("opaque", "trainer@example.invalid", true, false) }, 2, 1, 3),
-                "{\"items\":[{\"accountId\":\"opaque\",\"email\":\"trainer@example.invalid\",\"isEnabled\":true,\"emailConfirmed\":false,\"activatedAt\":null,\"lastInvitedAt\":null,\"deactivatedAt\":null}],\"page\":2,\"pageSize\":1,\"totalCount\":3}"),
+                "{\"items\":[{\"accountId\":\"opaque\",\"email\":\"trainer@example.invalid\",\"isEnabled\":true,\"emailConfirmed\":false,\"activatedAt\":null,\"lastInvitedAt\":null,\"deactivatedAt\":null,\"firstName\":\"\",\"lastName\":\"\"}],\"page\":2,\"pageSize\":1,\"totalCount\":3}"),
             (new ForgotPasswordRequest { Email = "member@example.invalid", GymId = null }, "{\"email\":\"member@example.invalid\",\"gymId\":null}"),
             (new ForgotPasswordResponse(), "{\"message\":\"Si existe una cuenta que cumple los requisitos, se enviar\\u00E1n instrucciones para restablecer la contrase\\u00F1a.\"}"),
             (new ResetPasswordRequest { Token = "opaque", NewPassword = " unchanged " }, "{\"token\":\"opaque\",\"newPassword\":\" unchanged \"}"),
@@ -135,7 +135,7 @@ public sealed class DtoContractTests
                 "{\"token\":\"activation-token\",\"password\":\"example\"}"),
             (new ActivationResponse(2), "{\"gymId\":2}"),
             (new InviteAccountRequest("opaque", "member@example.invalid", AccountRole.Student, 23),
-                "{\"key\":\"opaque\",\"email\":\"member@example.invalid\",\"role\":3,\"studentId\":23}"),
+                "{\"key\":\"opaque\",\"email\":\"member@example.invalid\",\"role\":3,\"studentId\":23,\"firstName\":null,\"lastName\":null}"),
             (new AccountInvitationResponse("persisted"), "{\"accountId\":\"persisted\"}"),
             (new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" },
                 "{\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\"}"),
@@ -310,7 +310,9 @@ public sealed class DtoContractTests
         {
             Assert.Contains(actions.SelectMany(action => action.Parameters), parameter => parameter.ParameterType == type);
             var metadata = provider.GetMetadataForType(type);
-            Assert.All(metadata.Properties.Where(property => property.ModelType == typeof(string)), property =>
+            // Invitation names are conditionally required (Trainer / new ficha) and validated in BLL.
+            Assert.All(metadata.Properties.Where(property => property.ModelType == typeof(string) &&
+                !(type == typeof(InviteAccountRequest) && property.PropertyName is "FirstName" or "LastName")), property =>
                 Assert.Contains(property.ValidatorMetadata, validator => validator is RequiredAttribute));
         }
     }
@@ -372,7 +374,7 @@ public sealed class DtoContractTests
             ["PersonalProfileResponse"] = ["displayName"],
             ["AccountSessionResponse"] = ["createdAt", "expiresAt", "id", "isCurrent"],
             ["ActivateAccountRequest"] = ["password", "token"],
-            ["InviteAccountRequest"] = ["email", "key", "role", "studentId"],
+            ["InviteAccountRequest"] = ["email", "firstName", "key", "lastName", "role", "studentId"],
             ["AccountInvitationResponse"] = ["accountId"],
             ["BulkStudentInvitationRequest"] = ["batchId", "previewToken", "studentIds"],
             ["StudentInvitationPreviewRow"] = ["email", "name", "status", "studentId"],
@@ -396,7 +398,7 @@ public sealed class DtoContractTests
             ["GymListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["PendingAdministratorResponse"] = ["accountId", "email"],
             ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],
-            ["TrainerResponse"] = ["accountId", "activatedAt", "deactivatedAt", "email", "emailConfirmed", "isEnabled", "lastInvitedAt"],
+            ["TrainerResponse"] = ["accountId", "activatedAt", "deactivatedAt", "email", "emailConfirmed", "firstName", "isEnabled", "lastInvitedAt", "lastName"],
             ["TrainerListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["ReceptionPassRequest"] = ["pass"],
             ["ReceptionPassResponse"] = ["expiresAt", "pass"],
