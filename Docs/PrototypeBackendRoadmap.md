@@ -2,6 +2,8 @@
 
 Work in `feat/backend-operations`. Use this order to pick the next incomplete delivery. The prototype sources are in `Docs/design-system/components` in the main checkout. Existing endpoints and local code are the implementation baseline; their presence does not establish deployment or integration with the UI.
 
+> **Note (17/12/2026):** `thesis/core-use-cases` no longer ships several items checked below. Class scheduling, bookings, booking limits, the trainer agenda, fee reminders and the setup wizard/Excel import were removed in `d4733db` (`archive/scheduling-reminders-import`). Per-plan prices were removed in `6eec06b` (`archive/plan-prices-enrollment`), and the plans settings UI in `8ca27d0`. AI routine suggestions were deferred in `fd7dcc4` (`archive/routine-ai`). The retention comparison, dropout-risk report and notification preferences screens were also removed from the web app. Checked items record historical delivery, not the current product.
+
 ## 1. Cash closing and receipts
 
 Screens: `PaymentsScreen`, `RegisterPaymentScreen`, `FeedbackStatesScreen`. Reuse manual payment preview, registration, history and voiding.
@@ -63,9 +65,9 @@ Acceptance: the administrator can preview, close even with an explained discrepa
 - [x] Attendance summary Excel by activity for the selected date range, with a complete monthly breakdown on screen.
 - [x] Roster movements: paginated historical registrations, deactivations and reactivations for the selected month, plus monthly aggregate Excel for the selected period.
 - [x] Peak hours: complete hourly breakdown for the selected weekday and aggregate Excel by weekday and hour, with prior-period comparison.
-- [x] Retention: side-by-side period comparison and aggregate Excel; dropout risk: explicit evaluation dates and historical admitted day passes included. WhatsApp follow-up belongs to block 8.
+- [x] (Removed 19/12/2026: period comparison, retention Excel, dropout risk and notification preferences; only the selected-period retention KPI remains.) Retention: side-by-side period comparison and aggregate Excel; dropout risk: explicit evaluation dates and historical admitted day passes included. WhatsApp follow-up belongs to block 8.
 - [x] Initial administrator inbox: bell, unread count, filters, personal read state and alerts for confirmed cash discrepancies. `AddNotificationInbox` drafted, not applied.
-- [x] Personal notification preferences in My Account for cash discrepancies and confirmed payment voids, enabled by default and effective for future events. `AddNotificationPreferencesAndPaymentVoids` drafted, not applied.
+- [x] (Removed 19/12/2026: the `GET/PUT /api/notifications/preferences` API; notices use the default all-enabled behavior.) Personal notification preferences in My Account for cash discrepancies and confirmed payment voids, enabled by default and effective for future events. `AddNotificationPreferencesAndPaymentVoids` drafted, not applied.
 - [x] Confirmed class cancellations notify administrators with the scheduled time and exact released-booking count, subject to personal preferences. `AddClassCancellationNotifications` drafted, not applied.
 - [x] Notification history: the bell links to a dedicated page grouped by business date, reusing cursor pagination, filters and personal read actions.
 

@@ -70,7 +70,7 @@ export function PlatformGymsScreen() {
                 return (
                   <tr key={gym.id}>
                     <td className={dt.account}>
-                      <Link to={`/gyms/${gym.id}`} className={styles.personLink}>
+                      <Link to={`/gyms/${gym.id}`} className={dt.personLink}>
                         <span className="sx-person"><span className={`${styles.gmark} ${index % 2 ? styles.g0 : styles.g1}`} aria-hidden="true">{gymInitials(gym.nombre)}</span>
                           <span><strong>{gym.nombre}</strong><small>{gym.isEnabled ? 'Acceso habilitado' : 'Sin acceso'}</small></span></span>
                       </Link>

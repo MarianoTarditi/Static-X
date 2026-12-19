@@ -214,7 +214,7 @@ export type OperationOutcome = { status: 'done'; entry: SubscriptionEntry } | { 
 
 /**
  * Sends manual subscription operations. The exact request is remembered before sending; a definite answer clears it and
- * refreshes data, while a network or unexpected failure keeps it so "Reintentar la operación" resends the same key and input.
+ * refreshes data, while a network or unexpected failure keeps it so «Probar de nuevo» resends the same key and input.
  */
 export function useSubscriptionOperations(gymId: number) {
   const { session } = useSession();

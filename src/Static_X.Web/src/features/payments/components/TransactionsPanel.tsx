@@ -68,7 +68,7 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
     <tr key={item.id} className={item.isVoid ? styles.isVoid : undefined}>
       <td className={`sx-num ${styles.muted}`}>N° {item.id}</td>
       <td className={dt.account}>
-        <Link to={`/students/${item.studentId}?tab=pagos`} className={styles.personLink} aria-label={`Ver los pagos de ${item.studentName}`}>
+        <Link to={`/students/${item.studentId}?tab=pagos`} className={dt.personLink} aria-label={`Ver los pagos de ${item.studentName}`}>
           <Person name={item.studentName} detail={`Pagó el ${formatDate(item.paidOn, { short: true })}`} />
         </Link>
       </td>

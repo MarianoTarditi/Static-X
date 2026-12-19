@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/format';
 import { displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
 import { AppAccess } from './AppAccess';
 import styles from './Students.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 export interface StudentSelection {
   /** Selected ficha IDs (kept across pages and filters). */
@@ -111,7 +112,7 @@ export function StudentsTable({ students, loading, sort, descending, onSort, sel
                 ) : null}
                 <td>
                   <span className={styles.who}>
-                    <Link to={`/students/${student.id}`} className={styles.personLink} aria-label={`Ver la ficha de ${name}`}>
+                    <Link to={`/students/${student.id}`} className={dt.personLink} aria-label={`Ver la ficha de ${name}`}>
                       <Person name={name} detail={displayEmail(student.email)} />
                     </Link>
                     {student.activo ? null : <Badge>Inactiva</Badge>}

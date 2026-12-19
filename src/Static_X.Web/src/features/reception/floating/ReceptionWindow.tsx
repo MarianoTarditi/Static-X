@@ -49,7 +49,7 @@ function DniForm() {
   return (
     <div className={styles.body}>
       <h2>Ingreso al gimnasio</h2>
-      <p className={styles.hint}>Ingrese su DNI y presione Enter.</p>
+      <p className={styles.hint}>Ingresá tu DNI y presioná Enter.</p>
       <form className={styles.form} onSubmit={(event) => void submit(event)} aria-busy={busy}>
         <label htmlFor="reception-dni">DNI</label>
         <input ref={input} id="reception-dni" className="sx-input" type="password" inputMode="numeric" autoFocus
@@ -58,7 +58,7 @@ function DniForm() {
       </form>
       <p role="status" className={styles.result}>{busy ? 'Verificando ingreso…' : result === 'admitted' ? 'Ingreso registrado' :
         result ? 'Consulte en recepción' : ''}</p>
-      {result === 'unavailable' ? <p className={styles.hint}>No se pudo confirmar el ingreso.</p> : null}
+      {result === 'unavailable' ? <p className={styles.hint}>No pudimos confirmar el ingreso.</p> : null}
     </div>
   );
 }

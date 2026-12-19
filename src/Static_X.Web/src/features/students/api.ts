@@ -3,7 +3,6 @@ import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 import { FeeStatus } from '@/components/ui/Badge';
 import { PaymentMethod } from '@/features/payments/fees';
-import { parsePlan, type GymPlan } from '@/features/gym-settings/api';
 import { isIsoDate } from '@/lib/dates';
 import { ApiError, errorMessage } from '@/lib/http';
 import { optionalTimestamp } from '@/features/trainers/api';
@@ -224,28 +223,11 @@ export function useTrainerAssignment(studentId: number, enabled: boolean) {
   });
 }
 
-/* ---- Plan assignment (GymAdmin): Docs/GymPlans.md ---- */
-
-export function parsePlanAssignment(value: unknown): GymPlan | null {
-  const a = record(value);
-  return a.plan === null || a.plan === undefined ? null : parsePlan(a.plan);
-}
-
-export function usePlanAssignment(studentId: number, enabled: boolean) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: ['students', 'plan', ...identity, studentId],
-    queryFn: async ({ signal }) => parsePlanAssignment(await session.privateGet(`/students/${studentId}/plan`, signal)),
-    enabled: enabled && Number.isSafeInteger(studentId) && studentId > 0,
-  });
-}
-
-/** Trainer and plan assignment writes (CSRF); each success refreshes the ficha's assignment. */
+/** Trainer assignment writes (CSRF); each success refreshes the ficha's assignment. */
 export function useAssignmentMutations(studentId: number) {
   const { session } = useSession();
   const queryClient = useQueryClient();
-  const refresh = (kind: 'trainer' | 'plan') => queryClient.invalidateQueries({ queryKey: ['students', kind] });
+  const refresh = (kind: 'trainer') => queryClient.invalidateQueries({ queryKey: ['students', kind] });
   const assignTrainer = useMutation({
     mutationFn: async (trainerAccountId: string) => { await session.privatePut(`/students/${studentId}/trainer`, { trainerAccountId }); },
     onSuccess: () => refresh('trainer'),
@@ -254,15 +236,7 @@ export function useAssignmentMutations(studentId: number) {
     mutationFn: async () => { await session.privateDelete(`/students/${studentId}/trainer`); },
     onSuccess: () => refresh('trainer'),
   });
-  const assignPlan = useMutation({
-    mutationFn: async (planId: number) => { await session.privatePut(`/students/${studentId}/plan/${planId}`, undefined); },
-    onSuccess: () => refresh('plan'),
-  });
-  const clearPlan = useMutation({
-    mutationFn: async () => { await session.privateDelete(`/students/${studentId}/plan`); },
-    onSuccess: () => refresh('plan'),
-  });
-  return { assignTrainer, clearTrainer, assignPlan, clearPlan };
+  return { assignTrainer, clearTrainer };
 }
 
 export function trainerAssignmentError(error: unknown): string {

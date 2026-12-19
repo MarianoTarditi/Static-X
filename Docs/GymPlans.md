@@ -1,5 +1,9 @@
 # Gym plans and student assignments
 
+> **Status: removed (19/12/2026).** The plan management API (`GymPlansController`: plan CRUD and student plan GET/PUT/DELETE) and its BLL/DAL code were removed. The `GymPlans`/`StudentGymPlans` tables stay in the schema; the student profile still reports an existing assignment (`planId`, `planName`) read through the roster query, but no endpoint creates or changes one. The rest of this document is historical.
+>
+> **Status: partially removed (18/12/2026).** Per-plan prices and plan-based enrollment were removed in commit `6eec06b` (payments use a single gym tariff); that code lives in the `archive/plan-prices-enrollment` branch. The plans settings UI was removed in commit `8ca27d0`; Settings only shows the logo and tariffs. Sections below that describe plan prices or plan management screens are historical.
+
 A selected `GymAdmin` manages plan names, descriptions, effective prices and one optional plan per student in the selected gym. Existing students start unassigned and keep the general gym tariff.
 
 | Method and path | Behavior |

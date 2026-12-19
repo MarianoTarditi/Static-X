@@ -156,7 +156,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     } catch (error) {
       if (isAbort(error)) return false;
       if (error instanceof ApiError && error.status === 409) setConflict(true);
-      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No se pudo guardar la rutina. Revisá los datos de los ejercicios y que los videos sigan disponibles.' : errorMessage(error));
+      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No pudimos guardar la rutina. Revisá los datos de los ejercicios y que los videos sigan disponibles.' : errorMessage(error));
       return false;
     }
   };

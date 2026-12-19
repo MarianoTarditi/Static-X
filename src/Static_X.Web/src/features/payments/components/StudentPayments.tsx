@@ -84,7 +84,7 @@ export function PaymentFactsCard({ latest, payments, complete, today, planName, 
         <dl className="sx-summary">
           <dt>{planName ? `Tarifa del plan ${planName}` : 'Tarifa general vigente'}</dt>
           <dd>{planName ? 'Se calcula al registrar el pago' : prices.isError
-            ? <Button size="sm" icon="refresh" onClick={() => void prices.refetch()}>Reintentar tarifa</Button>
+            ? <Button size="sm" icon="refresh" onClick={() => void prices.refetch()}>Probar de nuevo</Button>
             : prices.data ? (current ? formatMoney(current.amountCents) : 'Sin tarifa') : 'Cargando tarifa…'}</dd>
           {!planName && current ? <><dt>Desde</dt><dd>{formatDate(current.effectiveFrom)}</dd></> : null}
           <dt>Último pago</dt><dd>{latest ? formatDate(latest.paidOn) : '—'}</dd>

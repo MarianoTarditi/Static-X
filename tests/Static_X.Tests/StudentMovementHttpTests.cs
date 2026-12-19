@@ -51,41 +51,11 @@ public sealed partial class StudentFlowHttpTests
         Assert.Equal(2, current.GetProperty("openingActive").GetInt64());
         Assert.Equal(1, current.GetProperty("retainedActive").GetInt64());
         Assert.Equal(50m, current.GetProperty("retentionPercent").GetDecimal());
-        Assert.Equal(100m, report.GetProperty("previous").GetProperty("retentionPercent").GetDecimal());
-        Assert.Equal(-50m, report.GetProperty("changePercentagePoints").GetDecimal());
 
         using var partial = await admin.GetAsync("/api/students/retention/report?from=2026-11-12&to=2026-11-13");
         Assert.Equal(HttpStatusCode.OK, partial.StatusCode);
         var partialReport = await partial.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, partialReport.GetProperty("current").GetProperty("retentionPercent").ValueKind);
-        Assert.Equal(JsonValueKind.Null, partialReport.GetProperty("changePercentagePoints").ValueKind);
-
-        const string exportPath = "/api/students/retention/report/export";
-        var range = new { from = "2026-11-15", to = "2026-11-16" };
-        using var deniedExport = await app.PostAsync(trainer, exportPath, range);
-        Assert.Equal(HttpStatusCode.Forbidden, deniedExport.StatusCode);
-        using var export = await app.PostAsync(admin, exportPath, range);
-        export.EnsureSuccessStatusCode();
-        Assert.True(export.Headers.CacheControl?.NoStore);
-        using var stream = await export.Content.ReadAsStreamAsync();
-        using var workbook = new XLWorkbook(stream);
-        var sheet = Assert.Single(workbook.Worksheets);
-        Assert.Equal(new DateTime(2026, 11, 13), sheet.Cell("B3").GetDateTime());
-        Assert.Equal(2, sheet.Cell("D2").GetValue<int>());
-        Assert.Equal(1, sheet.Cell("E2").GetValue<int>());
-        Assert.Equal(0.5m, sheet.Cell("F2").GetValue<decimal>());
-        Assert.Equal(1m, sheet.Cell("F3").GetValue<decimal>());
-        Assert.Equal(-50m, sheet.Cell("B5").GetValue<decimal>());
-        Assert.DoesNotContain(sheet.CellsUsed(), cell => cell.GetString().Contains("Test Before", StringComparison.Ordinal));
-
-        using var unavailable = await app.PostAsync(admin, exportPath, new { from = "2026-11-12", to = "2026-11-13" });
-        unavailable.EnsureSuccessStatusCode();
-        using var unavailableStream = await unavailable.Content.ReadAsStreamAsync();
-        using var unavailableWorkbook = new XLWorkbook(unavailableStream);
-        var unavailableSheet = Assert.Single(unavailableWorkbook.Worksheets);
-        Assert.True(unavailableSheet.Cell("D2").IsEmpty());
-        Assert.True(unavailableSheet.Cell("F2").IsEmpty());
-        Assert.True(unavailableSheet.Cell("B5").IsEmpty());
     }
 
     [Fact]

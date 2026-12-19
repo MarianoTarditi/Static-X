@@ -36,7 +36,6 @@ public sealed class DtoContractTests
         typeof(MembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
         typeof(NotificationListRequest), typeof(NotificationResponse), typeof(NotificationPageResponse),
         typeof(SubmitGymTrialRequest), typeof(GymTrialRequestResponse), typeof(GymTrialRequestPageResponse),
-        typeof(NotificationPreferencesRequest), typeof(NotificationPreferencesResponse),
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentDniRequest), typeof(StudentResponse),
         typeof(AssignTrainerRequest), typeof(StudentTrainerResponse),
         typeof(ExportStudentsRequest),
@@ -45,14 +44,12 @@ public sealed class DtoContractTests
         typeof(StudentMovementReportRequest), typeof(StudentMovementReportResponse), typeof(StudentMovementMonthResponse),
         typeof(StudentMovementDetailRequest), typeof(StudentMovementDetailResponse), typeof(StudentMovementDetailPageResponse),
         typeof(StudentRetentionReportResponse), typeof(StudentRetentionPeriodResponse),
-        typeof(StudentVisitDeclineRequest), typeof(StudentVisitDeclineResponse), typeof(StudentVisitDeclinePageResponse),
         typeof(StudentRosterRequest), typeof(StudentRosterResponse), typeof(StudentRosterRowResponse), typeof(StudentProfileResponse),
         typeof(DashboardResponse), typeof(DashboardStudentsResponse),
         typeof(GymListRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
         typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),
         typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
         typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse), typeof(GymLogoUpload), typeof(GymLogoResponse),
-        typeof(GymPlanRequest), typeof(GymPlanResponse), typeof(StudentGymPlanResponse),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
         typeof(BulkStudentInvitationRequest), typeof(BulkStudentInvitationResult),
         typeof(StudentInvitationPreviewRow), typeof(StudentInvitationPreviewResponse),
@@ -214,7 +211,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(133, actions.Length);
+        Assert.Equal(121, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -396,9 +393,6 @@ public sealed class DtoContractTests
             ["GymResponse"] = ["id", "isEnabled", "nombre"],
             ["GymProfileSettingsRequest"] = ["address", "contactEmail", "displayName", "phone"],
             ["GymProfileSettingsResponse"] = ["address", "contactEmail", "displayName", "effectiveDisplayName", "phone"],
-            ["GymPlanRequest"] = ["description", "name", "weeklyBookingLimit"],
-            ["GymPlanResponse"] = ["archivedAt", "description", "id", "name", "weeklyBookingLimit"],
-            ["StudentGymPlanResponse"] = ["plan", "studentId"],
             ["GymListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["PendingAdministratorResponse"] = ["accountId", "email"],
             ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],

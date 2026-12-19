@@ -112,24 +112,12 @@ public sealed class CashPreviewHttpTests
         Assert.Equal(2, all.Items.Count);
         Assert.Equal(read.ReadAt, all.Items[1].ReadAt);
 
-        var preferencesPath = path + "/preferences";
-        var defaults = (await admin.GetFromJsonAsync<NotificationPreferencesResponse>(preferencesPath))!;
-        Assert.True(defaults.CashClosingDiscrepancy);
-        Assert.True(defaults.PaymentVoided);
-        using var preferences = new HttpRequestMessage(HttpMethod.Put, preferencesPath)
-        { Content = JsonContent.Create(new { cashClosingDiscrepancy = false, paymentVoided = true }) };
-        preferences.Headers.Add("X-CSRF-TOKEN", token);
-        using var savedPreferences = await admin.SendAsync(preferences);
-        Assert.Equal(HttpStatusCode.NoContent, savedPreferences.StatusCode);
-        var effective = (await admin.GetFromJsonAsync<NotificationPreferencesResponse>(preferencesPath))!;
-        Assert.False(effective.CashClosingDiscrepancy);
-        Assert.True(effective.PaymentVoided);
         app.Clock.Now = app.Clock.Now.AddDays(1);
         input.RequestKey = Guid.NewGuid();
         input.BusinessDate = input.BusinessDate.AddDays(1);
         using var third = await app.PostAsync(admin, "/api/payments/cash/close", input);
         third.EnsureSuccessStatusCode();
-        Assert.Equal(2, (await admin.GetFromJsonAsync<NotificationPageResponse>(path))!.Items.Count);
+        Assert.Equal(3, (await admin.GetFromJsonAsync<NotificationPageResponse>(path))!.Items.Count);
     }
 
     [Fact]

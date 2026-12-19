@@ -150,7 +150,7 @@ export function ReportsScreen() {
     try {
       saveBlob(await peakExport.mutateAsync({ from: period.from, to: period.to }), `resumen-horas-pico-${period.from}-${period.to}.xlsx`);
     } catch (error) {
-      if (!isAbort(error)) toast({ tone: 'danger', title: 'No se pudo descargar el resumen de horas pico' });
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos descargar el resumen de horas pico' });
     }
   };
 

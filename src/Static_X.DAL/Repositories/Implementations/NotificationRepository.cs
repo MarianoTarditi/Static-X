@@ -29,41 +29,6 @@ public sealed class NotificationRepository : INotificationRepository
         return (unread, items);
     }
 
-    /// <summary>Reads persisted preferences only through the live selected membership.</summary>
-    public async Task<NotificationPreference?> ReadPreferencesAsync(int gymId, string actor, Guid revision, CancellationToken cancellationToken)
-    {
-        var result = await (from gym in Authority(gymId, actor, revision)
-                            join row in context.Set<NotificationPreference>().AsNoTracking().Where(row => row.AccountId == actor)
-                                on gym equals row.GymId into preferences
-                            from preference in preferences.DefaultIfEmpty()
-                            select new { Preference = preference }).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new UnauthorizedAccessException();
-        return result.Preference;
-    }
-
-    /// <summary>Saves preferences under the same gym lock used when publishing notices.</summary>
-    public async Task SavePreferencesAsync(NotificationPreference preference, Guid revision, CancellationToken cancellationToken,
-        bool? classCancelled = null)
-    {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        if (await TenantAccountLock.AcquireAsync(context, preference.GymId, cancellationToken) != 1 ||
-            !await Authority(preference.GymId, preference.AccountId, revision).AnyAsync(cancellationToken)) throw new UnauthorizedAccessException();
-        var existing = await context.Set<NotificationPreference>().FindAsync([preference.AccountId, preference.GymId], cancellationToken);
-        if (existing is null)
-        {
-            preference.ClassCancelled = classCancelled ?? true;
-            context.Add(preference);
-        }
-        else
-        {
-            existing.CashClosingDiscrepancy = preference.CashClosingDiscrepancy;
-            existing.PaymentVoided = preference.PaymentVoided;
-            if (classCancelled is { } enabled) existing.ClassCancelled = enabled;
-        }
-        await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-    }
-
     /// <summary>Sets read time once, serializing with membership changes and notification creation.</summary>
     public async Task<bool> MarkReadAsync(int gymId, string actor, Guid revision, long? id, DateTimeOffset readAt, CancellationToken cancellationToken)
     {

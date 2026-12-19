@@ -97,7 +97,7 @@ describe('Platform gym subscription operations', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Habilitar e iniciar cobro' }));
     expect(posts(calls)[0]?.body).toMatchObject({ action: 'Enable', amountCents: 0 });
   });
-  it('offers "Reintentar la operación" after a network failure and resends the exact same request', async () => {
+  it('offers «Probar de nuevo» after a network failure and resends the exact same request', async () => {
     let attempt = 0;
     const { calls } = platformApi({
       'POST /api/gyms/7/subscription/operations': () => { attempt += 1; if (attempt === 1) throw new TypeError('Failed to fetch'); return json(RECEIPT); },
@@ -111,7 +111,7 @@ describe('Platform gym subscription operations', () => {
     expect(screen.getByRole('button', { name: 'Suspender gimnasio' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Guardar precio' })).toBeDisabled();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Reintentar la operación' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Probar de nuevo' }));
     expect(await screen.findByText('Operación confirmada')).toBeInTheDocument();
     const [first, second] = posts(calls);
     expect(first!.body).toMatchObject({ action: 'Payment', amountCents: 12_000_000 });
@@ -119,7 +119,7 @@ describe('Platform gym subscription operations', () => {
     expect((first!.body as { key: string }).key).toMatch(/^[0-9a-f-]{36}$/);
     expect(Date.parse((first!.body as { receivedAt: string }).receivedAt)).toBeLessThanOrEqual(Date.now());
     expect(second!.headers.get(CSRF_HEADER)).toBe('csrf-platform');
-    expect(screen.queryByRole('button', { name: 'Reintentar la operación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Probar de nuevo' })).not.toBeInTheDocument();
   });
 
   it('keeps the uncertain request across panel navigation but not across a new session', async () => {
@@ -127,19 +127,19 @@ describe('Platform gym subscription operations', () => {
     const session = createSession();
     render(<App session={session} />);
     await recordPayment();
-    expect(await screen.findByRole('button', { name: 'Reintentar la operación' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Probar de nuevo' })).toBeInTheDocument();
 
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Ubicación' })).getByRole('link', { name: 'Gimnasios' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Más acciones para Bulldog Box' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Administrar' }));
-    expect(await screen.findByRole('button', { name: 'Reintentar la operación' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Probar de nuevo' })).toBeInTheDocument();
 
     cleanup();
     window.history.pushState({}, '', '/gyms/7');
     render(<App session={createSession()} />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Bulldog Box' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Registrar pago de $ 120.000' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Reintentar la operación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Probar de nuevo' })).not.toBeInTheDocument();
   });
 
   it('clears the saved attempt on a definite conflict and refreshes the data', async () => {
@@ -149,9 +149,9 @@ describe('Platform gym subscription operations', () => {
     });
     render(<App session={createSession()} />);
     await recordPayment();
-    await userEvent.click(await screen.findByRole('button', { name: 'Reintentar la operación' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Probar de nuevo' }));
     expect(await screen.findByText('No se registró la operación')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reintentar la operación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Probar de nuevo' })).not.toBeInTheDocument();
     expect(posts(calls)).toHaveLength(2);
     expect(calls.filter((call) => call.path.startsWith('/api/gyms/7/subscription?')).length).toBeGreaterThan(1);
   });

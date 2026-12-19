@@ -106,8 +106,8 @@ export function NotificationInbox({ account, history = false }: { account: Accou
             <button type="button" className={!unreadOnly ? 'is-active' : undefined} aria-pressed={!unreadOnly} onClick={() => selectFilter(false)}>Todas</button>
             <button type="button" className={unreadOnly ? 'is-active' : undefined} aria-pressed={unreadOnly} onClick={() => selectFilter(true)}>Sin leer</button>
           </div>
-          {error ? <p role="alert">No se pudo confirmar la lectura. Vuelva a intentarlo.</p> : null}
-          {inbox.isError ? <p role="alert">No se pudieron cargar las notificaciones. <Button size="sm" onClick={() => void inbox.refetch()}>Reintentar</Button></p> : null}
+          {error ? <p role="alert">No pudimos confirmar la lectura. Probá de nuevo.</p> : null}
+          {inbox.isError ? <p role="alert">No pudimos cargar las notificaciones. <Button size="sm" onClick={() => void inbox.refetch()}>Probar de nuevo</Button></p> : null}
           {inbox.isPending ? <p role="status">Cargando notificaciones…</p> : null}
           {inbox.data ? (
             <>

@@ -3,7 +3,7 @@ import { Button, Field, Modal } from '@/components/ui';
 import { displayEmail } from '@/features/students/api';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import type { Invitation, Trainer } from '../api';
-import styles from '../screens/Trainers.module.css';
+import styles from './Trainers.module.css';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

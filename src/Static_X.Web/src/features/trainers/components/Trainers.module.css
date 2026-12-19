@@ -1,4 +1,4 @@
-/* Screen-specific rules from the TrainersScreen preview (tokens only). */
+/* Trainer modal rules (tokens only). */
 .muted { color: var(--text-muted); }
 .act { text-align: right; white-space: nowrap; }
 .act :global(.sx-btn) { color: var(--text-muted); }

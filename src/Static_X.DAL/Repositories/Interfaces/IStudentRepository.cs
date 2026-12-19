@@ -11,9 +11,6 @@ public interface IStudentRepository
     Task<IReadOnlyList<Student>> ReadSelectedForExportAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct);
     Task<(bool StudentExists, StudentTrainerAssignment? Assignment)> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct);
     Task<bool> SetTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, string? trainerAccountId, CancellationToken ct);
-    Task<(IReadOnlyList<StudentVisitDeclineRow> Items, long TotalCount)> ReadVisitDeclinesAsync(int gymId, string actorId,
-        Guid revision, DateOnly today, int minimumBaseline, int minimumDeclinePercent, int skip, int take,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
 
     Task<DateTimeOffset?> ReadMovementCoverageAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
 

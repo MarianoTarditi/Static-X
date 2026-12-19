@@ -1,5 +1,7 @@
 # Resumable gym setup
 
+> **Status: removed (17/12/2026).** The resumable setup wizard (`/setup`) and its student import were removed from `thesis/core-use-cases` in commit `d4733db`. The full code lives in the `archive/scheduling-reminders-import` branch. This document describes that archived feature, not the current product.
+
 Once the platform enables the gym, a selected `GymAdmin` can resume setup at the last saved step. The progress is shared by the gym's administrators. It does not control gym enablement or billing.
 
 | Operation | Contract |

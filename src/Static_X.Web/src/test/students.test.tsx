@@ -379,8 +379,6 @@ describe('StudentProfileScreen', () => {
       'GET /api/payments/prices': () => json([]),
       'GET /api/trainers': () => json(TRAINERS),
       'GET /api/students/1/trainer': () => json({ studentId: 1, trainerAccountId: 'trainer-a' }),
-      'GET /api/students/1/plan': () => json({ studentId: 1, plan: { id: 5, name: 'Pase libre', description: null, archivedAt: '2026-11-01T12:00:00Z' } }),
-      'GET /api/gym/settings/plans': () => json([{ id: 6, name: 'Funcional', description: null, archivedAt: null }]),
       ...extra,
     }, account);
   }
@@ -450,7 +448,7 @@ describe('StudentProfileScreen', () => {
       : json([{ id: 1, amountCents: 4_200_000, effectiveFrom: '2026-11-01' }]) });
     window.history.replaceState({}, '', '/students/1?tab=pagos');
     render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Reintentar tarifa' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Probar de nuevo' }));
     expect(await screen.findByText('$ 42.000')).toBeInTheDocument();
     expect(attempts).toBe(2);
   });

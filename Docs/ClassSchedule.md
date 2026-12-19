@@ -1,5 +1,7 @@
 # Class schedule API
 
+> **Status: removed (17/12/2026).** Class scheduling, bookings, the trainer agenda and reminders were removed from `thesis/core-use-cases` in commit `d4733db`. The full code lives in the `archive/scheduling-reminders-import` branch. This document describes that archived feature, not the current product.
+
 The backend manages single class occurrences and [Student bookings](ClassBookings.md). Students can [join and manage their own waitlist entry](ClassBookings.md#student-waitlist). Selected gym administrators can [read the queue and assign a seat manually](ClassBookings.md#administrator-waitlist). There are no room records or attendance. The configured capacity is not an occupancy or availability count.
 
 ## Read the agenda

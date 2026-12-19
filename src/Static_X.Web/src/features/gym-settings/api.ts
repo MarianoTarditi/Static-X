@@ -4,7 +4,7 @@ import { accountKey } from '@/app/session';
 import { ApiError, errorMessage } from '@/lib/http';
 
 /*
- * Contracts from BLL/DTOs/Gyms (GymProfileSettings*, GymPlan*); GymPlan parsing is shared with the student roster.
+ * Contracts from BLL/DTOs/Gyms (GymProfileSettings*). The settings screen covers the logo and tariffs.
  * See Docs/GymProfileSettings.md, GymLogo.md.
  */
 
@@ -12,14 +12,13 @@ export interface GymProfile {
   displayName: string | null; effectiveDisplayName: string; address: string | null; phone: string | null; contactEmail: string | null;
 }
 export type GymProfileInput = Omit<GymProfile, 'effectiveDisplayName'>;
-export interface GymPlan { id: number; name: string; description: string | null; archivedAt: string | null; weeklyBookingLimit?: number }
 
 export const PROFILE_PATH = '/gym/settings/profile';
 export const LOGO_PATH = '/gym/settings/profile/logo';
 
 /** Server limits mirrored for early, friendly validation; the API still decides. */
 export const LIMITS = {
-  displayName: 120, address: 240, phone: 40, contactEmail: 254, planName: 100, planDescription: 500,
+  displayName: 120, address: 240, phone: 40, contactEmail: 254,
   logoBytes: 1_048_576,
 } as const;
 
@@ -32,11 +31,6 @@ const optionalText = (value: unknown, max: number) => {
   if (typeof value !== 'string' || value.length > max) throw new Error('Invalid text');
   return value;
 };
-const timestamp = (value: unknown) => {
-  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('Invalid timestamp');
-  return value;
-};
-const optionalTimestamp = (value: unknown) => (value === null || value === undefined ? null : timestamp(value));
 
 export function parseProfile(value: unknown): GymProfile {
   const p = record(value);
@@ -46,17 +40,6 @@ export function parseProfile(value: unknown): GymProfile {
     address: optionalText(p.address, LIMITS.address), phone: optionalText(p.phone, LIMITS.phone),
     contactEmail: optionalText(p.contactEmail, LIMITS.contactEmail),
   };
-}
-
-export function parsePlan(value: unknown): GymPlan {
-  const p = record(value);
-  if (!Number.isSafeInteger(p.id) || (p.id as number) <= 0 || typeof p.name !== 'string' || !p.name.trim() || p.name.length > LIMITS.planName) {
-    throw new Error('Invalid plan');
-  }
-  const limit = p.weeklyBookingLimit;
-  if (limit != null && (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 2_147_483_647)) throw new Error('Invalid booking limit');
-  return { id: p.id as number, name: p.name, description: optionalText(p.description, LIMITS.planDescription), archivedAt: optionalTimestamp(p.archivedAt),
-    ...(limit == null ? {} : { weeklyBookingLimit: limit }) };
 }
 
 function useIdentityKey() {

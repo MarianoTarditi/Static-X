@@ -57,7 +57,7 @@ export function CoveragePanel({ fee, search, page, onChange, onRegister }: {
       aria-keyshortcuts={item.active ? 'Shift+F10 ContextMenu' : undefined}
       onContextMenu={(event) => openMenu(event, item)} onKeyDown={(event) => onRowKey(event, item)}>
       <td className={dt.account}>
-        <Link to={`/students/${item.studentId}?tab=pagos`} className={styles.personLink} aria-label={`Ver la ficha de ${item.fullName}`}>
+        <Link to={`/students/${item.studentId}?tab=pagos`} className={dt.personLink} aria-label={`Ver la ficha de ${item.fullName}`}>
           <Person name={item.fullName} detail={item.active ? undefined : 'Ficha inactiva'} />
         </Link>
       </td>

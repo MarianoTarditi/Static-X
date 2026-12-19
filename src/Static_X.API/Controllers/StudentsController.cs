@@ -21,33 +21,11 @@ public sealed partial class StudentsController : ControllerBase
         this.students = students;
     }
 
-    [HttpGet("dropout-risk/report")]
-    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Consultar alumnos con caída de visitas")]
-    [EndpointDescription("Compara dos períodos consecutivos de 14 días completos en Buenos Aires.")]
-    [ProducesResponseType<StudentVisitDeclinePageResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<StudentVisitDeclinePageResponse>> DropoutRiskReport([FromQuery] StudentVisitDeclineRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!TryGetCurrentGymId(out var gymId) || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
-            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
-        try { return Ok(await students.ReadVisitDeclinesAsync(gymId, actorId, revision, request, cancellationToken)); }
-        catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
-        {
-            return Problem(statusCode: 400, title: "La página o el tamaño de página no son válidos.");
-        }
-    }
-
     [HttpGet("retention/report")]
     [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [AdministrativeQueryResponse]
     [EndpointSummary("Consultar la retención de alumnos activos")]
-    [EndpointDescription("Compara la retención del grupo activo al inicio con la del período anterior de igual duración, cuando hay historial suficiente.")]
+    [EndpointDescription("Informa la retención del grupo activo al inicio del período seleccionado, cuando hay historial suficiente.")]
     [ProducesResponseType<StudentRetentionReportResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -61,7 +39,7 @@ public sealed partial class StudentsController : ControllerBase
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (ArgumentException exception) when (exception.ParamName == nameof(request))
         {
-            return Problem(statusCode: 400, title: "Indique un rango válido de 1 a 366 días en formato AAAA-MM-DD, con un período anterior representable.");
+            return Problem(statusCode: 400, title: "Indicá un rango válido de 1 a 366 días en formato AAAA-MM-DD.");
         }
     }
 

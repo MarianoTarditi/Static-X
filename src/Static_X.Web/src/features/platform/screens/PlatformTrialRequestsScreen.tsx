@@ -19,8 +19,8 @@ export function PlatformTrialRequestsScreen() {
       <div className="sx-page-head"><div><h1>Solicitudes de prueba</h1><p>Consulte los datos para contactar manualmente a cada gimnasio.</p></div>
         <Link to="/gyms">Volver a Gimnasios</Link></div>
       <div className="sx-table-wrap">
-        {query.isError && !data ? <EmptyState title="No se pudieron cargar las solicitudes" art="error" role="alert"
-          action={<Button icon="refresh" onClick={() => void query.refetch()}>Reintentar</Button>}>Revisá la conexión y probá de nuevo.</EmptyState>
+        {query.isError && !data ? <EmptyState title="No pudimos cargar las solicitudes" art="error" role="alert"
+          action={<Button icon="refresh" onClick={() => void query.refetch()}>Probar de nuevo</Button>}>Revisá la conexión y probá de nuevo.</EmptyState>
           : data && data.items.length === 0 ? <EmptyState title="No hay solicitudes en esta página" />
             : <div className="sx-table-scroll"><table className={`sx-table ${dt.table} ${dt.fixed}`} style={{ minWidth: 560 }} aria-label="Solicitudes de prueba">
               <colgroup><col /><col style={{ width: 200 }} /><col style={{ width: 180 }} /></colgroup>

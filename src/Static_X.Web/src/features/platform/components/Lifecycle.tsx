@@ -16,10 +16,10 @@ export function RetryBanner({ operation, busy, onRetry }: { operation: Subscript
       <Icon name="warning" />
       <div>
         <strong>No sabemos si se registró: {ACTION_LABEL[operation.action].toLocaleLowerCase('es-AR')}{amount}{received}.</strong>
-        <span>Se cortó la conexión o el servidor respondió algo inesperado. Reintentar reenvía exactamente la misma operación y no la duplica.
+        <span>Se cortó la conexión o el servidor respondió algo inesperado. «Probar de nuevo» reenvía exactamente la misma operación y no la duplica.
           Mientras tanto no se pueden registrar otras operaciones. Si recargás la página o cambiás de sesión se pierde este intento: revisá el historial antes de cargar otra.</span>
         <div className={styles.retryActions}>
-          <Button size="sm" variant="primary" icon="refresh" loading={busy} onClick={onRetry}>{busy ? 'Reintentando…' : 'Reintentar la operación'}</Button>
+          <Button size="sm" variant="primary" icon="refresh" loading={busy} onClick={onRetry}>{busy ? 'Enviando de nuevo…' : 'Probar de nuevo'}</Button>
         </div>
       </div>
     </div>
@@ -101,7 +101,7 @@ export function EnableModal({ open, gymName, subscription, previewPending, previ
   return (
     <ConfirmModal open={open} title={`¿Habilitar ${gymName}?`} busy={busy} disabled={!canConfirm} onCancel={onCancel} onConfirm={onConfirm} verb="Habilitar e iniciar cobro" icon="checkBold">
       {previewPending ? <p role="status">Consultando el cargo y las fechas…</p> : previewFailed ? (
-        <p role="alert">No se pudo consultar la habilitación. <Button size="sm" onClick={onRetry}>Reintentar</Button></p>
+        <p role="alert">No pudimos consultar la habilitación. <Button size="sm" onClick={onRetry}>Probar de nuevo</Button></p>
       ) : canConfirm ? (
         <>
           <dl className={`sx-summary ${styles.sumbox}`}>

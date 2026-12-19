@@ -150,7 +150,7 @@ function DevicesCard() {
 function OfflineStudent({ studentId }: { studentId: number }) {
   const student = useStudent(studentId);
   const name = student.data ? fullName(student.data) : `Ficha ${studentId}`;
-  return <Link to={`/students/${studentId}`} className={styles.personLink}><Person name={name} /></Link>;
+  return <Link to={`/students/${studentId}`} className={dt.personLink}><Person name={name} /></Link>;
 }
 
 function OfflineCard({ deviceNames }: { deviceNames: Map<string, string> }) {

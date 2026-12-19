@@ -52,7 +52,7 @@ export function IncomeReport({ report }: { report: CollectionsReport }) {
       const file = await exporter.mutateAsync({ from, to });
       saveBlob(file, `resumen-ingresos-${from}-${to}.xlsx`);
     } catch (error) {
-      if (!isAbort(error)) toast({ tone: 'danger', title: 'No se pudo descargar el resumen de ingresos' });
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos descargar el resumen de ingresos' });
     }
   };
 

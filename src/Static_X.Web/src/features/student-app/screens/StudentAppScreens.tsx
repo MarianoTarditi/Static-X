@@ -122,10 +122,10 @@ function StudentRoutineWithProgress({ routine, reload }: { routine: Routine; rel
     <>
       {progress.isPending ? <p role="status">Cargando el progreso de hoy…</p> : null}
       {progress.isError ? <div role="alert">
-        <p>{stale ? 'La rutina cambió. Actualizala para ver tu progreso.' : 'No se pudo cargar el progreso de hoy.'}</p>
+        <p>{stale ? 'La rutina cambió. Actualizala para ver tu progreso.' : 'No pudimos cargar el progreso de hoy.'}</p>
         <button type="button" className="sx-btn sx-btn--secondary" onClick={() => { reload(); void progress.refetch(); }}>Actualizar</button>
       </div> : null}
-      {setCompletion.isError ? <p role="alert">No se pudo confirmar el cambio. Revisá el estado e intentá de nuevo.</p> : null}
+      {setCompletion.isError ? <p role="alert">No pudimos confirmar el cambio. Revisá el estado e intentá de nuevo.</p> : null}
       <RoutineView routine={routine} progress={{
         marks: progress.data?.marks,
         disabled: !progress.data || progress.isError || setCompletion.isPending,
