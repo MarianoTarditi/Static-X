@@ -54,7 +54,7 @@ export function TrainerDashboardScreen() {
         <MetricCard label="Rutinas por revisar" value={count(reviewTotal)}
           context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/students?rutinas=por-revisar">Ver la lista<Icon name="chevronRight" /></Link></small>} />
         <MetricCard label="Sin cuenta en la app" value={count(noAppTotal)}
-          context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/students?estado=activas&app=sin-cuenta">Ver la lista<Icon name="chevronRight" /></Link></small>} />
+          context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/fichas?estado=activas&app=sin-cuenta">Ver la lista<Icon name="chevronRight" /></Link></small>} />
       </section>
 
       <section className={styles.grid2b}>
@@ -116,7 +116,7 @@ export function TrainerDashboardScreen() {
       <div className={`sx-card ${styles.inlineHead}`}>
         <div className="sx-card-head">
           <div><h3>Alumnos sin cuenta en la app</h3><p>Todavía no pueden ver su rutina desde el celular.</p></div>
-          {noAppTotal ? <Link className={`sx-link ${styles.link}`} to="/students?estado=activas&app=sin-cuenta">{noAppTotal === 1 ? 'Ver la lista' : `Ver los ${formatCount(noAppTotal)}`}<Icon name="chevronRight" /></Link> : null}
+          {noAppTotal ? <Link className={`sx-link ${styles.link}`} to="/fichas?estado=activas&app=sin-cuenta">{noAppTotal === 1 ? 'Ver la lista' : `Ver los ${formatCount(noAppTotal)}`}<Icon name="chevronRight" /></Link> : null}
         </div>
         {noApp.isError ? <p className={styles.empty} role="alert">No pudimos cargar a los alumnos sin cuenta. Probá de nuevo en un momento.</p>
           : !noApp.data ? <PanelSkeleton />

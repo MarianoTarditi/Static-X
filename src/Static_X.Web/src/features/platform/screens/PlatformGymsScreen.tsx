@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ActionMenu, Badge, Button, EmptyState, Field, Icon, MetricCard, Modal, Pagination, Segmented, SkeletonRows, useToast } from '@/components/ui';
+import { Badge, Button, DataTable, EmptyState, Field, Icon, MetricCard, Modal, Segmented, useToast, type DataTableColumn } from '@/components/ui';
 import { displayEmail } from '@/features/students/api';
 import { formatCount, formatDate, formatMoney } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
@@ -38,65 +38,34 @@ export function PlatformGymsScreen() {
   const debt = indebted.reduce((sum, row) => sum + row.subscription!.debtCents, 0);
   const visible = rows.filter((row) => (filter === 'all' || row.subscription?.status === filter) && (!withDebt || (row.subscription?.debtCents ?? 0) > 0));
 
-  let body;
-  if (gyms.isError && !gyms.data) {
-    body = (
-      <div className={styles.tableError}>
-        <EmptyState title="No pudimos cargar los gimnasios" art="error" role="alert" action={<Button icon="refresh" onClick={() => void gyms.refetch()}>Probar de nuevo</Button>}>
-          {errorMessage(gyms.error)}
-        </EmptyState>
-      </div>
-    );
-  } else if (gyms.data && gyms.data.totalCount === 0) {
-    body = (
-      <EmptyState title="Todavía no hay gimnasios" action={<Button variant="primary" icon="plus" onClick={() => setProvisioning(true)}>Alta de gimnasio</Button>}>
-        Dá de alta el primer gimnasio con el email de su administrador. Queda pendiente y sin cobros hasta que lo habilites.
-      </EmptyState>
-    );
-  } else {
-    body = (
-      <>
-        <div className="sx-table-scroll">
-          <table className={`sx-table ${dt.table} ${dt.fixed}`} style={{ minWidth: 960 }}>
-            <colgroup><col /><col style={{ width: 136 }} /><col style={{ width: 140 }} /><col style={{ width: 120 }} /><col style={{ width: 140 }} /><col style={{ width: 220 }} /><col className={dt.colActions} /></colgroup>
-            <thead><tr>
-              <th scope="col">Gimnasio</th><th scope="col">Estado</th><th scope="col" className={styles.num}>Precio mensual</th><th scope="col" className={styles.num}>Deuda</th>
-              <th scope="col">Fin del período</th><th scope="col">Administrador</th><th scope="col"><span className="visually-hidden">Acciones</span></th>
-            </tr></thead>
-            <tbody aria-busy={!gyms.data || undefined}>
-              {gyms.data ? visible.map(({ gym, subscription, subscriptionError, admins: list }, index) => {
-                const ready = list?.find(isReadyAdmin) ?? list?.find((admin) => admin.isAccepted) ?? null;
-                const pendingAdmin = !ready && list && list.length > 0 ? list[0] : null;
-                return (
-                  <tr key={gym.id}>
-                    <td className={dt.account}>
-                      <Link to={`/gyms/${gym.id}`} className={dt.personLink}>
-                        <span className="sx-person"><span className={`${styles.gmark} ${index % 2 ? styles.g0 : styles.g1}`} aria-hidden="true">{gymInitials(gym.nombre)}</span>
-                          <span><strong>{gym.nombre}</strong><small>{gym.isEnabled ? 'Acceso habilitado' : 'Sin acceso'}</small></span></span>
-                      </Link>
-                    </td>
-                    <td>{subscription ? <Badge tone={STATUS[subscription.status].tone}>{STATUS[subscription.status].label}</Badge> : subscriptionError ? <span className={styles.muted}>Sin datos</span> : <span className={styles.muted}>…</span>}</td>
-                    <td className={styles.num}>{subscription ? (subscription.monthlyPriceCents > 0 ? formatMoney(subscription.monthlyPriceCents) : <span className={styles.muted}>Sin precio</span>) : '—'}</td>
-                    <td className={styles.num}>{subscription ? (subscription.debtCents > 0 ? <span className={styles.danger}>{formatMoney(subscription.debtCents)}</span> : <span className={styles.muted}>{subscription.status === 'Pending' ? '—' : formatMoney(0)}</span>) : '—'}</td>
-                    <td>{subscription ? (subscription.status === 'Suspended' ? 'Pausado' : subscription.status === 'Pending' ? 'Sin iniciar' : subscription.effectivePeriodEnd ? formatDate(new Date(Date.parse(subscription.effectivePeriodEnd) - 86_400_000)) : '—') : '—'}</td>
-                    <td className={dt.ellipsis}>{ready ? <span className={styles.adminCell} title={displayEmail(ready.email)}>{displayEmail(ready.email)}</span>
-                      : pendingAdmin ? <span className="sx-access is-pending"><Icon name="mail" />Invitación enviada</span>
-                        : list ? <span className={styles.muted}>Sin administrador</span> : <span className={styles.muted}>…</span>}</td>
-                    <td className={dt.act}><ActionMenu portal label={`Más acciones para ${gym.nombre}`} actions={[{ label: 'Administrar', icon: 'settings', onSelect: () => navigate(`/gyms/${gym.id}`) }]} /></td>
-                  </tr>
-                );
-              }) : <SkeletonRows rows={5} columns={7} />}
-            </tbody>
-          </table>
-        </div>
-        {gyms.data && visible.length === 0 ? <p className={styles.empty}>No hay gimnasios con ese filtro.</p> : null}
-        {gyms.data ? (
-          <Pagination className={dt.pagination} page={page} pageSize={GYM_PAGE_SIZE} totalCount={gyms.data.totalCount}
-            noun={gyms.data.totalCount === 1 ? 'gimnasio' : 'gimnasios'} onPageChange={setPage} />
-        ) : null}
-      </>
-    );
-  }
+  type Row = typeof rows[number];
+  const order = new Map(rows.map((row, index) => [row.gym.id, index]));
+  const columns: DataTableColumn<Row>[] = [
+    { key: 'gym', header: 'Gimnasio', className: dt.account, cell: ({ gym }) => (
+      <Link to={`/gyms/${gym.id}`} className={dt.personLink}>
+        <span className="sx-person"><span className={`${styles.gmark} ${(order.get(gym.id) ?? 0) % 2 ? styles.g0 : styles.g1}`} aria-hidden="true">{gymInitials(gym.nombre)}</span>
+          <span><strong>{gym.nombre}</strong><small>{gym.isEnabled ? 'Acceso habilitado' : 'Sin acceso'}</small></span></span>
+      </Link>
+    ) },
+    { key: 'status', header: 'Estado', width: '136px', cell: ({ subscription, subscriptionError }) => subscription
+      ? <Badge tone={STATUS[subscription.status].tone}>{STATUS[subscription.status].label}</Badge>
+      : <span className={dt.muted}>{subscriptionError ? 'Sin datos' : '…'}</span> },
+    { key: 'price', header: 'Precio mensual', width: '140px', className: styles.num, cell: ({ subscription }) => subscription
+      ? (subscription.monthlyPriceCents > 0 ? formatMoney(subscription.monthlyPriceCents) : <span className={dt.muted}>Sin precio</span>) : '—' },
+    { key: 'debt', header: 'Deuda', width: '120px', className: styles.num, cell: ({ subscription }) => subscription
+      ? (subscription.debtCents > 0 ? <span className={styles.danger}>{formatMoney(subscription.debtCents)}</span>
+        : <span className={dt.muted}>{subscription.status === 'Pending' ? '—' : formatMoney(0)}</span>) : '—' },
+    { key: 'period', header: 'Fin del período', width: '140px', cell: ({ subscription }) => subscription
+      ? (subscription.status === 'Suspended' ? 'Pausado' : subscription.status === 'Pending' ? 'Sin iniciar'
+        : subscription.effectivePeriodEnd ? formatDate(new Date(Date.parse(subscription.effectivePeriodEnd) - 86_400_000)) : '—') : '—' },
+    { key: 'admin', header: 'Administrador', width: '220px', className: dt.ellipsis, cell: ({ admins: list }) => {
+      const ready = list?.find(isReadyAdmin) ?? list?.find((admin) => admin.isAccepted) ?? null;
+      const pendingAdmin = !ready && list && list.length > 0 ? list[0] : null;
+      return ready ? <span className={styles.adminCell} title={displayEmail(ready.email)}>{displayEmail(ready.email)}</span>
+        : pendingAdmin ? <span className="sx-access is-pending"><Icon name="mail" />Invitación enviada</span>
+          : <span className={dt.muted}>{list ? 'Sin administrador' : '…'}</span>;
+    } },
+  ];
 
   return (
     <>
@@ -114,23 +83,34 @@ export function PlatformGymsScreen() {
           context={allLoaded ? <small>{indebted.length === 0 ? 'ningún gimnasio debe' : `en ${formatCount(indebted.length)} ${indebted.length === 1 ? 'gimnasio' : 'gimnasios'}`}</small> : undefined} />
       </section>
 
-      <div className="sx-table-wrap">
-        {gyms.data && gyms.data.totalCount > 0 ? (
-          <div className="sx-filterbar">
-            <Segmented label="Estado" value={filter} onChange={setFilter} options={[
-              { value: 'all', label: 'Todos', count: rows.length },
-              { value: 'Operational', label: 'Operativos', count: count('Operational') },
-              { value: 'Pending', label: 'Pendientes', count: count('Pending') },
-              { value: 'Suspended', label: 'Suspendidos', count: count('Suspended') },
-            ]} />
-            <button type="button" className={`sx-filter-chip${withDebt ? ' is-active' : ''}`} aria-pressed={withDebt} onClick={() => setWithDebt(!withDebt)}>
-              <Icon name="filter" />Con deuda{withDebt ? <Icon name="close" /> : null}
-            </button>
-            <span className={`sx-meta ${styles.filterMeta}`}>Ordenado como los devuelve el servidor</span>
-          </div>
-        ) : null}
-        {body}
-      </div>
+      <DataTable label="Gimnasios" columns={columns} rows={gyms.data ? visible : undefined} rowKey={(row) => row.gym.id} skeletonRows={5}
+        rowHref={(row) => `/gyms/${row.gym.id}`}
+        rowActions={({ gym }) => [{ label: 'Administrar', icon: 'settings', onSelect: () => navigate(`/gyms/${gym.id}`) }]}
+        actionsLabel={({ gym }) => `Más acciones para ${gym.nombre}`}
+        toolbar={gyms.data && gyms.data.totalCount > 0 ? <>
+          <Segmented label="Estado" value={filter} onChange={setFilter} options={[
+            { value: 'all', label: 'Todos', count: rows.length },
+            { value: 'Operational', label: 'Operativos', count: count('Operational') },
+            { value: 'Pending', label: 'Pendientes', count: count('Pending') },
+            { value: 'Suspended', label: 'Suspendidos', count: count('Suspended') },
+          ]} />
+          <button type="button" className={`sx-filter-chip${withDebt ? ' is-active' : ''}`} aria-pressed={withDebt} onClick={() => setWithDebt(!withDebt)}>
+            <Icon name="filter" />Con deuda{withDebt ? <Icon name="close" /> : null}
+          </button>
+          <span className={`sx-meta ${styles.filterMeta}`}>Ordenado como los devuelve el servidor</span>
+        </> : undefined}
+        error={gyms.isError && !gyms.data ? (
+          <EmptyState title="No pudimos cargar los gimnasios" art="error" role="alert" action={<Button icon="refresh" onClick={() => void gyms.refetch()}>Probar de nuevo</Button>}>
+            {errorMessage(gyms.error)}
+          </EmptyState>
+        ) : undefined}
+        empty={gyms.data && gyms.data.totalCount === 0 ? (
+          <EmptyState title="Todavía no hay gimnasios" action={<Button variant="primary" icon="plus" onClick={() => setProvisioning(true)}>Alta de gimnasio</Button>}>
+            Dá de alta el primer gimnasio con el email de su administrador. Queda pendiente y sin cobros hasta que lo habilites.
+          </EmptyState>
+        ) : <EmptyState title="Sin resultados" art="search">No hay gimnasios con ese filtro.</EmptyState>}
+        pagination={gyms.data && gyms.data.totalCount > 0 ? { page, pageSize: GYM_PAGE_SIZE, totalCount: gyms.data.totalCount,
+          noun: gyms.data.totalCount === 1 ? 'gimnasio' : 'gimnasios', onPageChange: setPage } : null} />
 
       {provisioning ? (
         <ProvisionGymModal onClose={() => setProvisioning(false)} onDone={(gymId, email) => {

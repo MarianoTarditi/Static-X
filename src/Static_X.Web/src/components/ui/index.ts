@@ -20,3 +20,5 @@ export { Spinner } from './Spinner';
 export { Switch } from './Switch';
 export { Segmented, TabPanel, Tabs } from './Tabs';
 export { ToastProvider, useToast } from './Toast';
+export { DataTable, PageHeader } from './DataTable';
+export type { DataTableColumn, DataTableProps, DataTableSelection, DataTableSort } from './DataTable';

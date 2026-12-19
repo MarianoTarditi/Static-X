@@ -529,7 +529,7 @@ public sealed class DtoContractTests
         foreach (var (path, responseType, parameters) in new[]
         {
             ("/api/gyms", "GymListResponse", new[] { "Page", "PageSize" }),
-            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "RoutineReviewDue", "Search", "Sort" }),
+            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "Registered", "RoutineReviewDue", "Search", "Sort" }),
             ("/api/gyms/{gymId}/administrators/pending", "PendingAdministratorListResponse", new[] { "Page", "PageSize", "gymId" })
         })
         {

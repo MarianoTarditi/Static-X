@@ -15,6 +15,14 @@ internal static class StudentRosterQueries
                 routine.ReviewOn != null && routine.ReviewOn <= criteria.BusinessDate));
         if (criteria.Active is bool active)
             students = students.Where(s => s.IsActive == active);
+        if (criteria.Registered is bool registered)
+        {
+            // Registration is permanent history: an accepted Student membership or a consumed Student invitation for the linked account.
+            students = students.Where(s => (s.AccountId != null && (context.GymMemberships.Any(m => m.GymId == gymId &&
+                    m.AccountId == s.AccountId && m.Role == AccountRole.Student && m.IsAccepted) ||
+                context.ActivationInvitations.Any(i => i.GymId == gymId && i.AccountId == s.AccountId &&
+                    i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null))) == registered);
+        }
         if (criteria.Name is string name)
         {
             // Fold both operands in SQL so provider-specific casing cannot disagree with .NET casing.

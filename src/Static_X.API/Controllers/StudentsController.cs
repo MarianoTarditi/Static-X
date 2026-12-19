@@ -104,6 +104,7 @@ public sealed partial class StudentsController : ControllerBase
         ValidateRosterStateFilter("activo");
         ValidateRosterStateFilter("paymentStatus");
         ValidateRosterStateFilter("appAccessState");
+        ValidateRosterStateFilter("registered");
         ValidateRosterStateFilter("sort");
         ValidateRosterStateFilter("descending");
         if (!ModelState.IsValid)

@@ -160,6 +160,7 @@ public sealed partial class StudentService : IStudentService
             now.UtcDateTime, today, today.AddDays(9), (int)offset, request.PageSize, request.Sort, request.Descending)
         {
             RoutineReviewDue = role == AccountRole.Trainer && request.RoutineReviewDue,
+            Registered = request.Registered,
             DniLookup = dniLookup is { IsConfigured: true } ? dniLookup.Compute(gymId, search) : null
         };
         var result = await repository.ListRosterAsync(gymId, query, cancellationToken, ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));

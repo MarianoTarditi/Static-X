@@ -33,11 +33,11 @@ function useFichaWithEmail(email: string, enabled: boolean) {
 }
 
 /** Existing active fichas without account, selectable for the protected bulk preview (or exactly one in single mode). */
-function FichaSearch({ selected, onChange, single = false, onPick }: {
-  selected: number[]; onChange: (ids: number[]) => void; single?: boolean; onPick?: (student: RosterStudent) => void;
+function FichaSearch({ selected, onChange, single = false, onPick, initialSearch = '' }: {
+  selected: number[]; onChange: (ids: number[]) => void; single?: boolean; onPick?: (student: RosterStudent) => void; initialSearch?: string;
 }) {
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const roster = useRoster({ page, filter: 'active', appAccess: 'NoAccount', search });
   return <div className={styles.modalStack}>
     <SearchField label="Buscar fichas" placeholder="Buscá por nombre, apellido o DNI" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
@@ -76,15 +76,17 @@ function ExistingFicha({ student, onUse }: { student: FichaByEmail; onUse: () =>
  * In `singleFicha` mode (trainers) the only path is inviting one existing ficha from the caller's own roster through the single
  * invitation endpoint: trainers can neither create fichas nor use the GymAdmin-only bulk preview.
  */
-export function InviteUserDialog({ allowTrainer, singleFicha = false, onClose, onSelectFichas, onInvited }: {
+export function InviteUserDialog({ allowTrainer, singleFicha = false, initialFicha, onClose, onSelectFichas, onInvited }: {
   allowTrainer: boolean; singleFicha?: boolean; onClose: () => void; onSelectFichas: (ids: number[]) => void;
   onInvited: (type: InviteUserType, createdFicha: boolean) => void;
+  /** Ficha preselected when inviting from a Fichas row. */
+  initialFicha?: RosterStudent;
 }) {
   const { invite } = useInvitationActions();
   const [type, setType] = useState<InviteUserType>('student');
   const [path, setPath] = useState<StudentPath>('search');
-  const [selected, setSelected] = useState<number[]>([]);
-  const [picked, setPicked] = useState<RosterStudent | null>(null);
+  const [selected, setSelected] = useState<number[]>(initialFicha ? [initialFicha.id] : []);
+  const [picked, setPicked] = useState<RosterStudent | null>(initialFicha ?? null);
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -172,8 +174,8 @@ export function InviteUserDialog({ allowTrainer, singleFicha = false, onClose, o
           options={[{ value: 'student', label: 'Alumno' }, { value: 'trainer', label: 'Entrenador' }]} /> : null}
         {type === 'student' && !singleFicha ? <Segmented label="Cómo querés invitarlo" value={path} onChange={(value) => edit(() => setPath(value))}
           options={[{ value: 'search', label: 'Buscar ficha' }, { value: 'new', label: 'Mail nuevo' }]} /> : null}
-        {singleFicha ? <FichaSearch single selected={selected} onChange={setSelected} onPick={(student) => { setPicked(student); keyRef.current = null; setFormError(null); }} />
-          : type === 'student' && path === 'search' ? <FichaSearch selected={selected} onChange={setSelected} /> : <>
+        {singleFicha ? <FichaSearch single initialSearch={initialFicha ? fullName(initialFicha) : undefined} selected={selected} onChange={setSelected} onPick={(student) => { setPicked(student); keyRef.current = null; setFormError(null); }} />
+          : type === 'student' && path === 'search' ? <FichaSearch initialSearch={initialFicha ? fullName(initialFicha) : undefined} selected={selected} onChange={setSelected} /> : <>
           {emailField}
           {creatingStudent && existing.match ? <ExistingFicha student={existing.match} onUse={() => onSelectFichas([existing.match!.id])} /> : null}
           {nameFields}

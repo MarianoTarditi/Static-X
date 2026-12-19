@@ -28,6 +28,7 @@ import { VideoLibraryScreen } from '@/features/videos/screens/VideoLibraryScreen
 import { InvitationsScreen } from '@/features/invitations/screens/InvitationsScreen';
 import { StudentProfileScreen } from '@/features/students/screens/StudentProfileScreen';
 import { StudentsScreen } from '@/features/students/screens/StudentsScreen';
+import { TrainersScreen } from '@/features/trainers/screens/TrainersScreen';
 import { access } from './access';
 import { HomeRedirect, RequireAccess, RequireAnonymous, RequireSession } from './guards';
 
@@ -47,7 +48,8 @@ const appRoutes: RouteObject[] = [
         element: <RequireAccess allow={access.staff} />,
         children: [
           { path: '/dashboard', element: <PanelScreen /> },
-          { path: '/students', element: <StudentsScreen /> },
+          { path: '/fichas', element: <StudentsScreen key="fichas" segment="fichas" /> },
+          { path: '/students', element: <StudentsScreen key="students" segment="students" /> },
           { path: '/students/:id', element: <StudentProfileScreen /> },
           { path: '/payments', element: <PaymentsScreen /> },
           { path: '/recepcion', element: <ReceptionScreen /> },
@@ -58,7 +60,8 @@ const appRoutes: RouteObject[] = [
       {
         element: <RequireAccess allow={access.gymAdmin} />,
         children: [
-          { path: '/trainers', element: <Navigate to="/invitaciones" replace /> },
+          { path: '/trainers', element: <Navigate to="/entrenadores" replace /> },
+          { path: '/entrenadores', element: <TrainersScreen /> },
           { path: '/invitaciones', element: <InvitationsScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
           { path: '/notificaciones', element: <NotificationHistoryScreen /> },

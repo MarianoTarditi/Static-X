@@ -1,15 +1,10 @@
 /* Shared payment styles from the PaymentsScreen, RegisterPaymentScreen and StudentProfileScreen previews (tokens only). */
 .muted { color: var(--text-muted); }
 .num { text-align: right; }
-.act { text-align: right; white-space: nowrap; }
-.act :global(.sx-btn) { color: var(--text-muted); }
-.table :global(td) { padding: 10px 12px; }
-.table :global(tfoot td) { padding: 12px; font-weight: 600; border-top: 1px solid var(--border); background: var(--background); }
 .isVoid .amt { text-decoration: line-through; color: var(--text-muted); }
 .cellstack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .voidr { font-size: 12px; color: var(--text-muted); white-space: normal; }
 .pagination { padding: 12px 16px; border-top: 1px solid var(--border); }
-.tableError { border-top: 1px solid var(--border); }
 .textarea { min-height: 96px; resize: vertical; height: auto; }
 .err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
 .stackGap { display: flex; flex-direction: column; gap: 16px; }
@@ -65,5 +60,3 @@
 .tkLink { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .tkLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 /* Coverage rows open a «Registrar pago» context menu; they are focusable for Shift+F10 / ContextMenu. */
-.menuRow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.menuRow:focus-visible > td { background: var(--selected); }

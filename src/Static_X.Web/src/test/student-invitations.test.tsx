@@ -39,7 +39,7 @@ async function openPreview() {
   return screen.findByRole('dialog', { name: 'Invitar a la app' });
 }
 
-beforeEach(() => { window.history.pushState({}, '', '/students'); });
+beforeEach(() => { window.history.pushState({}, '', '/fichas'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('bulk student invitations', () => {

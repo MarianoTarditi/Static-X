@@ -77,7 +77,7 @@ describe('StudentsScreen', () => {
     render(<App session={createSession()} />);
     expect(await screen.findByRole('link', { name: 'Ver la ficha de Julieta Paz' })).toHaveAttribute('href', '/students/1');
     expect(screen.getByText('julipaz@gmail.com')).toBeInTheDocument();
-    expect(await screen.findByText('214 fichas activas y 23 inactivas en Fénix Training Club.')).toBeInTheDocument();
+    expect(await screen.findByText('214 alumnos registrados activos y 23 inactivos en Fénix Training Club.')).toBeInTheDocument();
     const julieta = screen.getByRole('row', { name: /Julieta Paz/ });
     expect(within(julieta).getByText('Vencida')).toBeInTheDocument();
     expect(within(julieta).getByText('28/11/2026')).toBeInTheDocument();
@@ -158,8 +158,8 @@ describe('StudentsScreen', () => {
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Vencida' }));
     await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired'))).toBe(true));
     await userEvent.click(screen.getByRole('button', { name: /Sistema: Todas/ }));
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Invitación enviada' }));
-    await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired') && call.path.includes('appAccessState=PendingInvitation'))).toBe(true));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Acceso suspendido' }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('paymentStatus=Expired') && call.path.includes('appAccessState=AccessSuspended') && call.path.includes('registered=true'))).toBe(true));
   });
 
   it('opens the shared invite dialog preset to Alumno from the page header, also for trainers', async () => {
@@ -168,7 +168,7 @@ describe('StudentsScreen', () => {
     await screen.findByText('Julieta Paz');
     expect(screen.queryByRole('button', { name: 'Nueva ficha' })).not.toBeInTheDocument();
     expect(within(screen.getByRole('main')).getByRole('searchbox', { name: 'Buscar alumnos' })).toHaveAttribute('placeholder', 'Buscá por nombre, apellido o DNI');
-    await userEvent.click(screen.getByRole('button', { name: 'Invitar alumno' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Invitar usuario' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invitar alumno' });
     expect(within(dialog).queryByRole('button', { name: /Entrenador/ })).not.toBeInTheDocument();
     expect(within(dialog).getByRole('searchbox', { name: 'Buscar fichas' })).toHaveAttribute('placeholder', 'Buscá por nombre, apellido o DNI');
@@ -178,7 +178,7 @@ describe('StudentsScreen', () => {
     const { calls } = studentsApi({ 'POST /api/accounts/invitations': () => json({ accountId: 'acc-new' }) }, TRAINER);
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
-    await userEvent.click(screen.getByRole('button', { name: 'Invitar alumno' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Invitar usuario' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invitar alumno' });
     expect(within(dialog).queryByRole('button', { name: 'Mail nuevo' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Buscar ficha' })).not.toBeInTheDocument();
@@ -198,7 +198,7 @@ describe('StudentsScreen', () => {
     studentsApi({ 'POST /api/accounts/invitations': () => json({ title: 'conflict' }, 409) }, TRAINER);
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
-    await userEvent.click(screen.getByRole('button', { name: 'Invitar alumno' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Invitar usuario' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invitar alumno' });
     await userEvent.click(await within(dialog).findByRole('radio', { name: /Nicolás Romero/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Enviar invitación' }));
@@ -209,6 +209,7 @@ describe('StudentsScreen', () => {
     const { calls } = studentsApi({
       'POST /api/students': (call) => json({ id: 4, ...(call.body as object), activo: true }, 201),
     });
+    window.history.pushState({}, '', '/fichas');
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
     await userEvent.click(screen.getByRole('button', { name: 'Nueva ficha' }));
@@ -229,6 +230,7 @@ describe('StudentsScreen', () => {
 
   it('maps a duplicate email conflict to a field error', async () => {
     studentsApi({ 'POST /api/students': () => json({ title: 'Conflict' }, 409) });
+    window.history.pushState({}, '', '/fichas');
     render(<App session={createSession()} />);
     await screen.findByText('Julieta Paz');
     await userEvent.click(screen.getByRole('button', { name: 'Nueva ficha' }));
@@ -390,7 +392,7 @@ describe('StudentsScreen', () => {
       return json(page([], params.get('pageSize') === '1' ? 0 : 0));
     } }, TRAINER);
     render(<App session={createSession()} />);
-    expect(await screen.findByRole('heading', { name: 'Todavía no tenés alumnos asignados' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Todavía no tenés alumnos registrados' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nueva ficha' })).not.toBeInTheDocument();
   });
 

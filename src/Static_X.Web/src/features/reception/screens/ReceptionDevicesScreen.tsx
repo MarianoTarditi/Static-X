@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ActionMenu, Badge, Breadcrumbs, Button, EmptyState, ConfirmDialog, Field, Modal, Person, SkeletonRows, useToast } from '@/components/ui';
+import { Badge, Breadcrumbs, Button, DataTable, EmptyState, ConfirmDialog, Field, Modal, Person, useToast } from '@/components/ui';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { fullName, useStudent } from '@/features/students/api';
@@ -105,39 +105,25 @@ function DevicesCard() {
   };
   const items = devices.data ?? [];
   return (
-    <section className="sx-table-wrap" aria-label="Tablets">
-      <div className="sx-card-head">
+    <DataTable regionLabel="Tablets" label="Tablets" rows={devices.data ? items : undefined} rowKey={(device) => device.id} skeletonRows={3}
+      heading={<>
         <div><h3>Tablets</h3><p>Una tablet figura conectada si informó su conexión en el último minuto y medio.</p></div>
         <Button variant="primary" size="sm" icon="plus" onClick={() => setRegistering(true)}>Registrar tablet</Button>
-      </div>
-      {devices.isError && !devices.data ? (
+      </>}
+      columns={[
+        { key: 'name', header: 'Tablet', className: dt.ellipsis, title: (device) => device.name, cell: (device) => <strong>{device.name}</strong> },
+        { key: 'state', header: 'Estado', width: '160px', cell: (device) => <DeviceState device={device} /> },
+        { key: 'contact', header: 'Último contacto', width: '260px', className: dt.muted,
+          cell: (device) => `${device.lastContactAt ? when(device.lastContactAt) : 'Nunca'}${device.revokedAt ? `, revocada el ${when(device.revokedAt)}` : ''}` },
+      ]}
+      rowActions={(device) => device.revokedAt ? [] : [{ label: 'Revocar tablet', icon: 'ban', danger: true, onSelect: () => setRevoking(device) }]}
+      actionsLabel={(device) => `Más acciones para ${device.name}`}
+      error={devices.isError && !devices.data ? (
         <EmptyState title="No pudimos cargar las tablets" art="error" role="alert" action={<Button icon="refresh" onClick={() => void devices.refetch()}>Probar de nuevo</Button>}>
           Revisá tu conexión y probá de nuevo.
         </EmptyState>
-      ) : devices.data && items.length === 0 && page === 1 ? (
-        <EmptyState title="Todavía no registraste tablets">Registrá la tablet de recepción para ver si está conectada.</EmptyState>
-      ) : (
-        <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 600 }}>
-            <colgroup><col /><col style={{ width: 160 }} /><col style={{ width: 260 }} /><col className={dt.colActions} /></colgroup>
-            <thead><tr><th scope="col">Tablet</th><th scope="col">Estado</th><th scope="col">Último contacto</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
-            <tbody aria-busy={!devices.data || undefined}>
-              {devices.data ? items.map((device) => (
-                <tr key={device.id}>
-                  <td className={dt.ellipsis} title={device.name}><strong>{device.name}</strong></td>
-                  <td><DeviceState device={device} /></td>
-                  <td className={styles.muted}>{device.lastContactAt ? when(device.lastContactAt) : 'Nunca'}{device.revokedAt ? `, revocada el ${when(device.revokedAt)}` : ''}</td>
-                  <td className={dt.act}>
-                    {device.revokedAt ? null : (
-                      <ActionMenu portal label={`Más acciones para ${device.name}`} actions={[{ label: 'Revocar tablet', icon: 'ban', danger: true, onSelect: () => setRevoking(device) }]} />
-                    )}
-                  </td>
-                </tr>
-              )) : <SkeletonRows rows={3} columns={4} />}
-            </tbody>
-          </table>
-        </div>
-      )}
+      ) : undefined}
+      empty={page === 1 ? <EmptyState title="Todavía no registraste tablets">Registrá la tablet de recepción para ver si está conectada.</EmptyState> : undefined}>
       {page > 1 || items.length === SERVER_PAGE_SIZE ? (
         <div className="sx-card-foot">
           <Button size="sm" variant="ghost" icon="chevronLeft" disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</Button>
@@ -148,7 +134,7 @@ function DevicesCard() {
       <ConfirmDialog open={revoking !== null} title={`¿Revocar ${revoking?.name ?? 'la tablet'}?`} onCancel={closeRevoke} busy={revokeDevice.isPending} error={revokeError}
         description="Su credencial deja de funcionar y se conserva el último contacto. Para volver a usarla, registrala de nuevo."
         tone="danger" confirmLabel="Revocar tablet" busyLabel="Revocando…" onConfirm={() => void confirmRevoke()} />
-    </section>
+    </DataTable>
   );
 }
 
@@ -177,47 +163,34 @@ function OfflineCard({ deviceNames }: { deviceNames: Map<string, string> }) {
     } finally { setBusy(null); }
   };
   return (
-    <section className="sx-table-wrap" aria-label="Registros sin conexión">
-      <div className="sx-card-head">
-        <div><h3>Registros sin conexión</h3><p>Entradas y salidas que una tablet anotó sin conexión y esperan revisión.</p></div>
-      </div>
-      {records.isError && !records.data ? (
+    <DataTable regionLabel="Registros sin conexión" label="Registros sin conexión" rows={records.data ? items : undefined} rowKey={(record) => record.id} skeletonRows={3}
+      heading={<div><h3>Registros sin conexión</h3><p>Entradas y salidas que una tablet anotó sin conexión y esperan revisión.</p></div>}
+      columns={[
+        { key: 'student', header: 'Alumno', className: dt.account, cell: (record) => <OfflineStudent studentId={record.studentId} /> },
+        { key: 'kind', header: 'Tipo', width: '112px', cell: (record) => <Badge tone={record.kind === 'Entry' ? 'info' : 'neutral'}>{kindLabel(record.kind)}</Badge> },
+        { key: 'captured', header: 'Anotado', width: '200px', className: dt.muted,
+          cell: (record) => <>{when(record.capturedAt)}<small className={styles.sub}>Recibido {when(record.receivedAt)}</small></> },
+        { key: 'device', header: 'Tablet', width: '180px', className: dt.muted, cell: (record) => deviceNames.get(record.deviceId) ?? 'Tablet de recepción' },
+        { key: 'review', header: 'Acciones', hiddenHeader: true, width: '232px', className: dt.act, cell: (record) => (
+          <span className={styles.actions}>
+            <Button size="sm" icon="check" loading={busy === record.id && reviewOffline.variables?.disposition === 'Acknowledged'} disabled={busy !== null}
+              aria-label={`Confirmar el registro ${record.id}`} onClick={() => void review(record, 'Acknowledged')}>Confirmar</Button>
+            <Button size="sm" variant="ghost" disabled={busy !== null}
+              aria-label={`Descartar el registro ${record.id}`} onClick={() => void review(record, 'Discarded')}>Descartar</Button>
+          </span>
+        ) },
+      ]}
+      error={records.isError && !records.data ? (
         <EmptyState title="No pudimos cargar los registros" art="error" role="alert" action={<Button icon="refresh" onClick={() => void records.refetch()}>Probar de nuevo</Button>}>
           Revisá tu conexión y probá de nuevo.
         </EmptyState>
-      ) : records.data && items.length === 0 ? (
-        <EmptyState title="No hay registros pendientes">Cuando una tablet vuelva a conectarse, sus registros aparecen acá para revisarlos.</EmptyState>
-      ) : (
-        <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 820 }}>
-            <colgroup><col /><col style={{ width: 112 }} /><col style={{ width: 200 }} /><col style={{ width: 180 }} /><col style={{ width: 232 }} /></colgroup>
-            <thead><tr><th scope="col">Alumno</th><th scope="col">Tipo</th><th scope="col">Anotado</th><th scope="col">Tablet</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
-            <tbody aria-busy={!records.data || undefined}>
-              {!records.data ? <SkeletonRows rows={3} columns={5} /> : items.map((record) => (
-                <tr key={record.id}>
-                  <td className={dt.account}><OfflineStudent studentId={record.studentId} /></td>
-                  <td><Badge tone={record.kind === 'Entry' ? 'info' : 'neutral'}>{kindLabel(record.kind)}</Badge></td>
-                  <td className={styles.muted}>{when(record.capturedAt)}<small className={styles.sub}>Recibido {when(record.receivedAt)}</small></td>
-                  <td className={styles.muted}>{deviceNames.get(record.deviceId) ?? 'Tablet de recepción'}</td>
-                  <td className={dt.act}>
-                    <span className={styles.actions}>
-                      <Button size="sm" icon="check" loading={busy === record.id && reviewOffline.variables?.disposition === 'Acknowledged'} disabled={busy !== null}
-                        aria-label={`Confirmar el registro ${record.id}`} onClick={() => void review(record, 'Acknowledged')}>Confirmar</Button>
-                      <Button size="sm" variant="ghost" disabled={busy !== null}
-                        aria-label={`Descartar el registro ${record.id}`} onClick={() => void review(record, 'Discarded')}>Descartar</Button>
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      ) : undefined}
+      empty={<EmptyState title="No hay registros pendientes">Cuando una tablet vuelva a conectarse, sus registros aparecen acá para revisarlos.</EmptyState>}>
       {records.hasNextPage ? (
         <div className="sx-card-foot"><Button size="sm" variant="ghost" loading={records.isFetchingNextPage} onClick={() => void records.fetchNextPage()}>Ver más</Button></div>
       ) : null}
       <p className={styles.tip}>Confirmar solo deja constancia: no valida pases ni cambia quién está en el gimnasio. Si la persona está presente, registrá su ingreso o salida desde Check-in.</p>
-    </section>
+    </DataTable>
   );
 }
 

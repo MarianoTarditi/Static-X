@@ -33,4 +33,6 @@ public sealed class StudentRosterQuery
     public bool Descending { get; }
     public bool RoutineReviewDue { get; init; }
     public string? DniLookup { get; init; }
+    /// <summary>True keeps fichas whose linked account accepted a Student membership at least once; false keeps the rest.</summary>
+    public bool? Registered { get; init; }
 }

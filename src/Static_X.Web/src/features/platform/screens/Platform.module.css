@@ -4,13 +4,9 @@
 .g0 { background: var(--violet-600); }
 .g1 { background: color-mix(in srgb, var(--violet-600) 55%, var(--violet-900)); }
 .danger { color: var(--status-danger-text); font-weight: 600; }
-.muted { color: var(--text-muted); }
-.act { text-align: right; white-space: nowrap; }
-.table :global(td) { padding: 12px; }
 .num { text-align: right; }
 .filterMeta { margin-left: auto; }
 .footer { padding: 12px 16px; border-top: 1px solid var(--border); }
-.tableError { border-top: 1px solid var(--border); }
 .adminCell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; }
 
 /* Detail */
@@ -87,7 +83,6 @@
 .sumbox dd { color: var(--text-strong); }
 .note { display: flex; gap: 8px; margin: 12px 0 0; font-size: 12px; color: var(--text-muted); }
 .note :global(.sx-icon) { width: 14px; height: 14px; flex: none; color: var(--primary); }
-.lead { margin: 0 0 14px; color: var(--text-muted); }
 .steps { list-style: none; margin: 0; padding: 8px 24px 16px; }
 .steps li { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .steps li:last-child { border-bottom: 0; }
@@ -99,7 +94,6 @@
 .done .dot :global(.sx-icon) { width: 14px; height: 14px; stroke-width: 3; }
 .todo .dot { border: 2px solid var(--status-warning); color: var(--status-warning-text); }
 .blockedFoot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.kp { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
 /* Responsive */
 @media (max-width: 1024px) {
@@ -119,7 +113,6 @@
   .hm { flex-wrap: wrap; gap: 12px; }
   .gbig { width: 56px; height: 56px; font-size: 24px; }
   .name { font-size: 24px; line-height: 32px; }
-  .kp { grid-template-columns: 1fr; }
   .steps { padding: 8px 16px 12px; }
   .row2 { flex-wrap: wrap; }
   .row2 > * { flex: 1 1 100%; }

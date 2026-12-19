@@ -1,34 +1,18 @@
-/* Screen-specific rules from the StudentsScreen preview, plus form layout. */
-.act { text-align: right; white-space: nowrap; }
-.act :global(.sx-btn) { color: var(--text-muted); }
-.table :global(td) { padding: 10px 12px; }
-.check { width: 44px; }
-.who { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Student roster cells and forms; the list table itself uses the shared DataTable styles. */
+.who { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .cellstack { display: flex; flex-direction: column; gap: 2px; }
 .cellstack :global(.sx-method) { font-weight: 400; color: var(--text-muted); }
 .danger { color: var(--status-danger-text); font-weight: 600; }
-.muted { color: var(--text-muted); }
-.pagination { padding: 12px 16px; border-top: 1px solid var(--border); }
-.sortButton { appearance: none; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; }
-.sortButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: var(--radius-sm); }
 .reviewAction { margin-left: auto; }
-.bulkHint { font-weight: 400; color: var(--text-muted); font-size: 13px; }
-.bulkClear { margin-left: auto; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .span2 { grid-column: 1 / -1; }
 .err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
-.tableError { border-top: 1px solid var(--border); }
-/* Responsive */
 @media (max-width: 720px) {
   .form { grid-template-columns: 1fr; }
-  .pagination { flex-wrap: wrap; gap: 8px; }
 }
-.filters :global(.sx-segmented .sx-num) { font-weight: 500; margin-left: 2px; }
 /* Bulk app invitations */
 .inviteModal { max-width: 600px; }
 .inviteSummary { margin: 0 0 12px; font-size: 14px; color: var(--text); }
 .inviteList { display: flex; flex-direction: column; gap: 8px; max-height: min(52vh, 420px); overflow-y: auto; margin: 0 0 12px; }
 .inviteList > li { gap: 12px; flex-wrap: wrap; }
 .inviteWho { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-/* Clickable roster rows: the whole row opens the ficha; right click opens its actions. */
-.row { cursor: pointer; }

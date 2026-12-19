@@ -22,6 +22,8 @@ public sealed class StudentRosterRequest
     public PaymentStatus? PaymentStatus { get; init; }
     public StudentRosterAppAccessState? AppAccessState { get; init; }
     public bool RoutineReviewDue { get; init; }
+    /// <summary>Optional segment: true lists registered students, false lists fichas without an accepted account.</summary>
+    public bool? Registered { get; init; }
     public StudentRosterSort Sort { get; init; } = StudentRosterSort.CoverageEnd;
     public bool Descending { get; init; }
 }

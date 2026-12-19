@@ -17,7 +17,9 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: 'Gestión',
     items: [
+      { to: '/fichas', label: 'Fichas', icon: 'file', visible: access.staff },
       { to: '/students', label: 'Alumnos', icon: 'users', visible: access.staff },
+      { to: '/entrenadores', label: 'Entrenadores', icon: 'dumbbell', visible: access.gymAdmin },
       { to: '/invitaciones', label: 'Invitaciones', icon: 'userCheck', visible: access.gymAdmin },
       { to: '/payments', label: 'Cobros', icon: 'card', visible: access.staff },
       { to: '/videos', label: 'Biblioteca de videos', icon: 'video', visible: access.trainer },

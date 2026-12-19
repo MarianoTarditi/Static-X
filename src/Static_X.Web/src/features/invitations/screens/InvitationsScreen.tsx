@@ -1,15 +1,16 @@
-import { useState, type MouseEvent } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Role } from '@/app/roles';
 import { useAccount } from '@/app/SessionProvider';
-import { ActionMenu, Button, EmptyState, Pagination, Person, Segmented, SearchField, SkeletonRows, useToast } from '@/components/ui';
+import { Button, DataTable, EmptyState, PageHeader, Person, Segmented, SearchField, useToast, type DataTableColumn } from '@/components/ui';
+import dt from '@/components/ui/DataTable.module.css';
 import { BulkInviteModal } from '@/features/students/components/BulkInviteModal';
 import { displayEmail, fullName, type RosterStudent } from '@/features/students/api';
 import { trainerName, useTrainerMutations, type Invitation, type Trainer } from '@/features/trainers/api';
 import { CancelInvitationModal, DeactivateTrainerModal, RenameTrainerModal } from '@/features/trainers/components/TrainerModals';
 import { InviteUserDialog } from '../components/InviteUserDialog';
-import type { MenuAction, MenuPoint } from '@/components/ui/Menu';
+import type { MenuAction } from '@/components/ui/Menu';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { formatDate } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
@@ -104,13 +105,6 @@ export function InvitationsScreen() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{ key: string; point: MenuPoint } | null>(null);
-  /** Opens the row's actions at the pointer, like the Students roster. */
-  const openMenu = (event: MouseEvent, key: string) => {
-    if ((event.target as Element).closest('a, button, input, label, [role="menu"], [data-row-ignore]')) return;
-    event.preventDefault();
-    setContextMenu({ key, point: { x: event.clientX, y: event.clientY } });
-  };
   /** Applies URL param changes (null deletes) and clears the selection. */
   const update = (changes: Record<string, string | null>) => { setSelected(new Set()); setParams((current) => {
     const result = new URLSearchParams(current);
@@ -127,10 +121,8 @@ export function InvitationsScreen() {
   const showCounts = Boolean(inventory.data) && !inventory.isError;
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const selectedOnPage = visible.filter((entry) => selected.has(entry.key)).length;
-  const allOnPage = visible.length > 0 && selectedOnPage === visible.length;
   const toggle = (key: string) => setSelected((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
-  const togglePage = () => setSelected(allOnPage ? new Set() : new Set(visible.map((entry) => entry.key)));
+  const togglePage = (rows: Entry[], select: boolean) => setSelected((current) => { const next = new Set(current); rows.forEach((entry) => { if (select) next.add(entry.key); else next.delete(entry.key); }); return next; });
   /** Selected pending or expired invitations whose resend window is open. */
   const resendable = visible.filter((entry) => selected.has(entry.key) && entry.invitation && (entry.status === 'pending' || entry.status === 'expired')
     && Date.parse(entry.invitation.nextResendAt) <= now).map((entry) => entry.invitation!);
@@ -175,12 +167,45 @@ export function InvitationsScreen() {
     }
   };
 
+  const menuFor = (entry: Entry): MenuAction[] => {
+    const pendingInvitation = entry.invitation && entry.status !== 'active' && entry.status !== 'disabled' ? entry.invitation : undefined;
+    const revoked = entry.status === 'revoked';
+    const canResend = pendingInvitation !== undefined && Date.parse(pendingInvitation.nextResendAt) <= now;
+    return [
+      ...(entry.status === 'noAccount' && entry.student?.activo && entry.student.appAccessState === 'NoAccount'
+        ? [{ label: 'Enviar invitación', icon: 'mail' as const, onSelect: () => setStudentIds([entry.student!.id]) }] : []),
+      ...(pendingInvitation ? [{ label: revoked ? 'Enviar invitación' : 'Reenviar invitación', icon: revoked ? 'mail' as const : 'refresh' as const,
+        disabled: !canResend || invitationActions.resend.isPending, onSelect: () => void resend(pendingInvitation, revoked) }] : []),
+      ...(pendingInvitation && !revoked
+        ? [{ label: 'Revocar invitación', icon: 'ban' as const, danger: true, onSelect: () => setRevoking(pendingInvitation) }] : []),
+      ...(entry.trainer && account.role === Role.GymAdmin ? [{ label: 'Editar nombre', icon: 'edit' as const, onSelect: () => setRenaming(entry.trainer!) }] : []),
+      ...(entry.trainer ? [entry.trainer.isEnabled
+        ? { label: 'Desactivar acceso', icon: 'ban' as const, danger: true, onSelect: () => setDeactivating(entry.trainer!) }
+        : { label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => void changeTrainer(entry.trainer!, true) }] : []),
+    ];
+  };
+  const who = (entry: Entry) => (entry.name === '—' ? entry.email : entry.name);
+  const columns: DataTableColumn<Entry>[] = [
+    { key: 'account', header: 'Cuenta', className: dt.account, title: (entry) => (entry.name === '—' ? entry.email : `${entry.name} · ${entry.email}`),
+      cell: (entry) => <Person name={who(entry)} detail={entry.name !== '—' ? entry.email : entry.trainer ? 'Sin nombre cargado: editalo desde Más acciones' : undefined} /> },
+    { key: 'role', header: 'Rol', width: '140px', className: dt.secondary, cell: (entry) => (entry.role === 'student' ? 'Alumno' : 'Entrenador') },
+    { key: 'status', header: 'Estado de la cuenta', width: '240px', cell: (entry) => {
+      const status = STATUS[entry.status];
+      return <span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span>;
+    } },
+    { key: 'date', header: 'Fecha', width: '180px', numeric: true, cell: (entry) => entry.date
+      ? <span title={`${entry.dateMeaning ?? DATE_MEANING[entry.status]}: ${formatDate(entry.date)}`}>{formatDate(entry.date)}<span className="visually-hidden"> ({(entry.dateMeaning ?? DATE_MEANING[entry.status]).toLocaleLowerCase('es-AR')})</span></span>
+      : <span className={dt.muted}>—</span> },
+  ];
+
   return <>
-    <div className="sx-page-head"><div><h1>Invitaciones</h1><p>Estado de las cuentas y los envíos del gimnasio.</p></div>
-      <div className="sx-actions"><Button variant="primary" icon="userPlus" onClick={() => setInviting(true)}>Invitar usuario</Button></div>
-    </div>
-    <div className="sx-table-wrap">
-      <div className={`sx-filterbar ${styles.filters}`}>
+    <PageHeader title="Invitaciones" description="Estado de las cuentas y los envíos del gimnasio."
+      actions={<Button variant="primary" icon="userPlus" onClick={() => setInviting(true)}>Invitar usuario</Button>} />
+    <DataTable label="Invitaciones" columns={columns} rows={inventory.data ? visible : undefined} rowKey={(entry) => entry.key}
+      rowActions={menuFor} actionsLabel={(entry) => `Más acciones para ${who(entry)}`}
+      selection={{ isSelected: (entry) => selected.has(entry.key), onToggle: (entry) => toggle(entry.key), onTogglePage: togglePage,
+        pageLabel: 'Seleccionar todas las cuentas de esta página', rowLabel: (entry) => `Seleccionar ${who(entry)}` }}
+      toolbar={<>
         <Segmented label="Filtrar por rol" value={filter} onChange={setRole}
           options={[
             { value: 'all', label: 'Todos', ...(showCounts ? { count: searched.length } : {}) },
@@ -188,58 +213,20 @@ export function InvitationsScreen() {
             { value: 'trainers', label: 'Entrenadores', ...(showCounts ? { count: roleCounts.trainers } : {}) },
           ]} />
         <SearchField className="grow" label="Buscar cuentas" placeholder="Nombre o email" value={search} maxLength={320}
-          onChange={(event) => { setSearch(event.target.value); goToPage(1); }} /></div>
-      {selected.size > 0 ? <div className="sx-bulkbar" role="region" aria-label="Cuentas seleccionadas">
+          onChange={(event) => { setSearch(event.target.value); goToPage(1); }} />
+      </>}
+      bulkbar={selected.size > 0 ? <div className="sx-bulkbar" role="region" aria-label="Cuentas seleccionadas">
         <span>{selected.size === 1 ? '1 cuenta seleccionada' : `${selected.size} cuentas seleccionadas`}</span>
         <Button size="sm" icon="refresh" disabled={bulkBusy || resendable.length === 0} onClick={() => void resendSelected()}>Reenviar invitaciones{resendable.length > 0 ? ` (${resendable.length})` : ''}</Button>
-        <Button size="sm" variant="ghost" className={styles.bulkClear} disabled={bulkBusy} onClick={() => setSelected(new Set())}>Deseleccionar</Button>
+        <Button size="sm" variant="ghost" className={dt.bulkClear} disabled={bulkBusy} onClick={() => setSelected(new Set())}>Deseleccionar</Button>
       </div> : null}
-      {inventory.isError ? <EmptyState title="No pudimos cargar las invitaciones" art="error" role="alert"
-        action={<Button icon="refresh" onClick={() => void inventory.refetch()}>Probar de nuevo</Button>}>Revisá tu conexión y probá de nuevo.</EmptyState>
-        : inventory.data && filtered.length === 0 ? (term
-          ? <EmptyState title="Sin resultados" art="search" action={<Button onClick={() => setSearch('')}>Limpiar búsqueda</Button>}>No encontramos cuentas con “{search.trim()}”.</EmptyState>
-          : <EmptyState title="Todavía no hay cuentas en esta vista">Invitá a un entrenador o a un alumno para empezar.</EmptyState>)
-          : <><div className="sx-table-scroll"><table className={`sx-table ${styles.table}`}>
-            <colgroup><col className={styles.colCheck} /><col className={styles.colAccount} /><col className={styles.colRole} /><col className={styles.colStatus} /><col className={styles.colSent} /><col className={styles.colActions} /></colgroup>
-            <thead><tr><th scope="col" className={styles.check}>
-              <input type="checkbox" className="sx-check" aria-label="Seleccionar todas las cuentas de esta página" checked={allOnPage}
-                ref={(node) => { if (node) node.indeterminate = selectedOnPage > 0 && !allOnPage; }}
-                disabled={!inventory.data || visible.length === 0} onChange={togglePage} /></th><th scope="col">Cuenta</th><th scope="col">Rol</th><th scope="col">Estado de la cuenta</th><th scope="col">Fecha</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
-            <tbody aria-busy={!inventory.data || undefined}>{!inventory.data ? <SkeletonRows rows={8} columns={6} /> : visible.map((entry) => {
-              const status = STATUS[entry.status];
-              const who = entry.name === '—' ? entry.email : entry.name;
-              const pendingInvitation = entry.invitation && entry.status !== 'active' && entry.status !== 'disabled' ? entry.invitation : undefined;
-              const revoked = entry.status === 'revoked';
-              const canResend = pendingInvitation !== undefined && Date.parse(pendingInvitation.nextResendAt) <= now;
-              const menu: MenuAction[] = [
-                ...(entry.status === 'noAccount' && entry.student?.activo && entry.student.appAccessState === 'NoAccount'
-                  ? [{ label: 'Enviar invitación', icon: 'mail' as const, onSelect: () => setStudentIds([entry.student!.id]) }] : []),
-                ...(pendingInvitation ? [{ label: revoked ? 'Enviar invitación' : 'Reenviar invitación', icon: revoked ? 'mail' as const : 'refresh' as const,
-                  disabled: !canResend || invitationActions.resend.isPending, onSelect: () => void resend(pendingInvitation, revoked) }] : []),
-                ...(pendingInvitation && entry.status !== 'revoked'
-                  ? [{ label: 'Revocar invitación', icon: 'ban' as const, danger: true, onSelect: () => setRevoking(pendingInvitation) }] : []),
-                ...(entry.trainer && account.role === Role.GymAdmin ? [{ label: 'Editar nombre', icon: 'edit' as const, onSelect: () => setRenaming(entry.trainer!) }] : []),
-                ...(entry.trainer ? [entry.trainer.isEnabled
-                  ? { label: 'Desactivar acceso', icon: 'ban' as const, danger: true, onSelect: () => setDeactivating(entry.trainer!) }
-                  : { label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => void changeTrainer(entry.trainer!, true) }] : []),
-              ];
-              const isSelected = selected.has(entry.key);
-              return <tr key={entry.key} className={isSelected ? 'is-selected' : undefined} onContextMenu={menu.length > 0 ? (event) => openMenu(event, entry.key) : (event) => event.preventDefault()}>
-                <td className={styles.check} data-row-ignore><input type="checkbox" className="sx-check" aria-label={`Seleccionar ${who}`} checked={isSelected} onChange={() => toggle(entry.key)} /></td>
-                <td data-label="Cuenta" className={`lead ${styles.account}`} title={entry.name === '—' ? entry.email : `${entry.name} · ${entry.email}`}><Person name={who} detail={entry.name !== '—' ? entry.email : entry.trainer ? 'Sin nombre cargado: editalo desde Más acciones' : undefined} /></td>
-                <td data-label="Rol" className={styles.role}>{entry.role === 'student' ? 'Alumno' : 'Entrenador'}</td>
-                <td data-label="Estado"><span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span></td>
-                <td data-label="Fecha" className="sx-num">{entry.date
-                  ? <span title={`${entry.dateMeaning ?? DATE_MEANING[entry.status]}: ${formatDate(entry.date)}`}>{formatDate(entry.date)}<span className="visually-hidden"> ({(entry.dateMeaning ?? DATE_MEANING[entry.status]).toLocaleLowerCase('es-AR')})</span></span>
-                  : <span className={styles.muted}>—</span>}</td>
-                <td data-label="Acciones" className={styles.act} data-row-ignore>
-                  {menu.length > 0 ? <ActionMenu portal openAt={contextMenu?.key === entry.key ? contextMenu.point : null} label={`Más acciones para ${who}`} actions={menu} /> : null}
-                </td></tr>;
-            })}</tbody>
-          </table></div>
-            {inventory.data ? <Pagination className={styles.pagination} page={currentPage} pageSize={PAGE_SIZE} totalCount={filtered.length}
-              noun={filtered.length === 1 ? 'cuenta' : 'cuentas'} onPageChange={goToPage} /> : null}</>}
-    </div>
+      error={inventory.isError ? <EmptyState title="No pudimos cargar las invitaciones" art="error" role="alert"
+        action={<Button icon="refresh" onClick={() => void inventory.refetch()}>Probar de nuevo</Button>}>Revisá tu conexión y probá de nuevo.</EmptyState> : undefined}
+      empty={term
+        ? <EmptyState title="Sin resultados" art="search" action={<Button onClick={() => setSearch('')}>Limpiar búsqueda</Button>}>No encontramos cuentas con “{search.trim()}”.</EmptyState>
+        : <EmptyState title="Todavía no hay cuentas en esta vista">Invitá a un entrenador o a un alumno para empezar.</EmptyState>}
+      pagination={inventory.data ? { page: currentPage, pageSize: PAGE_SIZE, totalCount: filtered.length,
+        noun: filtered.length === 1 ? 'cuenta' : 'cuentas', onPageChange: goToPage } : null} />
     {inviting ? <InviteUserDialog allowTrainer={account.role === Role.GymAdmin} singleFicha={account.role !== Role.GymAdmin} onClose={() => setInviting(false)}
       onSelectFichas={(ids) => { setInviting(false); setStudentIds(ids); }}
       onInvited={(type, createdFicha) => { setInviting(false); toast({ tone: 'success', title: 'Invitación enviada',
