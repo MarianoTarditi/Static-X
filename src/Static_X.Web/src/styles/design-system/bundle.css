@@ -363,6 +363,7 @@
 .sx-access .sx-icon { width: 14px; height: 14px; }
 .sx-access.is-on { color: var(--status-success-text); font-weight: 600; }
 .sx-access.is-pending { color: var(--status-info-text); font-weight: 600; }
+.sx-access.is-warning { color: var(--status-warning-text); font-weight: 600; }
 
 .sx-bevel { clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%); }
 .sx-hatch { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.35) 6px 8px); }

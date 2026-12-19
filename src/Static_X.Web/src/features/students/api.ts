@@ -14,7 +14,7 @@ export type StudentFilter = 'active' | 'inactive' | 'all';
 export type RosterSort = 'Student' | 'CoverageEnd' | 'LastPayment';
 
 /** StudentRosterAppAccessState machine values (serialized as strings by the roster and profile endpoints). */
-export const APP_ACCESS_STATES = ['NoAccount', 'PendingInvitation', 'Active', 'Unavailable'] as const;
+export const APP_ACCESS_STATES = ['NoAccount', 'PendingInvitation', 'Active', 'InactiveFicha', 'AccessSuspended', 'InvitationExpired'] as const;
 export type AppAccessState = (typeof APP_ACCESS_STATES)[number];
 
 /** StudentRosterRowResponse contract: the ficha plus coverage and app admission. Dates are ISO business dates. */

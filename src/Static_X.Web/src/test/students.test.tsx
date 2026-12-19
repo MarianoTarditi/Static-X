@@ -65,6 +65,9 @@ describe('roster contract', () => {
     expect(parsed.items[0]).toMatchObject({ paymentStatus: FeeStatus.Expired, lastPaymentMethod: 2, appAccessState: 'Active' });
     expect(() => parseRosterPage(page([{ ...ROWS[0], paymentStatus: 3 }]))).toThrow();
     expect(() => parseRosterPage(page([{ ...ROWS[0], appAccessState: 'Invited' }]))).toThrow();
+    for (const state of ['InactiveFicha', 'AccessSuspended', 'InvitationExpired'] as const)
+      expect(parseRosterPage(page([{ ...ROWS[0], appAccessState: state }])).items[0]?.appAccessState).toBe(state);
+    expect(() => parseRosterPage(page([{ ...ROWS[0], appAccessState: 'Unavailable' }]))).toThrow();
   });
 });
 

@@ -16,19 +16,19 @@ import { useInvitationActions, useInvitationInventory } from '../api';
 import styles from './Invitations.module.css';
 
 type Filter = 'all' | 'students' | 'trainers';
-type Entry = { key: string; name: string; email: string; role: 'student' | 'trainer'; status: 'noAccount' | 'active' | 'pending' | 'expired' | 'revoked' | 'disabled' | 'unavailable'; date: string | null; dateMeaning?: string; student?: RosterStudent; trainer?: Trainer; invitation?: Invitation };
+type Entry = { key: string; name: string; email: string; role: 'student' | 'trainer'; status: 'noAccount' | 'active' | 'pending' | 'expired' | 'revoked' | 'disabled' | 'inactive' | 'suspended'; date: string | null; dateMeaning?: string; student?: RosterStudent; trainer?: Trainer; invitation?: Invitation };
 const PAGE_SIZE = 20;
 /** Same icon + colored text treatment as the Students roster «Estado en sistema» (sx-access). */
 const STATUS: Record<Entry['status'], { label: string; icon: IconName; tone: string }> = {
   noAccount: { label: 'Sin cuenta', icon: 'user', tone: '' }, active: { label: 'Activa', icon: 'success', tone: 'is-on' },
   pending: { label: 'Pendiente', icon: 'mail', tone: 'is-pending' }, expired: { label: 'Vencida', icon: 'clock', tone: styles.warning ?? '' },
   revoked: { label: 'Revocada', icon: 'close', tone: '' }, disabled: { label: 'Acceso desactivado', icon: 'lock', tone: '' },
-  unavailable: { label: 'No disponible', icon: 'ban', tone: '' },
+  inactive: { label: 'Ficha inactiva', icon: 'ban', tone: '' }, suspended: { label: 'Acceso suspendido', icon: 'lock', tone: 'is-warning' },
 };
 /** What the «Fecha» column means for each state (tooltip and accessible detail). */
 const DATE_MEANING: Record<Entry['status'], string> = {
   noAccount: 'Alta de la ficha', active: 'Activada', pending: 'Último envío', expired: 'Último envío',
-  revoked: 'Revocada', disabled: 'Activada', unavailable: 'Alta de la ficha',
+  revoked: 'Revocada', disabled: 'Activada', inactive: 'Alta de la ficha', suspended: 'Activada',
 };
 /** First persisted date available, in priority order. */
 const first = (...values: Array<string | null | undefined>) => values.find((value): value is string => Boolean(value)) ?? null;
@@ -37,7 +37,9 @@ const first = (...values: Array<string | null | undefined>) => values.find((valu
 function studentDate(student: RosterStudent): string | null {
   switch (student.appAccessState) {
     case 'Active': return first(student.accessActivatedAt, student.lastInvitedAt, student.registeredOn);
-    case 'PendingInvitation': return first(student.lastInvitedAt, student.registeredOn);
+    case 'PendingInvitation':
+    case 'InvitationExpired': return first(student.lastInvitedAt, student.registeredOn);
+    case 'AccessSuspended': return first(student.accessActivatedAt, student.lastInvitedAt, student.registeredOn);
     default: return first(student.registeredOn, student.lastInvitedAt);
   }
 }
@@ -59,7 +61,8 @@ function entriesFor(students: RosterStudent[], trainers: Trainer[], invitations:
     ...students.map((student): Entry => ({
       key: `student-${student.id}`, name: fullName(student), email: displayEmail(student.email), role: 'student', student, date: studentDate(student),
       status: student.appAccessState === 'Active' ? 'active' : student.appAccessState === 'PendingInvitation' ? 'pending'
-        : student.appAccessState === 'NoAccount' ? 'noAccount' : 'unavailable',
+        : student.appAccessState === 'InvitationExpired' ? 'expired' : student.appAccessState === 'AccessSuspended' ? 'suspended'
+        : student.appAccessState === 'InactiveFicha' ? 'inactive' : 'noAccount',
     })),
     ...trainers.map((trainer): Entry => {
       const invitation = byTrainer.get(trainer.accountId);

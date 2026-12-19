@@ -280,24 +280,24 @@ public sealed partial class StudentHttpTests
         foreach (var (name, state, linked, existing, condition) in new[]
         {
             ("Accepted", "Active", true, true, "accepted"),
-            ("InactiveAccepted", "Unavailable", true, true, "inactive-accepted"),
-            ("OtherGym", "Unavailable", true, true, "foreign"),
-            ("WrongRole", "Unavailable", true, true, "wrong-role"),
-            ("Blocked", "Unavailable", true, true, "blocked"),
-            ("Suspended", "Unavailable", true, true, "suspended"),
-            ("DisabledPerson", "Unavailable", true, true, "disabled"),
-            ("Unconfirmed", "Unavailable", true, false, "accepted"),
+            ("InactiveAccepted", "InactiveFicha", true, true, "inactive-accepted"),
+            ("OtherGym", "InvitationExpired", true, true, "foreign"),
+            ("WrongRole", "InvitationExpired", true, true, "wrong-role"),
+            ("Blocked", "AccessSuspended", true, true, "blocked"),
+            ("Suspended", "AccessSuspended", true, true, "suspended"),
+            ("DisabledPerson", "AccessSuspended", true, true, "disabled"),
+            ("Unconfirmed", "InvitationExpired", true, false, "accepted"),
             ("NewPending", "PendingInvitation", true, false, "pending"),
             ("ExistingPending", "PendingInvitation", false, true, "pending"),
-            ("ExpiredAtNow", "Unavailable", true, false, "expired"),
+            ("ExpiredAtNow", "InvitationExpired", true, false, "expired"),
             ("NewerRevoked", "NoAccount", false, true, "revoked"),
-            ("NewerConsumed", "Unavailable", true, false, "consumed"),
-            ("WrongMode", "Unavailable", true, false, "wrong-mode"),
+            ("NewerConsumed", "InvitationExpired", true, false, "consumed"),
+            ("WrongMode", "InvitationExpired", true, false, "wrong-mode"),
             ("InactivePending", "NoAccount", false, true, "inactive-pending"),
-            ("PendingBlocked", "Unavailable", true, false, "pending-blocked"),
+            ("PendingBlocked", "AccessSuspended", true, false, "pending-blocked"),
             ("PendingDisabled", "NoAccount", false, true, "pending-disabled"),
             ("EmailOnly", "NoAccount", false, true, "other-ficha"),
-            ("StaleSnapshot", "Unavailable", true, false, "stale-snapshot")
+            ("StaleSnapshot", "InvitationExpired", true, false, "stale-snapshot")
         })
         {
             var id = Guid.NewGuid().ToString("N");
@@ -385,7 +385,7 @@ public sealed partial class StudentHttpTests
         using var canceled = await trainer.SendAsync(cancel);
         Assert.Equal(HttpStatusCode.NoContent, canceled.StatusCode);
         Assert.Empty(await canceled.Content.ReadAsStringAsync());
-        await AssertStates(existingPerson ? "NoAccount" : "Unavailable", "Cancelled");
+        await AssertStates(existingPerson ? "NoAccount" : "InvitationExpired", "Cancelled");
     }
 
     private static async Task<JsonElement> ReadRosterAsync(HttpClient client, string query = "")

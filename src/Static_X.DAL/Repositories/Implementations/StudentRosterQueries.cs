@@ -88,7 +88,15 @@ internal static class StudentRosterQueries
                     PaymentStatus = end == null ? PaymentStatus.NoPayments : end <= today ? PaymentStatus.Expired :
                         end < expiringBefore ? PaymentStatus.ExpiringSoon : PaymentStatus.Current,
                     AppAccessState = admitted ? StudentRosterAppAccessState.Active : pending ? StudentRosterAppAccessState.PendingInvitation :
-                        s.AccountId == null ? StudentRosterAppAccessState.NoAccount : StudentRosterAppAccessState.Unavailable,
+                        s.AccountId == null ? StudentRosterAppAccessState.NoAccount :
+                        !s.IsActive ? StudentRosterAppAccessState.InactiveFicha :
+                        // A disabled person, or a blocked, suspended or disabled accepted same-gym Student membership.
+                        context.Users.Any(u => u.Id == s.AccountId && !u.IsEnabled) || context.GymMemberships.Any(m =>
+                            m.GymId == gymId && m.AccountId == s.AccountId && m.Role == AccountRole.Student &&
+                            (m.IsBlocked || m.StudentAccessSuspended || (m.IsAccepted && !m.IsEnabled)))
+                            ? StudentRosterAppAccessState.AccessSuspended
+                            // Never admitted: expired, revoked or superseded invitation, unconfirmed email or stale link.
+                            : StudentRosterAppAccessState.InvitationExpired,
                     // Display dates for the access state, read from persisted invitation, outbox and registration history.
                     AccessActivatedAt = s.AccountId == null ? null : context.ActivationInvitations
                         .Where(i => i.GymId == gymId && i.AccountId == s.AccountId && i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null)

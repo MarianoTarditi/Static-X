@@ -26,9 +26,10 @@ const FEE: Record<FeeStatus, { tone: 'success' | 'warning' | 'danger' | 'neutral
   [FeeStatus.Current]: { tone: 'success', label: 'Cuota al día' }, [FeeStatus.ExpiringSoon]: { tone: 'warning', label: 'Cuota por vencer' },
   [FeeStatus.Expired]: { tone: 'danger', label: 'Cuota vencida' }, [FeeStatus.NoPayments]: { tone: 'neutral', label: 'Sin pagos' },
 };
-const APP_BADGE: Record<AppAccessState, { tone: 'success' | 'info' | 'neutral'; label: string }> = {
+const APP_BADGE: Record<AppAccessState, { tone: 'success' | 'info' | 'warning' | 'neutral'; label: string }> = {
   Active: { tone: 'success', label: 'Usa la app' }, PendingInvitation: { tone: 'info', label: 'Invitación a la app enviada' },
-  NoAccount: { tone: 'neutral', label: 'Sin cuenta en la app' }, Unavailable: { tone: 'neutral', label: 'App no disponible' },
+  NoAccount: { tone: 'neutral', label: 'Sin cuenta en la app' }, InactiveFicha: { tone: 'neutral', label: 'Ficha inactiva' },
+  AccessSuspended: { tone: 'warning', label: 'Acceso a la app suspendido' }, InvitationExpired: { tone: 'warning', label: 'Invitación a la app vencida' },
 };
 
 /** Assigned coach in the header (GymAdmin only: the assignment endpoint is administrative). */

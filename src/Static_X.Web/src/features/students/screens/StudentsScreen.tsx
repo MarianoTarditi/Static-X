@@ -36,9 +36,11 @@ const FEE_FROM_PARAM: Record<string, FeeFilter> = { vencidas: 'expired', 'por-ve
 
 type AppFilter = 'all' | AppAccessState;
 const APP_PARAM: Record<AppFilter, string | null> = {
-  all: null, Active: 'activa', PendingInvitation: 'invitacion', NoAccount: 'sin-cuenta', Unavailable: 'no-disponible',
+  all: null, Active: 'activa', PendingInvitation: 'invitacion', NoAccount: 'sin-cuenta',
+  InactiveFicha: 'ficha-inactiva', AccessSuspended: 'suspendido', InvitationExpired: 'invitacion-vencida',
 };
-const APP_FROM_PARAM: Record<string, AppFilter> = { activa: 'Active', invitacion: 'PendingInvitation', 'sin-cuenta': 'NoAccount', 'no-disponible': 'Unavailable' };
+const APP_FROM_PARAM: Record<string, AppFilter> = { activa: 'Active', invitacion: 'PendingInvitation', 'sin-cuenta': 'NoAccount',
+  'ficha-inactiva': 'InactiveFicha', suspendido: 'AccessSuspended', 'invitacion-vencida': 'InvitationExpired' };
 
 /** Export selection retained across pages and filters, discarded when the signed-in identity or gym changes. */
 function useExportSelection(owner: string) {
@@ -216,7 +218,7 @@ export function StudentsScreen() {
           <FilterMenu label="Sistema" icon="smartphone" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
             options={[
               { value: 'all', label: 'Todas' },
-              ...(['Active', 'PendingInvitation', 'NoAccount', 'Unavailable'] as const).map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
+              ...(['Active', 'PendingInvitation', 'InvitationExpired', 'AccessSuspended', 'NoAccount', 'InactiveFicha'] as const).map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
             ]} />
           {isTrainer ? <Button className={styles.reviewAction} size="sm" aria-pressed={routineReviewDue}
             onClick={() => update({ rutinas: routineReviewDue ? null : 'por-revisar', page: null })}>Rutinas por revisar</Button> : null}

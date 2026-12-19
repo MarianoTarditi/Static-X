@@ -64,7 +64,10 @@ describe('InvitationsScreen trainer management', () => {
         roster(41, 'Lucia', 'Active', { accessActivatedAt: '2026-10-10T12:00:00Z', lastInvitedAt: '2026-10-09T12:00:00Z', registeredOn: '2026-10-01' }),
         roster(42, 'Mora', 'PendingInvitation', { lastInvitedAt: '2026-11-11T12:00:00Z', registeredOn: '2026-10-02' }),
         roster(43, 'Nico', 'NoAccount', { registeredOn: '2026-10-03' }),
-      ], page: 1, pageSize: 100, totalCount: 3, businessDate: '2026-12-03' }),
+        roster(44, 'Ines', 'InvitationExpired', { lastInvitedAt: '2026-11-12T12:00:00Z', registeredOn: '2026-10-04' }),
+        roster(45, 'Teo', 'AccessSuspended', { accessActivatedAt: '2026-10-15T12:00:00Z', registeredOn: '2026-10-05' }),
+        { ...roster(46, 'Vera', 'InactiveFicha', { registeredOn: '2026-10-06' }), activo: false },
+      ], page: 1, pageSize: 100, totalCount: 6, businessDate: '2026-12-03' }),
     });
     render(<App session={createSession()} />);
     const main = await screen.findByRole('main');
@@ -77,6 +80,13 @@ describe('InvitationsScreen trainer management', () => {
     expect(dateOf('lucia@example.com')).toBe('Activada: 10/10/2026');
     expect(dateOf('mora@example.com')).toBe('Último envío: 11/11/2026');
     expect(dateOf('nico@example.com')).toBe('Alta de la ficha: 03/10/2026');
+    expect(dateOf('ines@example.com')).toBe('Último envío: 12/11/2026');
+    expect(dateOf('teo@example.com')).toBe('Activada: 15/10/2026');
+    expect(dateOf('vera@example.com')).toBe('Alta de la ficha: 06/10/2026');
+    const statusOf = (text: string) => within(main).getByText(text).closest('tr')!.querySelector('.sx-access')!.textContent;
+    expect(statusOf('ines@example.com')).toBe('Vencida');
+    expect(statusOf('teo@example.com')).toBe('Acceso suspendido');
+    expect(statusOf('vera@example.com')).toBe('Ficha inactiva');
   });
 
   it('shows the deactivation date for disabled trainers, falling back to activation when unknown', async () => {
