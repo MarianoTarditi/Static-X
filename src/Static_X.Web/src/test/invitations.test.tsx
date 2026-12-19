@@ -79,6 +79,22 @@ describe('InvitationsScreen trainer management', () => {
     expect(dateOf('nico@example.com')).toBe('Alta de la ficha: 03/10/2026');
   });
 
+  it('shows the deactivation date for disabled trainers, falling back to activation when unknown', async () => {
+    trainersApi({
+      'GET /api/trainers': () => json({ items: [
+        { accountId: 'acc-off', email: 'off@gmail.com', isEnabled: false, emailConfirmed: true, activatedAt: '2026-11-20T15:00:00Z', lastInvitedAt: null, deactivatedAt: '2026-12-02T15:00:00Z' },
+        { accountId: 'acc-old', email: 'old@gmail.com', isEnabled: false, emailConfirmed: true, activatedAt: '2026-11-21T15:00:00Z', lastInvitedAt: null, deactivatedAt: null },
+      ], page: 1, pageSize: 20, totalCount: 2 }),
+      'GET /api/accounts/invitations': () => json({ items: [], totalCount: 0 }),
+    });
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    await within(main).findByText('off@gmail.com');
+    const dateOf = (text: string) => within(within(main).getByText(text).closest('tr')!).getByTitle(/:/).getAttribute('title');
+    expect(dateOf('off@gmail.com')).toBe('Desactivado: 02/12/2026');
+    expect(dateOf('old@gmail.com')).toBe('Activada: 21/11/2026');
+  });
+
   it('lists trainers with their app state and the pending Trainer invitations', async () => {
     const { calls } = trainersApi();
     render(<App session={createSession()} />);

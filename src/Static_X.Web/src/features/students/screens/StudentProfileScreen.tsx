@@ -178,7 +178,7 @@ export function StudentProfileScreen() {
             </div>
             <aside className={styles.side} aria-label="Resumen de cobertura">
               <CoverageCard compact latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} />
-              <PaymentFactsCard latest={coverage.latest} payments={coverage.payments} complete={coverage.loaded && !coverage.history.hasNextPage} today={coverage.today} planName={profile?.plan?.name ?? null} showHint={false} />
+              <PaymentFactsCard latest={coverage.latest} payments={coverage.payments} complete={coverage.loaded && !coverage.history.hasNextPage} today={coverage.today} showHint={false} />
             </aside>
           </section>
         ) : (

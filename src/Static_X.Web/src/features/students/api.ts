@@ -30,9 +30,9 @@ export interface RosterStudent extends Student {
   registeredOn: string | null;
 }
 export interface RosterPage { items: RosterStudent[]; page: number; pageSize: number; totalCount: number; businessDate: string }
-/** StudentProfileResponse: roster fields plus the current trainer and plan assignment and the recorded registration date. */
+/** StudentProfileResponse: roster fields plus the current trainer assignment and the recorded registration date. */
 export interface StudentProfile {
-  student: RosterStudent; businessDate: string; trainerAccountId: string | null; plan: { id: number; name: string } | null; registeredOn: string | null;
+  student: RosterStudent; businessDate: string; trainerAccountId: string | null; registeredOn: string | null;
 }
 export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean; sort?: RosterSort; descending?: boolean }
 
@@ -103,13 +103,8 @@ export function parseProfile(value: unknown): StudentProfile {
     if (typeof p.trainerAccountId !== 'string' || !p.trainerAccountId.trim() || p.trainerAccountId.length > 450) throw new Error('Invalid profile');
     trainerAccountId = p.trainerAccountId;
   }
-  let plan: StudentProfile['plan'] = null;
-  if (p.planId !== null && p.planId !== undefined) {
-    if (!Number.isSafeInteger(p.planId) || (p.planId as number) <= 0 || typeof p.planName !== 'string') throw new Error('Invalid profile');
-    plan = { id: p.planId as number, name: p.planName };
-  }
   return {
-    student: parseRosterStudent(p.student), businessDate: p.businessDate, trainerAccountId, plan, registeredOn: optionalDate(p.registeredOn),
+    student: parseRosterStudent(p.student), businessDate: p.businessDate, trainerAccountId, registeredOn: optionalDate(p.registeredOn),
   };
 }
 
@@ -242,12 +237,6 @@ export function useAssignmentMutations(studentId: number) {
 export function trainerAssignmentError(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) return 'Ese entrenador ya no está disponible o la ficha no existe. Actualizá la página y probá de nuevo.';
   if (error instanceof ApiError && error.status === 400) return 'Elegí un entrenador de la lista.';
-  return errorMessage(error);
-}
-
-export function planAssignmentError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 409) return 'Ese plan está archivado. Elegí un plan activo.';
-  if (error instanceof ApiError && error.status === 404) return 'No encontramos el plan o la ficha. Actualizá la página y probá de nuevo.';
   return errorMessage(error);
 }
 

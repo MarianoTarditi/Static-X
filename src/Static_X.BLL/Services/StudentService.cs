@@ -108,7 +108,7 @@ public sealed partial class StudentService : IStudentService
         var row = await repository.FindProfileRowAsync(gymId, studentId, now.UtcDateTime, today, today.AddDays(9), cancellationToken,
             ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));
         return row is null ? null : new StudentProfileResponse(mapper.Map<StudentRosterRowResponse>(row.Student), today,
-            row.TrainerAccountId, row.PlanId, row.PlanName, row.RegisteredOn);
+            row.TrainerAccountId, row.RegisteredOn);
     }
 
     /// <summary>Validates and normalizes filters and page bounds and maps persisted student records to public responses.</summary>

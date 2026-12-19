@@ -38,7 +38,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal((1, 2, 3), (body.GetProperty("page").GetInt32(), body.GetProperty("pageSize").GetInt32(), body.GetProperty("totalCount").GetInt32()));
         var items = body.GetProperty("items").EnumerateArray().ToArray();
         Assert.Equal(new[] { "a-pending", "b-disabled" }, items.Select(i => i.GetProperty("accountId").GetString()));
-        Assert.All(items, i => Assert.Equal(new[] { "accountId", "email", "isEnabled", "emailConfirmed", "activatedAt", "lastInvitedAt" }, i.EnumerateObject().Select(p => p.Name)));
+        Assert.All(items, i => Assert.Equal(new[] { "accountId", "email", "isEnabled", "emailConfirmed", "activatedAt", "lastInvitedAt", "deactivatedAt" }, i.EnumerateObject().Select(p => p.Name)));
         Assert.False(items[0].GetProperty("isEnabled").GetBoolean());
         Assert.False(items[0].GetProperty("emailConfirmed").GetBoolean());
         Assert.False(items[1].GetProperty("isEnabled").GetBoolean());
@@ -403,6 +403,38 @@ public sealed partial class AccountHttpTests
             IsBlocked = !enabled
         });
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Trainers_DeactivateStampsDate_RepeatKeepsIt_ReactivateClearsIt()
+    {
+        await using var app = await TestApp.CreateAsync(activation: true);
+        var gym = await app.CreateGymAsync();
+        using var actor = await InvitationActorAsync(app, gym);
+        await SeedTrainerAsync(app, gym, "dated", true, true);
+        async Task<(DateTime? BlockedAt, Guid Revision)> ReadAsync()
+        {
+            using var scope = app.Factory.Services.CreateScope();
+            var m = await scope.ServiceProvider.GetRequiredService<StaticXDbContext>().GymMemberships.AsNoTracking().SingleAsync(x => x.AccountId == "dated");
+            return (m.BlockedAt, m.Revision);
+        }
+        async Task<JsonElement> RowAsync() =>
+            (await actor.GetFromJsonAsync<JsonElement>("/api/trainers?page=1&pageSize=10")).GetProperty("items").EnumerateArray().Single();
+        Assert.Null((await ReadAsync()).BlockedAt);
+        Assert.Equal(JsonValueKind.Null, (await RowAsync()).GetProperty("deactivatedAt").ValueKind);
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        Assert.Equal(HttpStatusCode.NoContent, (await TrainerPatchAsync(actor, "dated", "deactivate")).StatusCode);
+        var blocked = await ReadAsync();
+        Assert.NotNull(blocked.BlockedAt);
+        Assert.InRange(blocked.BlockedAt!.Value, before, DateTime.UtcNow.AddSeconds(1));
+        Assert.NotEqual(JsonValueKind.Null, (await RowAsync()).GetProperty("deactivatedAt").ValueKind);
+        Assert.Equal(HttpStatusCode.NoContent, (await TrainerPatchAsync(actor, "dated", "deactivate")).StatusCode);
+        Assert.Equal(blocked, await ReadAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await TrainerPatchAsync(actor, "dated", "reactivate")).StatusCode);
+        var restored = await ReadAsync();
+        Assert.Null(restored.BlockedAt);
+        Assert.NotEqual(blocked.Revision, restored.Revision);
+        Assert.Equal(JsonValueKind.Null, (await RowAsync()).GetProperty("deactivatedAt").ValueKind);
     }
 
     private static async Task<HttpResponseMessage> TrainerPatchAsync(HttpClient actor, string id, string action)

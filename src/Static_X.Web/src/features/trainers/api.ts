@@ -4,7 +4,7 @@ import { accountKey } from '@/app/session';
 import { Role, type TenantRole } from '@/app/roles';
 
 /** TrainerResponse contract: opaque account ID, normalized email, membership enablement and person confirmation. */
-export interface Trainer { accountId: string; email: string; isEnabled: boolean; emailConfirmed: boolean; activatedAt: string | null; lastInvitedAt: string | null }
+export interface Trainer { accountId: string; email: string; isEnabled: boolean; emailConfirmed: boolean; activatedAt: string | null; lastInvitedAt: string | null; deactivatedAt: string | null }
 export interface TrainerPage { items: Trainer[]; page: number; pageSize: number; totalCount: number }
 /** InvitationLifecycleResponse contract; status is "Pending", "Expired" or "Cancelled" (machine values). */
 export type InvitationStatus = 'Pending' | 'Expired' | 'Cancelled';
@@ -37,7 +37,8 @@ export function parseTrainerPage(value: unknown): TrainerPage {
     const t = record(item);
     if (typeof t.email !== 'string' || typeof t.isEnabled !== 'boolean' || typeof t.emailConfirmed !== 'boolean') throw new Error('Invalid trainer');
     return { accountId: opaqueId(t.accountId), email: t.email, isEnabled: t.isEnabled, emailConfirmed: t.emailConfirmed,
-      activatedAt: optionalTimestamp(t.activatedAt), lastInvitedAt: optionalTimestamp(t.lastInvitedAt) };
+      activatedAt: optionalTimestamp(t.activatedAt), lastInvitedAt: optionalTimestamp(t.lastInvitedAt),
+      deactivatedAt: optionalTimestamp(t.deactivatedAt) };
   });
   return { items, page: p.page as number, pageSize: p.pageSize as number, totalCount: p.totalCount as number };
 }

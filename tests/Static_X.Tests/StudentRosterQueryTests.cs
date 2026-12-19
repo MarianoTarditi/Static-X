@@ -92,7 +92,7 @@ public sealed class StudentRosterQueryTests
         Assert.Contains("[VoidedAt] IS NULL", sql);
         Assert.Contains("[RevokedAt] IS NULL", sql);
         Assert.Contains("[StudentTrainerAssignments]", sql);
-        Assert.Contains("[StudentGymPlans]", sql);
+        Assert.DoesNotContain("[StudentGymPlans]", sql);
         Assert.Contains("[StudentMovements]", sql);
         Assert.DoesNotContain("OFFSET", sql);
         Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);

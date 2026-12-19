@@ -50,7 +50,7 @@ public sealed partial class PaymentRepository
         context.Set<CashClosing>().Add(requested);
         if (requested.CountedCashCents != requested.ExpectedCashCents)
         {
-            var recipients = await NotificationRecipientsAsync(gymId, paymentVoided: false, cancellationToken);
+            var recipients = await NotificationRecipientsAsync(gymId, cancellationToken);
             context.Set<InboxNotification>().AddRange(recipients.Select(accountId => new InboxNotification
             {
                 GymId = gymId, AccountId = accountId, BusinessDate = requested.BusinessDate
@@ -61,11 +61,9 @@ public sealed partial class PaymentRepository
         return requested;
     }
 
-    /// <summary>Finds eligible administrators who have not disabled this category under the gym lock.</summary>
-    private Task<string[]> NotificationRecipientsAsync(int gymId, bool paymentVoided, CancellationToken cancellationToken) =>
+    /// <summary>Finds every eligible administrator under the gym lock; stored notification opt-outs are ignored.</summary>
+    private Task<string[]> NotificationRecipientsAsync(int gymId, CancellationToken cancellationToken) =>
         context.GymMemberships.Where(row => row.GymId == gymId && row.Role == AccountRole.GymAdmin && row.IsAccepted &&
-            row.IsEnabled && !row.IsBlocked && !row.StudentAccessSuspended && !context.Set<NotificationPreference>().Any(preference =>
-                preference.GymId == gymId && preference.AccountId == row.AccountId &&
-                (paymentVoided ? !preference.PaymentVoided : !preference.CashClosingDiscrepancy)))
+            row.IsEnabled && !row.IsBlocked && !row.StudentAccessSuspended)
             .Select(row => row.AccountId).ToArrayAsync(cancellationToken);
 }

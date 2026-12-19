@@ -134,14 +134,15 @@ public sealed class MappingTests
         Assert.Equal(("opaque", " Mixed@Example.invalid ", false, true), (result.AccountId, result.Email, result.IsEnabled, result.EmailConfirmed));
         Assert.Null(result.ActivatedAt);
         var dated = TestMapper.Instance.Map<TrainerResponse>(new TrainerAccountProjection("dated", "d@example.invalid", true, true,
-            new DateTime(2026, 11, 2, 15, 0, 0), new DateTime(2026, 11, 1, 9, 30, 0)));
+            new DateTime(2026, 11, 2, 15, 0, 0), new DateTime(2026, 11, 1, 9, 30, 0), new DateTime(2026, 12, 3, 8, 0, 0)));
+        Assert.Equal(new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero), dated.DeactivatedAt);
         Assert.Equal(new DateTimeOffset(2026, 11, 2, 15, 0, 0, TimeSpan.Zero), dated.ActivatedAt);
         Assert.Equal(new DateTimeOffset(2026, 11, 1, 9, 30, 0, TimeSpan.Zero), dated.LastInvitedAt);
         Assert.Null(TestMapper.Instance.Map<TrainerResponse>((TrainerAccountProjection?)null));
         Assert.Empty(TestMapper.Instance.Map<TrainerResponse[]>(Array.Empty<TrainerAccountProjection>()));
         var items = TestMapper.Instance.Map<TrainerResponse[]>(new[] { source, new TrainerAccountProjection("second", "second@example.invalid", true, false) });
         Assert.Equal(new[] { "opaque", "second" }, items.Select(i => i.AccountId));
-        Assert.Equal(new[] { "AccountId", "ActivatedAt", "Email", "EmailConfirmed", "IsEnabled", "LastInvitedAt" }, typeof(TrainerResponse).GetProperties().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "AccountId", "ActivatedAt", "DeactivatedAt", "Email", "EmailConfirmed", "IsEnabled", "LastInvitedAt" }, typeof(TrainerResponse).GetProperties().Select(p => p.Name).Order());
         Assert.All(typeof(TrainerResponse).GetProperties(), p => Assert.Null(p.SetMethod));
         Assert.Throws<AutoMapperMappingException>(() => TestMapper.Instance.Map<TrainerResponse>(new IdentityAccount()));
         Assert.Throws<AutoMapperMappingException>(() => TestMapper.Instance.Map<TrainerAccountProjection>(result));

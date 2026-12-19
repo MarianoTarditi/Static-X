@@ -1088,6 +1088,9 @@ namespace DAL.Migrations
                     b.Property<int>("GymId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("BlockedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool>("IsAccepted")
                         .HasColumnType("bit");
 

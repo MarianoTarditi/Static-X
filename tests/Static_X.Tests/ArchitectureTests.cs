@@ -405,7 +405,7 @@ public class ArchitectureTests
         var dniDraft = context.GetService<IModelRuntimeInitializer>().Initialize(dniMigration.TargetModel, designTime: true);
         Assert.Equal(deliveryShape, Shape(differ.GetDifferences(dniDraft.GetRelationalModel(), deliveryDraft.GetRelationalModel())));
         var snapshot = context.GetService<IModelRuntimeInitializer>().Initialize(assembly.ModelSnapshot!.Model, designTime: true);
-        string[] suggestionShape = ["CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_GymId_StudentId_CreatedAt",
+        string[] suggestionShape = ["AddColumnOperation:GymMemberships.BlockedAt", "CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_GymId_StudentId_CreatedAt",
             "CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_RequestedById_GymId", "CreateTableOperation:RoutineAiSuggestions"];
         Assert.Equal(suggestionShape, Shape(differ.GetDifferences(deliveryDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
         Assert.Empty(differ.GetDifferences(snapshot.GetRelationalModel(),
@@ -928,7 +928,8 @@ public class ArchitectureTests
             "20261212183326_AddClassCancellationNotifications", "20261213014412_AddGymTrialRequests", "20261213020933_AddFeeReminderConsent",
             "20261213021942_AddFeeReminderVerification", "20261213205855_AddFeeReminderSimulations", "20261213213002_AddFeeReminderSchedule",
             "20261213215825_AddProtectedFeeReminderRecipient", "20261214003514_AddFeeReminderAttempts", "20261214013245_AddStudentDniLookup",
-            "20261215022151_AddFeeReminderDelivery", "20261216022642_AddRoutineAiSuggestions"
+            "20261215022151_AddFeeReminderDelivery", "20261216022642_AddRoutineAiSuggestions",
+            "20261219160903_AddGymMembershipBlockedAt"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

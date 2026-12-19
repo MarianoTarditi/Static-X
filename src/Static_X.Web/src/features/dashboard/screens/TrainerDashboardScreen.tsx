@@ -113,7 +113,7 @@ export function TrainerDashboardScreen() {
         </div>
       </section>
 
-      <div className="sx-card">
+      <div className={`sx-card ${styles.inlineHead}`}>
         <div className="sx-card-head">
           <div><h3>Alumnos sin cuenta en la app</h3><p>Todavía no pueden ver su rutina desde el celular.</p></div>
           {noAppTotal ? <Link className={`sx-link ${styles.link}`} to="/students?estado=activas&app=sin-cuenta">{noAppTotal === 1 ? 'Ver la lista' : `Ver los ${formatCount(noAppTotal)}`}<Icon name="chevronRight" /></Link> : null}

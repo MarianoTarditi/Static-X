@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BLL.DTOs.Accounts;
 using BLL.DTOs.Payments;
+using DAL;
 using Entity;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Static_X.Tests;
@@ -59,6 +61,47 @@ public sealed class CashPreviewHttpTests
         var notice = Assert.Single((await admin.GetFromJsonAsync<NotificationPageResponse>("/api/notifications"))!.Items);
         Assert.Equal("paymentVoided", notice.Kind);
         Assert.Equal(100099L, notice.AmountCents);
+    }
+
+    [Fact]
+    public async Task Closing_DiscrepancyNotifiesAdministratorsDespiteLegacyStoredOptOut()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Set<NotificationPreference>().Add(new NotificationPreference { GymId = 1, AccountId = "GymAdmin", CashClosingDiscrepancy = false });
+            await db.SaveChangesAsync();
+        }
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        app.Clock.Now = new DateTimeOffset(2026, 11, 16, 15, 0, 0, TimeSpan.Zero);
+        using var saved = await app.PostAsync(admin, "/api/payments/cash/close", new CashClosingRequest
+        {
+            RequestKey = Guid.NewGuid(), BusinessDate = new DateOnly(2026, 11, 16), ExpectedCashCents = 0, CountedCashCents = 50,
+            Explanation = "Test discrepancy"
+        });
+        saved.EnsureSuccessStatusCode();
+        var notice = Assert.Single((await admin.GetFromJsonAsync<NotificationPageResponse>("/api/notifications"))!.Items);
+        Assert.Equal(50, notice.DifferenceCents);
+    }
+
+    [Fact]
+    public async Task Void_NotifiesAdministratorsDespiteLegacyStoredOptOut()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Set<NotificationPreference>().Add(new NotificationPreference { GymId = 1, AccountId = "GymAdmin", PaymentVoided = false, CashClosingDiscrepancy = false });
+            await db.SaveChangesAsync();
+        }
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        app.Clock.Now = new DateTimeOffset(2026, 11, 16, 15, 0, 0, TimeSpan.Zero);
+        var payment = await RegisterAsync(app, admin, PaymentMethod.Cash);
+        using var voided = await app.PostAsync(admin, $"/api/payments/students/1/{payment.Id}/void", new { reason = "Test correction" });
+        Assert.Equal(HttpStatusCode.NoContent, voided.StatusCode);
+        var notice = Assert.Single((await admin.GetFromJsonAsync<NotificationPageResponse>("/api/notifications"))!.Items);
+        Assert.Equal("paymentVoided", notice.Kind);
     }
 
     [Fact]

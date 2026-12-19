@@ -72,7 +72,7 @@ function CoverageBand({ latest, status, today, loaded, compact }: { latest: Paym
 }
 
 /** Tariff, last payment, method and the year's total (only when the whole ledger is loaded). */
-export function PaymentFactsCard({ latest, payments, complete, today, planName, showHint = true }: { latest: Payment | null; payments: Payment[]; complete: boolean; today: string; planName: string | null; showHint?: boolean }) {
+export function PaymentFactsCard({ latest, payments, complete, today, showHint = true }: { latest: Payment | null; payments: Payment[]; complete: boolean; today: string; showHint?: boolean }) {
   const prices = usePrices();
   const { current } = tariffOn(prices.data ?? [], today);
   const year = today.slice(0, 4);
@@ -82,11 +82,11 @@ export function PaymentFactsCard({ latest, payments, complete, today, planName, 
       <div className="sx-card-head"><div><h2 id="payment-facts-title">Tarifa y pagos</h2><p>Valor vigente y último cobro.</p></div></div>
       <div className="sx-card-body">
         <dl className="sx-summary">
-          <dt>{planName ? `Tarifa del plan ${planName}` : 'Tarifa general vigente'}</dt>
-          <dd>{planName ? 'Se calcula al registrar el pago' : prices.isError
+          <dt>Tarifa general vigente</dt>
+          <dd>{prices.isError
             ? <Button size="sm" icon="refresh" onClick={() => void prices.refetch()}>Probar de nuevo</Button>
             : prices.data ? (current ? formatMoney(current.amountCents) : 'Sin tarifa') : 'Cargando tarifa…'}</dd>
-          {!planName && current ? <><dt>Desde</dt><dd>{formatDate(current.effectiveFrom)}</dd></> : null}
+          {current ? <><dt>Desde</dt><dd>{formatDate(current.effectiveFrom)}</dd></> : null}
           <dt>Último pago</dt><dd>{latest ? formatDate(latest.paidOn) : '—'}</dd>
           <dt>Medio</dt><dd>{latest ? methodLabel(latest.method) : '—'}</dd>
           {complete ? <><dt>Pagado en {year}</dt><dd>{formatMoney(yearTotal)}</dd></> : null}

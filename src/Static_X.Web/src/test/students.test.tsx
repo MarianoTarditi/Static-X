@@ -429,16 +429,16 @@ describe('StudentProfileScreen', () => {
     expect(calls.find((call) => call.path === '/api/payments/students/1/2870/void')?.body).toEqual({ reason: 'Cargado dos veces' });
   });
 
-  it('does not present the general tariff as the price of an assigned plan', async () => {
+  it('shows the general tariff on the ficha even when a legacy plan is stored', async () => {
     profileApi({
       'GET /api/students/1/profile': () => json({ ...PROFILE, planId: 5, planName: 'Pase libre' }),
       'GET /api/payments/prices': () => json([{ id: 1, amountCents: 4_200_000, effectiveFrom: '2026-11-01' }]),
     });
     window.history.replaceState({}, '', '/students/1?tab=pagos');
     render(<App session={createSession()} />);
-    expect(await screen.findByText('Tarifa del plan Pase libre')).toBeInTheDocument();
-    expect(screen.getByText('Se calcula al registrar el pago')).toBeInTheDocument();
-    expect(screen.queryByText('$ 42.000')).not.toBeInTheDocument();
+    expect(await screen.findByText('Tarifa general vigente')).toBeInTheDocument();
+    expect(await screen.findByText('$ 42.000')).toBeInTheDocument();
+    expect(screen.queryByText(/Pase libre/)).not.toBeInTheDocument();
   });
 
   it('offers a retry when the general tariff cannot be loaded', async () => {

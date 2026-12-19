@@ -9,8 +9,9 @@ public sealed class TrainerAccountProjection
     public bool EmailConfirmed { get; }
     public DateTime? ActivatedAt { get; }
     public DateTime? LastInvitedAt { get; }
+    public DateTime? DeactivatedAt { get; }
 
-    public TrainerAccountProjection(string accountId, string email, bool isEnabled, bool emailConfirmed, DateTime? activatedAt = null, DateTime? lastInvitedAt = null)
+    public TrainerAccountProjection(string accountId, string email, bool isEnabled, bool emailConfirmed, DateTime? activatedAt = null, DateTime? lastInvitedAt = null, DateTime? deactivatedAt = null)
     {
         AccountId = accountId;
         Email = email;
@@ -18,5 +19,6 @@ public sealed class TrainerAccountProjection
         EmailConfirmed = emailConfirmed;
         ActivatedAt = activatedAt;
         LastInvitedAt = lastInvitedAt;
+        DeactivatedAt = deactivatedAt;
     }
 }

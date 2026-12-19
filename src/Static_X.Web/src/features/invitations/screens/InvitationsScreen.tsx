@@ -16,7 +16,7 @@ import { useInvitationActions, useInvitationInventory } from '../api';
 import styles from './Invitations.module.css';
 
 type Filter = 'all' | 'students' | 'trainers';
-type Entry = { key: string; name: string; email: string; role: 'student' | 'trainer'; status: 'noAccount' | 'active' | 'pending' | 'expired' | 'revoked' | 'disabled' | 'unavailable'; date: string | null; student?: RosterStudent; trainer?: Trainer; invitation?: Invitation };
+type Entry = { key: string; name: string; email: string; role: 'student' | 'trainer'; status: 'noAccount' | 'active' | 'pending' | 'expired' | 'revoked' | 'disabled' | 'unavailable'; date: string | null; dateMeaning?: string; student?: RosterStudent; trainer?: Trainer; invitation?: Invitation };
 const PAGE_SIZE = 20;
 /** Same icon + colored text treatment as the Students roster «Estado en sistema» (sx-access). */
 const STATUS: Record<Entry['status'], { label: string; icon: IconName; tone: string }> = {
@@ -42,6 +42,7 @@ function studentDate(student: RosterStudent): string | null {
   }
 }
 function trainerDate(status: Entry['status'], trainer: Trainer, invitation: Invitation | undefined): string | null {
+  if (status === 'disabled' && trainer.deactivatedAt) return trainer.deactivatedAt;
   if (status === 'active' || status === 'disabled') return first(trainer.activatedAt, trainer.lastInvitedAt, invitation?.queuedAt);
   if (status === 'revoked') return first(invitation?.revokedAt, invitation?.queuedAt, trainer.lastInvitedAt);
   return first(invitation?.queuedAt, trainer.lastInvitedAt);
@@ -65,7 +66,7 @@ function entriesFor(students: RosterStudent[], trainers: Trainer[], invitations:
       const status: Entry['status'] = !trainer.isEnabled ? 'disabled' : trainer.emailConfirmed ? 'active'
         : invitation?.status === 'Expired' ? 'expired' : invitation?.status === 'Cancelled' ? 'revoked' : 'pending';
       return { key: `trainer-${trainer.accountId}`, name: '—', email: displayEmail(trainer.email), role: 'trainer', trainer, invitation,
-        date: trainerDate(status, trainer, invitation), status };
+        date: trainerDate(status, trainer, invitation), dateMeaning: status === 'disabled' && trainer.deactivatedAt ? 'Desactivado' : undefined, status };
     }),
     // The student roster has no account ID. Show invitation records independently rather than attributing a link to a ficha by email.
     ...invitations.filter((item) => item.role === Role.Student).map((invitation): Entry => ({
@@ -240,7 +241,7 @@ export function InvitationsScreen() {
                 <td data-label="Rol" className={styles.role}>{entry.role === 'student' ? 'Alumno' : 'Entrenador'}</td>
                 <td data-label="Estado"><span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span></td>
                 <td data-label="Fecha" className="sx-num">{entry.date
-                  ? <span title={`${DATE_MEANING[entry.status]}: ${formatDate(entry.date)}`}>{formatDate(entry.date)}<span className="visually-hidden"> ({DATE_MEANING[entry.status].toLocaleLowerCase('es-AR')})</span></span>
+                  ? <span title={`${entry.dateMeaning ?? DATE_MEANING[entry.status]}: ${formatDate(entry.date)}`}>{formatDate(entry.date)}<span className="visually-hidden"> ({(entry.dateMeaning ?? DATE_MEANING[entry.status]).toLocaleLowerCase('es-AR')})</span></span>
                   : <span className={styles.muted}>—</span>}</td>
                 <td data-label="Acciones" className={styles.act} data-row-ignore>
                   {menu.length > 0 ? <ActionMenu portal openAt={contextMenu?.key === entry.key ? contextMenu.point : null} label={`Más acciones para ${who}`} actions={menu} /> : null}
