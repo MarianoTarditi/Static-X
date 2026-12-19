@@ -111,11 +111,14 @@ export function useTrainerInvitations() {
 
 const encode = (accountId: string) => encodeURIComponent(accountId);
 
-/** Trainer enablement and invitation lifecycle writes; every success refreshes trainer queries. */
+/** Trainer enablement and invitation lifecycle writes; every success refreshes trainer and invitation queries. */
 export function useTrainerMutations() {
   const { session } = useSession();
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['trainers'] });
+  const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['trainers'] }),
+    queryClient.invalidateQueries({ queryKey: ['invitations'] }),
+  ]);
   const deactivate = useMutation({
     mutationFn: async (accountId: string) => { await session.privatePatch(`/trainers/${encode(accountId)}/deactivate`); },
     onSuccess: refresh,
