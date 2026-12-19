@@ -147,6 +147,10 @@ public sealed partial class AuthenticationController : ControllerBase
         string? accountId;
         try { accountId = await accounts.ResetAsync(request, cancellationToken); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (BLL.Exceptions.PasswordRejectedException)
+        {
+            return BadRequest(new ProblemDetails { Status = 400, Type = "urn:static-x:password-rejected", Title = "La contraseña no cumple los requisitos." });
+        }
         catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La recuperación de contraseña no está disponible." }); }
         if (accountId is null)
             return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de restablecimiento de contraseña no es válida." });

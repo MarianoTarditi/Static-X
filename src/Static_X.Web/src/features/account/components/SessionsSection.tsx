@@ -23,12 +23,13 @@ export function SessionsSection() {
   const sessions = useAccountSessions();
   const [closing, setClosing] = useState<AccountSession | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const rows = sessions.data?.pages.flat() ?? [];
 
   const confirm = async () => {
     if (!closing) return;
     const target = closing;
-    setBusy(true);
+    setBusy(true); setFailure(null);
     try {
       await session.revokeSession(target.id, target.isCurrent);
       // Closing the current session ends it here too: the sign-in screen takes over.
@@ -38,10 +39,10 @@ export function SessionsSection() {
       toast({ tone: 'success', title: 'Sesión cerrada', description: 'Ese dispositivo va a tener que iniciar sesión de nuevo.' });
     } catch (error) {
       if (isAbort(error)) return;
-      setClosing(null);
       setBusy(false);
-      toast({ tone: 'danger', title: 'No pudimos cerrar la sesión', description: error instanceof ApiError && error.status === 404
-        ? 'Esa sesión ya no estaba activa. Actualizamos la lista.' : errorMessage(error) });
+      // Keep the dialog open with the reason inline, the same pattern as every other confirmation.
+      setFailure(error instanceof ApiError && error.status === 404
+        ? 'Esa sesión ya no estaba activa. Actualizamos la lista.' : errorMessage(error));
     }
     void queryClient.invalidateQueries({ queryKey: ['account', 'sessions'] });
   };
@@ -96,7 +97,7 @@ export function SessionsSection() {
           </div>
         ) : null}
       </div>
-      <ConfirmDialog open={closing !== null} onCancel={() => setClosing(null)} busy={busy} tone="danger"
+      <ConfirmDialog open={closing !== null} onCancel={() => { setClosing(null); setFailure(null); }} busy={busy} tone="danger" error={failure}
         confirmLabel="Cerrar sesión" busyLabel="Cerrando…" onConfirm={() => void confirm()}
         title={closing?.isCurrent ? '¿Cerrar la sesión actual?' : '¿Cerrar esta sesión?'}
         description={closing?.isCurrent

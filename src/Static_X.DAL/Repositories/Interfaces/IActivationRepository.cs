@@ -21,6 +21,8 @@ public interface IActivationRepository
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken);
     Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) => throw new NotSupportedException();
+    Task<Account?> InviteAssignedStudentAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
+        Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<int> ProvisionAsync(string key, string gymName, string email, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt,
         CancellationToken cancellationToken);

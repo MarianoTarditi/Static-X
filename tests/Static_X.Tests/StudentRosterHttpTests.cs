@@ -364,6 +364,14 @@ public sealed partial class StudentHttpTests
         using var created = await app.PostAsync(admin, Valid());
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var student = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            // Trainers invite only fichas assigned to them.
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var trainerId = (await db.Users.SingleAsync(u => u.Email == $"staff-{gym}-Trainer@example.invalid")).Id;
+            db.Add(new StudentTrainerAssignment { GymId = gym, StudentId = student, TrainerAccountId = trainerId });
+            await db.SaveChangesAsync();
+        }
 
         const string invitations = "/api/accounts/invitations";
         async Task AssertStates(string rosterState, string invitationState)

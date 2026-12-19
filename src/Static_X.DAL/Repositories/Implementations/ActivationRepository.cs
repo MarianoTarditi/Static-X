@@ -188,10 +188,20 @@ public sealed partial class ActivationRepository : IActivationRepository
         InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken,
             firstName: firstName, lastName: lastName);
 
+    /// <summary>Invites an existing Student ficha only when it is assigned to the live selected trainer, checked inside the gym lock.</summary>
+    public Task<Account?> InviteAssignedStudentAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
+        Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(trainer);
+        return InviteCoreAsync(gymId, key, email, AccountRole.Student, studentId, tokenHash, invitationId, protectedToken, now, expiresAt,
+            cancellationToken, trainer: trainer);
+    }
+
     /// <summary>Persists a single invitation and rechecks bulk authority and recipient inside the gym lock.</summary>
     private async Task<Account?> InviteCoreAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken,
-        string? bulkActor = null, Guid bulkRevision = default, string? firstName = null, string? lastName = null)
+        string? bulkActor = null, Guid bulkRevision = default, string? firstName = null, string? lastName = null,
+        TrainerStudentScope? trainer = null)
     {
         var hasName = !string.IsNullOrWhiteSpace(firstName) && !string.IsNullOrWhiteSpace(lastName);
         var createsStudent = role == AccountRole.Student && studentId is null && hasName && bulkActor is null;
@@ -231,12 +241,22 @@ public sealed partial class ActivationRepository : IActivationRepository
             var utc = now.ToUniversalTime();
             context.Set<StudentMovement>().Add(new StudentMovement { Student = student, GymId = gymId, Kind = StudentMovementKind.Registration,
                 OccurredAt = utc, BusinessDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utc, StudentBusinessZone).DateTime) });
-            await context.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (StudentRepository.IsStudentEmailDuplicate(exception))
+            {
+                // A concurrent writer created the same ficha email after the pre-check: report a conflict, not a server error.
+                throw new DuplicateStudentEmailException();
+            }
             studentId = student.Id;
         }
         else if (studentId is int selectedId)
         {
-            student = await context.Alumnos.SingleOrDefaultAsync(s => s.Id == selectedId && s.GymId == gymId, cancellationToken);
+            // A trainer may only invite fichas in its live coaching scope; unassigned fichas are indistinguishable from missing ones.
+            student = await TrainerCoachingScope.Apply(context, context.Alumnos, gymId, trainer)
+                .SingleOrDefaultAsync(s => s.Id == selectedId, cancellationToken);
             if (student is null) return null;
             if (!student.IsActive) throw new ProvisioningConflictException();
             if (bulkActor is not null && (student.AccountId is not null || student.Email.Trim() != email ||
@@ -421,6 +441,8 @@ public sealed partial class ActivationRepository : IActivationRepository
         if (claimed != 1)
             return null;
         var result = await users.AddPasswordAsync(account, password);
+        // A policy-only refusal rolls back the claim, so the invitation stays usable with another password.
+        if (PasswordRejectedException.IsPolicyOnly(result)) throw new PasswordRejectedException();
         if (!result.Succeeded)
             return null;
         account.EmailConfirmed = true;

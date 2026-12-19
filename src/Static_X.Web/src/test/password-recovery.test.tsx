@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -54,6 +54,21 @@ describe('ResetPasswordScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Contraseña actualizada.' })).toBeInTheDocument();
     expect(calls.find((call) => call.path === '/api/account/reset-password')!.body).toEqual({ token: 'envelope-ok', newPassword: 'Secreta1!' });
     expect(screen.getByRole('button', { name: 'Ir a iniciar sesión' })).toBeInTheDocument();
+  });
+
+  it('keeps the link and shows the requirement message when only the password is rejected', async () => {
+    window.history.pushState({}, '', '/reset-password#reset-password=envelope-ok');
+    const { calls } = mockApi({ ...anonymous, 'POST /api/account/reset-password': () => new Response(
+      JSON.stringify({ type: 'urn:static-x:password-rejected', title: 'x', status: 400 }), { status: 400, headers: { 'Content-Type': 'application/problem+json' } }) });
+    render(<App session={createSession()} />);
+    await userEvent.type(await screen.findByLabelText('Contraseña nueva'), 'Secreta1ñ');
+    await userEvent.type(screen.getByLabelText('Repetí la contraseña nueva'), 'Secreta1ñ');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    expect(await screen.findByText('La contraseña no cumple los requisitos.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Creá una contraseña nueva.' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    await waitFor(() => expect(calls.filter((call) => call.path === '/api/account/reset-password')).toHaveLength(2));
+    expect(calls.filter((call) => call.path === '/api/account/reset-password').every((call) => (call.body as { token: string }).token === 'envelope-ok')).toBe(true);
   });
 
   it('turns a rejected token into the expired-link state', async () => {

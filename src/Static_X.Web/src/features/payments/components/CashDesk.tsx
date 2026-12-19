@@ -83,6 +83,12 @@ function DiscrepancyModal({ open, preview, countedCents, busy, error, onBack, on
   const fieldId = useId();
   const [text, setText] = useState('');
   const [missing, setMissing] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  // Each reopening starts with an empty explanation instead of the previous attempt's text.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) { setText(''); setMissing(false); }
+  }
   const difference = countedCents - preview.expectedCashCents;
   const submit = () => {
     if (!text.trim()) { setMissing(true); return; }
@@ -90,7 +96,7 @@ function DiscrepancyModal({ open, preview, countedCents, busy, error, onBack, on
   };
   const message = missing ? 'Contá qué pasó para cerrar con diferencia. Por ejemplo: Se dio mal un vuelto a la tarde' : error;
   return (
-    <ConfirmDialog open={open} onCancel={onBack} busy={busy} title="La caja no coincide" cancelLabel="Volver a contar"
+    <ConfirmDialog open={open} onCancel={onBack} busy={busy} tone="danger" title="La caja no coincide" cancelLabel="Volver a contar"
       confirmLabel="Cerrar con diferencia" busyLabel="Cerrando…" onConfirm={submit}>
       <dl className={`sx-summary ${styles.sm}`}>
         <dt>Efectivo según los pagos</dt><dd>{formatMoney(preview.expectedCashCents)}</dd>

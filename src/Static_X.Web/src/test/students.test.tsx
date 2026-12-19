@@ -174,6 +174,37 @@ describe('StudentsScreen', () => {
     expect(within(dialog).getByRole('searchbox', { name: 'Buscar fichas' })).toHaveAttribute('placeholder', 'Buscá por nombre, apellido o DNI');
   });
 
+  it('lets trainers invite exactly one existing ficha through the single invitation endpoint, never bulk or new fichas', async () => {
+    const { calls } = studentsApi({ 'POST /api/accounts/invitations': () => json({ accountId: 'acc-new' }) }, TRAINER);
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    await userEvent.click(screen.getByRole('button', { name: 'Invitar alumno' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar alumno' });
+    expect(within(dialog).queryByRole('button', { name: 'Mail nuevo' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Buscar ficha' })).not.toBeInTheDocument();
+    const send = within(dialog).getByRole('button', { name: 'Enviar invitación' });
+    expect(send).toBeDisabled();
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /Nicolás Romero/ }));
+    await userEvent.click(send);
+    expect(await screen.findByText('Le enviamos la invitación al alumno.')).toBeInTheDocument();
+    const posts = calls.filter((call) => call.method === 'POST');
+    expect(posts.map((call) => call.path)).toEqual(['/api/accounts/invitations']);
+    expect(posts[0]!.body).toMatchObject({ email: 'nico.romero@gmail.com', role: 3, studentId: 3 });
+    expect(posts[0]!.body).not.toHaveProperty('firstName');
+    expect(calls.some((call) => call.path.includes('/bulk'))).toBe(false);
+  });
+
+  it('keeps the trainer invite dialog open with a Spanish message when the ficha was already invited', async () => {
+    studentsApi({ 'POST /api/accounts/invitations': () => json({ title: 'conflict' }, 409) }, TRAINER);
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    await userEvent.click(screen.getByRole('button', { name: 'Invitar alumno' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar alumno' });
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /Nicolás Romero/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Enviar invitación' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Esa ficha ya tiene una cuenta o una invitación reciente.');
+  });
+
   it('creates a ficha with the CSRF header and shows a Spanish confirmation', async () => {
     const { calls } = studentsApi({
       'POST /api/students': (call) => json({ id: 4, ...(call.body as object), activo: true }, 201),

@@ -116,7 +116,14 @@ public sealed partial class AccountService : IAccountService
         if (request is null || string.IsNullOrWhiteSpace(request.Token) || request.Token.Length > 8192 ||
             string.IsNullOrWhiteSpace(request.NewPassword))
             return Task.FromResult<string?>(null);
-        return repository.ResetAsync(request.Token, request.NewPassword, clock.GetUtcNow(), cancellationToken);
+        return ResetCoreAsync(request.Token, request.NewPassword, cancellationToken);
+    }
+
+    /// <summary>Consumes the recovery request and translates a password-policy refusal into the business exception.</summary>
+    private async Task<string?> ResetCoreAsync(string token, string password, CancellationToken cancellationToken)
+    {
+        try { return await repository.ResetAsync(token, password, clock.GetUtcNow(), cancellationToken); }
+        catch (DAL.Repositories.Exceptions.PasswordRejectedException) { throw new BLL.Exceptions.PasswordRejectedException(); }
     }
 
     /// <summary>Validates authority and bounds and maps the persisted trainer page without credentials.</summary>

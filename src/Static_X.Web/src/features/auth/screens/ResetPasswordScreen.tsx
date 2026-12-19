@@ -36,7 +36,10 @@ export function ResetPasswordScreen() {
       await resetPassword(token, password);
       forgetFragmentToken(RESET_PREFIX); setToken(null); setPassword(''); setRepeat(''); setDone(true);
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 400) {
+      if (failure instanceof ApiError && failure.code === 'password-rejected') {
+        // The link stays valid: keep the token so the person can choose another password.
+        setErrors({ password: 'La contraseña no cumple los requisitos.' });
+      } else if (failure instanceof ApiError && failure.status === 400) {
         forgetFragmentToken(RESET_PREFIX); setToken(null);
         setError('El enlace venció o ya se usó. Pedí uno nuevo para crear tu contraseña.');
       } else setError(errorMessage(failure, 'No pudimos guardar la contraseña. Probá de nuevo: el enlace sigue sirviendo.'));

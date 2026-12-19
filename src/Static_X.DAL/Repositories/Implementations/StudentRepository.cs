@@ -70,7 +70,7 @@ public sealed partial class StudentRepository : IStudentRepository
     }
 
     /// <summary>Recognizes only the per-gym unique email index violation in supported providers.</summary>
-    private static bool IsStudentEmailDuplicate(DbUpdateException exception)
+    internal static bool IsStudentEmailDuplicate(DbUpdateException exception)
     {
         // Require both the provider error code and the exact affected index/columns;
         // unrelated unique, primary-key, foreign-key and connectivity errors must propagate.

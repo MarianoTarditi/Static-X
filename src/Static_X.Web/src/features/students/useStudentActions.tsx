@@ -11,6 +11,9 @@ export function useStudentActions() {
   const [creating, setCreating] = useState(false);
   const [deactivating, setDeactivating] = useState<Student | null>(null);
   const [restoring, setRestoring] = useState<Student | null>(null);
+  // Confirmation failures stay inline in the open dialog (retry or cancel), never close it behind a toast.
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   const doReactivate = async (student: Student) => {
     try {
@@ -24,6 +27,7 @@ export function useStudentActions() {
   const confirmDeactivate = async () => {
     if (!deactivating) return;
     const student = deactivating;
+    setDeactivateError(null);
     try {
       await deactivate.mutateAsync(student.id);
       setDeactivating(null);
@@ -33,8 +37,7 @@ export function useStudentActions() {
       });
     } catch (error) {
       if (isAbort(error)) return;
-      setDeactivating(null);
-      toast({ tone: 'danger', title: 'No pudimos desactivar la ficha', description: errorMessage(error) });
+      setDeactivateError(errorMessage(error));
     }
   };
 
@@ -42,30 +45,30 @@ export function useStudentActions() {
   const confirmRestoreAccess = async () => {
     if (!restoring) return;
     const student = restoring;
+    setRestoreError(null);
     try {
       await reactivate.mutateAsync(student.id);
       setRestoring(null);
       toast({ tone: 'success', title: 'Acceso reactivado', description: `${fullName(student)} ya puede volver a ingresar a la app.` });
     } catch (error) {
       if (isAbort(error)) return;
-      setRestoring(null);
-      toast({ tone: 'danger', title: 'No pudimos reactivar el acceso', description: errorMessage(error) });
+      setRestoreError(errorMessage(error));
     }
   };
 
   return {
-    creating, editing, deactivating, restoring,
+    creating, editing, deactivating, restoring, deactivateError, restoreError,
     deactivateBusy: deactivate.isPending,
     restoreBusy: reactivate.isPending,
     openRestoreAccess: setRestoring,
-    closeRestoreAccess: () => setRestoring(null),
+    closeRestoreAccess: () => { setRestoring(null); setRestoreError(null); },
     confirmRestoreAccess,
     openCreate: () => setCreating(true),
     closeCreate: () => setCreating(false),
     openEdit: setEditing,
     closeEdit: () => setEditing(null),
     openDeactivate: setDeactivating,
-    closeDeactivate: () => setDeactivating(null),
+    closeDeactivate: () => { setDeactivating(null); setDeactivateError(null); },
     confirmDeactivate,
     reactivate: doReactivate,
     submitCreate: async (input: StudentInput) => {

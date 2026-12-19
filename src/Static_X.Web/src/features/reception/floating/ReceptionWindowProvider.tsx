@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { ReceptionWindow } from './ReceptionWindow';
+import { RECEPTION_WINDOW_KEY, receptionWindowKey } from './windowStorage';
 
-export const RECEPTION_WINDOW_KEY = 'sx.receptionWindow';
+export { RECEPTION_WINDOW_KEY, receptionWindowKey, clearReceptionWindowStates } from './windowStorage';
 
 export interface WindowPosition { x: number; y: number }
 export interface ReceptionWindowState { open: boolean; minimized: boolean; position: WindowPosition | null }
@@ -19,9 +20,10 @@ const CLOSED: ReceptionWindowState = { open: false, minimized: false, position: 
 const Context = createContext<ReceptionWindowApi | null>(null);
 
 /** Reads the persisted window state, ignoring malformed or unavailable storage. */
-export function readWindowState(): ReceptionWindowState {
+export function readWindowState(key: string): ReceptionWindowState {
   try {
-    const raw = window.localStorage.getItem(RECEPTION_WINDOW_KEY);
+    window.localStorage.removeItem(RECEPTION_WINDOW_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return CLOSED;
     const value = JSON.parse(raw) as Partial<ReceptionWindowState>;
     const position = value.position && Number.isFinite(value.position.x) && Number.isFinite(value.position.y)
@@ -32,8 +34,8 @@ export function readWindowState(): ReceptionWindowState {
   }
 }
 
-function writeWindowState(state: ReceptionWindowState) {
-  try { window.localStorage.setItem(RECEPTION_WINDOW_KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
+function writeWindowState(key: string, state: ReceptionWindowState) {
+  try { window.localStorage.setItem(key, JSON.stringify(state)); } catch { /* storage unavailable */ }
 }
 
 /**
@@ -43,14 +45,21 @@ function writeWindowState(state: ReceptionWindowState) {
 export function ReceptionWindowProvider({ children }: { children: ReactNode }) {
   const account = useAccount();
   const allowed = access.staff(account);
-  const [state, setState] = useState<ReceptionWindowState>(readWindowState);
+  const key = receptionWindowKey(account.id, account.gymId);
+  const [scoped, setScoped] = useState(() => ({ key, state: readWindowState(key) }));
+  // Switching person or gym reloads that scope's own state instead of carrying the previous one over.
+  const current = scoped.key === key ? scoped : { key, state: readWindowState(key) };
+  if (current !== scoped) setScoped(current);
+  const state = current.state;
+  const setState = useCallback((update: (previous: ReceptionWindowState) => ReceptionWindowState) =>
+    setScoped((previous) => ({ key: previous.key, state: update(previous.state) })), []);
 
-  useEffect(() => { writeWindowState(state); }, [state]);
+  useEffect(() => { writeWindowState(scoped.key, scoped.state); }, [scoped]);
 
-  const openWindow = useCallback(() => setState((current) => ({ ...current, open: true, minimized: false })), []);
-  const closeWindow = useCallback(() => setState((current) => ({ ...current, open: false, minimized: false })), []);
-  const toggleMinimized = useCallback(() => setState((current) => ({ ...current, minimized: !current.minimized })), []);
-  const moveTo = useCallback((position: WindowPosition) => setState((current) => ({ ...current, position })), []);
+  const openWindow = useCallback(() => setState((current) => ({ ...current, open: true, minimized: false })), [setState]);
+  const closeWindow = useCallback(() => setState((current) => ({ ...current, open: false, minimized: false })), [setState]);
+  const toggleMinimized = useCallback(() => setState((current) => ({ ...current, minimized: !current.minimized })), [setState]);
+  const moveTo = useCallback((position: WindowPosition) => setState((current) => ({ ...current, position })), [setState]);
 
   const api = useMemo(() => ({ ...state, openWindow, closeWindow, toggleMinimized, moveTo }),
     [state, openWindow, closeWindow, toggleMinimized, moveTo]);

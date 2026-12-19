@@ -88,15 +88,20 @@ function DevicesCard() {
   const { revokeDevice } = useReceptionMutations();
   const [registering, setRegistering] = useState(false);
   const [revoking, setRevoking] = useState<ReceptionDevice | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const closeRevoke = () => { setRevoking(null); setRevokeError(null); };
   const confirmRevoke = async () => {
     if (!revoking) return;
     const device = revoking;
+    setRevokeError(null);
     try {
       await revokeDevice.mutateAsync(device.id);
+      closeRevoke();
       toast({ tone: 'success', title: 'Tablet revocada', description: `${device.name} ya no puede informar su conexión.` });
     } catch (error) {
-      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos revocar la tablet', description: errorMessage(error) });
-    } finally { setRevoking(null); }
+      // Failures stay inline in the open dialog so the person can retry or cancel.
+      if (!isAbort(error)) setRevokeError(errorMessage(error));
+    }
   };
   const items = devices.data ?? [];
   return (
@@ -140,7 +145,7 @@ function DevicesCard() {
         </div>
       ) : null}
       {registering ? <RegisterDeviceModal onClose={() => setRegistering(false)} /> : null}
-      <ConfirmDialog open={revoking !== null} title={`¿Revocar ${revoking?.name ?? 'la tablet'}?`} onCancel={() => setRevoking(null)} busy={revokeDevice.isPending}
+      <ConfirmDialog open={revoking !== null} title={`¿Revocar ${revoking?.name ?? 'la tablet'}?`} onCancel={closeRevoke} busy={revokeDevice.isPending} error={revokeError}
         description="Su credencial deja de funcionar y se conserva el último contacto. Para volver a usarla, registrala de nuevo."
         tone="danger" confirmLabel="Revocar tablet" busyLabel="Revocando…" onConfirm={() => void confirmRevoke()} />
     </section>

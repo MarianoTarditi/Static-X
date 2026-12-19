@@ -245,16 +245,17 @@ export function StudentsScreen() {
       {actions.editing ? (
         <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
       ) : null}
-      <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy}
+      <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy} error={actions.deactivateError}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
-      <RestoreAccessDialog student={actions.restoring} busy={actions.restoreBusy}
+      <RestoreAccessDialog student={actions.restoring} busy={actions.restoreBusy} error={actions.restoreError}
         onCancel={actions.closeRestoreAccess} onConfirm={() => void actions.confirmRestoreAccess()} />
       {registering ? <RegisterPaymentModal open student={registering} onClose={closeRegister} /> : null}
       {inviting ? <BulkInviteModal studentIds={inviting} onClose={() => setInviting(null)} /> : null}
-      {invitingUser ? <InviteUserDialog allowTrainer={false} onClose={() => setInvitingUser(false)}
+      {invitingUser ? <InviteUserDialog allowTrainer={false} singleFicha={!isAdmin} onClose={() => setInvitingUser(false)}
         onSelectFichas={(ids) => { setInvitingUser(false); setInviting(ids); }}
-        onInvited={() => { setInvitingUser(false); void queryClient.invalidateQueries({ queryKey: ['students'] });
-          toast({ tone: 'success', title: 'Invitación enviada', description: 'Creamos la ficha del alumno y le enviamos la invitación.' }); }} /> : null}
+        onInvited={(_type, createdFicha) => { setInvitingUser(false); void queryClient.invalidateQueries({ queryKey: ['students'] });
+          toast({ tone: 'success', title: 'Invitación enviada', description: createdFicha
+            ? 'Creamos la ficha del alumno y le enviamos la invitación.' : 'Le enviamos la invitación al alumno.' }); }} /> : null}
     </>
   );
 }

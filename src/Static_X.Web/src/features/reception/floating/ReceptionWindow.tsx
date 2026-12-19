@@ -57,7 +57,7 @@ function DniForm() {
         <Button type="submit" variant="primary" loading={busy}>Registrar ingreso</Button>
       </form>
       <p role="status" className={styles.result}>{busy ? 'Verificando ingreso…' : result === 'admitted' ? 'Ingreso registrado' :
-        result ? 'Consulte en recepción' : ''}</p>
+        result ? 'Consultá en recepción' : ''}</p>
       {result === 'unavailable' ? <p className={styles.hint}>No pudimos confirmar el ingreso.</p> : null}
     </div>
   );

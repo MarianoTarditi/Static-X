@@ -292,6 +292,9 @@ public sealed partial class AccountRepository : IAccountRepository
             if (user is null || !Matches(user, request)) return null;
             cancellationToken.ThrowIfCancellationRequested();
             var result = await users.ResetPasswordAsync(user, identityToken, password);
+            // Identity verifies the token before validating the password, so a policy-only failure means a usable link:
+            // the claim rolls back with the transaction and the caller may retry with another password.
+            if (DAL.Repositories.Exceptions.PasswordRejectedException.IsPolicyOnly(result)) throw new DAL.Repositories.Exceptions.PasswordRejectedException();
             if (!result.Succeeded) return null;
             // ResetPasswordAsync rotates the stamp but deliberately does not reset lockout state.
             await context.PasswordRecoveryOutbox.Where(o => o.AccountId == user.Id)

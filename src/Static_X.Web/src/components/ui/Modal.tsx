@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import styles from './Modal.module.css';
+import { restoreFocus, takeMenuTrigger } from './focusReturn';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -39,6 +40,8 @@ export function Modal({ open, title, description, onClose, children, footer, bus
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
+    // Opened from a menu item: that item unmounts, so focus returns to the menu trigger instead.
+    const fallback = takeMenuTrigger();
     const node = dialog.current;
     const focusables = node?.querySelectorAll<HTMLElement>(FOCUSABLE);
     const firstField = node?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
@@ -59,7 +62,7 @@ export function Modal({ open, title, description, onClose, children, footer, bus
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = overflow;
-      previous?.focus?.();
+      restoreFocus(previous, fallback);
     };
   }, [open]);
 

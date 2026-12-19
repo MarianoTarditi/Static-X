@@ -52,7 +52,12 @@ public sealed class ActivationController : ControllerBase
         Response.Headers.CacheControl = "no-store";
         Response.Headers["Referrer-Policy"] = "no-referrer";
 
-        var response = await activation.ActivateAsync(request, cancellationToken);
+        ActivationResponse? response;
+        try { response = await activation.ActivateAsync(request, cancellationToken); }
+        catch (BLL.Exceptions.PasswordRejectedException)
+        {
+            return BadRequest(new ProblemDetails { Status = 400, Type = "urn:static-x:password-rejected", Title = "La contraseña no cumple los requisitos." });
+        }
         if (response is null)
             return BadRequest(new ProblemDetails
             {

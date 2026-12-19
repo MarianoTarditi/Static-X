@@ -125,7 +125,17 @@ public sealed class AccountInvitationsController : ControllerBase
             !Enum.TryParse<AccountRole>(User.FindFirstValue(ClaimTypes.Role), out var actorRole)) return Forbid();
         try
         {
-            var result = await activations.InviteAsync(gymId, actorRole, request, cancellationToken);
+            // Trainers carry their trusted coaching scope so the ficha must be assigned to them.
+            string? trainerId = null;
+            Guid? revision = null;
+            if (actorRole == AccountRole.Trainer)
+            {
+                if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 and <= 450 } actor ||
+                    !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var selected) || selected == Guid.Empty) return Forbid();
+                trainerId = actor;
+                revision = selected;
+            }
+            var result = await activations.InviteAsync(gymId, actorRole, request, cancellationToken, trainerId, revision);
             return result is null
                 ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el destinatario de la invitación." })
                 : Ok(result);

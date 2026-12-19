@@ -9,9 +9,11 @@ import { qrPath } from '@/features/reception/components/QrCode';
 import { coverageHeadline, resultBadge } from '@/features/reception/labels';
 import { FeeStatus } from '@/components/ui/Badge';
 import { CSRF_HEADER } from '@/lib/http';
+import { clearReceptionWindowStates, receptionWindowKey } from '@/features/reception/floating/windowStorage';
 import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
 
 const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
+const TRAINER_WINDOW_KEY = receptionWindowKey(TRAINER.id, TRAINER.gymId);
 const STUDENT = { ...ADMIN, id: 'person-3', email: 'martu@example.com', role: 3 };
 const DEVICE_ID = '5b1f0c8e-2a3d-4e6f-9a1b-3c5d7e9f1a2b';
 
@@ -215,7 +217,7 @@ describe('floating reception window', () => {
     staffApi(TRAINER, { 'POST /api/reception/dni/attempts': () => empty(503) });
     render(<App session={createSession()} />);
     await userEvent.type(await screen.findByLabelText('DNI'), '12345678{Enter}');
-    expect(await screen.findByText('Consulte en recepción')).toBeInTheDocument();
+    expect(await screen.findByText('Consultá en recepción')).toBeInTheDocument();
     expect(screen.queryByText('Ingreso registrado')).not.toBeInTheDocument();
   });
 
@@ -226,11 +228,11 @@ describe('floating reception window', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Abrir modo recepción' }));
     const windowEl = await screen.findByRole('dialog', { name: /Modo recepción/ });
     expect(windowEl).toHaveAttribute('aria-modal', 'false');
-    expect(JSON.parse(window.localStorage.getItem('sx.receptionWindow')!)).toMatchObject({ open: true, minimized: false });
+    expect(JSON.parse(window.localStorage.getItem(TRAINER_WINDOW_KEY)!)).toMatchObject({ open: true, minimized: false });
 
     await userEvent.click(within(windowEl).getByRole('button', { name: 'Minimizar el modo recepción' }));
     expect(within(windowEl).queryByLabelText('DNI')).not.toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem('sx.receptionWindow')!)).toMatchObject({ open: true, minimized: true });
+    expect(JSON.parse(window.localStorage.getItem(TRAINER_WINDOW_KEY)!)).toMatchObject({ open: true, minimized: true });
 
     // The page behind stays usable and the window survives navigation.
     await userEvent.click(screen.getByRole('link', { name: 'Alumnos' }));
@@ -241,11 +243,11 @@ describe('floating reception window', () => {
 
     await userEvent.click(within(kept).getByRole('button', { name: 'Cerrar el modo recepción' }));
     expect(screen.queryByRole('dialog', { name: /Modo recepción/ })).not.toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem('sx.receptionWindow')!)).toMatchObject({ open: false });
+    expect(JSON.parse(window.localStorage.getItem(TRAINER_WINDOW_KEY)!)).toMatchObject({ open: false });
   });
 
   it('restores the persisted open, minimized state and position after a reload', async () => {
-    window.localStorage.setItem('sx.receptionWindow', JSON.stringify({ open: true, minimized: true, position: { x: 40, y: 60 } }));
+    window.localStorage.setItem(TRAINER_WINDOW_KEY, JSON.stringify({ open: true, minimized: true, position: { x: 40, y: 60 } }));
     window.history.pushState({}, '', '/recepcion');
     staffApi(TRAINER);
     render(<App session={createSession()} />);
@@ -253,6 +255,38 @@ describe('floating reception window', () => {
     expect(within(windowEl).getByRole('button', { name: 'Restaurar el modo recepción' })).toBeInTheDocument();
     expect(windowEl.style.left).toBe('40px');
     expect(windowEl.style.top).toBe('60px');
+  });
+
+  it('ignores the legacy global key and another person or gym state', async () => {
+    window.localStorage.setItem('sx.receptionWindow', JSON.stringify({ open: true, minimized: false, position: null }));
+    window.localStorage.setItem(receptionWindowKey('person-9', 7), JSON.stringify({ open: true, minimized: false, position: null }));
+    window.localStorage.setItem(receptionWindowKey(TRAINER.id, 99), JSON.stringify({ open: true, minimized: false, position: null }));
+    window.history.pushState({}, '', '/recepcion');
+    staffApi(TRAINER);
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('button', { name: 'Abrir modo recepción' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Modo recepción/ })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('sx.receptionWindow')).toBeNull();
+  });
+
+  it('clears every persisted window state on sign-out', () => {
+    window.localStorage.setItem('sx.receptionWindow', '{}');
+    window.localStorage.setItem(TRAINER_WINDOW_KEY, '{}');
+    window.localStorage.setItem('sx.other', 'kept');
+    clearReceptionWindowStates();
+    expect(window.localStorage.getItem('sx.receptionWindow')).toBeNull();
+    expect(window.localStorage.getItem(TRAINER_WINDOW_KEY)).toBeNull();
+    expect(window.localStorage.getItem('sx.other')).toBe('kept');
+  });
+
+  it('keeps the floating window above menus but below modals and toasts', async () => {
+    const fs = await import('node:fs');
+    const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
+    const z = (css: string, selector: string) => Number(new RegExp(`\\${selector} \\{[^}]*z-index: (\\d+)`).exec(css)![1]);
+    const windowZ = z(read('../features/reception/floating/ReceptionWindow.module.css'), '.window');
+    expect(windowZ).toBeGreaterThan(z(read('../components/ui/Menu.module.css'), '.menu'));
+    expect(windowZ).toBeLessThan(z(read('../components/ui/Modal.module.css'), '.overlay'));
+    expect(windowZ).toBeLessThan(z(read('../components/ui/Toast.module.css'), '.region'));
   });
 });
 

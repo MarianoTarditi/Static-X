@@ -50,3 +50,30 @@ describe('ConfirmDialog', () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 });
+
+describe('ConfirmDialog consistency', () => {
+  it('shows the failure inline and stays open', () => {
+    render(<ConfirmDialog open title="¿Revocar?" confirmLabel="Revocar" tone="danger" error="No pudimos revocar." onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: '¿Revocar?' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos revocar.');
+  });
+
+  it('returns focus to the menu trigger when the dialog was opened from a menu item', async () => {
+    const { ActionMenu } = await import('@/components/ui');
+    const { useState } = await import('react');
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return <>
+        <ActionMenu label="Más acciones" actions={[{ label: 'Revocar', onSelect: () => setOpen(true) }]} />
+        <ConfirmDialog open={open} title="¿Revocar?" confirmLabel="Revocar" onConfirm={vi.fn()} onCancel={() => setOpen(false)} />
+      </>;
+    }
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Más acciones' });
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Revocar' }));
+    expect(screen.getByRole('dialog', { name: '¿Revocar?' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(trigger).toHaveFocus();
+  });
+});

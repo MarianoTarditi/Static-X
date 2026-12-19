@@ -1,3 +1,4 @@
+import { clearReceptionWindowStates } from '@/features/reception/floating/windowStorage';
 import { QueryClient } from '@tanstack/react-query';
 import { ApiError, CSRF_HEADER, errorMessage, request } from '@/lib/http';
 import type { RoleValue } from './roles';
@@ -156,6 +157,7 @@ export function createSession() {
       await boundary();
       // Sign-out is confirmed even if fetching the next anonymous token fails.
       try { await freshCsrf(); } catch { csrf = null; }
+      clearReceptionWindowStates();
       publish({ status: 'anonymous', busy: false });
     } catch {
       csrf = null;

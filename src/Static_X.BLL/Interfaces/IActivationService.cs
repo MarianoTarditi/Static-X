@@ -14,7 +14,8 @@ public interface IActivationService
         CancellationToken ct = default);
     Task<bool> ResendInvitationAsync(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole, string accountId,
         CancellationToken ct = default);
-    Task<AccountInvitationResponse?> InviteAsync(int gymId, Entity.AccountRole actorRole, InviteAccountRequest request, CancellationToken ct = default);
+    Task<AccountInvitationResponse?> InviteAsync(int gymId, Entity.AccountRole actorRole, InviteAccountRequest request, CancellationToken ct = default,
+        string? trainerId = null, Guid? revision = null);
     Task<int> ProvisionAsync(ProvisionGymRequest request, CancellationToken ct = default);
     Task<ActivationResponse?> ActivateAsync(ActivateAccountRequest request, CancellationToken ct = default);
     Task<bool> ReissueAsync(int gymId, string accountId, CancellationToken ct = default);

@@ -59,7 +59,8 @@ export function ActivationScreen() {
       await activateAccount(token, password);
       forgetFragmentToken(ACTIVATION_PREFIX); setToken(null); setPassword(''); setRepeat(''); setPhase('done');
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400) invalidate();
+      if (error instanceof ApiError && error.code === 'password-rejected') setErrors({ password: 'La contraseña no cumple los requisitos.' });
+      else if (error instanceof ApiError && error.status === 400) invalidate();
       else setFailure('No pudimos activar tu cuenta. Revisá tu conexión y probá de nuevo: el enlace sigue sirviendo.');
     } finally { setBusy(false); }
   };

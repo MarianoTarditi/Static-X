@@ -34,7 +34,11 @@ public sealed partial class AccountHttpTests
         var other = await app.CreateGymAsync();
         var studentId = await InvitationStudentAsync(app, gym);
         if (actor == AccountRole.SuperAdmin) await app.CreateGlobalAsync("actor@example.invalid", "CorrectPassword1!");
-        else await app.CreateAccountAsync(gym, "actor@example.invalid", "CorrectPassword1!", true, actor);
+        else
+        {
+            var created = await app.CreateAccountAsync(gym, "actor@example.invalid", "CorrectPassword1!", true, actor);
+            if (actor == AccountRole.Trainer) await AssignInvitationStudentAsync(app, gym, studentId, created.Id);
+        }
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, actor == AccountRole.SuperAdmin ? null : gym,
             "actor@example.invalid", "CorrectPassword1!")).StatusCode);

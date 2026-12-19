@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './Icon';
 import styles from './Menu.module.css';
 import { useMenu } from './useMenu';
+import { rememberMenuTrigger } from './focusReturn';
 
 /** Viewport coordinates at which a portal menu opens (e.g. a row context menu); each new object reopens it. */
 export interface MenuPoint { x: number; y: number }
@@ -62,7 +63,7 @@ export function ActionMenu({ label, actions, triggerClassName = 'sx-btn sx-btn--
   const render = (action: MenuAction) => (
     <button key={action.label} type="button" role="menuitem" disabled={action.disabled}
       className={action.danger ? `sx-menu-item ${styles.danger}` : 'sx-menu-item'}
-      onClick={() => { close(false); action.onSelect(); }}>
+      onClick={() => { rememberMenuTrigger(triggerRef.current); close(false); action.onSelect(); }}>
       {action.icon ? <Icon name={action.icon} /> : null}{action.label}
     </button>
   );

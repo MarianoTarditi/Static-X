@@ -68,7 +68,11 @@ public sealed class TenantInvitationSliceTests
         }
         else
         {
-            Assert.Equal("persisted", (await service.InviteAsync(7, actor, request))!.AccountId);
+            var trainer = actor == AccountRole.Trainer;
+            var revision = Guid.NewGuid();
+            if (trainer) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.InviteAsync(7, actor, request));
+            Assert.Equal("persisted", (await service.InviteAsync(7, actor, request, default, trainer ? "trainer" : null, trainer ? revision : null))!.AccountId);
+            Assert.Equal(trainer ? ("trainer", revision) : default, repository.Scope is null ? default : (repository.Scope.AccountId, repository.Scope.Revision));
             Assert.Equal(1, repository.Calls);
             Assert.Equal((7, "recipient@example.invalid", grant, request.StudentId), repository.Target);
         }
@@ -304,6 +308,13 @@ public sealed class TenantInvitationSliceTests
         public Task<Entity.Account?> InviteBulkStudentAsync(int gymId, string actorId, Guid revision, string key, string email, int studentId, string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct) => throw new NotSupportedException();
         public int Calls { get; private set; }
         public (int Gym, string Email, AccountRole Role, int? Student) Target { get; private set; }
+        public TrainerStudentScope? Scope { get; private set; }
+        public Task<Account?> InviteAssignedStudentAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
+            Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+        {
+            Scope = trainer;
+            return InviteAsync(gymId, key, email, AccountRole.Student, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);
+        }
         public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash, Guid invitationId,
             string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
         {

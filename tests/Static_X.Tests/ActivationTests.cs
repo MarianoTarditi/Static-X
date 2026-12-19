@@ -135,7 +135,7 @@ public sealed class ActivationTests
         await using var fixture = await Fixture.CreateAsync();
         await fixture.Service.ProvisionAsync(new ProvisionGymRequest("request-a", "North", "admin@example.com"));
         var token = await fixture.GetTokenAsync();
-        Assert.Null(await fixture.Service.ActivateAsync(new ActivateAccountRequest { Token = token, Password = "weak" }));
+        await Assert.ThrowsAsync<BLL.Exceptions.PasswordRejectedException>(() => fixture.Service.ActivateAsync(new ActivateAccountRequest { Token = token, Password = "weak" }));
         Assert.Null((await fixture.Context.ActivationInvitations.AsNoTracking().SingleAsync()).ConsumedAt);
         Assert.Null((await fixture.Context.Users.AsNoTracking().SingleAsync()).PasswordHash);
         var response = await fixture.Service.ActivateAsync(new ActivateAccountRequest { Token = token, Password = "StrongPassword1!" });

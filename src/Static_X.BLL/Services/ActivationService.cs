@@ -89,7 +89,8 @@ public sealed partial class ActivationService : IActivationService
     }
 
     /// <summary>Validates permissions and the explicit target before persisting a gym account invitation.</summary>
-    public async Task<AccountInvitationResponse?> InviteAsync(int gymId, Entity.AccountRole actorRole, InviteAccountRequest request, CancellationToken ct = default)
+    public async Task<AccountInvitationResponse?> InviteAsync(int gymId, Entity.AccountRole actorRole, InviteAccountRequest request, CancellationToken ct = default,
+        string? trainerId = null, Guid? revision = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (actorRole is Entity.AccountRole.GymAdmin or Entity.AccountRole.Trainer && !Enum.IsDefined(request.Role))
@@ -112,6 +113,9 @@ public sealed partial class ActivationService : IActivationService
         // Creating a ficha keeps the existing ficha-creation permission: GymAdmin only.
         var createsStudent = request.Role == Entity.AccountRole.Student && request.StudentId is null;
         if (createsStudent && actorRole != Entity.AccountRole.GymAdmin) throw new UnauthorizedAccessException();
+        // A trainer invites only an existing ficha within its trusted coaching scope.
+        if (actorRole == Entity.AccountRole.Trainer && (string.IsNullOrWhiteSpace(trainerId) || trainerId.Length > 450 || revision is null || revision == Guid.Empty))
+            throw new UnauthorizedAccessException();
         RequireKeyRing();
         var id = Guid.NewGuid();
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -119,7 +123,10 @@ public sealed partial class ActivationService : IActivationService
         var now = clock.GetUtcNow();
         try
         {
-            var account = hasName
+            var account = actorRole == Entity.AccountRole.Trainer
+                ? await repository.InviteAssignedStudentAsync(gymId, new Entity.TrainerStudentScope(trainerId!, revision!.Value), request.Key, request.Email.Trim(), request.StudentId!.Value,
+                    Hash(token), id, protectedToken, now, now.AddHours(24), ct)
+                : hasName
                 ? await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId, firstName, lastName,
                     Hash(token), id, protectedToken, now, now.AddHours(24), ct)
                 : await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId,
@@ -175,7 +182,9 @@ public sealed partial class ActivationService : IActivationService
         if (string.IsNullOrWhiteSpace(token) || token.Length != 64 ||
             !token.All(Uri.IsHexDigit) || string.IsNullOrWhiteSpace(password))
             return null;
-        var account = await repository.ActivateAsync(Hash(token.ToUpperInvariant()), password, clock.GetUtcNow(), ct);
+        Entity.Account? account;
+        try { account = await repository.ActivateAsync(Hash(token.ToUpperInvariant()), password, clock.GetUtcNow(), ct); }
+        catch (DAL.Repositories.Exceptions.PasswordRejectedException) { throw new BLL.Exceptions.PasswordRejectedException(); }
         return account?.GymId is int gymId && gymId > 0 ? new ActivationResponse(gymId) : null;
     }
 

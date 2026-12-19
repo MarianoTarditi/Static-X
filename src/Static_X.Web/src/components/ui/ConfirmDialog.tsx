@@ -24,6 +24,8 @@ export interface ConfirmDialogProps {
   confirmIcon?: IconName;
   busy?: boolean;
   confirmDisabled?: boolean;
+  /** Failure of the last attempt, shown inline while the dialog stays open so the person can retry or cancel. */
+  error?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
   /** Esc, close button or backdrop; defaults to onCancel. Use when the secondary button is itself an action. */
@@ -32,12 +34,12 @@ export interface ConfirmDialogProps {
 
 /** Single confirmation dialog for every destructive or state-changing action: secondary left, action right. */
 export function ConfirmDialog({ open, title, description, effects, children, confirmLabel, busyLabel, cancelLabel = 'Cancelar', tone = 'default',
-  confirmIcon, busy = false, confirmDisabled, onConfirm, onCancel, onDismiss }: ConfirmDialogProps) {
+  confirmIcon, busy = false, confirmDisabled, error, onConfirm, onCancel, onDismiss }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   return (
     <Modal open={open} onClose={onDismiss ?? onCancel} busy={busy} title={title} description={description} className={styles.dialog}
-      bodyClassName={effects?.length || children ? styles.body : undefined}
+      bodyClassName={effects?.length || children || error ? styles.body : undefined}
       initialFocus={tone === 'danger' ? cancelRef : confirmRef}
       footer={<>
         <Button ref={cancelRef} variant="secondary" onClick={onCancel} disabled={busy}>{cancelLabel}</Button>
@@ -46,6 +48,7 @@ export function ConfirmDialog({ open, title, description, effects, children, con
       </>}>
       {effects && effects.length > 0 ? <ul className={styles.effects}>{effects.map((effect, index) => <li key={index}>{effect}</li>)}</ul> : null}
       {children}
+      {error ? <p className="sx-error-text" role="alert">{error}</p> : null}
     </Modal>
   );
 }

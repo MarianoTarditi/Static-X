@@ -99,6 +99,7 @@ export function InvitationsScreen() {
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const [deactivating, setDeactivating] = useState<Trainer | null>(null);
   const [renaming, setRenaming] = useState<Trainer | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -154,17 +155,24 @@ export function InvitationsScreen() {
   };
   const revoke = async () => {
     if (!revoking) return;
+    setConfirmError(null);
     try { await invitationActions.revoke.mutateAsync(revoking); setRevoking(null); toast({ tone: 'info', title: 'Invitación revocada' }); }
-    catch (error) { if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos revocar la invitación', description: errorMessage(error) }); }
+    catch (error) { if (!isAbort(error)) setConfirmError(errorMessage(error)); }
   };
   const changeTrainer = async (trainer: Trainer, enable: boolean) => {
+    if (!enable) setConfirmError(null);
     try {
       await (enable ? trainerActions.reactivate : trainerActions.deactivate).mutateAsync(trainer.accountId);
       toast({ tone: 'success', title: enable ? 'Acceso reactivado' : 'Acceso desactivado',
         ...(!enable ? { action: { label: 'Deshacer', onAction: () => void changeTrainer(trainer, true) } } : {}) });
       setDeactivating(null);
       void queryClient.invalidateQueries({ queryKey: ['invitations'] });
-    } catch (error) { if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos cambiar el acceso', description: errorMessage(error) }); }
+    } catch (error) {
+      if (isAbort(error)) return;
+      // From the open confirmation the failure stays inline; quick actions without a dialog keep the toast.
+      if (!enable) setConfirmError(errorMessage(error));
+      else toast({ tone: 'danger', title: 'No pudimos cambiar el acceso', description: errorMessage(error) });
+    }
   };
 
   return <>
@@ -232,13 +240,13 @@ export function InvitationsScreen() {
             {inventory.data ? <Pagination className={styles.pagination} page={currentPage} pageSize={PAGE_SIZE} totalCount={filtered.length}
               noun={filtered.length === 1 ? 'cuenta' : 'cuentas'} onPageChange={goToPage} /> : null}</>}
     </div>
-    {inviting ? <InviteUserDialog allowTrainer={account.role === Role.GymAdmin} onClose={() => setInviting(false)}
+    {inviting ? <InviteUserDialog allowTrainer={account.role === Role.GymAdmin} singleFicha={account.role !== Role.GymAdmin} onClose={() => setInviting(false)}
       onSelectFichas={(ids) => { setInviting(false); setStudentIds(ids); }}
-      onInvited={(type) => { setInviting(false); toast({ tone: 'success', title: 'Invitación enviada',
-        description: type === 'student' ? 'Creamos la ficha del alumno y le enviamos la invitación.' : undefined }); }} /> : null}
+      onInvited={(type, createdFicha) => { setInviting(false); toast({ tone: 'success', title: 'Invitación enviada',
+        description: type === 'student' ? (createdFicha ? 'Creamos la ficha del alumno y le enviamos la invitación.' : 'Le enviamos la invitación al alumno.') : undefined }); }} /> : null}
     {studentIds ? <BulkInviteModal studentIds={studentIds} onClose={() => { setStudentIds(null); void queryClient.invalidateQueries({ queryKey: ['invitations'] }); }} /> : null}
-    <CancelInvitationModal invitation={revoking} busy={invitationActions.revoke.isPending} onCancel={() => setRevoking(null)} onConfirm={() => void revoke()} />
+    <CancelInvitationModal invitation={revoking} busy={invitationActions.revoke.isPending} error={confirmError} onCancel={() => { setRevoking(null); setConfirmError(null); }} onConfirm={() => void revoke()} />
     {renaming ? <RenameTrainerModal trainer={renaming} onClose={() => setRenaming(null)} /> : null}
-    <DeactivateTrainerModal trainer={deactivating} busy={trainerActions.deactivate.isPending} onCancel={() => setDeactivating(null)} onConfirm={() => { if (deactivating) void changeTrainer(deactivating, false); }} />
+    <DeactivateTrainerModal trainer={deactivating} busy={trainerActions.deactivate.isPending} error={confirmError} onCancel={() => { setDeactivating(null); setConfirmError(null); }} onConfirm={() => { if (deactivating) void changeTrainer(deactivating, false); }} />
   </>;
 }

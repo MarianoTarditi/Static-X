@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Role } from '@/app/roles';
 import { Button, Field, Modal, Pagination, Person, SearchField, Segmented } from '@/components/ui';
-import { displayEmail, fullName, INVITATION_LIMIT, useFichaByEmail, useRoster, type FichaByEmail } from '@/features/students/api';
+import { displayEmail, fullName, INVITATION_LIMIT, useFichaByEmail, useRoster, type FichaByEmail, type RosterStudent } from '@/features/students/api';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { useInvitationActions } from '../api';
 import styles from '../screens/Invitations.module.css';
@@ -32,8 +32,10 @@ function useFichaWithEmail(email: string, enabled: boolean) {
   return { match: valid ? lookup.data ?? undefined : undefined, refetch: lookup.refetch };
 }
 
-/** Existing active fichas without account, selectable for the protected bulk preview. */
-function FichaSearch({ selected, onChange }: { selected: number[]; onChange: (ids: number[]) => void }) {
+/** Existing active fichas without account, selectable for the protected bulk preview (or exactly one in single mode). */
+function FichaSearch({ selected, onChange, single = false, onPick }: {
+  selected: number[]; onChange: (ids: number[]) => void; single?: boolean; onPick?: (student: RosterStudent) => void;
+}) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const roster = useRoster({ page, filter: 'active', appAccess: 'NoAccount', search });
@@ -42,11 +44,17 @@ function FichaSearch({ selected, onChange }: { selected: number[]; onChange: (id
     {roster.isError ? <p role="alert">No pudimos cargar las fichas. <Button size="sm" onClick={() => void roster.refetch()}>Probar de nuevo</Button></p>
       : !roster.data ? <p role="status">Cargando fichas…</p>
         : roster.data.items.length === 0 ? <p>No hay fichas disponibles para invitar.</p>
-          : <div className={styles.selection}>{roster.data.items.map((student) => <label key={student.id} className={styles.selectionRow}>
-            <input type="checkbox" className="sx-check" checked={selected.includes(student.id)} disabled={selected.length >= INVITATION_LIMIT && !selected.includes(student.id)}
-              onChange={() => onChange(selected.includes(student.id) ? selected.filter((id) => id !== student.id) : [...selected, student.id])} />
-            <span><Person name={fullName(student)} detail={displayEmail(student.email)} /></span>
-          </label>)}</div>}
+          : <div className={styles.selection} role={single ? 'radiogroup' : undefined} aria-label={single ? 'Fichas' : undefined}>{roster.data.items.map((student) => {
+            const noEmail = single && !student.email.trim();
+            return <label key={student.id} className={styles.selectionRow}>
+              {single
+                ? <input type="radio" name="invite-ficha" className="sx-check" checked={selected.includes(student.id)} disabled={noEmail}
+                    onChange={() => { onChange([student.id]); onPick?.(student); }} />
+                : <input type="checkbox" className="sx-check" checked={selected.includes(student.id)} disabled={selected.length >= INVITATION_LIMIT && !selected.includes(student.id)}
+                    onChange={() => onChange(selected.includes(student.id) ? selected.filter((id) => id !== student.id) : [...selected, student.id])} />}
+              <span><Person name={fullName(student)} detail={noEmail ? 'Sin mail en la ficha' : displayEmail(student.email)} /></span>
+            </label>;
+          })}</div>}
     {roster.data && roster.data.totalCount > 20 ? <Pagination page={roster.data.page} pageSize={20} totalCount={roster.data.totalCount}
       noun="alumnos" onPageChange={setPage} /> : null}
   </div>;
@@ -65,14 +73,18 @@ function ExistingFicha({ student, onUse }: { student: FichaByEmail; onUse: () =>
 /**
  * «Invitar usuario»: first the user type (Alumno or Entrenador, the latter only for GymAdmins), then the matching form.
  * Alumno either selects existing fichas or creates a new ficha and its invitation in one request. The email survives type switches.
+ * In `singleFicha` mode (trainers) the only path is inviting one existing ficha from the caller's own roster through the single
+ * invitation endpoint: trainers can neither create fichas nor use the GymAdmin-only bulk preview.
  */
-export function InviteUserDialog({ allowTrainer, onClose, onSelectFichas, onInvited }: {
-  allowTrainer: boolean; onClose: () => void; onSelectFichas: (ids: number[]) => void; onInvited: (type: InviteUserType) => void;
+export function InviteUserDialog({ allowTrainer, singleFicha = false, onClose, onSelectFichas, onInvited }: {
+  allowTrainer: boolean; singleFicha?: boolean; onClose: () => void; onSelectFichas: (ids: number[]) => void;
+  onInvited: (type: InviteUserType, createdFicha: boolean) => void;
 }) {
   const { invite } = useInvitationActions();
   const [type, setType] = useState<InviteUserType>('student');
   const [path, setPath] = useState<StudentPath>('search');
   const [selected, setSelected] = useState<number[]>([]);
+  const [picked, setPicked] = useState<RosterStudent | null>(null);
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -90,7 +102,24 @@ export function InviteUserDialog({ allowTrainer, onClose, onSelectFichas, onInvi
     if (field) setErrors((current) => ({ ...current, [field]: undefined }));
   };
 
+  const inviteExisting = async () => {
+    if (!picked) return;
+    keyRef.current ??= newKey();
+    setFormError(null);
+    try {
+      await invite.mutateAsync({ key: keyRef.current, email: displayEmail(picked.email.trim()), role: Role.Student, studentId: picked.id });
+      onInvited('student', false);
+    } catch (caught) {
+      if (isAbort(caught)) return;
+      setFormError(caught instanceof ApiError && caught.status === 409
+        ? 'Esa ficha ya tiene una cuenta o una invitación reciente. Si es una invitación pendiente, reenviala desde la lista cuando pase una hora.'
+        : caught instanceof ApiError && caught.status === 404 ? 'No encontramos esa ficha entre tus alumnos. Actualizá la lista y probá de nuevo.'
+          : caught instanceof ApiError && caught.status === 400 ? 'Revisá el mail de la ficha antes de invitar.' : errorMessage(caught));
+    }
+  };
+
   const submit = async () => {
+    if (singleFicha) { await inviteExisting(); return; }
     if (type === 'student' && path === 'search') { if (selected.length > 0) onSelectFichas(selected); return; }
     const next: typeof errors = {};
     if (!EMAIL.test(trimmedEmail) || trimmedEmail.length > 256) next.email = 'Ingresá un mail válido. Por ejemplo: carla@gmail.com';
@@ -103,7 +132,7 @@ export function InviteUserDialog({ allowTrainer, onClose, onSelectFichas, onInvi
     try {
       await invite.mutateAsync({ key: keyRef.current, email: trimmedEmail, role: type === 'trainer' ? Role.Trainer : Role.Student,
         firstName: firstName.trim(), lastName: lastName.trim() });
-      onInvited(type);
+      onInvited(type, type === 'student');
     } catch (caught) {
       if (isAbort(caught)) return;
       if (caught instanceof ApiError && caught.code === 'student-email-conflict') {
@@ -117,7 +146,9 @@ export function InviteUserDialog({ allowTrainer, onClose, onSelectFichas, onInvi
     }
   };
 
-  const primary = type === 'trainer'
+  const primary = singleFicha
+    ? <Button variant="primary" icon="mail" loading={busy} disabled={!picked} onClick={() => void submit()}>{busy ? 'Enviando…' : 'Enviar invitación'}</Button>
+    : type === 'trainer'
     ? <Button variant="primary" icon="mail" loading={busy} onClick={() => void submit()}>{busy ? 'Enviando…' : 'Enviar invitación'}</Button>
     : path === 'search'
       ? <Button variant="primary" icon="mail" disabled={selected.length === 0} onClick={() => void submit()}>Revisar invitaciones ({selected.length})</Button>
@@ -139,9 +170,10 @@ export function InviteUserDialog({ allowTrainer, onClose, onSelectFichas, onInvi
       <form className={styles.modalStack} noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         {allowTrainer ? <Segmented label="Tipo de usuario" value={type} onChange={(value) => edit(() => setType(value))}
           options={[{ value: 'student', label: 'Alumno' }, { value: 'trainer', label: 'Entrenador' }]} /> : null}
-        {type === 'student' ? <Segmented label="Cómo querés invitarlo" value={path} onChange={(value) => edit(() => setPath(value))}
+        {type === 'student' && !singleFicha ? <Segmented label="Cómo querés invitarlo" value={path} onChange={(value) => edit(() => setPath(value))}
           options={[{ value: 'search', label: 'Buscar ficha' }, { value: 'new', label: 'Mail nuevo' }]} /> : null}
-        {type === 'student' && path === 'search' ? <FichaSearch selected={selected} onChange={setSelected} /> : <>
+        {singleFicha ? <FichaSearch single selected={selected} onChange={setSelected} onPick={(student) => { setPicked(student); keyRef.current = null; setFormError(null); }} />
+          : type === 'student' && path === 'search' ? <FichaSearch selected={selected} onChange={setSelected} /> : <>
           {emailField}
           {creatingStudent && existing.match ? <ExistingFicha student={existing.match} onUse={() => onSelectFichas([existing.match!.id])} /> : null}
           {nameFields}

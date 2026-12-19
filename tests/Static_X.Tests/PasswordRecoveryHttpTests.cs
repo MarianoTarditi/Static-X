@@ -286,7 +286,8 @@ public sealed partial class AccountHttpTests
         var before = await app.LogoutStateAsync();
         using var response = await app.PostAsync(client, "/api/account/reset-password", new
         { token, newPassword = scenario == "weak" ? "weak" : scenario == "empty-password" ? "" : "NewPassword2!" });
-        await AssertInvalidResetAsync(response);
+        if (scenario == "weak") await AssertPasswordRejectedAsync(response);
+        else await AssertInvalidResetAsync(response);
         Assert.True(before == await app.LogoutStateAsync(), "Rejected resets must not change Identity or activation state.");
         using var check = app.Factory.Services.CreateScope();
         Assert.Null((await check.ServiceProvider.GetRequiredService<StaticXDbContext>().PasswordRecoveryOutbox.SingleAsync()).ConsumedAt);
@@ -425,6 +426,18 @@ public sealed partial class AccountHttpTests
         Assert.Single(attempts, id => id is null);
         using var check = app.Factory.Services.CreateScope();
         Assert.NotNull((await check.ServiceProvider.GetRequiredService<StaticXDbContext>().PasswordRecoveryOutbox.SingleAsync()).ConsumedAt);
+    }
+
+    /// <summary>A policy-only refusal is distinct from an invalid link but still reveals nothing else.</summary>
+    private static async Task AssertPasswordRejectedAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(new[] { "status", "title", "type" }, body.RootElement.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal("urn:static-x:password-rejected", body.RootElement.GetProperty("type").GetString());
+        Assert.Equal("La contraseña no cumple los requisitos.", body.RootElement.GetProperty("title").GetString());
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
     }
 
     private static async Task AssertInvalidResetAsync(HttpResponseMessage response)
