@@ -21,10 +21,11 @@ public sealed class ResendLoginEmailChangeSender : ILoginEmailChangeSender
             sender.Address != from) return false;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(10));
+        var content = StaticXEmails.LoginEmailChange(code);
         var message = new EmailMessage
         {
-            From = from, To = recipient, Subject = "Confirme su nuevo correo en Static-X",
-            TextBody = "Pegue este código en Cuenta → Correo de inicio de sesión. Vence en 30 minutos. Si no solicitó el cambio, ignore este mensaje.\n\n" + code
+            From = from, To = recipient, Subject = content.Subject,
+            HtmlBody = EmailLayout.RenderHtml(content), TextBody = EmailLayout.RenderText(content)
         };
         return (await resend.EmailSendAsync("login-email-change/" + Guid.NewGuid().ToString("N"), message, budget.Token)).Success;
     }

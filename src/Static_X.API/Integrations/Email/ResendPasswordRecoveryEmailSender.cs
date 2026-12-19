@@ -14,10 +14,11 @@ public sealed class ResendPasswordRecoveryEmailSender : IPasswordRecoveryEmailSe
 
     public async Task<bool> SendAsync(string idempotencyKey, string from, string to, string link, CancellationToken cancellationToken)
     {
+        var content = StaticXEmails.PasswordRecovery(link);
         var response = await resend.EmailSendAsync(idempotencyKey, new EmailMessage
         {
-            From = from, To = to, Subject = "Restablecer su contraseña de Static-X",
-            TextBody = "Abra este enlace para restablecer su contraseña. Vence en 30 minutos: " + link
+            From = from, To = to, Subject = content.Subject,
+            HtmlBody = EmailLayout.RenderHtml(content), TextBody = EmailLayout.RenderText(content)
         }, cancellationToken);
         return response.Success;
     }

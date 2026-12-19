@@ -16,7 +16,8 @@ export function ResetPasswordScreen() {
   const navigate = useNavigate();
   const [token, setToken] = useState<string | null>(() => takeFragmentToken(RESET_PREFIX, isResetToken));
   const [password, setPassword] = useState('');
-  const [fieldError, setFieldError] = useState<string>();
+  const [repeat, setRepeat] = useState('');
+  const [errors, setErrors] = useState<{ password?: string; repeat?: string }>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -24,11 +25,16 @@ export function ResetPasswordScreen() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!token) return;
-    if (!meetsPasswordPolicy(password)) { setFieldError('La contraseña todavía no cumple todos los requisitos.'); return; }
-    setFieldError(undefined); setError(undefined); setBusy(true);
+    const next: typeof errors = {};
+    if (!meetsPasswordPolicy(password)) next.password = 'La contraseña todavía no cumple todos los requisitos.';
+    if (!repeat) next.repeat = 'Repetí la contraseña nueva.';
+    else if (repeat !== password) next.repeat = 'Las contraseñas no coinciden.';
+    setErrors(next);
+    if (next.password || next.repeat) return;
+    setError(undefined); setBusy(true);
     try {
       await resetPassword(token, password);
-      forgetFragmentToken(RESET_PREFIX); setToken(null); setPassword(''); setDone(true);
+      forgetFragmentToken(RESET_PREFIX); setToken(null); setPassword(''); setRepeat(''); setDone(true);
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 400) {
         forgetFragmentToken(RESET_PREFIX); setToken(null);
@@ -61,7 +67,10 @@ export function ResetPasswordScreen() {
         <h2 className={form.title}>Creá una contraseña nueva.</h2>
         <p className={form.intro}>Elegí una contraseña segura para tu cuenta de Static-X.</p>
         <PasswordInput fieldClassName={form.field} label="Contraseña nueva" autoComplete="new-password" value={password}
-          onChange={(event) => setPassword(event.target.value)} disabled={busy} showRules error={fieldError} />
+          onChange={(event) => setPassword(event.target.value)} disabled={busy} showRules error={errors.password} />
+        <PasswordInput fieldClassName={form.field} label="Repetí la contraseña nueva" autoComplete="new-password" value={repeat}
+          onChange={(event) => setRepeat(event.target.value)} disabled={busy} error={errors.repeat}
+          matches={repeat.length > 0 && repeat === password} />
         <Button type="submit" variant="primary" className={form.full} loading={busy}>{busy ? 'Guardando contraseña…' : 'Guardar contraseña'}</Button>
         {error ? <p className={form.err} role="alert">{error}</p> : null}
       </form>
