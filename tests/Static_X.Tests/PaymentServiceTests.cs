@@ -151,7 +151,7 @@ public sealed class PaymentServiceTests
         Assert.Equal(first.Id, (await fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, request, default)).Id);
         Assert.Equal(PaymentRejectionReason.IdempotencyConflict, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.GymAdmin, "other", 1, request, default))).Reason);
         Assert.Equal(PaymentRejectionReason.IdempotencyConflict, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 2, request, default))).Reason);
-        request.Method = PaymentMethod.Card;
+        request.Method = PaymentMethod.Transfer;
         Assert.Equal(PaymentRejectionReason.IdempotencyConflict, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, request, default))).Reason);
         request.Method = PaymentMethod.Cash;
         await fixture.VoidAsync(first.Id);
@@ -230,6 +230,37 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
+    public async Task History_ExposesRegistrarNameAndTimeToStaffOnly()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        fixture.Db.Users.Add(new IdentityAccount { Id = "trainer", UserName = "trainer@example.invalid", Email = "trainer@example.invalid", NormalizedEmail = "TRAINER@EXAMPLE.INVALID", FirstName = " Ana ", LastName = "Pérez" });
+        await fixture.Db.SaveChangesAsync();
+        await fixture.PayAsync(new DateOnly(2026, 11, 15));
+        var staff = Assert.Single(await fixture.Service.HistoryAsync(1, AccountRole.GymAdmin, "admin", 1, new PaymentListRequest(), default));
+        Assert.Equal("Ana Pérez", staff.Audit!.RegisteredBy);
+        Assert.NotEqual(default, staff.Audit.CreatedAt);
+        var own = Assert.Single(await fixture.Service.HistoryAsync(1, AccountRole.Student, "student", null, new PaymentListRequest(), default));
+        Assert.Null(own.Audit);
+    }
+
+    [Fact]
+    public async Task History_UnknownRegistrarHasNoName()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        await fixture.PayAsync(new DateOnly(2026, 11, 15));
+        var staff = Assert.Single(await fixture.Service.HistoryAsync(1, AccountRole.Trainer, "trainer", 1, new PaymentListRequest(), default));
+        Assert.Null(staff.Audit!.RegisteredBy);
+    }
+
+    [Theory]
+    [InlineData("Ana", "Pérez", "Display", "a@example.invalid", "Ana Pérez")]
+    [InlineData("", " ", "Display", "a@example.invalid", "Display")]
+    [InlineData("", "", null, "a@example.invalid", "a@example.invalid")]
+    [InlineData("", "", " ", null, null)]
+    public void RegistrarName_FallsBackFromFullNameToDisplayToEmail(string first, string last, string? display, string? email, string? expected) =>
+        Assert.Equal(expected, PaymentService.RegistrarName(new IdentityAccount { FirstName = first, LastName = last, DisplayName = display, Email = email }));
+
+    [Fact]
     public async Task InactiveFicha_AllowsHistoryAndAdminVoidWithoutReactivation()
     {
         await using var fixture = await PaymentFixture.CreateAsync();
@@ -256,7 +287,7 @@ public sealed class PaymentServiceTests
         await using var fixture = await PaymentFixture.CreateAsync();
         var request = await fixture.ConfirmationAsync(new DateOnly(2026, 11, 15));
         if (scenario == "tamper") request.PreviewToken = "not-a-protected-preview";
-        if (scenario == "method") request.Method = PaymentMethod.Card;
+        if (scenario == "method") request.Method = PaymentMethod.Transfer;
         if (scenario == "business-day") fixture.Clock.Now = fixture.Clock.Now.AddDays(1);
         Assert.Equal(PaymentRejectionReason.StalePreview, (await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.Trainer, scenario == "actor" ? "another-actor" : "trainer", 1, request, default))).Reason);
         Assert.Empty(await fixture.Db.Payments.ToArrayAsync());
@@ -323,8 +354,22 @@ public sealed class PaymentServiceTests
     [Theory]
     [InlineData(PaymentMethod.Cash)]
     [InlineData(PaymentMethod.Transfer)]
-    [InlineData(PaymentMethod.Card)]
-    public async Task ManualMethods_RecordFullExactTariffAndMethod(PaymentMethod method)
+    public async Task ManualMethods_RecordFullExactTariffAndMethod(PaymentMethod method) => await RecordAsync(method);
+
+    [Fact]
+    public async Task RetiredCardMethod_IsRejectedOnPreviewAndRegisterWithoutLedgerMutation()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var preview = await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.PreviewAsync(1, AccountRole.GymAdmin, "admin", 1,
+            new PaymentPreviewRequest { PaidOn = new DateOnly(2026, 11, 15), Method = PaymentMethod.Card }, default));
+        Assert.Equal(PaymentRejectionReason.MethodNotAccepted, preview.Reason);
+        var register = await Assert.ThrowsAsync<PaymentRejectedException>(() => fixture.Service.RegisterAsync(1, AccountRole.GymAdmin, "admin", 1,
+            new RegisterPaymentRequest { PaidOn = new DateOnly(2026, 11, 15), Method = PaymentMethod.Card, PreviewToken = "token", IdempotencyKey = "card" }, default));
+        Assert.Equal(PaymentRejectionReason.MethodNotAccepted, register.Reason);
+        Assert.Empty(await fixture.Db.Payments.ToArrayAsync());
+    }
+
+    private static async Task RecordAsync(PaymentMethod method)
     {
         await using var fixture = await PaymentFixture.CreateAsync();
         var preview = await fixture.Service.PreviewAsync(1, AccountRole.GymAdmin, "admin", 1,
@@ -373,8 +418,8 @@ internal sealed class ReplayMissOnceRepository : IPaymentRepository
         DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         inner.CollectionDaysAsync(gymId, actorId, membershipRevision, from, to, cancellationToken);
     public Task<PaymentTransactionPage> TransactionsAsync(int gymId, DateOnly from, DateOnly to, PaymentMethod? method, bool? isVoid,
-        string? studentName, long? paymentId, int skip, int take, CancellationToken cancellationToken) =>
-        inner.TransactionsAsync(gymId, from, to, method, isVoid, studentName, paymentId, skip, take, cancellationToken);
+        string? studentName, long? paymentId, PaymentTransactionSort sort, bool descending, int skip, int take, CancellationToken cancellationToken) =>
+        inner.TransactionsAsync(gymId, from, to, method, isVoid, studentName, paymentId, sort, descending, skip, take, cancellationToken);
     private readonly IPaymentRepository inner;
     private bool missed;
     public ReplayMissOnceRepository(IPaymentRepository inner) { this.inner = inner; }
@@ -440,4 +485,54 @@ internal sealed class PaymentFixture : IAsyncDisposable
     public async Task<PaymentResponse> PayAsync(DateOnly date) => await Service.RegisterAsync(1, AccountRole.Trainer, "trainer", 1, await ConfirmationAsync(date), default);
     public Task<bool> VoidAsync(long id) => Service.VoidAsync(1, AccountRole.GymAdmin, "admin", 1, id, new VoidPaymentRequest { Reason = "Correction" }, default);
     public async ValueTask DisposeAsync() { await Db.DisposeAsync(); await connection.DisposeAsync(); }
+}
+
+public sealed class RecentPaymentScopeTests
+{
+    [Theory]
+    [InlineData("today", false)]
+    [InlineData("LATEST", true)]
+    public async Task Recent_ScopeSelectsTodayBoundsOrUnboundedLatestWindow(string scope, bool unbounded)
+    {
+        var repository = System.Reflection.DispatchProxy.Create<IPaymentRepository, RecentCaptureProxy>();
+        var capture = (RecentCaptureProxy)(object)repository;
+        var clock = new PaymentClock();
+        var service = new PaymentService(repository, clock, TestMapper.Instance, new EphemeralDataProtectionProvider());
+
+        var page = await service.RecentAsync(1, AccountRole.GymAdmin, "admin", Guid.NewGuid(),
+            new RecentPaymentRequest { PageSize = 6, Scope = scope }, default);
+
+        Assert.Equal((1, 0, 6), (capture.GymId, capture.Skip, capture.Take));
+        if (unbounded) Assert.Equal((DateTimeOffset.MinValue, DateTimeOffset.MaxValue), (capture.From, capture.To));
+        else
+        {
+            Assert.Equal(new DateOnly(2026, 11, 15), page.BusinessDate);
+            Assert.Equal(new DateTimeOffset(2026, 11, 15, 3, 0, 0, TimeSpan.Zero), capture.From);
+            Assert.Equal(new DateTimeOffset(2026, 11, 16, 3, 0, 0, TimeSpan.Zero), capture.To);
+        }
+    }
+
+    [Fact]
+    public async Task Recent_DefaultsToTodayAndRejectsUnknownScopeBeforeReading()
+    {
+        Assert.Equal("today", new RecentPaymentRequest().Scope);
+        var repository = System.Reflection.DispatchProxy.Create<IPaymentRepository, RecentCaptureProxy>();
+        var service = new PaymentService(repository, new PaymentClock(), TestMapper.Instance, new EphemeralDataProtectionProvider());
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RecentAsync(1, AccountRole.GymAdmin, "admin", Guid.NewGuid(),
+            new RecentPaymentRequest { Scope = "forever" }, default));
+        Assert.Equal(0, ((RecentCaptureProxy)(object)repository).GymId);
+    }
+}
+
+/// <summary>Captures the recent-payment repository window and returns an empty page.</summary>
+public class RecentCaptureProxy : System.Reflection.DispatchProxy
+{
+    public int GymId; public DateTimeOffset From; public DateTimeOffset To; public int Skip; public int Take;
+
+    protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+    {
+        if (targetMethod?.Name != nameof(IPaymentRepository.RecentAsync)) throw new NotSupportedException();
+        GymId = (int)args![0]!; From = (DateTimeOffset)args[3]!; To = (DateTimeOffset)args[4]!; Skip = (int)args[5]!; Take = (int)args[6]!;
+        return Task.FromResult(new RecentPaymentPage(Array.Empty<RecentPaymentProjection>(), 0));
+    }
 }

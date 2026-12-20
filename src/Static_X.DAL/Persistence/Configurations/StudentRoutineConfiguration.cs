@@ -39,7 +39,6 @@ internal static class StudentRoutineConfiguration
             exercise.HasKey(e => new { e.StudentId, e.DayPosition, e.Position });
             exercise.Property(e => e.Name).HasMaxLength(200).IsRequired();
             exercise.Property(e => e.Notes).HasMaxLength(2000);
-            exercise.HasOne<LibraryVideo>().WithMany().HasForeignKey(e => e.VideoId).OnDelete(DeleteBehavior.SetNull);
             exercise.ToTable("StudentRoutineExercises", table => table.HasCheckConstraint("CK_StudentRoutineExercises_Values",
                 "[Position] >= 0 AND [Sets] > 0 AND (([Repetitions] IS NOT NULL AND [Repetitions] > 0 AND [DurationSeconds] IS NULL) OR ([DurationSeconds] IS NOT NULL AND [DurationSeconds] > 0 AND [Repetitions] IS NULL)) AND ([RestSeconds] IS NULL OR [RestSeconds] >= 0)"));
         });

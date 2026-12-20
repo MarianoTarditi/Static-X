@@ -1,7 +1,7 @@
 import { LIMITS, secondsLabel, type PublishRoutine, type RoutineContent } from './api';
 
 /** Editable text state of one exercise row; parsed into the API contract only on save. */
-export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string; videoId?: string }
+export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string }
 export interface DraftDay { key: string; name: string; instructions: string; exercises: DraftExercise[] }
 export interface Draft { title: string; instructions: string; days: DraftDay[]; reviewOn?: string }
 
@@ -24,7 +24,6 @@ export function toDraft(routine: RoutineContent | null): Draft {
         key: nextKey(), name: exercise.name, sets: String(exercise.sets),
         target: exercise.repetitions !== null ? `${exercise.repetitions} reps` : exercise.durationSeconds !== null ? secondsLabel(exercise.durationSeconds) : '',
         rest: exercise.restSeconds !== null ? secondsLabel(exercise.restSeconds) : '', notes: exercise.notes ?? '',
-        videoId: exercise.videoId,
       })),
     })),
   };
@@ -33,7 +32,7 @@ export function toDraft(routine: RoutineContent | null): Draft {
 /** Comparable form of a draft (row keys excluded) to detect unsaved changes. */
 export const fingerprint = (draft: Draft) => JSON.stringify({
   t: draft.title.trim(), i: draft.instructions.trim(), reviewOn: draft.reviewOn || null,
-  d: draft.days.map((day) => [day.name.trim(), day.instructions.trim(), day.exercises.map((e) => [e.name.trim(), e.sets.trim(), e.target.trim().toLowerCase(), e.rest.trim().toLowerCase(), e.notes.trim(), e.videoId ?? null])]),
+  d: draft.days.map((day) => [day.name.trim(), day.instructions.trim(), day.exercises.map((e) => [e.name.trim(), e.sets.trim(), e.target.trim().toLowerCase(), e.rest.trim().toLowerCase(), e.notes.trim()])]),
 });
 
 const MAX = 2_147_483_647;
@@ -93,7 +92,6 @@ export function toPublish(draft: Draft, expectedRevision: string | null): { body
       return {
         name, sets, repetitions: target?.repetitions ?? null, durationSeconds: target?.durationSeconds ?? null,
         restSeconds: rest, notes: notes || null,
-        ...(row.videoId ? { videoId: row.videoId } : {}),
       };
     });
     return { name: day.name.trim() || null, instructions: day.instructions.trim() || null, exercises };

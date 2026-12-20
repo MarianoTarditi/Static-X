@@ -1,6 +1,7 @@
-import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ActionMenu, type MenuAction, type MenuPoint } from './Menu';
+import { ActionMenu, type MenuAction } from './Menu';
+import { ROW_IGNORED, useRowContextMenu } from './useRowContextMenu';
 import { Pagination, type PaginationProps } from './Pagination';
 import { SkeletonRows } from './Skeleton';
 import dt from './DataTable.module.css';
@@ -75,7 +76,6 @@ export interface DataTableProps<T> {
 
 /** Minimum width (px) of a column without a fixed width, such as the person column. */
 const MIN_FLEX_COLUMN = 160;
-const IGNORED = 'a, button, input, label, select, textarea, [role="menu"], [data-row-ignore]';
 
 /** Shared list table: one structure for header, toolbar, states, rows, ⋮ actions and pagination across every screen. */
 export function DataTable<T>({
@@ -83,8 +83,8 @@ export function DataTable<T>({
   pagination, footer, skeletonRows = 8, className, tableClassName, heading, regionLabel, children,
 }: DataTableProps<T>) {
   const navigate = useNavigate();
-  const [contextMenu, setContextMenu] = useState<{ key: string | number; point: MenuPoint } | null>(null);
-  const ignored = (event: { target: EventTarget }) => (event.target as Element).closest(IGNORED) !== null;
+  const contextMenu = useRowContextMenu();
+  const ignored = (event: { target: EventTarget }) => (event.target as Element).closest(ROW_IGNORED) !== null;
   const selectedOnPage = rows && selection ? rows.filter(selection.isSelected).length : 0;
   const allOnPage = rows !== undefined && rows.length > 0 && selectedOnPage === rows.length;
   const columnCount = columns.length + (selection ? 1 : 0) + (rowActions ? 1 : 0);
@@ -100,16 +100,16 @@ export function DataTable<T>({
     if (event.button === 1 || event.ctrlKey || event.metaKey) window.open(path, '_blank', 'noopener');
     else navigate(path);
   };
-  const menuAt = (event: MouseEvent, key: string | number) => {
-    if (ignored(event)) return;
-    event.preventDefault();
-    setContextMenu({ key, point: { x: event.clientX, y: event.clientY } });
-  };
-  const menuFromKeyboard = (event: KeyboardEvent<HTMLTableRowElement>, key: string | number) => {
-    if (!(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) return;
-    event.preventDefault();
-    const box = event.currentTarget.getBoundingClientRect();
-    setContextMenu({ key, point: { x: box.right - 24, y: box.top + box.height / 2 } });
+  const rowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, row: T, key: string | number, hasActions: boolean) => {
+    // Enter on the focused row itself (not on an inner link or button) opens the record like a click.
+    if (rowHref && event.key === 'Enter' && event.target === event.currentTarget) {
+      event.preventDefault();
+      const path = rowHref(row);
+      if (event.ctrlKey || event.metaKey) window.open(path, '_blank', 'noopener');
+      else navigate(path);
+      return;
+    }
+    if (hasActions) contextMenu.onKeyDown(event, key);
   };
 
   let body: ReactNode;
@@ -161,12 +161,12 @@ export function DataTable<T>({
               const actions = rowActions?.(row) ?? [];
               const classes = [selected ? 'is-selected' : '', rowHref ? dt.clickable : '', rowClassName?.(row) ?? ''].filter(Boolean).join(' ') || undefined;
               return (
-                <tr key={key} className={classes} tabIndex={actions.length > 0 ? 0 : undefined}
+                <tr key={key} className={classes} tabIndex={actions.length > 0 || rowHref ? 0 : undefined}
                   aria-keyshortcuts={actions.length > 0 ? 'Shift+F10 ContextMenu' : undefined}
                   onClick={rowHref ? (event) => open(event, row) : undefined}
                   onAuxClick={rowHref ? (event) => open(event, row) : undefined}
-                  onContextMenu={actions.length > 0 ? (event) => menuAt(event, key) : undefined}
-                  onKeyDown={actions.length > 0 ? (event) => menuFromKeyboard(event, key) : undefined}>
+                  onContextMenu={actions.length > 0 ? (event) => contextMenu.onContextMenu(event, key) : undefined}
+                  onKeyDown={actions.length > 0 || rowHref ? (event) => rowKeyDown(event, row, key, actions.length > 0) : undefined}>
                   {selection ? (
                     <td className={dt.check} data-row-ignore>
                       <input type="checkbox" className="sx-check" aria-label={selection.rowLabel(row)} checked={selected}
@@ -183,7 +183,7 @@ export function DataTable<T>({
                     <td className={dt.act} data-row-ignore>
                       {quickAction?.(row)}
                       {actions.length > 0 ? (
-                        <ActionMenu portal openAt={contextMenu?.key === key ? contextMenu.point : null}
+                        <ActionMenu portal openAt={contextMenu.openAt(key)}
                           label={actionsLabel?.(row) ?? 'Más acciones'} actions={actions} />
                       ) : null}
                     </td>

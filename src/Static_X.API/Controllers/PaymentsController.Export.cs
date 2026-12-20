@@ -48,7 +48,7 @@ public sealed partial class PaymentsController
             {
                 PaymentMethod.Cash => "Efectivo",
                 PaymentMethod.Transfer => "Transferencia",
-                PaymentMethod.Card => "Tarjeta",
+                PaymentMethod.Card => "Tarjeta (histórico)",
                 _ => throw new InvalidOperationException("Unknown payment method.")
             };
             sheet.Cell(row, 5).Value = method.ValidCount;

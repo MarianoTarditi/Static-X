@@ -4,6 +4,8 @@ Work in `feat/backend-operations`. Use this order to pick the next incomplete de
 
 > **Note (17/12/2026):** `thesis/core-use-cases` no longer ships several items checked below. Class scheduling, bookings, booking limits, the trainer agenda, fee reminders and the setup wizard/Excel import were removed in `d4733db` (`archive/scheduling-reminders-import`). Per-plan prices were removed in `6eec06b` (`archive/plan-prices-enrollment`), and the plans settings UI in `8ca27d0`. AI routine suggestions were deferred in `fd7dcc4` (`archive/routine-ai`). The retention comparison, dropout-risk report and notification preferences screens were also removed from the web app. Checked items record historical delivery, not the current product.
 
+> **Note (20/12/2026):** the in-app notifications module (administrator inbox, bell, history, preferences, cash-discrepancy/payment-void notices) and the video library (Videoteca, exercise demonstration videos and `VideoId` on routine exercises) were removed from `thesis/core-use-cases`. The `RemoveNotificationsAndVideos` migration drops their tables. Items in sections 5 and 6 that mention them are historical.
+
 ## 1. Cash closing and receipts
 
 Screens: `PaymentsScreen`, `RegisterPaymentScreen`, `FeedbackStatesScreen`. Reuse manual payment preview, registration, history and voiding.
@@ -54,7 +56,7 @@ Acceptance: the administrator can preview, close even with an explained discrepa
 
 ## 5. Training and classes
 
-- [x] Optional private demonstration videos on routine exercises. See [RoutineExerciseVideos.md](RoutineExerciseVideos.md).
+- [x] Optional private demonstration videos on routine exercises. See `RoutineExerciseVideos.md` (removed).
 - [x] Optional routine review date (`reviewOn`, `YYYY-MM-DD`; omit or send `null` to clear) and trainer roster filter (`routineReviewDue=true`), which includes assigned students whose date is today or earlier in Buenos Aires. The published routine stays available to the student. Migration drafted, not applied.
 - [x] Student exercise marks persist by Buenos Aires business date and routine revision. Today’s marks are restored across sessions; earlier marks remain stored. See [StudentRoutineProgress.md](StudentRoutineProgress.md).
 - [x] Optional weekly class booking limits by plan. The limit follows the class start in Buenos Aires (Monday through Sunday). Only confirmed, unreleased bookings for non-cancelled classes count. Migration drafted, not applied.

@@ -148,7 +148,7 @@ public sealed class PaymentHttpTests
             db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Other", Email = "BEA@EXAMPLE.INVALID" });
             await db.SaveChangesAsync();
         }
-        var laterIdEarlierDate = await RecordTransactionAsync(app, admin, 3, "2026-11-14", PaymentMethod.Card, "earlier");
+        var laterIdEarlierDate = await RecordTransactionAsync(app, admin, 3, "2026-11-14", PaymentMethod.Transfer, "earlier");
         using (var scope = app.Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
@@ -172,7 +172,7 @@ public sealed class PaymentHttpTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         var page = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(new[] { "items", "page", "pageSize", "totalCount" }, page.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "items", "page", "pageSize", "totalCount", "validCents", "validCount", "voidCents", "voidCount" }, page.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(1, page.GetProperty("page").GetInt32());
         Assert.Equal(2, page.GetProperty("pageSize").GetInt32());
         var rows = TransactionRows(page, 4, voided, first);
@@ -201,7 +201,18 @@ public sealed class PaymentHttpTests
         Assert.Equal(2, app.Fault.Commands.Count(command => command.Contains("\"Payments\"", StringComparison.Ordinal)));
         TransactionRows(await GetTransactionsAsync(admin, path + "&voidState=valid"), 3, first, laterIdEarlierDate, backdated);
         TransactionRows(await GetTransactionsAsync(admin, path + "&voidState=voided"), 1, voided);
-        TransactionRows(await GetTransactionsAsync(admin, path + "&method=Card"), 1, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&method=Transfer"), 1, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=registered"), 4, laterIdEarlierDate, voided, first, backdated);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=registered&direction=asc"), 4, backdated, first, voided, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=receipt&direction=asc&pageSize=1"), 4, backdated);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=student&direction=asc"), 4, backdated, first, voided, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=method&direction=desc"), 4, laterIdEarlierDate, voided, first, backdated);
+        var totals = await GetTransactionsAsync(admin, path + "&pageSize=1");
+        Assert.Equal((3, 300297L, 1, 100099L), (totals.GetProperty("validCount").GetInt32(), totals.GetProperty("validCents").GetInt64(),
+            totals.GetProperty("voidCount").GetInt32(), totals.GetProperty("voidCents").GetInt64()));
+        var filteredTotals = await GetTransactionsAsync(admin, path + "&method=Transfer");
+        Assert.Equal((1, 0L), (filteredTotals.GetProperty("validCount").GetInt32(), filteredTotals.GetProperty("voidCents").GetInt64()));
+        Assert.Equal(0, (await GetTransactionsAsync(admin, path + "&studentName=nobody")).GetProperty("validCount").GetInt32());
         TransactionRows(await GetTransactionsAsync(admin, path + "&studentName=%20nabel%20O%20"), 3, voided, first, backdated);
         TransactionRows(await GetTransactionsAsync(admin, path + $"&paymentId={first}"), 1, first);
         var combined = await GetTransactionsAsync(admin, path + $"&method=1&voidState=valid&studentName=nabel&paymentId={backdated}");
@@ -228,6 +239,8 @@ public sealed class PaymentHttpTests
     [InlineData(TransactionPeriod + "&method=unknown", true)]
     [InlineData(TransactionPeriod + "&voidState=unknown", false)]
     [InlineData(TransactionPeriod + "&voidState=", false)]
+    [InlineData(TransactionPeriod + "&sort=createdAt", false)]
+    [InlineData(TransactionPeriod + "&sort=registered&direction=up", false)]
     [InlineData(TransactionPeriod + "&paymentId=0", false)]
     [InlineData(TransactionPeriod + "&paymentId=-1", false)]
     [InlineData(TransactionPeriod + "&paymentId=9223372036854775808", true)]
@@ -274,6 +287,15 @@ public sealed class PaymentHttpTests
         Assert.True(rejected.Headers.CacheControl?.NoStore);
         var problem = await rejected.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("La solicitud de pago no es válida.", problem.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Recent_RejectsUnknownScopeWithSafeBadRequest()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var invalid = await admin.GetAsync("/api/payments/recent?scope=forever");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 
     [Fact]
@@ -637,7 +659,7 @@ public sealed class PaymentHttpTests
         var stale = await app.ConfirmationAsync(staff);
         Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", first)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(staff, "/api/payments/students/1", stale)).StatusCode);
-        first.Method = PaymentMethod.Card;
+        first.Method = PaymentMethod.Transfer;
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(staff, "/api/payments/students/1", first)).StatusCode);
     }
 
@@ -703,7 +725,7 @@ public sealed class PaymentHttpTests
         Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", first)).StatusCode);
         await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", stale), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
         await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", tampered), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
-        first.Method = PaymentMethod.Card;
+        first.Method = PaymentMethod.Transfer;
         await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", first), HttpStatusCode.Conflict, "urn:static-x:payment-idempotency-conflict");
     }
 

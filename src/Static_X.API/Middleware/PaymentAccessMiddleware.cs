@@ -69,6 +69,8 @@ public sealed class PaymentAccessMiddleware
             "El cálculo cambió mientras lo revisabas. Pedí una nueva vista previa.", "urn:static-x:payment-preview-stale"),
         PaymentRejectionReason.IdempotencyConflict => Error(context, 409,
             "Esta confirmación ya se había usado con otros datos. Pedí una nueva vista previa.", "urn:static-x:payment-idempotency-conflict"),
+        PaymentRejectionReason.MethodNotAccepted => Error(context, 400,
+            "Ese medio de pago ya no se acepta. Elegí efectivo o transferencia.", "urn:static-x:payment-method-not-accepted"),
         _ => Error(context, 409, "El estado de pagos cambió. Pedí una nueva vista previa.")
     };
 

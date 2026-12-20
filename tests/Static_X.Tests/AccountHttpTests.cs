@@ -914,8 +914,7 @@ public sealed partial class AccountHttpTests
                 .ConfigureServices(services =>
                 {
                     // Worker lifecycle tests start it explicitly after the isolated database is initialized.
-                    foreach (var worker in services.Where(d => d.ImplementationType == typeof(Static_X.API.Integrations.PasswordRecoveryOutboxWorker) ||
-                        d.ImplementationType == typeof(Static_X.API.Integrations.VideoLibrary.VideoCleanupWorker)).ToArray())
+                    foreach (var worker in services.Where(d => d.ImplementationType == typeof(Static_X.API.Integrations.PasswordRecoveryOutboxWorker)).ToArray())
                         services.Remove(worker);
                     services.RemoveAll<DbContextOptions<StaticXDbContext>>();
                     services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();

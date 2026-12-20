@@ -26,7 +26,7 @@ public sealed class MappingTests
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(23, maps.Count);
+        Assert.Equal(22, maps.Count);
         Assert.Contains(maps, map => map.SourceType == typeof(GymTrialRequest) && map.DestinationType == typeof(GymTrialRequestResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(GymLogo) && map.DestinationType == typeof(GymLogoResponse) &&
@@ -37,7 +37,6 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(GymAdministratorProjection) && map.DestinationType == typeof(GymAdministratorResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(GymSubscriptionEntry) && map.DestinationType == typeof(GymSubscriptionEntryResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(MembershipOption) && map.DestinationType == typeof(MembershipResponse));
-        Assert.Contains(maps, map => map.SourceType == typeof(LibraryVideo) && map.DestinationType == typeof(VideoResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(DashboardStudentCounts) && map.DestinationType == typeof(DashboardStudentsResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Payment) && map.DestinationType == typeof(PaymentResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(RecentPaymentProjection) && map.DestinationType == typeof(RecentPaymentResponse));
@@ -53,7 +52,7 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutine) && map.DestinationType == typeof(RoutineResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutineDay) && map.DestinationType == typeof(RoutineDayResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutineExercise) && map.DestinationType == typeof(RoutineExerciseResponse));
-        Assert.All(new[] { typeof(StudentProfile), typeof(AccountProfile), typeof(GymProfile), typeof(PaymentProfile), typeof(RoutineProfile), typeof(DashboardProfile), typeof(VideoProfile) }, profile =>
+        Assert.All(new[] { typeof(StudentProfile), typeof(AccountProfile), typeof(GymProfile), typeof(PaymentProfile), typeof(RoutineProfile), typeof(DashboardProfile) }, profile =>
         {
             Assert.Same(typeof(StudentService).Assembly, profile.Assembly);
             Assert.Equal("BLL.Mappings", profile.Namespace);
@@ -169,9 +168,6 @@ public sealed class MappingTests
     public void Profiles_DoNotMapRequestsReverseResponsesOrIdentityCredentials()
     {
         var mapper = TestMapper.Instance;
-        Assert.Throws<AutoMapperMappingException>(() => mapper.Map<LibraryVideo>(
-            new VideoResponse(Guid.NewGuid(), Guid.NewGuid(), "Video", "exercise", null, 42)));
-        Assert.Throws<AutoMapperMappingException>(() => mapper.Map<LibraryVideo>(new CreateVideoRequest()));
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<Student>(new StudentResponse(1, "Name", "Surname", "a@example.com", true)));
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<Account>(new AccountResponse("id", 2, "a@example.com", AccountRole.Student)));
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<Gym>(new GymResponse(3, "Gym")));

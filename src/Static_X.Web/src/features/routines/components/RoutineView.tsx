@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Button, Icon } from '@/components/ui';
+import { Icon } from '@/components/ui';
 import { useTabNavigation } from '@/components/ui/Tabs';
-import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
 import { dayTitle, exerciseSummary, type Routine } from '../api';
 import styles from './RoutineView.module.css';
 
@@ -15,7 +14,6 @@ export function RoutineView({ routine, initialDay = 0, progress }: {
 }) {
   const [active, setActive] = useState(Math.min(initialDay, Math.max(0, routine.days.length - 1)));
   const [done, setDone] = useState<Record<string, boolean>>({});
-  const [playing, setPlaying] = useState<{ id: string; title: string } | null>(null);
   const { setTabRef, onTabKeyDown } = useTabNavigation();
   const day = routine.days[active];
   if (!day) return null;
@@ -58,15 +56,12 @@ export function RoutineView({ routine, initialDay = 0, progress }: {
                   {exercise.notes ? <small className={styles.note}>{exercise.notes}</small> : null}
                 </span>
               </button>
-              {exercise.videoId ? <Button size="sm" variant="ghost" icon="play"
-                onClick={() => setPlaying({ id: exercise.videoId!, title: exercise.name })}>Ver demostración</Button> : null}
             </li>
           );
         })}
       </ul>
       {day.instructions ? <p className={styles.tip}><Icon name="infoCircle" /><span>{day.instructions}</span></p> : null}
       {routine.instructions ? <p className={styles.tip}><Icon name="infoCircle" /><span>{routine.instructions}</span></p> : null}
-      {playing ? <VideoPlayerModal video={playing} onClose={() => setPlaying(null)} /> : null}
     </div>
   );
 }

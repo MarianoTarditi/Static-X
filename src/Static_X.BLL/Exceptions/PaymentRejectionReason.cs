@@ -16,5 +16,8 @@ public enum PaymentRejectionReason
     StalePreview = 4,
 
     /// <summary>The idempotency key was already used for a different payment request.</summary>
-    IdempotencyConflict = 5
+    IdempotencyConflict = 5,
+
+    /// <summary>The payment method is retired and not accepted for new payments.</summary>
+    MethodNotAccepted = 6
 }

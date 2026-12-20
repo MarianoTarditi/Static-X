@@ -1,5 +1,6 @@
+import { coveragePeriodLabel, paymentDateTime } from '@/features/payments/components/StudentPayments';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -47,7 +48,7 @@ function paymentsApi(extra: Record<string, (call: RecordedCall) => Response> = {
       const to = params.get('to')!;
       return json(collections(from, to, from === to ? methods(3, 2, 1) : methods(11, 13, 3)));
     },
-    'GET /api/payments/transactions': () => json({ items: TRANSACTIONS, page: 1, pageSize: 20, totalCount: 2 }),
+    'GET /api/payments/transactions': () => json({ items: TRANSACTIONS, page: 1, pageSize: 20, totalCount: 3, validCount: 2, validCents: 6_000_000, voidCount: 1, voidCents: 4_200_000 }),
     'GET /api/payments': () => json({ items: COVERAGE, page: 1, pageSize: 20, totalCount: 1 }),
     'GET /api/payments/prices': () => json([{ id: 1, amountCents: 4_200_000, effectiveFrom: '2026-11-01', currency: 'ARS' }]),
     'GET /api/payments/students/4': () => json([]),
@@ -59,6 +60,62 @@ beforeEach(() => { window.history.pushState({}, '', '/payments'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('PaymentsScreen', () => {
+  it('labels the month chip «Este mes», shows «Fecha y hora» without the paid-on detail and offers no card method', async () => {
+    paymentsApi();
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    await within(main).findByText('Camila Sosa');
+    const period = within(main).getByRole('group', { name: 'Período' });
+    expect(within(period).getByText('Este mes')).toBeInTheDocument();
+    expect(within(main).getByRole('columnheader', { name: /Fecha y hora/ })).toBeInTheDocument();
+    expect(within(main).queryByRole('columnheader', { name: /^Hora/ })).not.toBeInTheDocument();
+    expect(within(main).queryByText(/Pagó el/)).not.toBeInTheDocument();
+    await userEvent.click(within(main).getByRole('button', { name: /^Medio:/ }));
+    expect(screen.queryByRole('menuitemradio', { name: 'Tarjeta' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Tarjeta')).not.toBeInTheDocument();
+  });
+
+  it('sorts every column on the server and reflects it with aria-sort', async () => {
+    const { calls } = paymentsApi();
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    await within(main).findByText('Camila Sosa');
+    expect(calls.some((call) => call.path.includes('/api/payments/transactions') && call.path.includes('sort=registered&direction=desc'))).toBe(true);
+    expect(within(main).getByRole('columnheader', { name: /Fecha y hora/ })).toHaveAttribute('aria-sort', 'descending');
+    await userEvent.click(within(main).getByRole('button', { name: /^Monto\. Ordenar/ }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('sort=amount&direction=asc'))).toBe(true));
+    expect(within(main).getByRole('columnheader', { name: /Monto/ })).toHaveAttribute('aria-sort', 'ascending');
+    await userEvent.click(within(main).getByRole('button', { name: /^Monto\. Ordenar/ }));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('sort=amount&direction=desc'))).toBe(true));
+    for (const name of ['Recibo', 'Alumno', 'Medio']) expect(within(main).getByRole('button', { name: new RegExp(`^${name}\\. Ordenar`) })).toBeInTheDocument();
+  });
+
+  it('opens the student record from anywhere on the row, with the keyboard too', async () => {
+    paymentsApi({ 'GET /api/students/1': () => new Response(null, { status: 404 }) });
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    const cell = await within(main).findByText('N° 2870');
+    const row = cell.closest('tr')!;
+    expect(row).toHaveAttribute('tabindex', '0');
+    await userEvent.click(cell);
+    await waitFor(() => expect(window.location.pathname).toBe('/students/1'));
+    expect(window.location.search).toBe('?tab=pagos');
+  });
+
+  it('opens the row in a new tab with Ctrl+click and with Enter on the focused row', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    paymentsApi();
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    const row = (await within(main).findByText('N° 2869')).closest('tr')!;
+    fireEvent.click(row, { ctrlKey: true });
+    expect(open).toHaveBeenCalledWith('/students/2?tab=pagos', '_blank', 'noopener');
+    row.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(window.location.pathname).toBe('/students/2'));
+  });
+
   it('shows collections, the payment table and the overdue counter for the selected GymAdmin', async () => {
     paymentsApi();
     render(<App session={createSession()} />);
@@ -66,9 +123,25 @@ describe('PaymentsScreen', () => {
     expect(await within(main).findByText('Camila Sosa')).toBeInTheDocument();
     expect(within(main).getByText('N° 2870')).toBeInTheDocument();
     expect(await within(main).findByText('$ 252.000', { selector: '.sx-metric-value' })).toBeInTheDocument();
-    expect(within(main).getByText('6 pagos hoy')).toBeInTheDocument();
+    expect(await within(main).findByTestId('payments-summary')).toHaveTextContent('2 pagos · Total $ 60.000 · 1 anulado no suma');
     expect(await screen.findByLabelText('17 cuotas vencidas')).toBeInTheDocument();
     expect(document.title).toBe('Cobros, Static-X');
+  });
+
+  it('opens the transaction ⋮ menu with right click and keeps the native menu on rows without actions', async () => {
+    paymentsApi();
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    const row = (await within(main).findByText('N° 2870')).closest('tr')!;
+    const items = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => [item.textContent, (item as HTMLButtonElement).disabled]);
+    await userEvent.click(within(row).getByRole('button', { name: /acciones/i }));
+    const expected = items(screen.getByRole('menu'));
+    await userEvent.keyboard('{Escape}');
+    expect(fireEvent.contextMenu(row.cells[2]!, { clientX: 30, clientY: 30 })).toBe(false);
+    expect(items(await screen.findByRole('menu'))).toEqual(expected);
+    await userEvent.keyboard('{Escape}');
+    // A heading outside any row with actions keeps the browser's own menu.
+    expect(fireEvent.contextMenu(within(main).getAllByRole('columnheader')[0]!)).toBe(true);
   });
 
   it('opens «Registrar pago» from a coverage row context menu with the mouse and the keyboard', async () => {
@@ -124,6 +197,8 @@ describe('PaymentsScreen', () => {
     render(<App session={createSession()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago de Julieta Paz' }));
     const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(2);
+    expect(within(dialog).queryByRole('radio', { name: /Tarjeta/ })).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('radio', { name: /Transferencia/ }));
     const confirm = await within(dialog).findByRole('button', { name: 'Confirmar pago de $ 42.000' });
     await waitFor(() => expect(calls.filter((call) => call.path === '/api/payments/students/4/preview').at(-1)?.body).toEqual({ paidOn: businessToday(), method: 2 }));
@@ -244,5 +319,21 @@ describe('PaymentsScreen', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Acciones del recibo N° 2870' }));
     expect(screen.queryByRole('menuitem', { name: 'Anular pago' })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Ver ficha y pagos' })).toBeInTheDocument();
+  });
+});
+
+describe('student ledger formatting', () => {
+  it('labels a whole calendar month and otherwise a compact range', () => {
+    expect(coveragePeriodLabel('2026-12-01', '2026-12-31')).toBe('Dic 2026');
+    expect(coveragePeriodLabel('2028-02-01', '2028-02-29')).toBe('Feb 2028');
+    expect(coveragePeriodLabel('2026-12-03', '2027-01-01')).toBe('03/12/2026 – 01/01/2027');
+    expect(coveragePeriodLabel('2026-11-03', '2026-12-02')).toBe('03/11 – 02/12/2026');
+    expect(coveragePeriodLabel('2026-12-01', '2026-12-30')).toBe('01/12 – 30/12/2026');
+  });
+
+  it('shows the payment day with its registration time', () => {
+    expect(paymentDateTime('2026-12-19', '2026-12-19T13:15:00Z', '2026-12-19')).toBe('Hoy 10:15');
+    expect(paymentDateTime('2026-12-18', '2026-12-18T13:15:00Z', '2026-12-19')).toBe('18/12 10:15');
+    expect(paymentDateTime('2025-12-18', null, '2026-12-19')).toBe('18/12/2025');
   });
 });

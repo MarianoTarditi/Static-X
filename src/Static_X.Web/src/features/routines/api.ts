@@ -6,7 +6,6 @@ import { GUID } from '@/lib/keys';
 /* Contracts from BLL/DTOs/Students: RoutineEnvelopeResponse, RoutineResponse, RoutineDay*, RoutineExercise*, PublishRoutineRequest. */
 
 export interface RoutineExercise {
-  videoId?: string;
   name: string; sets: number; repetitions: number | null; durationSeconds: number | null; restSeconds: number | null; notes: string | null;
 }
 export interface RoutineDay { name: string | null; instructions: string | null; exercises: RoutineExercise[] }
@@ -37,7 +36,6 @@ function parseExercise(value: unknown): RoutineExercise {
   return {
     name: e.name, sets: e.sets as number, repetitions: optionalCount(e.repetitions, 1), durationSeconds: optionalCount(e.durationSeconds, 1),
     restSeconds: optionalCount(e.restSeconds, 0), notes: optionalText(e.notes),
-    ...(typeof e.videoId === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(e.videoId) ? { videoId: e.videoId } : {}),
   };
 }
 

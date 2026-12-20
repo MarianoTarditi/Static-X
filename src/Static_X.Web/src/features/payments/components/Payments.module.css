@@ -15,7 +15,7 @@
 .who { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
 .who :global(.sx-person) { min-width: 0; }
 .f { margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
-.methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.methods { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .methods legend { padding: 0; margin-bottom: 8px; }
 .methods :global(.sx-option-card) { position: relative; flex-direction: column; gap: 8px; padding: 12px; }
 .methods :global(.sx-option-card) > span { display: flex; flex-direction: column; gap: 4px; }
@@ -60,3 +60,20 @@
 .tkLink { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .tkLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 /* Coverage rows open a «Registrar pago» context menu; they are focusable for Shift+F10 / ContextMenu. */
+
+/* Covered period pill (student ledger). */
+.period { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border-radius: 999px; background: var(--selected); color: var(--text-strong); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.period svg { flex: none; color: var(--primary); }
+.isVoid .period { background: transparent; border: 1px solid var(--border); color: var(--text-muted); text-decoration: line-through; }
+.isVoid .period svg { color: var(--text-muted); }
+.registrar { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 32px !important; }
+.registrarHead { padding-left: 32px !important; }
+
+/* "Tarifa y pagos" side card. */
+.facts { display: flex; flex-direction: column; gap: 12px; }
+.tariff { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--selected); border-left: 3px solid var(--primary); }
+.tariffLabel { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-muted); }
+.tariffRow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tariffAmount { font-size: 22px; line-height: 28px; font-weight: 700; color: var(--text-strong); }
+.tariffSince { font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.factsList { font-size: 14px; }

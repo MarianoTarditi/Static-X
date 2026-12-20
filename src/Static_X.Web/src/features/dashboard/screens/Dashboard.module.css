@@ -88,4 +88,13 @@
 .methodsArea { height: 176px; overflow-y: auto; box-sizing: border-box; }
 .methodsArea > .centered { height: 100%; }
 .skelStack { display: flex; flex-direction: column; gap: 14px; }
+/* "Últimos pagos": keep "Hoy 10:15 · recibo N° 12" on one line so all six rows fit without scrolling. */
+.recentTable .colMethod { width: 112px; }
+.recentTable .colAmount { width: 100px; }
+@media (min-width: 721px) { .recentTable :global(.sx-person small) { white-space: nowrap; overflow-wrap: normal; } }
+/* On phones the detail wraps, so the list grows to keep six rows visible. */
 @media (max-width: 720px) { .listArea { height: 304px; } }
+/* Long student names truncate instead of overlapping the method column. */
+.recentTable td:first-child { overflow: hidden; }
+.recentTable td:first-child > a, .recentTable :global(.sx-person) { display: flex; max-width: 100%; min-width: 0; }
+.recentTable :global(.sx-person strong) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

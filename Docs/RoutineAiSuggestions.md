@@ -4,7 +4,7 @@
 
 ## Operating boundary
 
-The assigned Trainer requests a suggestion, reviews its content in the existing routine editor, and explicitly publishes it through the revision-protected `PUT`. Generating or discarding never changes the published routine or its progress. A publication with `aiSuggestionId` commits both the new routine revision and the transition to `Applied` under `TenantAccountLock`. Revisions and video references are checked in the same transaction. A stale revision leaves the suggestion `Generated`.
+The assigned Trainer requests a suggestion, reviews its content in the existing routine editor, and explicitly publishes it through the revision-protected `PUT`. Generating or discarding never changes the published routine or its progress. A publication with `aiSuggestionId` commits both the new routine revision and the transition to `Applied` under `TenantAccountLock`. Revisions are checked in the same transaction. A stale revision leaves the suggestion `Generated`.
 
 ## Strategies and configuration
 

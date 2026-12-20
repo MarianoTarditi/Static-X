@@ -23,6 +23,8 @@ const axisNumber = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 const NBSP = '\u00a0';
 /** Rows fetched for the panel lists; about five fit the fixed card height and the rest scroll inside the card. */
 const PANEL_FETCH = 20;
+/** The "Últimos pagos" card always shows exactly this many registrations, across days. */
+const RECENT_COUNT = 6;
 
 /** Large amounts in millions ("$ 7,22 M"); smaller ones as plain pesos. */
 const bigMoney = (cents: number) => (cents >= 100_000_000 ? `$ ${formatMillions(cents / 100)}` : formatMoney(cents));
@@ -189,13 +191,11 @@ function SkeletonList() {
   );
 }
 
-/** "Hoy 10:15, registró nico, recibo N° 12": business-zone registration time, entitled operator, backdated paid-on date; the receipt number never wraps. */
+/** "Hoy 10:15 · recibo N° 12" or "18/12 10:15 · recibo N° 12": business-zone registration date and time; the receipt number never wraps. */
 function recentDetail(item: RecentPayment, businessDate: string) {
-  const parts = [`Hoy ${formatTime(item.registeredAt)}`];
-  if (item.operatorDisplay) parts.push(`registró ${item.operatorDisplay}`);
-  if (item.paidOn !== businessDate) parts.push(`con fecha ${formatDate(item.paidOn, { short: true })}`);
-  parts.push(`recibo${NBSP}N°${NBSP}${item.id}`);
-  return parts.join(', ');
+  const registered = new Date(item.registeredAt);
+  const day = businessToday(registered) === businessDate ? 'Hoy' : formatDate(registered, { short: true });
+  return `${day} ${formatTime(registered)} · recibo${NBSP}N°${NBSP}${item.id}`;
 }
 
 /** GymAdmin panel: student and payment aggregates from /api/dashboard and /api/payments (summary, collections, coverage, recent). */
@@ -207,7 +207,7 @@ export function DashboardScreen() {
   const summary = usePaymentSummary();
   const month = useCollections(monthStart(today), today);
   const overdue = useCoverageList({ status: FeeStatus.Expired, active: true, pageSize: PANEL_FETCH });
-  const latest = useRecentPayments(PANEL_FETCH);
+  const latest = useRecentPayments(RECENT_COUNT, true, 'latest');
   const actions = useStudentActions();
   const openRecord = useOpenRecord();
   const [registering, setRegistering] = useState<{ student: PaymentStudent | null } | null>(null);
@@ -291,15 +291,15 @@ export function DashboardScreen() {
         </div>
         <div className={`sx-card ${styles.fixedCard}`}>
           <div className="sx-card-head">
-            <div><h3>Últimos pagos</h3><p>Registrados hoy</p></div>
-            <Link className={`sx-link ${styles.link}`} to="/payments" aria-label="Ver todos los pagos de hoy">Ver todos<Icon name="chevronRight" /></Link>
+            <div><h3>Últimos pagos</h3><p>Los {RECENT_COUNT} más recientes</p></div>
+            <Link className={`sx-link ${styles.link}`} to="/payments?periodo=mes" aria-label="Ver todos los pagos del mes">Ver todos<Icon name="chevronRight" /></Link>
           </div>
-          {latest.isError ? <p className={`${styles.empty} ${styles.listArea} ${styles.centered}`} role="alert">No pudimos cargar los pagos de hoy. Probá de nuevo en un momento.</p>
+          {latest.isError ? <p className={`${styles.empty} ${styles.listArea} ${styles.centered}`} role="alert">No pudimos cargar los últimos pagos. Probá de nuevo en un momento.</p>
             : !latest.data ? <SkeletonList />
-              : latest.data.items.length === 0 ? <p className={`${styles.empty} ${styles.listArea} ${styles.centered}`}>Todavía no hay pagos hoy.</p>
+              : latest.data.items.length === 0 ? <p className={`${styles.empty} ${styles.listArea} ${styles.centered}`}>Todavía no hay pagos registrados.</p>
                 : (
-                  <div className={`sx-table-scroll ${styles.listArea}`} data-testid="panel-list" tabIndex={0} role="region" aria-label="Lista de pagos de hoy">
-                    <table className={`sx-table ${dt.table} ${dt.fixed} ${styles.panelTable}`}>
+                  <div className={`sx-table-scroll ${styles.listArea}`} data-testid="panel-list" tabIndex={0} role="region" aria-label="Lista de los últimos pagos">
+                    <table className={`sx-table ${dt.table} ${dt.fixed} ${styles.panelTable} ${styles.recentTable}`}>
                       <colgroup><col /><col className={styles.colMethod} /><col className={styles.colAmount} /></colgroup>
                       <thead><tr><th scope="col">Alumno</th><th scope="col">Medio</th><th scope="col" className="sx-num">Monto</th></tr></thead>
                       <tbody>

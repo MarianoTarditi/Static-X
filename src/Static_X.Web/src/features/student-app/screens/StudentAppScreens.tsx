@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Avatar, Badge, Button, EmptyState, FeeBadge, FeeStatus, Icon, Skeleton } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
@@ -7,9 +7,6 @@ import type { Coverage } from '@/features/payments/api';
 import { methodLabel } from '@/features/payments/fees';
 import { countLabel, dayTitle, useMyRoutine, useRoutineProgress, type Routine } from '@/features/routines/api';
 import { RoutineView } from '@/features/routines/components/RoutineView';
-import { useVideos, type LibraryVideo } from '@/features/videos/api';
-import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
-import { VideoLibraryScreen } from '@/features/videos/screens/VideoLibraryScreen';
 import { daysBetween } from '@/lib/dates';
 import { formatDate, formatMoney } from '@/lib/format';
 import { ApiError, errorMessage } from '@/lib/http';
@@ -18,7 +15,6 @@ import { useMyCoverage, useMyPayments, useMyProfile } from '../api';
 import styles from './StudentApp.module.css';
 
 const PERIOD_DAYS = 30;
-const TONES = [styles.t0, styles.t1, styles.t2];
 
 /** Gradient coverage card (sx-coverage): days left, covered-until date and the elapsed part of the period. */
 export function CoverageHero({ coverage }: { coverage: Coverage }) {
@@ -64,15 +60,13 @@ function Header({ eyebrow, title, avatar }: { eyebrow: ReactNode; title: string;
   );
 }
 
-/** Inicio: coverage, the routine entry point and the gym's videos. */
+/** Inicio: coverage and the routine entry point. */
 export function StudentHomeScreen() {
   usePageTitle('Inicio');
   const account = useAccount();
   const profile = useMyProfile();
   const coverage = useMyCoverage();
   const routine = useMyRoutine();
-  const videos = useVideos();
-  const [playing, setPlaying] = useState<LibraryVideo | null>(null);
   const firstName = profile.data?.nombre.trim() || '';
   const firstDay = routine.data?.days[0];
 
@@ -97,19 +91,6 @@ export function StudentHomeScreen() {
             </div>
           ) : <div className={styles.panel}><p className={styles.note}>Tu entrenador todavía no te armó una rutina. Cuando la guarde, la vas a ver acá.</p></div>}
 
-      {videos.data && videos.data.length > 0 ? (
-        <>
-          <div className={styles.sec}><h2>Videos del gimnasio</h2><Link className="sx-link" to="/app/videos">Ver todos</Link></div>
-          <div className={styles.hs}>
-            {videos.data.slice(0, 3).map((video, index) => (
-              <button key={video.id} type="button" className={`${styles.vt} ${TONES[index % 3]}`} aria-label={`Reproducir ${video.title}`} onClick={() => setPlaying(video)}>
-                <Icon name="play" />
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
-      {playing ? <VideoPlayerModal video={playing} onClose={() => setPlaying(null)} /> : null}
     </div>
   );
 }
@@ -206,9 +187,4 @@ export function StudentPaymentsScreen() {
             )}
     </div>
   );
-}
-
-/** Videos inside the student frame. */
-export function StudentVideosScreen() {
-  return <div className={styles.videos}><VideoLibraryScreen /></div>;
 }

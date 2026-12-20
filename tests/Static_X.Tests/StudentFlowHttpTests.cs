@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Static_X.Tests;
 
-/// <summary>Shared HTTP fixtures for student payment, reception and notification scenarios.</summary>
+/// <summary>Shared HTTP fixtures for student payment and reception scenarios.</summary>
 public sealed partial class StudentFlowHttpTests
 {
     private static async Task SeedCoverageAsync(PaymentHttpApp app, int studentId, DateOnly? end = null)

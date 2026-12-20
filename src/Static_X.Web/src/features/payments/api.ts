@@ -23,7 +23,13 @@ export interface PaymentTransaction {
 export interface RecentPayment extends PaymentTransaction { operatorDisplay: string | null }
 export interface RecentPayments extends Page<RecentPayment> { businessDate: string }
 export interface Page<T> { items: T[]; page: number; pageSize: number; totalCount: number }
-export interface PaymentAudit { actorId: string; createdAt: string; voidedBy: string | null; voidedAt: string | null; voidReason: string | null }
+/** Transaction page with filter-wide totals across every page (valid and voided kept apart). */
+export interface TransactionPage extends Page<PaymentTransaction> { totals: TransactionTotals | null }
+export interface TransactionTotals { validCount: number; validCents: number; voidCount: number; voidCents: number }
+/** Whitelisted server-side sort keys of GET /api/payments/transactions. */
+export type TransactionSort = 'registered' | 'receipt' | 'student' | 'method' | 'amount';
+/** Staff-only audit; registeredBy is the registrar's first and last name (or display name/email) when known. */
+export interface PaymentAudit { actorId: string; createdAt: string; voidedBy: string | null; voidedAt: string | null; voidReason: string | null; registeredBy: string | null }
 export interface Payment {
   id: number; sequence: number; amountCents: number; paidOn: string; method: PaymentMethod; extensionStart: string;
   coverageStart: string; coverageEndExclusive: string; isVoid: boolean; registeredAt: string | null; audit: PaymentAudit | null;
@@ -89,6 +95,15 @@ function parsePage<T>(value: unknown, item: (value: unknown) => T): Page<T> {
   return { items: p.items.map(item), page: p.page as number, pageSize: p.pageSize as number, totalCount: count(p.totalCount) };
 }
 
+export function parseTransactionPage(value: unknown): TransactionPage {
+  const page = parsePage(value, parseTransaction);
+  const t = record(value);
+  // Older API builds omit the totals; the footer then hides instead of showing a wrong sum.
+  const totals = t.validCount === undefined ? null
+    : { validCount: count(t.validCount), validCents: cents(t.validCents), voidCount: count(t.voidCount), voidCents: cents(t.voidCents) };
+  return { ...page, totals };
+}
+
 export function parseTransaction(value: unknown): PaymentTransaction {
   const t = record(value);
   return {
@@ -114,6 +129,7 @@ export function parsePayment(value: unknown): Payment {
     return {
       actorId: text(a.actorId), createdAt: timestamp(a.createdAt), voidedBy: optionalText(a.voidedBy),
       voidedAt: a.voidedAt === null || a.voidedAt === undefined ? null : timestamp(a.voidedAt), voidReason: optionalText(a.voidReason),
+      registeredBy: optionalText(a.registeredBy),
     };
   })();
   return {
@@ -228,6 +244,7 @@ export function parseCollectionsReport(value: unknown): CollectionsReport {
 /** Builds GET /api/payments/transactions query strings. */
 export function transactionsPath(options: {
   from: string; to: string; voidState?: VoidState; method?: PaymentMethod | null; studentName?: string; paymentId?: number | null; page?: number; pageSize?: number;
+  sort?: TransactionSort; direction?: 'asc' | 'desc';
 }) {
   const params = new URLSearchParams({ from: options.from, to: options.to });
   if (options.voidState && options.voidState !== 'all') params.set('voidState', options.voidState);
@@ -237,6 +254,8 @@ export function transactionsPath(options: {
   if (options.paymentId) params.set('paymentId', String(options.paymentId));
   params.set('page', String(options.page ?? 1));
   params.set('pageSize', String(options.pageSize ?? 20));
+  if (options.sort) params.set('sort', options.sort);
+  if (options.direction) params.set('direction', options.direction);
   return `/payments/transactions?${params.toString()}`;
 }
 
@@ -290,19 +309,19 @@ export function useTransactions(options: Parameters<typeof transactionsPath>[0],
   const path = transactionsPath(options);
   return useQuery({
     queryKey: ['payments', 'transactions', ...identity, path],
-    queryFn: async ({ signal }) => parsePage(await session.privateGet(path, signal), parseTransaction),
+    queryFn: async ({ signal }) => parseTransactionPage(await session.privateGet(path, signal)),
     placeholderData: keepPreviousData,
     enabled,
   });
 }
 
-/** GymAdmin-only payments registered today (registration instant, not paid-on date), newest first. */
-export function useRecentPayments(pageSize = 5, enabled = true) {
+/** GymAdmin-only registrations, newest first: today's only by default, or the latest across every day with scope "latest". */
+export function useRecentPayments(pageSize = 5, enabled = true, scope: 'today' | 'latest' = 'today') {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['payments', 'recent', ...identity, pageSize],
-    queryFn: async ({ signal }) => parseRecentPayments(await session.privateGet(`/payments/recent?page=1&pageSize=${pageSize}`, signal)),
+    queryKey: ['payments', 'recent', ...identity, pageSize, scope],
+    queryFn: async ({ signal }) => parseRecentPayments(await session.privateGet(`/payments/recent?page=1&pageSize=${pageSize}&scope=${scope}`, signal)),
     enabled,
   });
 }
@@ -382,7 +401,7 @@ export function usePaymentMutations() {
     mutationFn: async ({ studentId, paymentId, reason }: { studentId: number; paymentId: number; reason: string }) => {
       await session.privatePost(`/payments/students/${studentId}/${paymentId}/void`, { reason });
     },
-    onSuccess: () => Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ['notifications'] })]),
+    onSuccess: refresh,
   });
   const setPrice = useMutation({
     mutationFn: async (input: { amountCents: number; initialEffectiveFrom?: string }) =>
@@ -426,10 +445,7 @@ export function useCloseCash() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: CloseCashInput) => parseCashClosing(await session.privatePost('/payments/cash/close', input)),
-    onSettled: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['payments', 'cash'] }),
-      queryClient.invalidateQueries({ queryKey: ['notifications'] }),
-    ]),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['payments', 'cash'] }),
   });
 }
 

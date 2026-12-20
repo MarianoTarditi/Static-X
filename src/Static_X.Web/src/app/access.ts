@@ -7,6 +7,5 @@ export const access = {
   gymAdmin: (a: Account) => a.gymId !== null && a.role === Role.GymAdmin,
   trainer: (a: Account) => a.gymId !== null && a.role === Role.Trainer,
   student: (a: Account) => a.gymId !== null && a.role === Role.Student,
-  videos: (a: Account) => a.gymId !== null && (a.role === Role.Trainer || a.role === Role.Student),
   platform: (a: Account) => a.isPlatformAdministrator,
 };

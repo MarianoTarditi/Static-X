@@ -26,7 +26,6 @@ public sealed class RoutineProfile : Profile
             .ForCtorParam("repetitions", value => value.MapFrom(e => e.Repetitions))
             .ForCtorParam("durationSeconds", value => value.MapFrom(e => e.DurationSeconds))
             .ForCtorParam("restSeconds", value => value.MapFrom(e => e.RestSeconds))
-            .ForCtorParam("notes", value => value.MapFrom(e => e.Notes))
-            .ForCtorParam("videoId", value => value.MapFrom(e => e.VideoId));
+            .ForCtorParam("notes", value => value.MapFrom(e => e.Notes));
     }
 }

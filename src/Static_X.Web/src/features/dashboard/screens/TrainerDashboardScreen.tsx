@@ -14,7 +14,6 @@ import styles from './Dashboard.module.css';
 const LIST_SIZE = 5;
 const QUICK_LINKS: { to: string; icon: IconName; label: string; detail: string }[] = [
   { to: '/students', icon: 'users', label: 'Alumnos', detail: 'Fichas, rutinas y estado en el sistema' },
-  { to: '/videos', icon: 'video', label: 'Biblioteca de videos', detail: 'Videos para sumar a las rutinas' },
   { to: '/recepcion', icon: 'scan', label: 'Check-in', detail: 'Registrar la entrada de un alumno' },
 ];
 

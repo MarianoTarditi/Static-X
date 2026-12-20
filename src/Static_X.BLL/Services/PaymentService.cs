@@ -31,7 +31,7 @@ public sealed partial class PaymentService : IPaymentService
     /// <summary>Gets the business date independently of the server time zone.</summary>
     private DateOnly Today() => PaymentCoveragePolicy.BusinessDate(time.GetUtcNow());
 
-    /// <summary>Validates selected administrator scope and pages registrations within today's Buenos Aires UTC bounds.</summary>
+    /// <summary>Validates selected administrator scope and pages registrations for today or, with the latest scope, across all days.</summary>
     public async Task<RecentPaymentPageResponse> RecentAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         RecentPaymentRequest request, CancellationToken cancellationToken)
     {
@@ -41,9 +41,13 @@ public sealed partial class PaymentService : IPaymentService
         if (request.Page < 1 || request.PageSize is < 1 or > 100 || (long)(request.Page - 1) * request.PageSize > int.MaxValue)
             throw new ArgumentException("Invalid recent payment pagination.", nameof(request));
 
+        var latest = string.Equals(request.Scope, "latest", StringComparison.OrdinalIgnoreCase);
+        if (!latest && !string.Equals(request.Scope, "today", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Invalid recent payment scope.", nameof(request));
+
         var today = Today();
-        var fromUtc = PaymentCoveragePolicy.BusinessDayStartUtc(today);
-        var toUtc = PaymentCoveragePolicy.BusinessDayStartUtc(today.AddDays(1));
+        var fromUtc = latest ? DateTimeOffset.MinValue : PaymentCoveragePolicy.BusinessDayStartUtc(today);
+        var toUtc = latest ? DateTimeOffset.MaxValue : PaymentCoveragePolicy.BusinessDayStartUtc(today.AddDays(1));
         var result = await repository.RecentAsync(gymId, actorId, membershipRevision, fromUtc, toUtc,
             (request.Page - 1) * request.PageSize, request.PageSize, cancellationToken);
         return new RecentPaymentPageResponse(today, mapper.Map<RecentPaymentResponse[]>(result.Items), request.Page,
@@ -159,6 +163,23 @@ public sealed partial class PaymentService : IPaymentService
             (request.Method is { } method && !Enum.IsDefined(method)))
             throw new ArgumentException("Invalid payment transaction query.", nameof(request));
 
+        var sort = request.Sort switch
+        {
+            null or "" or "paidOn" => PaymentTransactionSort.PaidOn,
+            "registered" => PaymentTransactionSort.RegisteredAt,
+            "receipt" => PaymentTransactionSort.Receipt,
+            "student" => PaymentTransactionSort.Student,
+            "method" => PaymentTransactionSort.Method,
+            "amount" => PaymentTransactionSort.Amount,
+            _ => throw new ArgumentException("Invalid payment transaction sort.", nameof(request))
+        };
+        var descending = request.Direction switch
+        {
+            null or "" or "desc" => true,
+            "asc" => false,
+            _ => throw new ArgumentException("Invalid payment transaction sort direction.", nameof(request))
+        };
+
         bool? isVoid = request.VoidState switch
         {
             "all" => null,
@@ -169,10 +190,13 @@ public sealed partial class PaymentService : IPaymentService
         var studentName = string.IsNullOrWhiteSpace(request.StudentName) ? null : request.StudentName.Trim();
         var offset = (request.Page - 1) * request.PageSize;
         var result = await repository.TransactionsAsync(gymId, from, to, request.Method, isVoid, studentName,
-            request.PaymentId, offset, request.PageSize, cancellationToken);
+            request.PaymentId, sort, descending, offset, request.PageSize, cancellationToken);
         return new PaymentTransactionPageResponse(mapper.Map<PaymentTransactionResponse[]>(result.Items),
-            request.Page, request.PageSize, result.TotalCount);
+            request.Page, request.PageSize, result.TotalCount, result.ValidCount, result.ValidCents, result.VoidCount, result.VoidCents);
     }
+
+    /// <summary>Methods accepted for new payments; Card stays readable only on historical ledger rows.</summary>
+    public static readonly IReadOnlySet<PaymentMethod> AcceptedMethods = new HashSet<PaymentMethod> { PaymentMethod.Cash, PaymentMethod.Transfer };
 
     /// <summary>Requires staff authority and a valid trusted gym.</summary>
     private static void Staff(int gymId, AccountRole role)
@@ -199,6 +223,8 @@ public sealed partial class PaymentService : IPaymentService
     private async Task<PaymentSnapshot> ValidateAsync(int gymId, int studentId, DateOnly paidOn, PaymentMethod method, CancellationToken cancellationToken)
     {
         if (studentId <= 0 || paidOn == default || !Enum.IsDefined(method)) throw new ArgumentException("Invalid payment date or method.");
+        if (!AcceptedMethods.Contains(method))
+            throw new PaymentRejectedException(PaymentRejectionReason.MethodNotAccepted, "Only cash and transfer are accepted for new payments.");
         if (paidOn > Today()) throw new PaymentRejectedException(PaymentRejectionReason.PaidOnOutOfRange, "Payment date is in the future.");
         var snapshot = await repository.SnapshotAsync(gymId, studentId, paidOn, cancellationToken) ?? throw new KeyNotFoundException();
         if (!snapshot.Student.IsActive) throw new PaymentRejectedException(PaymentRejectionReason.StudentInactive, "The student ficha must be active.");
@@ -361,9 +387,26 @@ public sealed partial class PaymentService : IPaymentService
         var rows = await repository.HistoryAsync(gymId, studentId.Value, skip, request.PageSize, cancellationToken);
         var responses = mapper.Map<PaymentResponse[]>(rows);
         if (role != AccountRole.Student)
+        {
+            var actorIds = rows.Select(row => row.ActorId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToArray();
+            var names = (await repository.PersonNamesAsync(actorIds, cancellationToken))
+                .GroupBy(person => person.Id).ToDictionary(group => group.Key, group => RegistrarName(group.First()));
             for (var index = 0; index < rows.Count; index++)
-                responses[index].Audit = new PaymentAuditResponse(rows[index].ActorId, rows[index].CreatedAt, rows[index].VoidedBy, rows[index].VoidedAt, rows[index].VoidReason);
+            {
+                responses[index].Audit = new PaymentAuditResponse(rows[index].ActorId, rows[index].CreatedAt, rows[index].VoidedBy, rows[index].VoidedAt,
+                    rows[index].VoidReason, names.GetValueOrDefault(rows[index].ActorId));
+            }
+        }
         return responses;
+    }
+
+    /// <summary>Builds the registrar label from first and last name, falling back to display name and then email.</summary>
+    public static string? RegistrarName(DAL.IdentityAccount person)
+    {
+        var fullName = $"{person.FirstName?.Trim()} {person.LastName?.Trim()}".Trim();
+        if (fullName.Length > 0) return fullName;
+        if (!string.IsNullOrWhiteSpace(person.DisplayName)) return person.DisplayName.Trim();
+        return string.IsNullOrWhiteSpace(person.Email) ? null : person.Email.Trim();
     }
 
     /// <summary>Returns the caller's own record without inferring identity from the contact email.</summary>

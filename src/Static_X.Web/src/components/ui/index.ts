@@ -8,6 +8,7 @@ export { FilterMenu } from './FilterMenu';
 export { Field, Input } from './Field';
 export { Icon } from './Icon';
 export { ActionMenu } from './Menu';
+export { useRowContextMenu, ROW_IGNORED } from './useRowContextMenu';
 export { MetricCard } from './MetricCard';
 export { Modal } from './Modal';
 export { ConfirmDialog } from './ConfirmDialog';

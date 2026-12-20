@@ -75,9 +75,8 @@ On Windows PowerShell 5.1, if npm swallows `--run`, use `npm.cmd --% test -- --r
 | `/recepcion/modo` | Opens reception mode as a floating window inside the app (movable, minimizable, state kept across navigation): QR pass from a keyboard-wedge reader or name search, decision panel and door charge. |
 | `/recepcion/tablets` | Reception tablets: register (credential shown once) and revoke (GymAdmin); offline record review (GymAdmin/Trainer). |
 | `/app/pase` | Student single-use QR pass, re-issued every 30 seconds while the page is visible. |
-| `/students/:id/rutina` | Routine builder (Trainer): `GET/PUT /api/students/{id}/routine` with `expectedRevision`, unsaved-changes guard, video library panel. |
-| `/videos` | Video library: list and play (Trainer, Student with coverage); upload, replace and delete (Trainer, multipart with CSRF). |
-| `/app`, `/app/rutina`, `/app/videos`, `/app/pagos` | Student app (mobile-first): profile, coverage, routine, videos and own payments from `/api/student/me/*`. |
+| `/students/:id/rutina` | Routine builder (Trainer): `GET/PUT /api/students/{id}/routine` with `expectedRevision` and unsaved-changes guard. |
+| `/app`, `/app/rutina`, `/app/pagos` | Student app (mobile-first): profile, coverage, routine and own payments from `/api/student/me/*`. |
 | `/gyms`, `/gyms/:id` | Platform gyms (platform administrators): subscriptions, provisioning, price, manual payments, enable/suspend/resume and administrator invitations. An operation with an unknown outcome can only be retried as the same request (same key) until confirmed or definitely rejected; the attempt is kept in memory for the current session only. |
 
 ## Integration and security boundaries

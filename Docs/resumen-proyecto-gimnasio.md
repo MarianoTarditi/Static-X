@@ -10,7 +10,6 @@ La aplicación de gimnasio de este repositorio busca centralizar la gestión de 
 | **Usuarios y alumnos** | Consulta de cuentas y alumnos, alta mediante invitación, asignación de entrenador, estados de cuenta y archivo de usuarios. Incluye reenvío y revocación de invitaciones. |
 | **Pagos** | Seguimiento de ciclos, vencimientos y deudas; registro de cobros y configuración del importe mensual. |
 | **Rutinas** | Organización de rutinas por alumno y gestión de archivos PDF y planillas. El alumno consulta sus propias rutinas. |
-| **Videoteca** | Carpetas y archivos de imágenes o videos para compartir material de entrenamiento. |
 | **Panel principal** | Vista de métricas y actividad, todavía de demostración: sus cifras y gráficos no provienen de datos operativos reales. |
 
 El sistema contempla tres roles —**administrador, entrenador y alumno**— con permisos distintos. Además, el estado de la cuenta y las deudas vencidas intervienen en el acceso del alumno.

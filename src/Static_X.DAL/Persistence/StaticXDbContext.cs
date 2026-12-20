@@ -69,7 +69,6 @@ namespace DAL
             GymLogoConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             PaymentConfiguration.Configure(modelBuilder);
             CashClosingConfiguration.Configure(modelBuilder);
-            InboxNotificationConfiguration.Configure(modelBuilder);
             FeeReminderConsentConfiguration.Configure(modelBuilder);
             FeeReminderSimulationConfiguration.Configure(modelBuilder);
             FeeReminderScheduleConfiguration.Configure(modelBuilder);
@@ -137,7 +136,6 @@ namespace DAL
                 suggestion.HasOne<GymMembership>().WithMany().HasForeignKey(s => new { AccountId = s.RequestedById, s.GymId })
                     .OnDelete(DeleteBehavior.Restrict);
             });
-            VideoLibraryConfiguration.Configure(modelBuilder);
             modelBuilder.Entity<IdentityAccount>(account =>
             {
                 account.Property(a => a.Email).IsRequired();

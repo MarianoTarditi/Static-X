@@ -161,7 +161,8 @@ public sealed partial class PaymentRepository : IPaymentRepository
 
     /// <summary>Counts and pages the same filtered gym ledger joined to current names, including inactive records.</summary>
     public async Task<PaymentTransactionPage> TransactionsAsync(int gymId, DateOnly from, DateOnly to, PaymentMethod? method,
-        bool? isVoid, string? studentName, long? paymentId, int skip, int take, CancellationToken cancellationToken)
+        bool? isVoid, string? studentName, long? paymentId, PaymentTransactionSort sort, bool descending, int skip, int take,
+        CancellationToken cancellationToken)
     {
         var entries = context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.PaidOn >= from && p.PaidOn <= to);
         if (method is { } selectedMethod) entries = entries.Where(p => p.Method == selectedMethod);
@@ -174,13 +175,30 @@ public sealed partial class PaymentRepository : IPaymentRepository
                    select new { Payment = payment, StudentName = student.FirstName + " " + student.LastName };
         if (studentName is not null) rows = rows.Where(r => r.StudentName.Contains(studentName));
 
-        var count = await rows.CountAsync(cancellationToken);
-        var page = await rows.OrderByDescending(r => r.Payment.PaidOn).ThenByDescending(r => r.Payment.Id)
-            .Skip(skip).Take(take)
+        var totals = await rows.GroupBy(r => r.Payment.VoidedAt != null)
+            .Select(g => new { IsVoid = g.Key, Count = g.Count(), Cents = g.Sum(r => r.Payment.AmountCents) })
+            .ToArrayAsync(cancellationToken);
+        var valid = totals.FirstOrDefault(t => !t.IsVoid);
+        var voided = totals.FirstOrDefault(t => t.IsVoid);
+        var count = (valid?.Count ?? 0) + (voided?.Count ?? 0);
+
+        var ordered = sort switch
+        {
+            PaymentTransactionSort.Student => descending ? rows.OrderByDescending(r => r.StudentName) : rows.OrderBy(r => r.StudentName),
+            PaymentTransactionSort.Method => descending ? rows.OrderByDescending(r => r.Payment.Method) : rows.OrderBy(r => r.Payment.Method),
+            PaymentTransactionSort.Amount => descending ? rows.OrderByDescending(r => r.Payment.AmountCents) : rows.OrderBy(r => r.Payment.AmountCents),
+            // Identity order is registration order and avoids provider-specific DateTimeOffset ordering.
+            PaymentTransactionSort.RegisteredAt or PaymentTransactionSort.Receipt =>
+                descending ? rows.OrderByDescending(r => r.Payment.Id) : rows.OrderBy(r => r.Payment.Id),
+            _ => descending ? rows.OrderByDescending(r => r.Payment.PaidOn) : rows.OrderBy(r => r.Payment.PaidOn),
+        };
+        // Receipt id breaks ties so pages stay deterministic.
+        ordered = descending ? ordered.ThenByDescending(r => r.Payment.Id) : ordered.ThenBy(r => r.Payment.Id);
+        var page = await ordered.Skip(skip).Take(take)
             .Select(r => new PaymentTransactionProjection(r.Payment.Id, r.Payment.StudentId, r.StudentName, r.Payment.PaidOn,
                 r.Payment.CreatedAt, r.Payment.Method, r.Payment.AmountCents, r.Payment.VoidedAt != null))
             .ToArrayAsync(cancellationToken);
-        return new PaymentTransactionPage(page, count);
+        return new PaymentTransactionPage(page, count, valid?.Count ?? 0, valid?.Cents ?? 0, voided?.Count ?? 0, voided?.Cents ?? 0);
     }
 
     /// <summary>Reads payment terms using the single general gym tariff effective at paid-on.</summary>
@@ -275,12 +293,6 @@ public sealed partial class PaymentRepository : IPaymentRepository
             throw new InvalidOperationException("Payment state changed.");
         await context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.PaymentRevision, x => x.PaymentRevision + 1), cancellationToken);
-        var recipients = await NotificationRecipientsAsync(gymId, cancellationToken);
-        context.Set<InboxNotification>().AddRange(recipients.Select(accountId => new InboxNotification
-        {
-            GymId = gymId, AccountId = accountId, StudentId = studentId, PaymentId = paymentId
-        }));
-        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
@@ -293,6 +305,16 @@ public sealed partial class PaymentRepository : IPaymentRepository
     public async Task<IReadOnlyList<Payment>> HistoryAsync(int gymId, int studentId, int skip, int take, CancellationToken cancellationToken) =>
         await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId)
             .OrderByDescending(p => p.Sequence).Skip(skip).Take(take).ToArrayAsync(cancellationToken);
+
+    /// <summary>Projects only the name fields of the requested persons, never credentials.</summary>
+    public async Task<IReadOnlyList<IdentityAccount>> PersonNamesAsync(IReadOnlyCollection<string> personIds, CancellationToken cancellationToken)
+    {
+        if (personIds.Count == 0) return Array.Empty<IdentityAccount>();
+        return await context.Users.AsNoTracking().Where(person => personIds.Contains(person.Id))
+            .Select(person => new IdentityAccount { Id = person.Id, FirstName = person.FirstName, LastName = person.LastName,
+                DisplayName = person.DisplayName, Email = person.Email })
+            .ToArrayAsync(cancellationToken);
+    }
 
     /// <summary>Projects and pages records with their latest payment and filters activity and coverage without per-row queries.</summary>
     public async Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, bool? active, DateOnly today, int skip, int take, CancellationToken cancellationToken)

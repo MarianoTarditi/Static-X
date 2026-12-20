@@ -32,7 +32,6 @@ function studentApi(extra: Record<string, (call: RecordedCall) => Response> = {}
     'GET /api/student/me/payments': () => json([PAYMENT(12, '2026-11-21'), PAYMENT(11, '2026-10-22', true)]),
     'GET /api/student/me/routine': () => json(ROUTINE),
     [`GET ${PROGRESS_PATH}`]: () => json({ businessDate: '2026-12-03', completedByDay: {} }),
-    'GET /api/routines/videos': () => json({ items: [{ id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', revision: '7d6c5b4a-3e2f-4a1b-9c8d-7e6f5a4b3c2d', title: 'Sentadilla', category: 'exercise', description: null, length: 1_000_000 }] }),
     ...extra,
   });
 }
@@ -59,24 +58,7 @@ describe('StudentAppScreen', () => {
     expect(screen.getByRole('progressbar', { name: 'Ejercicios hechos' })).toHaveAttribute('aria-valuenow', '0');
   });
 
-  it('opens a linked exercise demonstration from the private video endpoint', async () => {
-    const videoId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
-    const day = ROUTINE.routine.days[0]!;
-    studentApi({ 'GET /api/student/me/routine': () => json({ routine: { ...ROUTINE.routine,
-      days: [{ ...day, exercises: [{ ...day.exercises[0], videoId }] }],
-    } }) });
-    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-    const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
-    window.history.pushState({}, '', '/app/rutina');
-    const view = render(<App session={createSession()} />);
-    try {
-      await userEvent.click(await screen.findByRole('button', { name: 'Ver demostración' }));
-      const player = within(await screen.findByRole('dialog', { name: 'Sentadilla' })).getByLabelText('Video: Sentadilla');
-      expect(player).toHaveAttribute('src', `/api/routines/videos/${videoId}/content`);
-    } finally { view.unmount(); pause.mockRestore(); load.mockRestore(); }
-  });
-
-  it('lands a Student on /app with profile, coverage, routine and videos', async () => {
+  it('lands a Student on /app with profile, coverage and routine', async () => {
     const { calls } = studentApi();
     window.history.pushState({}, '', '/');
     render(<App session={createSession()} />);
@@ -87,7 +69,6 @@ describe('StudentAppScreen', () => {
     expect(within(coverage).getByText('18 días')).toBeInTheDocument();
     expect(within(coverage).getByText(/Cubierta hasta el/)).toBeInTheDocument();
     expect(await screen.findByText('Piernas')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Reproducir Sentadilla' })).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: /Pagos/ })).toHaveAttribute('href', '/app/pagos');
     expect(calls.every((call) => call.method === 'GET')).toBe(true);
   });

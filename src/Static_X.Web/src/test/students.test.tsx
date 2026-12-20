@@ -548,6 +548,59 @@ describe('StudentProfileScreen', () => {
     expect(calls.find((call) => call.path === '/api/payments/students/1/2870/void')?.body).toEqual({ reason: 'Cargado dos veces' });
   });
 
+  it('opens the payment ⋮ menu with right click and the context-menu key on a history row', async () => {
+    const payment = (id: number) => ({
+      id, sequence: id, amountCents: 4_200_000, paidOn: '2026-12-03', method: 1,
+      extensionStart: '2026-12-03', coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02',
+      isVoid: false, registeredAt: '2026-12-03T14:52:00Z', audit: null,
+    });
+    profileApi({ 'GET /api/payments/students/1': () => json([payment(2870), payment(2869)]) });
+    window.history.replaceState({}, '', '/students/1?tab=pagos');
+    render(<App session={createSession()} />);
+    const items = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => [item.textContent, (item as HTMLButtonElement).disabled]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones del pago N° 2870' }));
+    const expected = items(screen.getByRole('menu'));
+    await userEvent.keyboard('{Escape}');
+    const row = screen.getByText('N° 2870').closest('tr')!;
+    const event = fireEvent.contextMenu(within(row).getByText('Válido'), { clientX: 200, clientY: 120 });
+    expect(event).toBe(false);
+    const menu = await screen.findByRole('menu', { name: 'Acciones del pago N° 2870' });
+    expect(items(menu)).toEqual(expected);
+    expect(expected.map(([label]) => label)).toEqual(['Ver recibo', 'Imprimir', 'Anular pago']);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    row.focus();
+    fireEvent.keyDown(row, { key: 'ContextMenu' });
+    expect(await screen.findByRole('menu', { name: 'Acciones del pago N° 2870' })).toBeInTheDocument();
+  });
+
+  it('paginates the payment history so the card never grows', async () => {
+    const payment = (id: number) => ({
+      id, sequence: id, amountCents: 4_200_000, paidOn: '2026-12-03', method: 1,
+      extensionStart: '2026-12-03', coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02',
+      isVoid: false, registeredAt: '2026-12-03T14:52:00Z', audit: null,
+    });
+    profileApi({
+      'GET /api/payments/students/1': (call) => {
+        const page = new URL(call.path, 'https://localhost').searchParams.get('page');
+        return json(page === '1' ? Array.from({ length: 20 }, (_, i) => payment(100 - i)) : Array.from({ length: 5 }, (_, i) => payment(80 - i)));
+      },
+    });
+    window.history.replaceState({}, '', '/students/1?tab=pagos');
+    render(<App session={createSession()} />);
+    expect(await screen.findByText(/Mostrando 1–6 de 25 pagos/)).toBeInTheDocument();
+    const table = screen.getByText('N° 100').closest('table')!;
+    expect(within(table).getAllByRole('row')).toHaveLength(7);
+    await userEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    expect(screen.getByText(/Mostrando 7–12 de 25 pagos/)).toBeInTheDocument();
+    expect(screen.getByText('N° 90')).toBeInTheDocument();
+    expect(screen.queryByText('N° 100')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Página 5' }));
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
+  });
+
   it('shows the general tariff on the ficha even when a legacy plan is stored', async () => {
     profileApi({
       'GET /api/students/1/profile': () => json({ ...PROFILE, planId: 5, planName: 'Pase libre' }),
@@ -558,6 +611,33 @@ describe('StudentProfileScreen', () => {
     expect(await screen.findByText('Tarifa general vigente')).toBeInTheDocument();
     expect(await screen.findByText('$ 42.000')).toBeInTheDocument();
     expect(screen.queryByText(/Pase libre/)).not.toBeInTheDocument();
+  });
+
+  it('shows the ledger with date and time, registrar and covered period pills', async () => {
+    const audit = (registeredBy: string | null) => ({ actorId: 'person-9', createdAt: '2026-12-03T14:52:00Z', voidedBy: null, voidedAt: null, voidReason: null, registeredBy });
+    profileApi({
+      'GET /api/payments/students/1': () => json([
+        { id: 2870, sequence: 2, amountCents: 4_200_000, paidOn: '2026-12-03', method: 1, extensionStart: '2026-12-01', coverageStart: '2026-12-01',
+          coverageEndExclusive: '2027-01-01', isVoid: false, audit: audit('Ana Pérez') },
+        { id: 2869, sequence: 1, amountCents: 4_200_000, paidOn: '2026-11-03', method: 2, extensionStart: '2026-11-03', coverageStart: '2026-11-03',
+          coverageEndExclusive: '2026-12-03', isVoid: false, audit: audit(null) },
+      ]),
+      'GET /api/payments/prices': () => json([{ id: 1, amountCents: 4_200_000, effectiveFrom: '2026-11-01' }]),
+    });
+    window.history.replaceState({}, '', '/students/1?tab=pagos');
+    render(<App session={createSession()} />);
+    const latest = (await screen.findByRole('button', { name: 'Acciones del pago N° 2870' })).closest('tr')!;
+    expect(screen.getByRole('columnheader', { name: 'Fecha de pago' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Registrado por' })).toBeInTheDocument();
+    expect(within(latest).getByText(/^(Hoy|03\/12(\/2026)?) 11:52$/)).toBeInTheDocument();
+    expect(within(latest).getByText('Dic 2026')).toBeInTheDocument();
+    expect(within(latest).getByText('Ana Pérez')).toBeInTheDocument();
+    const older = screen.getByRole('button', { name: 'Acciones del pago N° 2869' }).closest('tr')!;
+    expect(within(older).getByText(/^03\/11 – 02\/12\/2026$/)).toBeInTheDocument();
+    expect(within(older).getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText(/Del más reciente al más antiguo/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Valor vigente y último cobro.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Lo registraste vos')).not.toBeInTheDocument();
   });
 
   it('offers a retry when the general tariff cannot be loaded', async () => {

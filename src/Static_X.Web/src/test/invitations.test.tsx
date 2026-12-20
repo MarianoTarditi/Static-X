@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -136,6 +136,19 @@ describe('InvitationsScreen trainer management', () => {
     expect(patch.headers.get(CSRF_HEADER)).toBe('csrf-admin');
     await userEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
     expect(await screen.findByText('Acceso reactivado')).toBeInTheDocument();
+  });
+
+  it('opens the same trainer ⋮ menu with right click on the row', async () => {
+    trainersApi();
+    render(<App session={createSession()} />);
+    const items = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => [item.textContent, (item as HTMLButtonElement).disabled]);
+    const trigger = await screen.findByRole('button', { name: 'Más acciones para carla@gmail.com' });
+    await userEvent.click(trigger);
+    const expected = items(screen.getByRole('menu'));
+    await userEvent.keyboard('{Escape}');
+    const row = trigger.closest('tr')!;
+    expect(fireEvent.contextMenu(row.cells[1]!, { clientX: 50, clientY: 50 })).toBe(false);
+    expect(items(await screen.findByRole('menu', { name: 'Más acciones para carla@gmail.com' }))).toEqual(expected);
   });
 
   it('invites a trainer with required first name, last name and email through «Invitar usuario»', async () => {

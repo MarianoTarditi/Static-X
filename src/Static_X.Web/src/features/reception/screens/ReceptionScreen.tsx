@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ActionMenu, Badge, Button, EmptyState, Icon, MetricCard, Pagination, Person, SkeletonRows } from '@/components/ui';
+import { ActionMenu, Badge, Button, EmptyState, Icon, MetricCard, Pagination, Person, SkeletonRows, useRowContextMenu } from '@/components/ui';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { longDate } from '@/lib/dates';
@@ -45,6 +45,7 @@ function HistoryTable() {
   const history = useReceptionHistory(page);
   const data = history.data;
   const navigate = useNavigate();
+  const contextMenu = useRowContextMenu();
   return (
     <div className="sx-table-wrap">
       <div className="sx-card-head">
@@ -67,13 +68,13 @@ function HistoryTable() {
                 {data ? data.items.map((item) => {
                   const badge = resultBadge(item);
                   return (
-                    <tr key={item.id}>
+                    <tr key={item.id} {...contextMenu.rowProps(item.id)}>
                       <td className={`sx-num ${styles.muted}`}>{formatTime(item.occurredAt)}</td>
                       <td className={dt.account}><Link to={`/students/${item.studentId}`} className={dt.personLink} aria-label={`Ver la ficha de ${item.studentName}`}><Person name={item.studentName} /></Link></td>
                       <td><Badge tone={badge.tone}>{badge.label}</Badge></td>
                       <td className={styles.det}>{resultDetail(item)}</td>
                       <td className={dt.act}>
-                        <ActionMenu portal label={`Más acciones para ${item.studentName}`} actions={[{ label: 'Ver ficha', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}`) }]} />
+                        <ActionMenu portal openAt={contextMenu.openAt(item.id)} label={`Más acciones para ${item.studentName}`} actions={[{ label: 'Ver ficha', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}`) }]} />
                       </td>
                     </tr>
                   );

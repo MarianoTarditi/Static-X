@@ -26,7 +26,7 @@ public interface IPaymentRepository
     Task<IReadOnlyList<PaymentCollectionDay>> CollectionDaysAsync(int gymId, string actorId, Guid membershipRevision,
         DateOnly from, DateOnly to, CancellationToken cancellationToken);
     Task<PaymentTransactionPage> TransactionsAsync(int gymId, DateOnly from, DateOnly to, PaymentMethod? method, bool? isVoid,
-        string? studentName, long? paymentId, int skip, int take, CancellationToken cancellationToken);
+        string? studentName, long? paymentId, PaymentTransactionSort sort, bool descending, int skip, int take, CancellationToken cancellationToken);
     Task<PaymentSnapshot?> SnapshotAsync(int gymId, int studentId, DateOnly paidOn, CancellationToken cancellationToken);
     Task<Student?> FindOwnAsync(int gymId, string accountId, CancellationToken cancellationToken);
     Task<Payment?> FindReplayAsync(int gymId, string key, CancellationToken cancellationToken);
@@ -34,6 +34,10 @@ public interface IPaymentRepository
     Task<bool> VoidAsync(int gymId, int studentId, long paymentId, string actorId, string reason, DateTimeOffset now, CancellationToken cancellationToken);
     Task<GymPassPrice> SetPriceAsync(GymPassPrice price, bool initial, CancellationToken cancellationToken);
     Task<IReadOnlyList<GymPassPrice>> PricesAsync(int gymId, CancellationToken cancellationToken);
+    /// <summary>Reads name fields of the given persons for registrar display; adapters without identity data return none.</summary>
+    Task<IReadOnlyList<DAL.IdentityAccount>> PersonNamesAsync(IReadOnlyCollection<string> personIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DAL.IdentityAccount>>(Array.Empty<DAL.IdentityAccount>());
+
     Task<IReadOnlyList<Payment>> HistoryAsync(int gymId, int studentId, int skip, int take, CancellationToken cancellationToken);
     Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, bool? active, DateOnly today, int skip, int take, CancellationToken cancellationToken);
 }

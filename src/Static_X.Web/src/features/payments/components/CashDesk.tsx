@@ -187,7 +187,7 @@ export function CashDesk() {
     body = (
       <>
         <dl className="sx-summary">
-          {PAYMENT_METHODS.map((method) => {
+          {[...PAYMENT_METHODS, ...data.methods.filter((entry) => !PAYMENT_METHODS.includes(entry.method) && entry.validCount > 0).map((entry) => entry.method)].map((method) => {
             const item = data.methods.find((entry) => entry.method === method);
             return (
               <span key={method} style={{ display: 'contents' }}>

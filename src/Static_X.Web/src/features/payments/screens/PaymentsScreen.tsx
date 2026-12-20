@@ -11,11 +11,11 @@ import { CashDesk } from '../components/CashDesk';
 import { CoveragePanel, feeFilterFromParam } from '../components/CoveragePanel';
 import { PriceCard } from '../components/PriceCard';
 import { RegisterPaymentModal, type PaymentStudent } from '../components/RegisterPaymentModal';
-import { TransactionsPanel, periodFromParam, rangeFromParams, type MethodFilter } from '../components/TransactionsPanel';
+import { TransactionsPanel, periodFromParam, rangeFromParams, sortFromParams, type MethodFilter } from '../components/TransactionsPanel';
 import { changeText, previousStretch } from '../periods';
 import styles from './PaymentsScreen.module.css';
 
-const METHODS: MethodFilter[] = ['cash', 'transfer', 'card'];
+const METHODS: MethodFilter[] = ['cash', 'transfer'];
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
 
 /** Cobros: collections, payment table and tariff for GymAdmin; cuota table and registration for both staff roles. */
@@ -93,7 +93,7 @@ export function PaymentsScreen() {
         <div className={styles.main}>
           {isAdmin ? (
             <div className={styles.tabs}>
-              <Tabs label="Vista de cobros" active={view} onChange={(next) => update({ vista: next === 'coverage' ? 'cuotas' : null, buscar: null, desde: null, hasta: null, page: null })}
+              <Tabs label="Vista de cobros" active={view} onChange={(next) => update({ vista: next === 'coverage' ? 'cuotas' : null, buscar: null, desde: null, hasta: null, page: null, orden: null, dir: null })}
                 items={[{ id: 'payments', label: 'Pagos' }, { id: 'coverage', label: 'Cuotas', count: s?.expired }]} />
             </div>
           ) : null}
@@ -102,6 +102,7 @@ export function PaymentsScreen() {
               <TransactionsPanel today={today} monthFrom={monthFrom} period={range ? 'range' : periodFromParam(params.get('periodo'))} range={range}
                 method={(METHODS as string[]).includes(params.get('medio') ?? '') ? params.get('medio') as MethodFilter : 'all'}
                 search={params.get('buscar') ?? ''} page={Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1)}
+                sort={sortFromParams(params.get('orden'), params.get('dir'))}
                 todayCollections={todays} monthCollections={month} onChange={update} />
             ) : (
               <CoveragePanel fee={feeFilterFromParam(params.get('cuota'))} search={params.get('buscar') ?? ''}

@@ -124,45 +124,4 @@ public sealed class MembershipSecurityTests
         Assert.Equal(0, await db.StudentRoutines.CountAsync());
         Assert.Equal(1, await db.Alumnos.CountAsync());
     }
-
-    [Theory]
-    [InlineData("begin")]
-    [InlineData("publish")]
-    [InlineData("delete")]
-    public async Task SuspendedGym_RefusesEveryVideoWriteBeforeMutatingStorageMetadata(string operation)
-    {
-        await using var app = await AccountHttpTests.TestApp.CreateAsync();
-        var gym = await app.CreateGymAsync();
-        var actor = await app.CreateAccountAsync(gym, "video@example.invalid", "CorrectPassword1!", true, AccountRole.Trainer);
-        using var scope = app.Factory.Services.CreateScope();
-        var repository = scope.ServiceProvider.GetRequiredService<IVideoLibraryRepository>();
-        var now = new DateTime(2026, 11, 26, 12, 0, 0, DateTimeKind.Utc);
-        var key = $"video/{gym}/11111111111111111111111111111111";
-        var video = new LibraryVideo
-        {
-            Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-            Title = "Existing video",
-            Category = "exercise",
-            ObjectKey = key,
-            Length = 1024,
-            CreatedAt = now
-        };
-        Guid? revision = null;
-        if (operation != "begin") await repository.BeginUploadAsync(gym, actor.Id, key, now.AddMinutes(5), default);
-        if (operation == "delete") revision = (await repository.PublishAsync(gym, actor.Id, video, null, now, default)).Revision;
-        await MembershipSessionHttpTests.SetGymEnabledAsync(app, gym, false);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
-        {
-            if (operation == "begin") await repository.BeginUploadAsync(gym, actor.Id, key, now.AddMinutes(5), default);
-            else if (operation == "publish") await repository.PublishAsync(gym, actor.Id, video, null, now, default);
-            else await repository.DeleteAsync(gym, actor.Id, video.Id, revision!.Value, now, default);
-        });
-        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        Assert.Equal(operation == "begin" ? 0 : 1, await db.Set<VideoObject>().CountAsync());
-        Assert.Equal(operation == "delete" ? 1 : 0, await db.Set<LibraryVideo>().CountAsync());
-        if (operation != "begin")
-            Assert.Equal(operation == "delete" ? "Active" : "Pending", (await db.Set<VideoObject>().AsNoTracking().SingleAsync()).State);
-        if (operation == "delete")
-            Assert.Equal(revision, (await db.Set<LibraryVideo>().AsNoTracking().SingleAsync()).Revision);
-    }
 }

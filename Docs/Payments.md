@@ -24,7 +24,7 @@ This is a tenant gym pass ledger, **not** SaaS billing or a payment gateway. Dep
 
 Unified identity does not change this ledger's ownership or grants. Live Student lookup now requires the selected accepted/enabled/unblocked Student membership and explicit same-gym `(GymId, AccountId)` ficha link. One person may have separate fichas/coverage in several gyms; neither email matching, platform authority, invitation acceptance nor membership selection creates coverage or rewrites payment provenance. Only concrete account/security actions (including own membership listing/selection and invitation acceptance) bypass the coverage gate, never authentication, ownership or CSRF.
 
-All money fields are **integer ARS cents** (`amountCents`, `pricePer30DaysCents`): `100099` means ARS 1,000.99. The accepted tariff range is 1 through 10,000,000,000 cents. JSON fractional amounts cannot bind to this integer contract. Currency is fixed to ARS. Clients never submit a payment amount, discount or duration. Methods retain numeric JSON values: Cash=1, Transfer=2, Card=3. Status values: NoPayments=0, Current=1, ExpiringSoon=2, Expired=3.
+All money fields are **integer ARS cents** (`amountCents`, `pricePer30DaysCents`): `100099` means ARS 1,000.99. The accepted tariff range is 1 through 10,000,000,000 cents. JSON fractional amounts cannot bind to this integer contract. Currency is fixed to ARS. Clients never submit a payment amount, discount or duration. Methods retain numeric JSON values: Cash=1, Transfer=2, Card=3. Card is retired: new previews/registrations with Card return 400 `urn:static-x:payment-method-not-accepted`; historical Card rows stay immutable and readable (shown as «Tarjeta (histórico)»). Status values: NoPayments=0, Current=1, ExpiringSoon=2, Expired=3.
 
 Business dates use `America/Argentina/Buenos_Aires`, explicitly converted from the injected `TimeProvider` UTC clock. Date-only JSON uses `yyyy-MM-dd`; UTC audit uses ISO 8601 timestamps. Thirty days means fixed calendar days, not a calendar month. A November 15 first payment covers November 15 through December 14 inclusive; its exclusive end is December 15. Full last-day access is allowed until local midnight (03:00 UTC with the current Argentina rules).
 
@@ -103,12 +103,12 @@ DAL executes latest-nonvoid selection, conditional counts, tariff projection and
 
 Optional filters are combined with AND:
 
-- `method`: Cash (1), Transfer (2), or Card (3).
+- `method`: Cash (1), Transfer (2) or historical Card (3) rows.
 - `voidState`: `all` (default), `valid` (not voided), or `voided`.
 - `studentName`: a trimmed substring of the current full name, up to 320 characters before trimming; blank is ignored and matching follows the database provider.
 - `paymentId`: an exact positive payment ID. A missing or foreign match returns an empty page, not a lookup error.
 
-The response has `items`, `page` (default 1), `pageSize` (default 20, range 1–100), and `totalCount`. Offsets greater than the signed 32-bit maximum and invalid filters or dates return 400. Count and page use the same filters but are separate reads, not a transaction snapshot. Items are sorted by `paidOn` descending, then `id` descending. Inactive fichas and same-day payments remain in the ledger. Each item contains only `id`, `studentId`, current `studentName`, `paidOn`, `registeredAt` (persisted registration instant in UTC), `method`, `amountCents` (integer ARS cents), and `isVoid`. Audit actors, contact details, and confirmation secrets are never returned by this list.
+The response has `items`, `page` (default 1), `pageSize` (default 20, range 1–100), `totalCount`, and filter-wide totals `validCount`/`validCents`/`voidCount`/`voidCents` (all pages, same filters). Offsets greater than the signed 32-bit maximum and invalid filters or dates return 400. Count and page use the same filters but are separate reads, not a transaction snapshot. Optional `sort` (whitelist: `paidOn` default, `registered`, `receipt`, `student`, `method`, `amount`) and `direction` (`desc` default, `asc`); `registered` and `receipt` order by the identity `id` (registration order), and `id` always breaks ties in the same direction. Other values return 400. Inactive fichas and same-day payments remain in the ledger. Each item contains only `id`, `studentId`, current `studentName`, `paidOn`, `registeredAt` (persisted registration instant in UTC), `method`, `amountCents` (integer ARS cents), and `isVoid`. Audit actors, contact details, and confirmation secrets are never returned by this list.
 
 ## Monthly collections report
 

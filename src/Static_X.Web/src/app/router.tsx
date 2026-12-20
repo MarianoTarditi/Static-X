@@ -8,7 +8,6 @@ import { ResetPasswordScreen } from '@/features/auth/screens/ResetPasswordScreen
 import { NotFoundScreen } from '@/features/errors/screens/NotFoundScreen';
 import { RouteErrorScreen } from '@/features/errors/screens/RouteErrorScreen';
 import { MembershipSelectionScreen } from '@/features/memberships/screens/MembershipSelectionScreen';
-import { NotificationHistoryScreen } from '@/features/notifications/NotificationHistoryScreen';
 import { PanelScreen } from '@/features/dashboard/screens/PanelScreen';
 import { SettingsScreen } from '@/features/gym-settings/screens/SettingsScreen';
 import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
@@ -23,8 +22,7 @@ import { OpenReceptionWindowRoute } from '@/features/reception/floating/OpenRece
 import { ReportsScreen } from '@/features/reports/screens/ReportsScreen';
 import { RoutineBuilderScreen } from '@/features/routines/screens/RoutineBuilderScreen';
 import { StudentAppLayout } from '@/features/student-app/screens/StudentAppLayout';
-import { StudentHomeScreen, StudentPaymentsScreen, StudentRoutineScreen, StudentVideosScreen } from '@/features/student-app/screens/StudentAppScreens';
-import { VideoLibraryScreen } from '@/features/videos/screens/VideoLibraryScreen';
+import { StudentHomeScreen, StudentPaymentsScreen, StudentRoutineScreen } from '@/features/student-app/screens/StudentAppScreens';
 import { InvitationsScreen } from '@/features/invitations/screens/InvitationsScreen';
 import { StudentProfileScreen } from '@/features/students/screens/StudentProfileScreen';
 import { StudentsScreen } from '@/features/students/screens/StudentsScreen';
@@ -64,7 +62,6 @@ const appRoutes: RouteObject[] = [
           { path: '/entrenadores', element: <TrainersScreen /> },
           { path: '/invitaciones', element: <InvitationsScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
-          { path: '/notificaciones', element: <NotificationHistoryScreen /> },
           { path: '/configuracion', element: <SettingsScreen /> },
         ],
       },
@@ -74,7 +71,6 @@ const appRoutes: RouteObject[] = [
           { path: '/students/:id/rutina', element: <RoutineBuilderScreen /> },
         ],
       },
-      { element: <RequireAccess allow={access.videos} />, children: [{ path: '/videos', element: <VideoLibraryScreen /> }] },
       {
         element: <RequireAccess allow={access.platform} />,
         children: [
@@ -101,7 +97,6 @@ const appRoutes: RouteObject[] = [
       { index: true, element: <StudentHomeScreen /> },
       { path: 'rutina', element: <StudentRoutineScreen /> },
       { path: 'pagos', element: <StudentPaymentsScreen /> },
-      { path: 'videos', element: <StudentVideosScreen /> },
       { path: 'pase', element: <Navigate to="/app" replace /> },
     ],
   },

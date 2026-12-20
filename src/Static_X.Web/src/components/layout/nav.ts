@@ -22,7 +22,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/entrenadores', label: 'Entrenadores', icon: 'dumbbell', visible: access.gymAdmin },
       { to: '/invitaciones', label: 'Invitaciones', icon: 'userCheck', visible: access.gymAdmin },
       { to: '/payments', label: 'Cobros', icon: 'card', visible: access.staff },
-      { to: '/videos', label: 'Biblioteca de videos', icon: 'video', visible: access.trainer },
     ],
   },
   {
@@ -33,7 +32,6 @@ export const NAV_SECTIONS: NavSection[] = [
     label: 'Mi entrenamiento',
     items: [
       { to: '/app', label: 'Mi rutina y cuota', icon: 'dumbbell', visible: access.student },
-      { to: '/videos', label: 'Biblioteca de videos', icon: 'video', visible: access.student },
     ],
   },
   {

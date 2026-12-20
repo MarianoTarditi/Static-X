@@ -54,13 +54,6 @@ public sealed partial class RoutineRepository : IRoutineRepository
         if (!await target.AnyAsync(cancellationToken))
             return new RoutineWriteResult(RoutineWriteOutcome.NotFound);
 
-        // Video publication and deletion use the same gym lock as routine publication.
-        var videoIds = publication.Days.SelectMany(day => day.Exercises).Select(exercise => exercise.VideoId)
-            .OfType<Guid>().Distinct().ToArray();
-        if (videoIds.Length > 0 && await context.Set<LibraryVideo>()
-            .CountAsync(video => video.GymId == gymId && video.Category == "exercise" && videoIds.Contains(video.Id), cancellationToken) != videoIds.Length)
-            return new RoutineWriteResult(RoutineWriteOutcome.VideoUnavailable);
-
         var existing = context.StudentRoutines.Where(r => target.Any(s => s.Id == r.StudentId));
         publication.Revision = Guid.NewGuid();
         if (expectedRevision is null)

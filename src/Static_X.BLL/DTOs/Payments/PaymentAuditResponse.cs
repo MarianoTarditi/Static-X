@@ -8,6 +8,8 @@ public sealed class PaymentAuditResponse
     public string? VoidedBy { get; }
     public DateTimeOffset? VoidedAt { get; }
     public string? VoidReason { get; }
-    public PaymentAuditResponse(string actorId, DateTimeOffset createdAt, string? voidedBy, DateTimeOffset? voidedAt, string? voidReason)
-    { ActorId = actorId; CreatedAt = createdAt; VoidedBy = voidedBy; VoidedAt = voidedAt; VoidReason = voidReason; }
+    public string? RegisteredBy { get; }
+    public PaymentAuditResponse(string actorId, DateTimeOffset createdAt, string? voidedBy, DateTimeOffset? voidedAt, string? voidReason,
+        string? registeredBy = null)
+    { ActorId = actorId; CreatedAt = createdAt; VoidedBy = voidedBy; VoidedAt = voidedAt; VoidReason = voidReason; RegisteredBy = registeredBy; }
 }

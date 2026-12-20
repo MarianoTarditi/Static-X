@@ -51,8 +51,7 @@ internal static class RoutinePublicationBuilder
                     Repetitions = exercise.Repetitions,
                     DurationSeconds = exercise.DurationSeconds,
                     RestSeconds = exercise.RestSeconds,
-                    Notes = exercise.Notes,
-                    VideoId = exercise.VideoId
+                    Notes = exercise.Notes
                 });
             }
             routine.Days.Add(targetDay);

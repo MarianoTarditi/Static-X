@@ -48,22 +48,8 @@ public sealed partial class PaymentRepository
             throw new InvalidOperationException("The business day is already closed.");
         finalize(await CashPreviewAsync(gymId, requested.ClosedBy, membershipRevision, fromUtc, toUtc, cancellationToken));
         context.Set<CashClosing>().Add(requested);
-        if (requested.CountedCashCents != requested.ExpectedCashCents)
-        {
-            var recipients = await NotificationRecipientsAsync(gymId, cancellationToken);
-            context.Set<InboxNotification>().AddRange(recipients.Select(accountId => new InboxNotification
-            {
-                GymId = gymId, AccountId = accountId, BusinessDate = requested.BusinessDate
-            }));
-        }
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return requested;
     }
-
-    /// <summary>Finds every eligible administrator under the gym lock; stored notification opt-outs are ignored.</summary>
-    private Task<string[]> NotificationRecipientsAsync(int gymId, CancellationToken cancellationToken) =>
-        context.GymMemberships.Where(row => row.GymId == gymId && row.Role == AccountRole.GymAdmin && row.IsAccepted &&
-            row.IsEnabled && !row.IsBlocked && !row.StudentAccessSuspended)
-            .Select(row => row.AccountId).ToArrayAsync(cancellationToken);
 }

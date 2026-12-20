@@ -83,8 +83,6 @@ describe('AccountScreen', () => {
     expect(gymsCard?.parentElement).toBe(sessionsCard?.parentElement);
     expect(securityCard?.parentElement).toBe(screen.getByRole('heading', { name: 'Tus datos' }).closest('.sx-card')?.parentElement);
     expect(screen.queryByText('Cerrás sesión en este dispositivo. Tus otros dispositivos siguen conectados.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Preferencias de notificaciones' })).not.toBeInTheDocument();
-    expect(calls.some((call) => call.path === '/api/notifications/preferences')).toBe(false);
     expect(screen.getByText('Inició el 03/12/2026 a las 10:05. Vence el 17/12/2026 a las 10:05.')).toBeInTheDocument();
     expect(calls.some((call) => call.path === '/api/account/sessions?page=1')).toBe(true);
 

@@ -16,7 +16,7 @@ interface ToastItem extends ToastInput { id: number }
 const ICON: Record<ToastTone, IconName> = { success: 'success', warning: 'warning', danger: 'danger', info: 'info' };
 const ToastContext = createContext<((toast: ToastInput) => void) | null>(null);
 
-/** Hosts the notification region (bottom right; full width at the top on phones). */
+/** Hosts the toast region (bottom right; full width at the top on phones). */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);

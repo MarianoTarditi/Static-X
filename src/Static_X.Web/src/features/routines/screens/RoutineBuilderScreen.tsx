@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useBlocker, useParams } from 'react-router-dom';
-import { Breadcrumbs, Button, ConfirmDialog, EmptyState, Icon, Modal, SearchField, Segmented, Skeleton, useToast } from '@/components/ui';
+import { Breadcrumbs, Button, ConfirmDialog, EmptyState, Icon, Modal, Skeleton, useToast } from '@/components/ui';
 import { useTabNavigation } from '@/components/ui/Tabs';
 import { fullName, useStudent } from '@/features/students/api';
-import { CATEGORY_LABEL, useVideos, type LibraryVideo, type VideoCategory } from '@/features/videos/api';
-import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { LIMITS, countLabel, dayTitle, usePublishRoutine, useStudentRoutine, type Routine } from '../api';
@@ -116,12 +114,11 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       return { ...current, exercises };
     });
   };
-  const addExercise = (exerciseName = '', videoId?: string) => {
+  const addExercise = () => {
     if (day.exercises.length >= LIMITS.exercises) { toast({ tone: 'warning', title: `Cada día admite hasta ${LIMITS.exercises} ejercicios` }); return; }
-    const row = { ...emptyExercise(exerciseName), videoId };
+    const row = emptyExercise();
     updateDay(dayIndex, (current) => ({ ...current, exercises: [...current.exercises, row] }));
     setSelected(row.key);
-    if (exerciseName) toast({ tone: 'info', title: 'Ejercicio agregado', description: `${exerciseName} quedó al final de ${dayTitle(day, dayIndex)}. Completá series y repeticiones.` });
   };
   const addDay = () => {
     if (draft.days.length >= LIMITS.days) return;
@@ -156,7 +153,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     } catch (error) {
       if (isAbort(error)) return false;
       if (error instanceof ApiError && error.status === 409) setConflict(true);
-      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No pudimos guardar la rutina. Revisá los datos de los ejercicios y que los videos sigan disponibles.' : errorMessage(error));
+      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No pudimos guardar la rutina. Revisá los datos de los ejercicios.' : errorMessage(error));
       return false;
     }
   };
@@ -284,11 +281,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
                         </button>
                       </td>
                       <td className={styles.num0}>{index + 1}</td>
-                      <td>{cell('name', styles.cellStrong, `Ejercicio ${index + 1}`, 'Nombre del ejercicio')}
-                        {row.videoId ? <Button size="sm" variant="ghost" onClick={() => updateDay(dayIndex, current => ({
-                          ...current, exercises: current.exercises.map(item => item.key === row.key ? { ...item, videoId: undefined } : item),
-                        }))}>Quitar video</Button> : null}
-                      </td>
+                      <td>{cell('name', styles.cellStrong, `Ejercicio ${index + 1}`, 'Nombre del ejercicio')}</td>
                       <td>{cell('sets', `${styles.cellC}`, `Series del ejercicio ${index + 1}`, '3')}</td>
                       <td>{cell('target', `${styles.cellC}`, `Repeticiones o tiempo del ejercicio ${index + 1}`, '10 reps')}</td>
                       <td>{cell('rest', `${styles.cellC}`, `Descanso del ejercicio ${index + 1}`, '60 s')}</td>
@@ -327,11 +320,6 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
             </div>
           </div>
         </div>
-
-        <LibraryPanel onAdd={(video) => addExercise(video.title, video.category === 'exercise' ? video.id : undefined)}
-          onLink={day.exercises.some(row => row.key === selected) ? (video) => updateDay(dayIndex, current => ({
-            ...current, exercises: current.exercises.map(row => row.key === selected ? { ...row, videoId: video.id } : row),
-          })) : undefined} />
       </div>
 
       {previewing ? (
@@ -357,48 +345,5 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
         effects={[<>Tenés cambios en la rutina de {studentName || 'este alumno'} que todavía no publicaste.</>,
           'Si descartás, el alumno sigue viendo la última versión publicada.']} />
     </>
-  );
-}
-
-/** Previews gym videos and adds exercises with optional demonstrations. */
-function LibraryPanel({ onAdd, onLink }: { onAdd: (video: LibraryVideo) => void; onLink?: (video: LibraryVideo) => void }) {
-  const videos = useVideos();
-  const [filter, setFilter] = useState<'all' | VideoCategory>('all');
-  const [search, setSearch] = useState('');
-  const [playing, setPlaying] = useState<LibraryVideo | null>(null);
-  const tones = [styles.t0, styles.t1, styles.t2];
-  const visible = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase('es-AR');
-    return (videos.data ?? []).filter((video) => (filter === 'all' || video.category === filter) && (!query || video.title.toLocaleLowerCase('es-AR').includes(query)));
-  }, [videos.data, filter, search]);
-  return (
-    <aside className="sx-card" aria-label="Biblioteca de videos">
-      <div className="sx-card-head"><div><h3>Biblioteca de videos</h3><p>Agregá un ejercicio con su video de demostración.</p></div></div>
-      <div className={styles.libSearch}><SearchField label="Buscar video" placeholder="Buscar video" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={200} /></div>
-      <div className={styles.libSeg}>
-        <Segmented label="Categoría de video" value={filter} onChange={setFilter}
-          options={[{ value: 'all', label: 'Todos' }, { value: 'exercise', label: 'Ejercicio' }, { value: 'informational', label: 'Informativo' }]} />
-      </div>
-      {videos.isError ? (
-        <p className={styles.libNote} role="alert">No pudimos cargar la biblioteca. <button type="button" className="sx-link" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => void videos.refetch()}>Probar de nuevo</button></p>
-      ) : !videos.data ? (
-        <div className={styles.skelStack} aria-hidden="true"><Skeleton width="100%" height={48} /><Skeleton width="100%" height={48} /><Skeleton width="100%" height={48} /></div>
-      ) : visible.length === 0 ? (
-        <p className={styles.libNote}>{videos.data.length === 0 ? <>Todavía no hay videos. <Link className="sx-link" to="/videos">Subí el primero</Link>.</> : 'No hay videos con ese filtro.'}</p>
-      ) : (
-        <ul className={styles.lib}>
-          {visible.map((video, index) => (
-            <li key={video.id}>
-              <button type="button" className={`${styles.thumb} ${tones[index % 3]}`} aria-label={`Ver ${video.title}`} onClick={() => setPlaying(video)}><Icon name="play" /></button>
-              <span className={styles.lt}><strong>{video.title}</strong><small>{CATEGORY_LABEL[video.category]}</small></span>
-              <Button variant="ghost" iconOnly icon="plus" aria-label={`Agregar ${video.title}`} onClick={() => onAdd(video)} />
-              {onLink && video.category === 'exercise' ? <Button size="sm" variant="ghost"
-                aria-label={`Vincular ${video.title} al ejercicio seleccionado`} onClick={() => onLink(video)}>Vincular</Button> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {playing ? <VideoPlayerModal video={playing} onClose={() => setPlaying(null)} /> : null}
-    </aside>
   );
 }

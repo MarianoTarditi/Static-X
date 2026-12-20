@@ -106,11 +106,11 @@ public sealed partial class PaymentsController : ControllerBase
         catch (UnauthorizedAccessException) { return Forbid(); }
     }
 
-    /// <summary>Returns today's registrations for the live selected administrator, without inferred payment channels.</summary>
+    /// <summary>Returns today's or the latest registrations for the live selected administrator, without inferred payment channels.</summary>
     [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [HttpGet("recent")]
-    [EndpointSummary("Últimos pagos registrados hoy")]
-    [EndpointDescription("Lista los pagos registrados durante el día actual de Buenos Aires en el gimnasio seleccionado, incluidos los anulados. No indica el canal de registro.")]
+    [EndpointSummary("Últimos pagos registrados")]
+    [EndpointDescription("Lista los pagos registrados en el gimnasio seleccionado, incluidos los anulados: con scope=today (predeterminado) solo los del día actual de Buenos Aires; con scope=latest los más recientes de cualquier día. No indica el canal de registro.")]
     [ProducesResponseType<RecentPaymentPageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

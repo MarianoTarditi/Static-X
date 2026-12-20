@@ -62,9 +62,9 @@ Leé `AGENTS.md` completo antes de empezar. Resumen de lo que más impacta en el
 - **Entidades:**
   - `StudentRoutine`: clave `StudentId`, una rutina por alumno, con `Guid Revision` como token de concurrencia, `Title`, `Instructions` y `ReviewOn`.
   - `StudentRoutineDay`: clave `(StudentId, Position)`.
-  - `StudentRoutineExercise`: `Name`, `Sets`, `Repetitions?`, `DurationSeconds?`, `RestSeconds?`, `Notes` y `VideoId?`.
+  - `StudentRoutineExercise`: `Name`, `Sets`, `Repetitions?`, `DurationSeconds?`, `RestSeconds?` y `Notes`.
   - `StudentExerciseCompletion`: marcas de progreso ligadas a la revisión.
-- **Publicación:** `RoutineRepository.cs` (líneas 43–91) abre la transacción, toma `TenantAccountLock`, revalida el alcance del Profesor y los videos, y reemplaza la rutina completa con una revisión nueva.
+- **Publicación:** `RoutineRepository.cs` (líneas 43–91) abre la transacción, toma `TenantAccountLock`, revalida el alcance del Profesor y reemplaza la rutina completa con una revisión nueva.
   - `expectedRevision = null` crea la rutina; si ya existe, devuelve conflicto.
   - Una revisión distinta de la actual también devuelve conflicto (409).
 - **Hoy no existe estado de borrador ni de sugerencia:** el diseño original lo excluyó (`Docs/superpowers/specs/2026-11-18-routines-design.md`, línea 66). El CU-02 lo agrega como algo nuevo y aparte de la rutina publicada.
@@ -93,7 +93,7 @@ Leé `AGENTS.md` completo antes de empezar. Resumen de lo que más impacta en el
 
 ### Patrón de integraciones externas a imitar
 
-- **Contratos en la BLL:** `IFeeReminderDeliveryTransport`, `IActivationEmailSender`, `IVideoObjectStore`.
+- **Contratos en la BLL:** `IFeeReminderDeliveryTransport` e `IActivationEmailSender`.
 - **Adaptadores en la API:** `Integrations/MetaWhatsAppOutboundClient.cs`, `Integrations/Email/Resend*Sender.cs`.
 - **Feature flag:** `Integrations/FeeReminderDeliveryOptions.cs`.
   - `Load(IConfiguration)` devuelve `null` si el flag está apagado.
@@ -246,8 +246,7 @@ Nueva política `routine-ai-draft`, particionada por usuario (`NameIdentifier`),
    5. `Docs/superpowers/specs/2026-11-18-routines-design.md`.
    6. `Docs/StudentRoutineProgress.md`.
    7. `Docs/StudentTrainerAssignments.md`.
-   8. `Docs/RoutineExerciseVideos.md`.
-   9. `Docs/Tesis/CU-01-Registrar-pago-de-cuota.md`, como plantilla.
+   8. `Docs/Tesis/CU-01-Registrar-pago-de-cuota.md`, como plantilla.
 3. Leé el código de la sección 3. Si tenés CodeGraph, usá `codegraph_explore` antes que Read o Grep.
 4. Corré el build y todos los tests para tener una línea base en verde: 1819 tests de backend y 171 de web al cierre del CU-01.
 

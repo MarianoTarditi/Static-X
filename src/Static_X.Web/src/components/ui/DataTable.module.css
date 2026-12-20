@@ -11,6 +11,7 @@
 .colCheck { width: 48px; }
 .colActions { width: 64px; }
 .clickable { cursor: pointer; }
+.clickable:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .account { overflow: hidden; }
 .account :global(.sx-person) { min-width: 0; }
 .account :global(.sx-person) > span { min-width: 0; }

@@ -57,7 +57,6 @@ public sealed partial class RoutineService : IRoutineService
             RoutineWriteOutcome.NotFound => null,
             RoutineWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
             RoutineWriteOutcome.RevisionConflict => throw new RoutineRevisionConflictException(),
-            RoutineWriteOutcome.VideoUnavailable => throw new RoutineVideoUnavailableException(),
             _ => throw new InvalidOperationException("Unknown routine publication outcome.")
         };
     }
