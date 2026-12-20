@@ -21,6 +21,8 @@ const plural = (count: number, one: string, many: string) => `${formatCount(coun
 const decimal2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const axisNumber = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 const NBSP = '\u00a0';
+/** Rows fetched for the panel lists; about five fit the fixed card height and the rest scroll inside the card. */
+const PANEL_FETCH = 20;
 
 /** Large amounts in millions ("$ 7,22 M"); smaller ones as plain pesos. */
 const bigMoney = (cents: number) => (cents >= 100_000_000 ? `$ ${formatMillions(cents / 100)}` : formatMoney(cents));
@@ -163,9 +165,9 @@ function FeeStateCard({ summary, month }: { summary?: PaymentSummary; month?: Co
       </div>
       <div className={`sx-card-head ${styles.split}`}>
         <div><h3>Medios de pago</h3><p>{month ? `${monthTitle(month.from)}, ${plural(month.validCount, 'pago', 'pagos')}` : 'Cargando…'}</p></div>
-        <Link className={`sx-link ${styles.link}`} to="/payments?periodo=mes">Ver pagos del mes<Icon name="chevronRight" /></Link>
+        <Link className={`sx-link ${styles.link}`} to="/payments?periodo=mes" aria-label="Ver todos los pagos del mes por medio de pago">Ver todos<Icon name="chevronRight" /></Link>
       </div>
-      <div className={`sx-card-body ${styles.splitBody}`}>
+      <div className={`sx-card-body ${styles.splitBody} ${styles.methodsArea}`} data-testid="methods-list">
         {month ? (methods.length ? (
           <dl className="sx-keyvals">
             {methods.map((item) => (
@@ -173,7 +175,7 @@ function FeeStateCard({ summary, month }: { summary?: PaymentSummary; month?: Co
                 <dd className={`pct ${styles.wide}`}>{plural(item.validCount, 'pago', 'pagos')}</dd></div>
             ))}
           </dl>
-        ) : <p className="sx-hint" style={{ margin: 0 }}>Todavía no hay pagos este mes.</p>) : <Skeleton width="100%" height={12} />}
+        ) : <p className={`sx-hint ${styles.centered}`} style={{ margin: 0 }}>Todavía no hay pagos este mes.</p>) : <div className={styles.skelStack} aria-hidden="true">{[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height={12} />)}</div>}
       </div>
     </div>
   );
@@ -181,7 +183,7 @@ function FeeStateCard({ summary, month }: { summary?: PaymentSummary; month?: Co
 
 function SkeletonList() {
   return (
-    <div className={styles.skelRows} aria-hidden="true">
+    <div className={`${styles.skelRows} ${styles.listArea}`} aria-hidden="true">
       {[0, 1, 2, 3].map((row) => <Skeleton key={row} width="100%" height={32} />)}
     </div>
   );
@@ -204,8 +206,8 @@ export function DashboardScreen() {
   const dashboard = useDashboard();
   const summary = usePaymentSummary();
   const month = useCollections(monthStart(today), today);
-  const overdue = useCoverageList({ status: FeeStatus.Expired, active: true, pageSize: 5 });
-  const latest = useRecentPayments(5);
+  const overdue = useCoverageList({ status: FeeStatus.Expired, active: true, pageSize: PANEL_FETCH });
+  const latest = useRecentPayments(PANEL_FETCH);
   const actions = useStudentActions();
   const openRecord = useOpenRecord();
   const [registering, setRegistering] = useState<{ student: PaymentStudent | null } | null>(null);
@@ -253,16 +255,17 @@ export function DashboardScreen() {
       </section>
 
       <section className={styles.grid2b}>
-        <div className="sx-card">
+        <div className={`sx-card ${styles.fixedCard}`}>
           <div className="sx-card-head">
             <div><h3>Cuotas vencidas</h3><p>Alumnos activos. El monto es la tarifa general vigente.</p></div>
-            {overdueTotal > 0 ? <Link className={`sx-link ${styles.link}`} to="/payments?vista=cuotas&cuota=vencidas">{overdueTotal === 1 ? 'Ver la lista' : `Ver las ${formatCount(overdueTotal)}`}<Icon name="chevronRight" /></Link> : null}
+            <Link className={`sx-link ${styles.link}`} to="/payments?vista=cuotas&cuota=vencidas"
+              aria-label={overdueTotal > 0 ? `Ver todas las cuotas vencidas (${formatCount(overdueTotal)})` : 'Ver todas las cuotas vencidas'}>Ver todos<Icon name="chevronRight" /></Link>
           </div>
-          {overdue.isError ? <p className={styles.empty} role="alert">No pudimos cargar las cuotas vencidas. Probá de nuevo en un momento.</p>
+          {overdue.isError ? <p className={`${styles.empty} ${styles.listArea} ${styles.centered}`} role="alert">No pudimos cargar las cuotas vencidas. Probá de nuevo en un momento.</p>
             : !overdue.data ? <SkeletonList />
-              : overdueRows.length === 0 ? <p className={styles.empty}>No hay cuotas vencidas. Todos los alumnos activos están al día o por vencer.</p>
+              : overdueRows.length === 0 ? <p className={`${styles.empty} ${styles.listArea} ${styles.centered}`}>No hay cuotas vencidas. Todos los alumnos activos están al día o por vencer.</p>
                 : (
-                  <div className="sx-table-scroll">
+                  <div className={`sx-table-scroll ${styles.listArea}`} data-testid="panel-list" tabIndex={0} role="region" aria-label="Lista de cuotas vencidas">
                     <table className={`sx-table ${dt.table} ${dt.fixed} ${styles.panelTable}`}>
                       <colgroup><col /><col className={styles.colAmount} /><col className={styles.colAction} /></colgroup>
                       <thead><tr><th scope="col">Alumno</th><th scope="col" className="sx-num">Tarifa</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
@@ -286,16 +289,16 @@ export function DashboardScreen() {
                   </div>
                 )}
         </div>
-        <div className="sx-card">
+        <div className={`sx-card ${styles.fixedCard}`}>
           <div className="sx-card-head">
             <div><h3>Últimos pagos</h3><p>Registrados hoy</p></div>
-            <Link className={`sx-link ${styles.link}`} to="/payments">Ver cobros<Icon name="chevronRight" /></Link>
+            <Link className={`sx-link ${styles.link}`} to="/payments" aria-label="Ver todos los pagos de hoy">Ver todos<Icon name="chevronRight" /></Link>
           </div>
-          {latest.isError ? <p className={styles.empty} role="alert">No pudimos cargar los pagos de hoy. Probá de nuevo en un momento.</p>
+          {latest.isError ? <p className={`${styles.empty} ${styles.listArea} ${styles.centered}`} role="alert">No pudimos cargar los pagos de hoy. Probá de nuevo en un momento.</p>
             : !latest.data ? <SkeletonList />
-              : latest.data.items.length === 0 ? <p className={styles.empty}>Todavía no hay pagos hoy.</p>
+              : latest.data.items.length === 0 ? <p className={`${styles.empty} ${styles.listArea} ${styles.centered}`}>Todavía no hay pagos hoy.</p>
                 : (
-                  <div className="sx-table-scroll">
+                  <div className={`sx-table-scroll ${styles.listArea}`} data-testid="panel-list" tabIndex={0} role="region" aria-label="Lista de pagos de hoy">
                     <table className={`sx-table ${dt.table} ${dt.fixed} ${styles.panelTable}`}>
                       <colgroup><col /><col className={styles.colMethod} /><col className={styles.colAmount} /></colgroup>
                       <thead><tr><th scope="col">Alumno</th><th scope="col">Medio</th><th scope="col" className="sx-num">Monto</th></tr></thead>

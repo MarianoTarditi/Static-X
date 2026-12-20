@@ -46,8 +46,8 @@
 :global(.sx-metric--brand) .metricLink, :global(.sx-metric--brand) .metricLink :global(.sx-icon) { color: var(--neutral-0); }
 /* The reports link closes the chart footer, aligned with the figures. */
 .footLink { align-self: end; white-space: nowrap; }
-/* Bottom row: cards keep their own height instead of stretching to the taller one. */
-.grid2b { align-items: start; }
+/* Bottom row: both cards share the same fixed height. */
+.grid2b { align-items: stretch; }
 /* Panel tables: the shared DataTable look inside the dashboard cards; the student cell takes the free width. */
 .panelTable { border-top: 1px solid var(--border); }
 .row { cursor: pointer; }
@@ -79,3 +79,13 @@
 @media (max-width: 720px) { .g3 { gap: 12px; } .colState { width: 140px; } }
 /* Amount columns align right, header included. */
 .panelTable :global(.sx-num) { text-align: right; }
+/* Fixed-height panel cards: about five rows are visible and longer lists scroll inside the card. */
+.fixedCard { display: flex; flex-direction: column; }
+.listArea { height: 336px; overflow-y: auto; box-sizing: border-box; }
+.listArea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.listArea :global(thead th) { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.centered { display: flex; align-items: center; justify-content: center; text-align: center; }
+.methodsArea { height: 176px; overflow-y: auto; box-sizing: border-box; }
+.methodsArea > .centered { height: 100%; }
+.skelStack { display: flex; flex-direction: column; gap: 14px; }
+@media (max-width: 720px) { .listArea { height: 304px; } }

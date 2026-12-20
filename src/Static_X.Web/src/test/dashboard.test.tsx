@@ -60,7 +60,7 @@ describe('DashboardScreen latest payments', () => {
     expect(within(card).getByText('Anulado')).toBeInTheDocument();
     expect(within(card).getByText('Efectivo')).toBeInTheDocument();
     expect(within(card).queryByText('Tarjeta')).not.toBeInTheDocument();
-    expect(calls.some((call) => call.path === '/api/payments/recent?page=1&pageSize=5')).toBe(true);
+    expect(calls.some((call) => call.path === '/api/payments/recent?page=1&pageSize=20')).toBe(true);
     expect(screen.queryByRole('region', { name: 'La puerta, ahora' })).not.toBeInTheDocument();
     expect(calls.some((call) => call.path.startsWith('/api/reception/'))).toBe(false);
     expect(calls.some((call) => call.path.startsWith('/api/payments/transactions'))).toBe(false);
@@ -71,6 +71,10 @@ describe('DashboardScreen latest payments', () => {
     window.history.pushState({}, '', '/dashboard');
     render(<App session={createSession()} />);
     expect(await screen.findByText('Todavía no hay pagos hoy.')).toBeInTheDocument();
+    const card = screen.getByRole('heading', { name: 'Últimos pagos' }).closest('.sx-card') as HTMLElement;
+    expect(within(card).getByRole('link', { name: 'Ver todos los pagos de hoy' })).toHaveAttribute('href', '/payments');
+    expect(within(card).queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver todos los pagos del mes por medio de pago' })).toHaveAttribute('href', '/payments?periodo=mes');
   });
 });
 
@@ -89,8 +93,9 @@ describe('DashboardScreen overdue fees and summary', () => {
     render(<App session={createSession()} />);
     const card = (await screen.findByRole('heading', { name: 'Cuotas vencidas', level: 3 })).closest('.sx-card') as HTMLElement;
     expect(await within(card).findByText('Martín Gómez')).toBeInTheDocument();
-    expect(within(card).getByRole('link', { name: 'Ver las 7' })).toBeInTheDocument();
-    expect(calls.some((call) => call.path === '/api/payments?page=1&pageSize=5&status=3&active=true')).toBe(true);
+    expect(within(card).getByRole('link', { name: 'Ver todas las cuotas vencidas (7)' })).toHaveAttribute('href', '/payments?vista=cuotas&cuota=vencidas');
+    expect(within(card).getByRole('region', { name: 'Lista de cuotas vencidas' })).toHaveAttribute('data-testid', 'panel-list');
+    expect(calls.some((call) => call.path === '/api/payments?page=1&pageSize=20&status=3&active=true')).toBe(true);
     expect(screen.getByRole('img', { name: /^8 alumnos activos: 0 al día \(0\u00a0%\), 0 por vencer/ })).toBeInTheDocument();
   });
 });
