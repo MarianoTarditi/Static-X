@@ -38,6 +38,13 @@ public sealed partial class AccountHttpTests
             new GymMembership { AccountId = "foreign", GymId = 2, Role = AccountRole.Trainer },
             new GymMembership { AccountId = "student", GymId = 1, Role = AccountRole.Student });
         await db.SaveChangesAsync();
+        db.Alumnos.AddRange(new Student { Id = 101, GymId = 1, Email = "one@example.invalid" }, new Student { Id = 102, GymId = 1, Email = "two@example.invalid" }, new Student { Id = 103, GymId = 2, Email = "three@example.invalid" });
+        await db.SaveChangesAsync();
+        db.Set<StudentTrainerAssignment>().AddRange(
+            new StudentTrainerAssignment { GymId = 1, StudentId = 101, TrainerAccountId = "z" },
+            new StudentTrainerAssignment { GymId = 1, StudentId = 102, TrainerAccountId = "a" },
+            new StudentTrainerAssignment { GymId = 2, StudentId = 103, TrainerAccountId = "foreign" });
+        await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         commands.Commands.Clear();
         var repository = new AccountRepository(db, null!, null!, new EphemeralDataProtectionProvider());
@@ -46,6 +53,9 @@ public sealed partial class AccountHttpTests
         Assert.Equal(2, page.TotalCount);
         var item = Assert.Single(page.Items);
         Assert.Equal(("z", "z@example.invalid", false, false), (item.AccountId, item.Email, item.IsEnabled, item.EmailConfirmed));
+        Assert.Equal(1, item.AssignedStudentCount);
+        Assert.True(item.IsBlocked);
+        Assert.False(item.IsAccepted);
         Assert.Empty(db.ChangeTracker.Entries());
         Assert.Equal(2, commands.Commands.Count);
         Assert.Contains("COUNT(*)", commands.Commands[0]);
@@ -64,6 +74,36 @@ public sealed partial class AccountHttpTests
         });
         Assert.Equal(cancellation.Token, commands.LastToken);
         Assert.Null(db.Model.FindEntityType(typeof(TrainerAccountProjection)));
+    }
+
+    [Fact]
+    public async Task TrainerRepository_RegistrationDateIsLatestConsumedSameGymTrainerInvitationOnly()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        db.Gimnasios.AddRange(new Gym { Id = 1, Name = "First" }, new Gym { Id = 2, Name = "Second" });
+        db.Users.AddRange(
+            new IdentityAccount { Id = "joined", UserName = "joined", Email = "joined@example.invalid", NormalizedEmail = "JOINED@EXAMPLE.INVALID" },
+            new IdentityAccount { Id = "pending", UserName = "pending", Email = "pending@example.invalid", NormalizedEmail = "PENDING@EXAMPLE.INVALID" });
+        db.GymMemberships.AddRange(
+            new GymMembership { AccountId = "joined", GymId = 1, Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true },
+            new GymMembership { AccountId = "joined", GymId = 2, Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true },
+            new GymMembership { AccountId = "pending", GymId = 1, Role = AccountRole.Trainer });
+        var joinedAt = new DateTime(2026, 10, 5, 13, 0, 0, DateTimeKind.Utc);
+        db.ActivationInvitations.AddRange(
+            new ActivationInvitation { Id = Guid.NewGuid(), GymId = 1, AccountId = "joined", ExpectedRole = AccountRole.Trainer, TokenHash = "h1", ExpiresAt = joinedAt.AddDays(1), ConsumedAt = joinedAt },
+            new ActivationInvitation { Id = Guid.NewGuid(), GymId = 2, AccountId = "joined", ExpectedRole = AccountRole.Trainer, TokenHash = "h2", ExpiresAt = joinedAt.AddDays(30), ConsumedAt = joinedAt.AddDays(20) },
+            new ActivationInvitation { Id = Guid.NewGuid(), GymId = 1, AccountId = "pending", ExpectedRole = AccountRole.Trainer, TokenHash = "h3", ExpiresAt = joinedAt.AddDays(1) });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var repository = new AccountRepository(db, null!, null!, new EphemeralDataProtectionProvider());
+
+        var page = await repository.ListTrainersAsync(1, 0, 20, default);
+
+        Assert.Equal(joinedAt, page.Items.Single(item => item.AccountId == "joined").ActivatedAt);
+        Assert.Null(page.Items.Single(item => item.AccountId == "pending").ActivatedAt);
     }
 
     [Fact]

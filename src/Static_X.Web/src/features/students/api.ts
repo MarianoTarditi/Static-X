@@ -32,7 +32,14 @@ export interface RosterStudent extends Student {
   accessRestorable: boolean;
   /** True once the person registered (accepted invitation or account): the row belongs to Alumnos, never to Fichas. */
   registered: boolean;
+  /** The assigned trainer account, if any (StudentRosterRowResponse.TrainerAccountId). */
+  trainerAccountId: string | null;
+  /** True when an account is linked to the ficha (accountLinked); only account-free fichas can be deleted. */
+  accountLinked?: boolean;
 }
+/** «Eliminar ficha»: only a never-registered ficha without any linked account. */
+export const canDeleteFicha = (student: RosterStudent) => !student.registered && student.accountLinked !== true &&
+  (student.appAccessState === 'NoAccount' || student.appAccessState === 'InactiveFicha');
 /** True for a registered student the gym unenrolled (or a legacy inactive ficha): «Reactivar alumno» restores the access. */
 export const canReactivateStudent = (student: RosterStudent) =>
   student.registered && (!student.activo || (student.appAccessState === 'AccessSuspended' && student.accessRestorable));
@@ -91,7 +98,8 @@ export function parseRosterStudent(value: unknown): RosterStudent {
     ...student, paymentStatus, paidThrough: optionalDate(s.paidThrough), lastPaidOn: optionalDate(s.lastPaidOn), lastPaymentMethod,
     appAccessState: s.appAccessState as AppAccessState,
     accessActivatedAt: optionalTimestamp(s.accessActivatedAt), lastInvitedAt: optionalTimestamp(s.lastInvitedAt), registeredOn: optionalDate(s.registeredOn),
-    accessRestorable: s.accessRestorable === true, registered: s.registered === true,
+    accessRestorable: s.accessRestorable === true, registered: s.registered === true, accountLinked: s.accountLinked === true,
+    trainerAccountId: typeof s.trainerAccountId === 'string' && s.trainerAccountId.trim() ? s.trainerAccountId : null,
   };
 }
 
@@ -212,7 +220,7 @@ export function useStudentMutations() {
     mutationFn: async (id: number) => parseStudent(await session.privatePatch(`/students/${id}/reactivate`)),
     onSuccess: refresh,
   });
-  /** Unenrolls a registered student (PATCH /students/{id}/unenroll): suspends its access and keeps the ficha with its history. */
+  /** Unenrolls a registered student (PATCH /students/{id}/unenroll): suspends its access and deactivates its ficha, keeping its history. */
   const unenroll = useMutation({
     mutationFn: async (id: number) => parseStudent(await session.privatePatch(`/students/${id}/unenroll`)),
     onSuccess: refresh,

@@ -11,7 +11,7 @@ public sealed partial class StudentRepository
         string actorId, Guid revision, int studentId, CancellationToken ct)
     {
         var result = await (from gym in AssignmentAdminGym(gymId, actorId, revision)
-                            join student in context.Alumnos.Where(row => row.Id == studentId) on gym.Id equals student.GymId into students
+                            join student in context.Alumnos.Where(row => row.Id == studentId && row.DeletedAt == null) on gym.Id equals student.GymId into students
                             from student in students.DefaultIfEmpty()
                             join assignment in context.Set<StudentTrainerAssignment>().AsNoTracking().Where(row => row.StudentId == studentId)
                                 on gym.Id equals assignment.GymId into assignments
@@ -28,7 +28,7 @@ public sealed partial class StudentRepository
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         if (await TenantAccountLock.AcquireAsync(context, gymId, ct) != 1 ||
             !await AssignmentAdminGym(gymId, actorId, revision).AnyAsync(ct)) throw new UnauthorizedAccessException();
-        if (!await context.Alumnos.AnyAsync(row => row.GymId == gymId && row.Id == studentId, ct)) return false;
+        if (!await context.Alumnos.AnyAsync(row => row.GymId == gymId && row.Id == studentId && row.DeletedAt == null, ct)) return false;
 
         if (trainerAccountId is not null)
         {

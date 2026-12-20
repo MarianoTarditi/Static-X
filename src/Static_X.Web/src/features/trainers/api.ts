@@ -4,7 +4,7 @@ import { accountKey } from '@/app/session';
 import { Role, type TenantRole } from '@/app/roles';
 
 /** TrainerResponse contract: opaque account ID, normalized email, first/last name (empty for legacy accounts), membership enablement and person confirmation. */
-export interface Trainer { accountId: string; email: string; firstName: string; lastName: string; isEnabled: boolean; emailConfirmed: boolean; activatedAt: string | null; lastInvitedAt: string | null; deactivatedAt: string | null }
+export interface Trainer { assignedStudentCount?: number | null; isAccepted?: boolean; isBlocked?: boolean; accountId: string; email: string; firstName: string; lastName: string; isEnabled: boolean; emailConfirmed: boolean; activatedAt: string | null; lastInvitedAt: string | null; deactivatedAt: string | null }
 export interface TrainerPage { items: Trainer[]; page: number; pageSize: number; totalCount: number }
 /** InvitationLifecycleResponse contract; status is "Pending", "Expired" or "Cancelled" (machine values). */
 export type InvitationStatus = 'Pending' | 'Expired' | 'Cancelled';
@@ -36,7 +36,10 @@ export function parseTrainerPage(value: unknown): TrainerPage {
   const items = p.items.map((item: unknown) => {
     const t = record(item);
     if (typeof t.email !== 'string' || typeof t.isEnabled !== 'boolean' || typeof t.emailConfirmed !== 'boolean') throw new Error('Invalid trainer');
-    return { accountId: opaqueId(t.accountId), email: t.email,
+    if (t.assignedStudentCount != null && (!Number.isSafeInteger(t.assignedStudentCount) || (t.assignedStudentCount as number) < 0)) throw new Error('Invalid assigned student count');
+    return { assignedStudentCount: t.assignedStudentCount == null ? null : t.assignedStudentCount as number,
+      isAccepted: typeof t.isAccepted === 'boolean' ? t.isAccepted : undefined,
+      isBlocked: typeof t.isBlocked === 'boolean' ? t.isBlocked : undefined, accountId: opaqueId(t.accountId), email: t.email,
       firstName: typeof t.firstName === 'string' ? t.firstName : '', lastName: typeof t.lastName === 'string' ? t.lastName : '', isEnabled: t.isEnabled, emailConfirmed: t.emailConfirmed,
       activatedAt: optionalTimestamp(t.activatedAt), lastInvitedAt: optionalTimestamp(t.lastInvitedAt),
       deactivatedAt: optionalTimestamp(t.deactivatedAt) };

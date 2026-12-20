@@ -10,7 +10,7 @@ public sealed partial class StudentRepository
     public async Task<IReadOnlyList<Student>> ReadSelectedForExportAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct)
     {
         var rows = await (from gym in AssignmentAdminGym(gymId, actorId, revision)
-                          join student in context.Alumnos.Where(row => studentIds.Contains(row.Id))
+                          join student in context.Alumnos.Where(row => studentIds.Contains(row.Id) && row.DeletedAt == null)
                               on gym.Id equals student.GymId into selected
                           from student in selected.DefaultIfEmpty()
                           orderby student.Id

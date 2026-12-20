@@ -11,10 +11,10 @@ import { useAllTrainers } from '@/features/trainers/api';
 import { formatDate } from '@/lib/format';
 import { ApiError } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { canReactivateStudent, canUnenroll, displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
+import { canDeleteFicha, canReactivateStudent, canUnenroll, displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { AssignmentsCard } from '../components/AssignmentsCard';
-import { DeactivateStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
+import { DeactivateStudentDialog, DeleteStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { useStudentActions } from '../useStudentActions';
 import styles from './StudentProfile.module.css';
@@ -55,7 +55,8 @@ export function StudentProfileScreen() {
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
   const query = useStudentProfile(studentId);
-  const actions = useStudentActions();
+  // A deleted ficha has no profile anymore: return to Fichas.
+  const actions = useStudentActions({ onDeleted: () => navigate('/fichas', { replace: true }) });
   const [params, setParams] = useSearchParams();
   const tab: Tab = TAB_PARAM[params.get('tab') ?? ''] ?? 'summary';
   const setTab = (next: Tab) => setParams((current) => {
@@ -139,6 +140,7 @@ export function StudentProfileScreen() {
                   student.activo
                     ? { label: 'Desactivar ficha', icon: 'ban' as const, danger: true, onSelect: () => actions.openDeactivate(student) }
                     : { label: 'Reactivar ficha', icon: 'rotate' as const, onSelect: () => void actions.reactivate(student) },
+                  ...(canDeleteFicha(student) ? [{ label: 'Eliminar ficha', icon: 'ban' as const, danger: true, onSelect: () => actions.openDelete(student) }] : []),
                   ]),
                 ]} />
               ) : null}
@@ -199,8 +201,10 @@ export function StudentProfileScreen() {
         <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
       ) : null}
       {registering && student ? <RegisterPaymentModal open student={{ id: student.id, name }} onClose={closeRegister} /> : null}
-      <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy}
+      <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy} error={actions.deactivateError}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
+      <DeleteStudentDialog student={actions.deleting} busy={actions.deleteBusy} error={actions.deleteError}
+        onCancel={actions.closeDelete} onConfirm={() => void actions.confirmDelete()} />
       <UnenrollStudentDialog student={actions.unenrolling} busy={actions.unenrollBusy} error={actions.unenrollError}
         onCancel={actions.closeUnenroll} onConfirm={() => void actions.confirmUnenroll()} />
       <ReactivateStudentDialog student={actions.restoring} busy={actions.restoreBusy}

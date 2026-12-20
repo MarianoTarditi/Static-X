@@ -47,7 +47,7 @@ public sealed partial class StudentRepository : IStudentRepository
         CancellationToken cancellationToken)
     {
         var student = await context.Alumnos.SingleOrDefaultAsync(
-            s => s.GymId == gymId && s.Id == studentId, cancellationToken);
+            s => s.GymId == gymId && s.Id == studentId && s.DeletedAt == null, cancellationToken);
         if (student is null) return null;
 
         student.FirstName = firstName;
@@ -96,7 +96,7 @@ public sealed partial class StudentRepository : IStudentRepository
     /// <summary>Finds an untracked student by identifier and owning gym.</summary>
     public Task<Student?> FindAsync(int gymId, int studentId, CancellationToken cancellationToken, TrainerStudentScope? trainer = null) =>
         TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer)
-            .SingleOrDefaultAsync(s => s.Id == studentId, cancellationToken);
+            .SingleOrDefaultAsync(s => s.Id == studentId && s.DeletedAt == null, cancellationToken);
 
     /// <summary>Reads one authorized ficha and its summary details in a single query.</summary>
     public Task<StudentProfileRow?> FindProfileRowAsync(int gymId, int studentId, DateTime utcNow, DateOnly businessDate,
@@ -107,7 +107,7 @@ public sealed partial class StudentRepository : IStudentRepository
     /// <summary>Counts gym matches and retrieves an ordered untracked page using sequential queries.</summary>
     public async Task<StudentPage> ListAsync(int gymId, bool? active, string? search, int offset, int pageSize, CancellationToken cancellationToken, TrainerStudentScope? trainer = null)
     {
-        var query = TrainerCoachingScope.Apply(context, context.Alumnos, gymId, trainer);
+        var query = TrainerCoachingScope.Apply(context, context.Alumnos, gymId, trainer).Where(s => s.DeletedAt == null);
         if (active.HasValue) query = query.Where(s => s.IsActive == active.Value);
         if (search is not null)
             query = query.Where(s => s.FirstName.ToUpper().Contains(search) ||
@@ -130,7 +130,7 @@ public sealed partial class StudentRepository : IStudentRepository
     public async Task<Student?> SetActiveAsync(int gymId, int studentId, bool active, CancellationToken cancellationToken)
     {
         var student = await context.Alumnos.SingleOrDefaultAsync(
-            s => s.GymId == gymId && s.Id == studentId, cancellationToken);
+            s => s.GymId == gymId && s.Id == studentId && s.DeletedAt == null, cancellationToken);
         if (student is null) return null;
         // Preserve the historical unlinked save/refresh and post-save cancellation contract.
         // AccountId is a concurrency token: an invitation that binds after this read makes this write fail closed.
@@ -162,35 +162,46 @@ public sealed partial class StudentRepository : IStudentRepository
         return persisted;
     }
 
-    /// <summary>Marks only an account-free ficha inactive under the gym lock, preserving its movements.</summary>
+    /// <summary>Logically deletes only an account-free ficha under the gym lock, preserving its row, payments and movements.</summary>
     public async Task<bool?> DeleteUnlinkedAsync(int gymId, int studentId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
-        var student = await context.Alumnos.SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
+        var student = await context.Alumnos.SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId && s.DeletedAt == null, cancellationToken);
         if (student is null) return null;
         if (student.AccountId is not null) return false;
-        await SaveStateAsync(student, false, false, cancellationToken);
+        // A deleted ficha is permanently inactive, so every write path that requires an active ficha rejects it.
+        if (student.IsActive) AddMovement(student, StudentMovementKind.Deactivation);
+        student.IsActive = false;
+        student.DeletedAt = clock.GetUtcNow().ToUniversalTime();
+        // Release the gym-unique DNI lookup so a corrected ficha can reuse it; the email index already ignores deleted rows.
+        student.DniLookup = null;
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
 
-    /// <summary>Suspends a registered student's same-gym access while keeping the ficha and its history active.</summary>
+    /// <summary>Suspends a registered student's same-gym access and deactivates its ficha atomically, keeping its history.</summary>
     public async Task<Student?> UnenrollAsync(int gymId, int studentId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
-        var student = await context.Alumnos.SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
+        var student = await context.Alumnos.SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId && s.DeletedAt == null, cancellationToken);
         if (student is null) return null;
         if (student.AccountId is null || !await IsRegisteredAsync(gymId, student.AccountId, cancellationToken))
             throw new StudentRegistrationStateException(false);
         var membership = await ReadStudentMembershipAsync(gymId, student.AccountId, cancellationToken);
         // A no-op repeat preserves the membership revision and records no movement.
-        if (!membership.StudentAccessSuspended)
+        if (!membership.StudentAccessSuspended || student.IsActive)
         {
-            membership.IsEnabled = false;
-            membership.StudentAccessSuspended = true;
-            membership.Revision = Guid.NewGuid();
+            if (!membership.StudentAccessSuspended)
+            {
+                membership.IsEnabled = false;
+                membership.StudentAccessSuspended = true;
+                membership.Revision = Guid.NewGuid();
+            }
+            // The ficha follows the student: unenrollment also deactivates it in the same transaction.
+            student.IsActive = false;
             AddMovement(student, StudentMovementKind.Deactivation);
             await context.SaveChangesAsync(cancellationToken);
         }

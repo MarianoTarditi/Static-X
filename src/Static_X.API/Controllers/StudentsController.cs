@@ -186,7 +186,7 @@ public sealed partial class StudentsController : ControllerBase
             : Ok(student);
     }
 
-    /// <summary>Deactivates a ficha and disables its explicitly linked Student login atomically.</summary>
+    /// <summary>Deactivates an unregistered ficha; registered students must be unenrolled instead.</summary>
     [HttpPatch("{id:int}/deactivate")]
     [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
@@ -225,7 +225,7 @@ public sealed partial class StudentsController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Unenrolls a registered student: suspends its same-gym access and keeps the ficha active with its history.</summary>
+    /// <summary>Unenrolls a registered student: suspends its same-gym access and deactivates its ficha, keeping its history.</summary>
     [HttpPatch("{id:int}/unenroll")]
     [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]

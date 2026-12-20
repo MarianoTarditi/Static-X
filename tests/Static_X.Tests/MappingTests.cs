@@ -141,7 +141,7 @@ public sealed class MappingTests
         Assert.Empty(TestMapper.Instance.Map<TrainerResponse[]>(Array.Empty<TrainerAccountProjection>()));
         var items = TestMapper.Instance.Map<TrainerResponse[]>(new[] { source, new TrainerAccountProjection("second", "second@example.invalid", true, false) });
         Assert.Equal(new[] { "opaque", "second" }, items.Select(i => i.AccountId));
-        Assert.Equal(new[] { "AccountId", "ActivatedAt", "DeactivatedAt", "Email", "EmailConfirmed", "FirstName", "IsEnabled", "LastInvitedAt", "LastName" }, typeof(TrainerResponse).GetProperties().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "AccountId", "ActivatedAt", "AssignedStudentCount", "DeactivatedAt", "Email", "EmailConfirmed", "FirstName", "IsAccepted", "IsBlocked", "IsEnabled", "LastInvitedAt", "LastName" }, typeof(TrainerResponse).GetProperties().Select(p => p.Name).Order());
         Assert.All(typeof(TrainerResponse).GetProperties(), p => Assert.Null(p.SetMethod));
         Assert.Throws<AutoMapperMappingException>(() => TestMapper.Instance.Map<TrainerResponse>(new IdentityAccount()));
         Assert.Throws<AutoMapperMappingException>(() => TestMapper.Instance.Map<TrainerAccountProjection>(result));

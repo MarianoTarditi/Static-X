@@ -21,16 +21,26 @@ const PAGE_SIZE = 20;
 const STATUS: Record<Status, { label: string; icon: IconName; tone: string }> = {
   active: { label: 'Activo', icon: 'success', tone: 'is-on' }, pending: { label: 'Invitación pendiente', icon: 'mail', tone: 'is-pending' },
   expired: { label: 'Invitación vencida', icon: 'clock', tone: 'is-warning' }, revoked: { label: 'Invitación revocada', icon: 'close', tone: '' },
-  disabled: { label: 'Acceso desactivado', icon: 'lock', tone: '' },
+  disabled: { label: 'Suspendido', icon: 'lock', tone: '' },
 };
 const FILTER_PARAM: Record<Filter, string | null> = { all: null, active: 'activos', pending: 'pendientes', disabled: 'desactivados' };
 const FILTER_FROM_PARAM: Record<string, Filter> = { activos: 'active', pendientes: 'pending', desactivados: 'disabled' };
 const first = (...values: Array<string | null | undefined>) => values.find((value): value is string => Boolean(value)) ?? null;
 const matches = (filter: Filter, status: Status) => filter === 'all' || (filter === 'pending' ? status === 'pending' || status === 'expired' || status === 'revoked' : filter === status);
 
+/**
+ * Membership access state: Pendiente (invitation not accepted yet), Activo (accepted, not blocked) or Suspendido (blocked).
+ * Older responses without isAccepted/isBlocked are treated as accepted, with a disabled membership read as suspended.
+ */
+export function accessState(trainer: Pick<Trainer, 'isAccepted' | 'isBlocked' | 'isEnabled'>): 'pending' | 'active' | 'suspended' {
+  const accepted = trainer.isAccepted ?? true;
+  if (trainer.isBlocked ?? (accepted && !trainer.isEnabled)) return 'suspended';
+  return accepted ? 'active' : 'pending';
+}
+
 /** Derives the trainer's account state and its relevant date from the membership and its latest invitation. */
 function toRow(trainer: Trainer, invitation: Invitation | undefined): Row {
-  const status: Status = !trainer.isEnabled ? 'disabled' : trainer.emailConfirmed ? 'active'
+  const status: Status = accessState(trainer) === 'suspended' ? 'disabled' : accessState(trainer) === 'active' ? 'active'
     : invitation?.status === 'Expired' ? 'expired' : invitation?.status === 'Cancelled' ? 'revoked' : 'pending';
   if (status === 'disabled') return { trainer, invitation, status, date: first(trainer.deactivatedAt, trainer.activatedAt), dateMeaning: trainer.deactivatedAt ? 'Desactivado' : 'Activado' };
   if (status === 'active') return { trainer, invitation, status, date: first(trainer.activatedAt, trainer.lastInvitedAt), dateMeaning: 'Activado' };
@@ -106,7 +116,11 @@ export function TrainersScreen() {
       const status = STATUS[row.status];
       return <span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span>;
     } },
-    { key: 'date', header: 'Fecha', width: '180px', numeric: true, cell: (row) => row.date
+    { key: 'assigned', header: 'Alumnos asignados', numeric: true, cell: (row) => row.trainer.assignedStudentCount ?? <span className={dt.muted}>No disponible</span> },
+    { key: 'registered', header: 'Fecha de registro', cell: (row) => accessState(row.trainer) === 'pending' ? <span className={dt.muted}>Pendiente</span>
+      : row.trainer.activatedAt ? <span title="Fecha en que aceptó la invitación al gimnasio">{formatDate(row.trainer.activatedAt)}</span>
+        : <span className={dt.muted}>—</span> },
+    { key: 'date', header: 'Último evento', width: '180px', numeric: true, cell: (row) => row.date
       ? <span title={`${row.dateMeaning}: ${formatDate(row.date)}`}>{formatDate(row.date)}<span className="visually-hidden"> ({row.dateMeaning.toLocaleLowerCase('es-AR')})</span></span>
       : <span className={dt.muted}>—</span> },
   ];
@@ -118,9 +132,8 @@ export function TrainersScreen() {
       ...(pending && row.status === 'revoked' ? [{ label: 'Enviar invitación', icon: 'mail' as const,
         disabled: Date.parse(pending.nextResendAt) > now || mutations.resend.isPending, onSelect: () => void resend(pending) }] : []),
       ...(pending && row.status !== 'revoked' ? [{ label: 'Cancelar invitación', icon: 'ban' as const, danger: true, onSelect: () => setRevoking(pending) }] : []),
-      row.trainer.isEnabled
-        ? { label: 'Desactivar acceso', icon: 'ban', danger: true, onSelect: () => setDeactivating(row.trainer) }
-        : { label: 'Reactivar acceso', icon: 'rotate', onSelect: () => void changeAccess(row.trainer, true) },
+      ...(row.status === 'active' ? [{ label: 'Desactivar acceso', icon: 'ban' as const, danger: true, onSelect: () => setDeactivating(row.trainer) }] : []),
+      ...(row.status === 'disabled' ? [{ label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => void changeAccess(row.trainer, true) }] : []),
     ];
   };
 

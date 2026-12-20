@@ -714,6 +714,73 @@ public sealed class PaymentHttpTests
     }
 
     [Fact]
+    public async Task ActiveFichaWithoutAccount_IsListedAndCanBePreviewedAndPaidWhileInactiveOneIsRejected()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.AddRange(new Student { Id = 5, GymId = 1, FirstName = "Pura", LastName = "Ficha", Email = "FICHA@EXAMPLE.INVALID" },
+                new Student { Id = 6, GymId = 1, FirstName = "Baja", LastName = "Ficha", Email = "BAJA@EXAMPLE.INVALID", IsActive = false });
+            await db.SaveChangesAsync();
+        }
+
+        var picker = (await admin.GetFromJsonAsync<PaymentListResponse>("/api/payments?active=true&pageSize=100"))!;
+        Assert.Contains(picker.Items, item => item.StudentId == 5);
+        using var previewResponse = await app.PostAsync(admin, "/api/payments/students/5/preview", new { paidOn = "2026-11-15", method = 1 });
+        Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<PaymentPreviewResponse>())!;
+        using var created = await app.PostAsync(admin, "/api/payments/students/5", new RegisterPaymentRequest { PaidOn = new DateOnly(2026, 11, 15),
+            Method = PaymentMethod.Cash, PreviewToken = preview.PreviewToken, IdempotencyKey = Guid.NewGuid().ToString("N") });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        await AssertRejectionAsync(await app.PostAsync(admin, "/api/payments/students/6/preview", new { paidOn = "2026-11-15", method = 1 }),
+            HttpStatusCode.Conflict, "urn:static-x:payment-student-inactive");
+
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            Assert.True(await db.Payments.AnyAsync(payment => payment.StudentId == 5 && payment.VoidedAt == null));
+            Assert.False(await db.Payments.AnyAsync(payment => payment.StudentId == 6));
+            Assert.Null((await db.Alumnos.AsNoTracking().SingleAsync(s => s.Id == 5)).AccountId);
+        }
+    }
+
+    [Fact]
+    public async Task DeletedFicha_LeavesThePickerAndCannotBePaid_ButItsPaymentHistoryStillRenders()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.Add(new Student { Id = 5, GymId = 1, FirstName = "Borrada", LastName = "Ficha", Email = "BORRADA@EXAMPLE.INVALID" });
+            await db.SaveChangesAsync();
+        }
+        using var previewResponse = await app.PostAsync(admin, "/api/payments/students/5/preview", new { paidOn = "2026-11-15", method = 1 });
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<PaymentPreviewResponse>())!;
+        using var created = await app.PostAsync(admin, "/api/payments/students/5", new RegisterPaymentRequest { PaidOn = new DateOnly(2026, 11, 15),
+            Method = PaymentMethod.Cash, PreviewToken = preview.PreviewToken, IdempotencyKey = Guid.NewGuid().ToString("N") });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var repository = new global::DAL.Repositories.Implementation.StudentRepository(scope.ServiceProvider.GetRequiredService<StaticXDbContext>());
+            Assert.True(await repository.DeleteUnlinkedAsync(1, 5, CancellationToken.None));
+        }
+
+        var picker = (await admin.GetFromJsonAsync<PaymentListResponse>("/api/payments?pageSize=100"))!;
+        Assert.DoesNotContain(picker.Items, item => item.StudentId == 5);
+        using var rejected = await app.PostAsync(admin, "/api/payments/students/5/preview", new { paidOn = "2026-11-16", method = 1 });
+        Assert.NotEqual(HttpStatusCode.OK, rejected.StatusCode);
+        var history = await admin.GetFromJsonAsync<JsonElement>(Transactions + TransactionPeriod);
+        Assert.Contains(history.GetProperty("items").EnumerateArray(), item => item.GetProperty("studentId").GetInt32() == 5 &&
+            item.GetProperty("studentName").GetString() == "Borrada Ficha");
+        using (var scope = app.Factory.Services.CreateScope())
+            Assert.True(await scope.ServiceProvider.GetRequiredService<StaticXDbContext>().Payments.AnyAsync(p => p.StudentId == 5 && p.VoidedAt == null));
+    }
+
+    [Fact]
     public async Task Register_StaleOrInvalidPreviewAndReusedKeyCarrySpecificProblemTypes()
     {
         await using var app = await PaymentHttpApp.CreateAsync();

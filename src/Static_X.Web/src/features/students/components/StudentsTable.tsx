@@ -3,7 +3,7 @@ import type { MenuAction } from '@/components/ui/Menu';
 import { Badge, DataTable, FeeBadge, FeeStatus, Person, type DataTableColumn, type DataTableProps } from '@/components/ui';
 import { MethodLabel } from '@/features/payments/components/MethodLabel';
 import { formatDate } from '@/lib/format';
-import { canReactivateStudent, canUnenroll, displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
+import { canDeleteFicha, canReactivateStudent, canUnenroll, displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
 import { AppAccess } from './AppAccess';
 import styles from './Students.module.css';
 import dt from '@/components/ui/DataTable.module.css';
@@ -25,37 +25,48 @@ export interface StudentsTableProps extends Pick<DataTableProps<RosterStudent>, 
   onSort: (sort: RosterSort) => void;
   /** Accessible table name: «Fichas» or «Alumnos». */
   label?: string;
+  /** «fichas»: people without a registered account; adds trainer and invitation state columns. */
+  variant?: 'fichas' | 'students';
+  /** Fichas only: display name for an assigned trainer account; undefined while unknown. */
+  trainerName?: (accountId: string) => string | undefined;
   /** GymAdmin only: selection for the export and ficha actions. */
   selection?: StudentSelection;
-  onRegister: (student: RosterStudent) => void;
+  /** «Registrar pago»: fichas without an account attend the gym and pay too. */
+  onRegister?: (student: RosterStudent) => void;
   /** Fichas without an account: opens «Invitar usuario» with this ficha preselected. */
   onInvite?: (student: RosterStudent) => void;
   onEdit?: (student: RosterStudent) => void;
   onDeactivate?: (student: RosterStudent) => void;
-  /** GymAdmin only, registered students: «Dar de baja» suspends the access and keeps the ficha active. */
+  /** GymAdmin only, unregistered fichas: «Reactivar ficha». */
+  onReactivate?: (student: RosterStudent) => void;
+  /** GymAdmin only, account-free fichas: «Eliminar ficha» (logical deletion). */
+  onDelete?: (student: RosterStudent) => void;
+  /** GymAdmin only, registered students: «Dar de baja» suspends the access and deactivates the ficha. */
   onUnenroll?: (student: RosterStudent) => void;
   /** GymAdmin only, registered students: «Reactivar alumno» restores an unenrolled student. */
   onReactivateStudent?: (student: RosterStudent) => void;
 }
 
 /** Roster table shared by Fichas and Alumnos, built on the shared DataTable. */
-export function StudentsTable({ students, loading, sort, descending, onSort, label = 'Alumnos', selection, onRegister, onInvite, onEdit, onDeactivate,
-  onUnenroll, onReactivateStudent, ...shell }: StudentsTableProps) {
+export function StudentsTable({ students, loading, sort, descending, onSort, label = 'Alumnos', variant = 'students', trainerName, selection, onRegister, onInvite, onEdit, onDeactivate,
+  onReactivate, onDelete, onUnenroll, onReactivateStudent, ...shell }: StudentsTableProps) {
   const navigate = useNavigate();
   const manage = Boolean(onEdit && onDeactivate);
   const sortable = (column: RosterSort) => ({ active: sort === column, descending, onSort: () => onSort(column) });
-  const columns: DataTableColumn<RosterStudent>[] = [
-    { key: 'student', header: 'Alumno', className: dt.account, sort: sortable('Student'), cell: (student) => {
+  const fichas = variant === 'fichas';
+  const person: DataTableColumn<RosterStudent> = { key: 'student', header: fichas ? 'Ficha' : 'Alumno', className: dt.account, sort: sortable('Student'), cell: (student) => {
       const name = fullName(student);
       return (
         <span className={styles.who}>
           <Link to={`/students/${student.id}`} className={dt.personLink} aria-label={`Ver la ficha de ${name}`}>
             <Person name={name} detail={displayEmail(student.email)} />
           </Link>
-          {student.activo ? null : <Badge>Inactiva</Badge>}
+          {student.activo || student.registered ? null : <Badge>Inactiva</Badge>}
         </span>
       );
-    } },
+    } };
+  // Fichas pay too (they attend the gym without an account), so both lists share the cuota columns.
+  const payment: DataTableColumn<RosterStudent>[] = [
     { key: 'fee', header: 'Cuota', width: '140px', cell: (student) => <FeeBadge status={student.paymentStatus} /> },
     { key: 'coverage', header: 'Cubierto hasta', width: '150px', numeric: true, sort: sortable('CoverageEnd'), cell: (student) => student.paidThrough
       ? <span className={student.paymentStatus === FeeStatus.Expired ? styles.danger : undefined}>{formatDate(student.paidThrough)}</span>
@@ -66,13 +77,39 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
         {student.lastPaymentMethod ? <MethodLabel method={student.lastPaymentMethod} /> : null}
       </span>
     ) : <span className={dt.muted}>{student.paymentStatus === FeeStatus.NoPayments ? 'Nunca' : '—'}</span> },
+  ];
+  // Fichas add two columns, so their cuota columns are narrower to fit down to 1280px without scrolling.
+  const COMPACT: Record<string, string> = { fee: '124px', coverage: '118px', lastPayment: '144px' };
+  const columns: DataTableColumn<RosterStudent>[] = fichas ? [
+    // Fichas cap the name column so the cuota columns sit next to it; every column is fixed and wide screens share the extra space.
+    { ...person, width: '240px' },
+    ...payment.map((column) => ({ ...column, width: COMPACT[column.key] ?? column.width })),
+    { key: 'trainer', header: 'Entrenador', width: '160px', cell: (student) => {
+      if (!student.trainerAccountId) return <span className={dt.secondary}>Sin asignar</span>;
+      const trainer = trainerName?.(student.trainerAccountId);
+      return trainer ? <span className={`${dt.secondary} ${styles.clip}`} title={trainer}>{trainer}</span> : <span className={dt.secondary}>—</span>;
+    } },
+    { key: 'invitation', header: 'Estado de la invitación', width: '180px', cell: (student) => (
+      <span className={styles.cellstack}>
+        <AppAccess state={student.appAccessState} label={student.appAccessState === 'NoAccount' ? 'Sin invitar' : undefined} />
+        {student.lastInvitedAt && student.appAccessState !== 'NoAccount'
+          ? <span className={`${dt.secondary} ${styles.clip}`}>Enviada el {formatDate(student.lastInvitedAt)}</span> : null}
+      </span>
+    ) },
+  ] : [
+    person,
+    ...payment,
     { key: 'access', header: 'Estado en sistema', width: '210px', cell: (student) => <AppAccess state={student.appAccessState} registered={student.registered} /> },
   ];
   const rowActions = (student: RosterStudent): MenuAction[] => {
     const actions: MenuAction[] = [];
     if (onInvite && student.activo && student.appAccessState === 'NoAccount')
       actions.push({ label: 'Invitar a la app', icon: 'mail', onSelect: () => onInvite(student) });
-    if (student.activo) actions.push({ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister(student) });
+    // Resending needs the invitation itself: the Invitaciones screen owns resend and revoke.
+    if (fichas && manage && student.activo && (student.appAccessState === 'PendingInvitation' || student.appAccessState === 'InvitationExpired'))
+      actions.push({ label: student.appAccessState === 'InvitationExpired' ? 'Reenviar invitación' : 'Ver invitación', icon: 'mail',
+        onSelect: () => navigate('/invitaciones') });
+    if (onRegister && student.activo) actions.push({ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister(student) });
     actions.push(manage
       ? { label: 'Ver rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}?tab=rutina`) }
       : { label: 'Editar rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}/rutina`) });
@@ -84,8 +121,13 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
           actions.push({ label: 'Reactivar alumno', icon: 'rotate', onSelect: () => onReactivateStudent(student) });
         if (onUnenroll && canUnenroll(student))
           actions.push({ label: 'Dar de baja', icon: 'ban', danger: true, onSelect: () => onUnenroll(student) });
-      } else if (student.activo && student.appAccessState === 'NoAccount')
-        actions.push({ label: 'Eliminar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) });
+      } else if (student.appAccessState !== 'Active') {
+        // An admitted account is always registered. An unregistered ficha is deactivated or reactivated; only an account-free one can also be deleted.
+        if (student.activo) actions.push({ label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) });
+        else if (onReactivate) actions.push({ label: 'Reactivar ficha', icon: 'rotate', onSelect: () => onReactivate(student) });
+        if (onDelete && canDeleteFicha(student))
+          actions.push({ label: 'Eliminar ficha', icon: 'ban', danger: true, onSelect: () => onDelete(student) });
+      }
     }
     return actions;
   };

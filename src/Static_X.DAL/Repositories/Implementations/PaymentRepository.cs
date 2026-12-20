@@ -206,7 +206,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
     {
         var ficha = await (from student in context.Alumnos.AsNoTracking()
                            join gym in context.Gimnasios on student.GymId equals gym.Id
-                           where student.GymId == gymId && student.Id == studentId
+                           where student.GymId == gymId && student.Id == studentId && student.DeletedAt == null
                            select student)
             .SingleOrDefaultAsync(cancellationToken);
         if (ficha is null) return null;
@@ -319,7 +319,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
     /// <summary>Projects and pages records with their latest payment and filters activity and coverage without per-row queries.</summary>
     public async Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, bool? active, DateOnly today, int skip, int take, CancellationToken cancellationToken)
     {
-        var query = context.Alumnos.AsNoTracking().Where(s => s.GymId == gymId);
+        var query = context.Alumnos.AsNoTracking().Where(s => s.GymId == gymId && s.DeletedAt == null);
         if (active.HasValue) query = query.Where(s => s.IsActive == active.Value);
         if (search is not null) query = query.Where(s => (s.FirstName + " " + s.LastName).Contains(search));
         var rows = query.Select(s => new

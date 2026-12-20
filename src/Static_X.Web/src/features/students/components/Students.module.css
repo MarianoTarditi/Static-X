@@ -1,6 +1,8 @@
 /* Student roster cells and forms; the list table itself uses the shared DataTable styles. */
-.who { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.cellstack { display: flex; flex-direction: column; gap: 2px; }
+.who { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.who > a { min-width: 0; }
+.who > :not(a) { flex: none; }
+.cellstack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cellstack :global(.sx-method) { font-weight: 400; color: var(--text-muted); }
 .danger { color: var(--status-danger-text); font-weight: 600; }
 .reviewAction { margin-left: auto; }
@@ -16,3 +18,4 @@
 .inviteList { display: flex; flex-direction: column; gap: 8px; max-height: min(52vh, 420px); overflow-y: auto; margin: 0 0 12px; }
 .inviteList > li { gap: 12px; flex-wrap: wrap; }
 .inviteWho { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.clip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

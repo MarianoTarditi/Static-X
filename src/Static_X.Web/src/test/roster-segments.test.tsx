@@ -61,6 +61,38 @@ describe('Fichas and Alumnos segments', () => {
     expect(calls.some((call) => call.path.includes('pageSize=20') && call.path.includes('registered=true'))).toBe(true);
   });
 
+  it('shows ficha columns with cuota columns plus trainer, invitation and creation date, and offers Registrar pago on a ficha', async () => {
+    window.history.pushState({}, '', '/fichas');
+    const { calls } = segmentedApi(ADMIN, {
+      'GET /api/trainers': () => json({ items: [{ accountId: 'trainer-a', email: 'CARLA@EXAMPLE.COM', isEnabled: true, emailConfirmed: true }], page: 1, pageSize: 100, totalCount: 1 }),
+      'GET /api/students/roster': (call) => {
+        const params = new URL(call.path, 'https://localhost').searchParams;
+        if (params.get('pageSize') === '1') return json({ ...page([]), totalCount: 2 });
+        return json(page([
+          { ...row(3, 'Nicolás', 'Romero', 'NoAccount'), trainerAccountId: 'trainer-a', registeredOn: '2026-11-02' },
+          { ...row(4, 'Ana', 'Sosa', 'PendingInvitation'), lastInvitedAt: '2026-12-01T12:00:00Z' },
+        ]));
+      },
+    });
+    render(<App session={createSession()} />);
+    const table = await screen.findByRole('table', { name: 'Fichas' });
+    await within(table).findByText('Nicolás Romero');
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[↑↓]/g, '').trim()).filter(Boolean))
+      .toEqual(['Ficha', 'Cuota', 'Cubierto hasta', 'Último pago', 'Entrenador', 'Estado de la invitación', 'Acciones']);
+    expect(await within(table).findByText('carla@example.com')).toBeInTheDocument();
+    expect(within(table).getByText('Sin asignar')).toBeInTheDocument();
+    expect(within(table).getByText('Sin invitar')).toBeInTheDocument();
+    expect(within(table).getByText('Enviada el 01/12/2026')).toBeInTheDocument();
+    expect(within(table).queryByText('02/11/2026')).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path.includes('/students/roster') && call.path.includes('sort=Student'))).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Nicolás Romero' }));
+    const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(items).toContain('Invitar a la app');
+    expect(items).toContain('Eliminar ficha');
+    expect(items).toContain('Registrar pago');
+  });
+
   it('offers only the system states of each segment', async () => {
     window.history.pushState({}, '', '/fichas');
     segmentedApi();
@@ -144,8 +176,8 @@ describe('Fichas and Alumnos segments', () => {
 
 describe('EntrenadoresScreen', () => {
   const TRAINERS = [
-    { accountId: 'acc-carla', email: 'CARLA@GMAIL.COM', firstName: 'Carla', lastName: 'Ruiz', isEnabled: true, emailConfirmed: true, activatedAt: '2026-11-02T12:00:00Z' },
-    { accountId: 'acc-sergio', email: 'sergio@gmail.com', firstName: 'Sergio', lastName: 'Díaz', isEnabled: true, emailConfirmed: false },
+    { accountId: 'acc-carla', email: 'CARLA@GMAIL.COM', firstName: 'Carla', lastName: 'Ruiz', isEnabled: true, emailConfirmed: true, activatedAt: '2026-11-02T12:00:00Z', assignedStudentCount: 7, isAccepted: true, isBlocked: false },
+    { accountId: 'acc-sergio', email: 'sergio@gmail.com', firstName: 'Sergio', lastName: 'Díaz', isEnabled: false, emailConfirmed: true, isAccepted: false, isBlocked: false, assignedStudentCount: 0 },
     { accountId: 'acc-ana', email: 'ana@gmail.com', firstName: '', lastName: '', isEnabled: false, emailConfirmed: true },
   ];
   const INVITATION = { accountId: 'acc-sergio', email: 'SERGIO@GMAIL.COM', role: 2, status: 'Pending',
@@ -167,11 +199,14 @@ describe('EntrenadoresScreen', () => {
     const carla = await screen.findByRole('row', { name: /Carla Ruiz/ });
     expect(within(carla).getByText('carla@gmail.com')).toBeInTheDocument();
     expect(within(carla).getByText('Activo')).toBeInTheDocument();
+    expect(within(carla).getByText('7')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Fecha de registro' })).toBeInTheDocument();
+    expect(within(carla).getAllByText('02/11/2026').length).toBeGreaterThan(0);
     expect(within(screen.getByRole('row', { name: /Sergio Díaz/ })).getByText('Invitación pendiente')).toBeInTheDocument();
-    expect(within(screen.getByRole('row', { name: /ana@gmail.com/ })).getByText('Acceso desactivado')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /ana@gmail.com/ })).getByText('Suspendido')).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole('row', { name: /Sergio Díaz/ })).getByRole('button', { name: 'Más acciones para Sergio Díaz' }));
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual(['Reenviar invitación', 'Cancelar invitación', 'Desactivar acceso']);
+      .toEqual(['Reenviar invitación', 'Cancelar invitación']);
     expect(screen.queryByRole('menuitem', { name: 'Editar nombre' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Invitar usuario' })).toBeInTheDocument();
   });

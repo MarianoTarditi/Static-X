@@ -38,7 +38,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal((1, 2, 3), (body.GetProperty("page").GetInt32(), body.GetProperty("pageSize").GetInt32(), body.GetProperty("totalCount").GetInt32()));
         var items = body.GetProperty("items").EnumerateArray().ToArray();
         Assert.Equal(new[] { "a-pending", "b-disabled" }, items.Select(i => i.GetProperty("accountId").GetString()));
-        Assert.All(items, i => Assert.Equal(new[] { "accountId", "email", "isEnabled", "emailConfirmed", "activatedAt", "lastInvitedAt", "deactivatedAt", "firstName", "lastName" }, i.EnumerateObject().Select(p => p.Name)));
+        Assert.All(items, i => Assert.Equal(new[] { "assignedStudentCount", "isAccepted", "isBlocked", "accountId", "email", "isEnabled", "emailConfirmed", "activatedAt", "lastInvitedAt", "deactivatedAt", "firstName", "lastName" }, i.EnumerateObject().Select(p => p.Name)));
         Assert.False(items[0].GetProperty("isEnabled").GetBoolean());
         Assert.False(items[0].GetProperty("emailConfirmed").GetBoolean());
         Assert.False(items[1].GetProperty("isEnabled").GetBoolean());

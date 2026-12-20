@@ -501,6 +501,14 @@ describe('StudentProfileScreen', () => {
     expect(await screen.findByText('Entrenador: carla@example.com')).toBeInTheDocument();
   });
 
+  it('offers the fee and Registrar pago on an active ficha without a registered account', async () => {
+    profileApi();
+    render(<App session={createSession()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' });
+    expect(screen.getByText('Cuota vencida')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar pago' })).toBeInTheDocument();
+  });
+
   it('offers Reactivar alumno on an unenrolled registered student, never the ficha actions', async () => {
     profileApi({ 'GET /api/students/1/profile': () => json({ ...PROFILE, student: { ...PROFILE.student, appAccessState: 'AccessSuspended', accessRestorable: true, registered: true } }) });
     render(<App session={createSession()} />);

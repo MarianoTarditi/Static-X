@@ -20,7 +20,7 @@ public sealed class DashboardRepository : IDashboardRepository
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         return await context.Alumnos.AsNoTracking()
-            .Where(student => student.GymId == gymId)
+            .Where(student => student.GymId == gymId && student.DeletedAt == null)
             .GroupBy(student => student.GymId)
             .Select(group => new DashboardStudentCounts(group.Count(), group.Count(student => student.IsActive),
                 group.Count(student => !student.IsActive),

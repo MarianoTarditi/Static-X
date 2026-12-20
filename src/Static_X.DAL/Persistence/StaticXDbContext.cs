@@ -197,7 +197,7 @@ namespace DAL
                 student.HasIndex(s => new { s.GymId, s.DniLookup }).IsUnique().HasFilter("[DniLookup] IS NOT NULL");
                 student.HasOne<Gym>().WithMany().HasForeignKey(s => s.GymId)
                     .OnDelete(DeleteBehavior.Restrict);
-                student.HasIndex(s => new { s.GymId, s.Email }).IsUnique().HasDatabaseName("IX_Alumnos_GimnasioId_Email");
+                student.HasIndex(s => new { s.GymId, s.Email }).IsUnique().HasFilter("[DeletedAt] IS NULL").HasDatabaseName("IX_Alumnos_GimnasioId_Email");
             });
             modelBuilder.Entity<GymProvisioningRecord>(request =>
             {

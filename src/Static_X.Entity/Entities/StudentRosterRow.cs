@@ -18,7 +18,11 @@ public sealed class StudentRosterRow
     /// <summary>True when the only access cause is the gym-owned Student membership suspension, restorable by ficha reactivation.</summary>
     public bool AccessRestorable { get; init; }
     public bool Registered { get; init; }
+    /// <summary>True when an account is linked to the ficha; such a ficha can never be deleted.</summary>
+    public bool AccountLinked { get; init; }
     public DateTime? AccessActivatedAt { get; init; }
     public DateTime? LastInvitedAt { get; init; }
     public DateOnly? RegisteredOn { get; init; }
+    /// <summary>The assigned trainer account, if any; trainers only ever see their own coached fichas.</summary>
+    public string? TrainerAccountId { get; init; }
 }

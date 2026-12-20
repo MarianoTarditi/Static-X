@@ -6,23 +6,24 @@ namespace DAL.Repositories.Implementation;
 /// <summary>Composes the tenant-scoped read model using only scalar and existence subqueries.</summary>
 internal static class StudentRosterQueries
 {
+    /// <summary>Filters fichas by permanent registration: an accepted Student membership or a consumed Student invitation for the linked account.</summary>
+    internal static IQueryable<Student> WhereRegistered(StaticXDbContext context, IQueryable<Student> students, int gymId, bool registered) =>
+        students.Where(s => (s.AccountId != null && (context.GymMemberships.Any(m => m.GymId == gymId &&
+                m.AccountId == s.AccountId && m.Role == AccountRole.Student && m.IsAccepted) ||
+            context.ActivationInvitations.Any(i => i.GymId == gymId && i.AccountId == s.AccountId &&
+                i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null))) == registered);
+
     /// <summary>Applies all roster filters to the source shared by the count and page.</summary>
     internal static IQueryable<StudentRosterRow> Filtered(StaticXDbContext context, int gymId, StudentRosterQuery criteria, TrainerStudentScope? trainer = null)
     {
-        var students = TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer);
+        var students = TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking().Where(s => s.DeletedAt == null), gymId, trainer);
         if (criteria.RoutineReviewDue)
             students = students.Where(student => context.StudentRoutines.Any(routine => routine.StudentId == student.Id &&
                 routine.ReviewOn != null && routine.ReviewOn <= criteria.BusinessDate));
         if (criteria.Active is bool active)
             students = students.Where(s => s.IsActive == active);
         if (criteria.Registered is bool registered)
-        {
-            // Registration is permanent history: an accepted Student membership or a consumed Student invitation for the linked account.
-            students = students.Where(s => (s.AccountId != null && (context.GymMemberships.Any(m => m.GymId == gymId &&
-                    m.AccountId == s.AccountId && m.Role == AccountRole.Student && m.IsAccepted) ||
-                context.ActivationInvitations.Any(i => i.GymId == gymId && i.AccountId == s.AccountId &&
-                    i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null))) == registered);
-        }
+            students = WhereRegistered(context, students, gymId, registered);
         if (criteria.Name is string name)
         {
             // Fold both operands in SQL so provider-specific casing cannot disagree with .NET casing.
@@ -44,7 +45,8 @@ internal static class StudentRosterQueries
     internal static IQueryable<StudentProfileRow> ExactProfile(StaticXDbContext context, int gymId, int studentId,
         DateTime now, DateOnly today, DateOnly expiringBefore, TrainerStudentScope? trainer)
     {
-        var students = TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer).Where(row => row.Id == studentId);
+        var students = TrainerCoachingScope.Apply(context, context.Alumnos.AsNoTracking(), gymId, trainer)
+            .Where(row => row.Id == studentId && row.DeletedAt == null);
         var roster = Project(context, gymId, students, now, today, expiringBefore, trainer is not null);
         return from student in roster
                select new StudentProfileRow(student,
@@ -120,6 +122,7 @@ internal static class StudentRosterQueries
                             m.GymId == gymId && m.AccountId == s.AccountId && m.Role == AccountRole.Student &&
                             m.StudentAccessSuspended && m.IsAccepted && !m.IsBlocked && !m.IsEnabled),
                     Registered = registered,
+                    AccountLinked = s.AccountId != null,
                     // Display dates for the access state, read from persisted invitation, outbox and registration history.
                     AccessActivatedAt = s.AccountId == null ? null : context.ActivationInvitations
                         .Where(i => i.GymId == gymId && i.AccountId == s.AccountId && i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null)
@@ -129,7 +132,9 @@ internal static class StudentRosterQueries
                         .Max(entry => (DateTime?)entry.CreatedAt),
                     RegisteredOn = context.Set<StudentMovement>()
                         .Where(row => row.GymId == gymId && row.StudentId == s.Id && row.Kind == StudentMovementKind.Registration)
-                        .Min(row => (DateOnly?)row.BusinessDate)
+                        .Min(row => (DateOnly?)row.BusinessDate),
+                    TrainerAccountId = context.Set<StudentTrainerAssignment>().Where(row => row.GymId == gymId && row.StudentId == s.Id)
+                        .Select(row => row.TrainerAccountId).FirstOrDefault()
                 };
     }
 

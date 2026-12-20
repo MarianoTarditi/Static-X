@@ -405,9 +405,9 @@ public class ArchitectureTests
         var dniDraft = context.GetService<IModelRuntimeInitializer>().Initialize(dniMigration.TargetModel, designTime: true);
         Assert.Equal(deliveryShape, Shape(differ.GetDifferences(dniDraft.GetRelationalModel(), deliveryDraft.GetRelationalModel())));
         var snapshot = context.GetService<IModelRuntimeInitializer>().Initialize(assembly.ModelSnapshot!.Model, designTime: true);
-        string[] suggestionShape = ["AddColumnOperation:AspNetUsers.FirstName", "AddColumnOperation:AspNetUsers.LastName", "AddColumnOperation:GymMemberships.BlockedAt", "CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_GymId_StudentId_CreatedAt",
+        string[] suggestionShape = ["AddColumnOperation:Alumnos.DeletedAt", "AddColumnOperation:AspNetUsers.FirstName", "AddColumnOperation:AspNetUsers.LastName", "AddColumnOperation:GymMemberships.BlockedAt", "CreateIndexOperation:Alumnos.IX_Alumnos_GimnasioId_Email", "CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_GymId_StudentId_CreatedAt",
             "CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_RequestedById_GymId", "CreateTableOperation:RoutineAiSuggestions",
-            "DropColumnOperation", "DropForeignKeyOperation", "DropIndexOperation", "DropTableOperation", "DropTableOperation", "DropTableOperation", "DropTableOperation"];
+            "DropColumnOperation", "DropForeignKeyOperation", "DropIndexOperation", "DropIndexOperation", "DropTableOperation", "DropTableOperation", "DropTableOperation", "DropTableOperation"];
         Assert.Equal(suggestionShape, Shape(differ.GetDifferences(deliveryDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
         Assert.Empty(differ.GetDifferences(snapshot.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
@@ -923,7 +923,7 @@ public class ArchitectureTests
             "20261213215825_AddProtectedFeeReminderRecipient", "20261214003514_AddFeeReminderAttempts", "20261214013245_AddStudentDniLookup",
             "20261215022151_AddFeeReminderDelivery", "20261216022642_AddRoutineAiSuggestions",
             "20261219160903_AddGymMembershipBlockedAt", "20261219170717_AddPersonNames",
-            "20261220042147_RemoveNotificationsAndVideos"
+            "20261220042147_RemoveNotificationsAndVideos", "20261220145512_SoftDeleteStudentFichas"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

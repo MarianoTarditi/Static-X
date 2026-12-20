@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using DAL;
+using DAL.Repositories.Implementation;
 using Entity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +13,7 @@ namespace Static_X.Tests;
 public sealed partial class AccountHttpTests
 {
     [Fact]
-    public async Task DeleteUnlinkedFicha_HidesItWithoutRemovingHistory_AndRejectsLinkedStudent()
+    public async Task DeleteUnlinkedFicha_HidesItEverywhereWithoutRemovingHistory_AndRejectsLinkedStudent()
     {
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
@@ -24,21 +25,60 @@ public sealed partial class AccountHttpTests
         linkedRequest.Headers.Add("X-CSRF-TOKEN", token);
         using var linked = await admin.SendAsync(linkedRequest);
         Assert.Equal(HttpStatusCode.Conflict, linked.StatusCode);
+        Assert.Equal("student_account_linked", (await linked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
         using var deleteRequest = new HttpRequestMessage(HttpMethod.Delete, $"/api/students/{fichaId}");
         deleteRequest.Headers.Add("X-CSRF-TOKEN", token);
         using var deleted = await admin.SendAsync(deleteRequest);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.False(await FichaActiveAsync(app, fichaId));
-        using var scope = app.Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        Assert.True(await db.Set<StudentMovement>().AnyAsync(m => m.StudentId == fichaId));
-        var visible = await admin.GetFromJsonAsync<JsonElement>("/api/students/roster?registered=false&activo=true");
-        Assert.DoesNotContain(visible.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetInt32() == fichaId);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            // Logical deletion: the row and its movements stay in the database.
+            var row = await db.Alumnos.AsNoTracking().SingleAsync(s => s.Id == fichaId);
+            Assert.NotNull(row.DeletedAt);
+            Assert.True(await db.Set<StudentMovement>().AnyAsync(m => m.StudentId == fichaId));
+            // Dashboard counts ignore the deleted ficha: only the registered student remains.
+            var counts = await new DashboardRepository(db).GetStudentCountsAsync(gym, CancellationToken.None);
+            Assert.Equal(1, counts.Total);
+            // The email of a deleted ficha can be used again for a corrected ficha.
+            db.Alumnos.Add(new Student { GymId = gym, FirstName = "Beto", LastName = "Corregido", Email = row.Email });
+            await db.SaveChangesAsync();
+        }
+        foreach (var query in new[] { "/api/students/roster", "/api/students/roster?activo=false", "/api/students/roster?registered=false&activo=true",
+            "/api/students?page=1&pageSize=100", "/api/students?page=1&pageSize=100&activo=false", "/api/payments?pageSize=100" })
+        {
+            var page = await admin.GetFromJsonAsync<JsonElement>(query);
+            Assert.DoesNotContain(page.GetProperty("items").EnumerateArray(), item =>
+                (item.TryGetProperty("id", out var id) ? id : item.GetProperty("studentId")).GetInt32() == fichaId);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/students/{fichaId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await InvitationPatchAsync(app, admin, fichaId, "reactivate")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await InvitationPatchAsync(app, admin, fichaId, "deactivate")).StatusCode);
+        using var again = new HttpRequestMessage(HttpMethod.Delete, $"/api/students/{fichaId}");
+        again.Headers.Add("X-CSRF-TOKEN", token);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.SendAsync(again)).StatusCode);
     }
 
     [Fact]
-    public async Task RegisteredStudent_FichaCannotBeDeactivated_UnenrollSuspendsAccessAndReactivationRestores()
+    public async Task InactiveAccountFreeFicha_CanStillBeDeleted()
+    {
+        await using var app = await TestApp.CreateAsync(activation: true);
+        var gym = await app.CreateGymAsync();
+        using var admin = await InvitationActorAsync(app, gym);
+        var (_, _, fichaId) = await SeedSegmentsAsync(app, gym, registeredFichaActive: true);
+        Assert.Equal(HttpStatusCode.OK, (await InvitationPatchAsync(app, admin, fichaId, "deactivate")).StatusCode);
+        var token = (await admin.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/students/{fichaId}");
+        request.Headers.Add("X-CSRF-TOKEN", token);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.SendAsync(request)).StatusCode);
+        var inactive = await admin.GetFromJsonAsync<JsonElement>("/api/students/roster?registered=false&activo=false");
+        Assert.Equal(0, inactive.GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task RegisteredStudent_FichaCannotBeDeactivated_UnenrollDeactivatesFichaAndReactivationRestoresBoth()
     {
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
@@ -49,6 +89,8 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("student_registered", problem.GetProperty("code").GetString());
+        Assert.Equal("El alumno ya está registrado: no podés desactivar su ficha. Dalo de baja como alumno.", problem.GetProperty("title").GetString());
+        Assert.True(await FichaActiveAsync(app, registeredId));
         Assert.Equal(HttpStatusCode.Conflict, (await InvitationPatchAsync(app, admin, fichaId, "unenroll")).StatusCode);
         var initial = await MembershipAsync(app, gym, accountId);
 
@@ -57,8 +99,11 @@ public sealed partial class AccountHttpTests
         Assert.True(suspended.StudentAccessSuspended);
         Assert.False(suspended.IsEnabled);
         Assert.NotEqual(initial.Revision, suspended.Revision);
-        Assert.True(await FichaActiveAsync(app, registeredId));
+        // Unenrollment deactivates the ficha in the same transaction.
+        Assert.False(await FichaActiveAsync(app, registeredId));
         Assert.Equal(("AccessSuspended", true), await RosterStateAsync(admin, registeredId));
+        var inactiveStudents = await admin.GetFromJsonAsync<JsonElement>("/api/students/roster?registered=true&activo=false");
+        Assert.Contains(inactiveStudents.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetInt32() == registeredId);
 
         // A repeated unenrollment is a no-op that preserves the membership revision.
         Assert.Equal(HttpStatusCode.OK, (await InvitationPatchAsync(app, admin, registeredId, "unenroll")).StatusCode);
@@ -68,6 +113,7 @@ public sealed partial class AccountHttpTests
         var restored = await MembershipAsync(app, gym, accountId);
         Assert.False(restored.StudentAccessSuspended);
         Assert.True(restored.IsEnabled);
+        Assert.True(await FichaActiveAsync(app, registeredId));
         Assert.Equal(("Active", false), await RosterStateAsync(admin, registeredId));
     }
 

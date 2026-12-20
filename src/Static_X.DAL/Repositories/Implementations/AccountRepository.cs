@@ -80,7 +80,7 @@ public sealed partial class AccountRepository : IAccountRepository
         var query = from m in context.GymMemberships.AsNoTracking()
                     join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
                     where m.GymId == gymId && m.Role == AccountRole.Trainer
-                    select new { u.Id, u.Email, u.FirstName, u.LastName, m.IsEnabled, u.EmailConfirmed, m.BlockedAt };
+                    select new { u.Id, u.Email, u.FirstName, u.LastName, m.IsEnabled, u.EmailConfirmed, m.BlockedAt, m.IsAccepted, m.IsBlocked };
         var count = await query.CountAsync(cancellationToken);
         var invitations = context.ActivationInvitations.AsNoTracking().Where(i => i.GymId == gymId && i.ExpectedRole == AccountRole.Trainer);
         // Activation and latest-send timestamps come from persisted invitation and outbox history of this gym only.
@@ -94,13 +94,17 @@ public sealed partial class AccountRepository : IAccountRepository
                 u.IsEnabled,
                 u.EmailConfirmed,
                 u.BlockedAt,
+                u.IsAccepted,
+                u.IsBlocked,
+                AssignedStudentCount = context.Set<StudentTrainerAssignment>().Count(a => a.GymId == gymId && a.TrainerAccountId == u.Id
+                    && context.Alumnos.Any(student => student.GymId == gymId && student.Id == a.StudentId && student.DeletedAt == null)),
                 ActivatedAt = invitations.Where(i => i.AccountId == u.Id && i.ConsumedAt != null).Max(i => i.ConsumedAt),
                 LastInvitedAt = (from i in invitations
                                  join o in context.ActivationOutbox.AsNoTracking() on i.Id equals o.InvitationId
                                  where i.AccountId == u.Id
                                  select (DateTime?)o.CreatedAt).Max()
             }).ToListAsync(cancellationToken);
-        var items = rows.Select(u => new TrainerAccountProjection(u.Id, u.Email!, u.IsEnabled, u.EmailConfirmed, u.ActivatedAt, u.LastInvitedAt, u.BlockedAt, u.FirstName, u.LastName)).ToList();
+        var items = rows.Select(u => new TrainerAccountProjection(u.Id, u.Email!, u.IsEnabled, u.EmailConfirmed, u.ActivatedAt, u.LastInvitedAt, u.BlockedAt, u.FirstName, u.LastName, u.AssignedStudentCount, u.IsAccepted, u.IsBlocked)).ToList();
         return new DAL.Repositories.Models.TrainerAccountPage(items, count);
     }
 

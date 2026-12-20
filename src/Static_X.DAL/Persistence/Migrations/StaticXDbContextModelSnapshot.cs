@@ -1794,6 +1794,9 @@ namespace DAL.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("DniLookup")
                         .HasMaxLength(64)
                         .IsUnicode(false)
@@ -1848,7 +1851,8 @@ namespace DAL.Migrations
 
                     b.HasIndex("GymId", "Email")
                         .IsUnique()
-                        .HasDatabaseName("IX_Alumnos_GimnasioId_Email");
+                        .HasDatabaseName("IX_Alumnos_GimnasioId_Email")
+                        .HasFilter("[DeletedAt] IS NULL");
 
                     b.ToTable("Alumnos", (string)null);
                 });

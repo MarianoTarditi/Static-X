@@ -4,12 +4,14 @@ import { errorMessage, isAbort } from '@/lib/http';
 import { displayEmail, fullName, useStudentMutations, type Student, type StudentInput } from './api';
 
 /** Shared container logic for create/edit, ficha deactivate/reactivate and student unenroll/reactivate with toasts and undo. */
-export function useStudentActions() {
+export function useStudentActions(options: { onDeleted?: () => void } = {}) {
   const toast = useToast();
-  const { create, update, reactivate, unenroll, remove } = useStudentMutations();
+  const { create, update, deactivate, reactivate, unenroll, remove } = useStudentMutations();
   const [editing, setEditing] = useState<Student | null>(null);
   const [creating, setCreating] = useState(false);
   const [deactivating, setDeactivating] = useState<Student | null>(null);
+  const [deleting, setDeleting] = useState<Student | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState<Student | null>(null);
   const [unenrolling, setUnenrolling] = useState<Student | null>(null);
   const [unenrollError, setUnenrollError] = useState<string | null>(null);
@@ -31,18 +33,32 @@ export function useStudentActions() {
     const student = deactivating;
     setDeactivateError(null);
     try {
-      await remove.mutateAsync(student.id);
+      await deactivate.mutateAsync(student.id);
       setDeactivating(null);
-      toast({
-        tone: 'success', title: 'Ficha eliminada', description: `La ficha de ${fullName(student)} ya no aparece en el listado.`,
-      });
+      toast({ tone: 'success', title: 'Ficha desactivada', description: `La ficha de ${fullName(student)} pasó a Inactivas.` });
     } catch (error) {
       if (isAbort(error)) return;
       setDeactivateError(errorMessage(error));
     }
   };
 
-  /** Unenrolls a registered student: its access is suspended while the ficha and its history stay active. */
+  /** Logically deletes an account-free ficha: it leaves every list while its payments stay in the history. */
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    const student = deleting;
+    setDeleteError(null);
+    try {
+      await remove.mutateAsync(student.id);
+      setDeleting(null);
+      options.onDeleted?.();
+      toast({ tone: 'success', title: 'Ficha eliminada', description: `La ficha de ${fullName(student)} ya no aparece en los listados.` });
+    } catch (error) {
+      if (isAbort(error)) return;
+      setDeleteError(errorMessage(error));
+    }
+  };
+
+  /** Unenrolls a registered student: its access is suspended and its ficha becomes inactive; the history stays. */
   const confirmUnenroll = async () => {
     if (!unenrolling) return;
     const student = unenrolling;
@@ -50,7 +66,7 @@ export function useStudentActions() {
     try {
       await unenroll.mutateAsync(student.id);
       setUnenrolling(null);
-      toast({ tone: 'success', title: 'Alumno dado de baja', description: `${fullName(student)} ya no puede ingresar a la app. Conservamos su historial.` });
+      toast({ tone: 'success', title: 'Alumno dado de baja', description: `${fullName(student)} ya no puede ingresar a la app y su ficha quedó inactiva. Conservamos su historial.` });
     } catch (error) {
       if (isAbort(error)) return;
       setUnenrollError(errorMessage(error));
@@ -74,7 +90,11 @@ export function useStudentActions() {
 
   return {
     creating, editing, deactivating, restoring, unenrolling, deactivateError, restoreError, unenrollError,
-    deactivateBusy: remove.isPending,
+    deactivateBusy: deactivate.isPending,
+    deleting, deleteError, deleteBusy: remove.isPending,
+    openDelete: setDeleting,
+    closeDelete: () => { setDeleting(null); setDeleteError(null); },
+    confirmDelete,
     restoreBusy: reactivate.isPending,
     unenrollBusy: unenroll.isPending,
     openUnenroll: setUnenrolling,

@@ -39,8 +39,17 @@ GymAdmin and Trainer can create, view, edit, deactivate, and reactivate student 
 | `PUT /api/students/{id}` | Edits nombre, apellido, email only; preserves active state. |
 | `PATCH /api/students/{id}/deactivate` | Sets activo=false; returns 200 with updated ficha. No body. |
 | `PATCH /api/students/{id}/reactivate` | Sets activo=true; returns 200 with updated ficha. No body. |
+| `PATCH /api/students/{id}/unenroll` | GymAdmin; registered students only (409 `student_not_registered` otherwise). Suspends the same-gym Student membership and sets activo=false atomically. |
+| `DELETE /api/students/{id}` | GymAdmin; logical deletion of an account-free ficha (204). 409 `student_account_linked` when any account is linked. |
 
-Both PATCH actions are idempotent: requesting the existing state returns 200. Rows are never physically deleted. An inactive ficha still reserves its gym/email unique value; duplicates return 409, including when editing another ficha.
+### Ficha and student lifecycle
+
+- **Ficha without a registered student** (no account, or an account that never accepted): `deactivate` sets it inactive; it keeps its payments, leaves the active lists and rejects payments (`payment-student-inactive`) and reception check-ins (`InactiveStudent`). `reactivate` restores it.
+- **Delete** (`DELETE`): only when `AccountId` is null. Under the tenant mutex it sets `DeletedAt` (UTC), forces `activo=false`, records a deactivation movement when it was active and clears `DniLookup`. The row, movements and payments stay in the database. Every list, roster, profile, search/DNI lookup, payment picker, export, trainer assignment, invitation target and dashboard count filters `DeletedAt IS NULL` explicitly (no global query filter), so payment/reception history and reports still render the stored name. A deleted ficha returns 404 for read, edit, deactivate, reactivate, delete and payment preview. The gym/email unique index ignores deleted rows, so a corrected ficha can reuse the email.
+- **Registered student** (accepted Student membership or consumed Student invitation): `deactivate` returns 409 `student_registered` with «El alumno ya está registrado: no podés desactivar su ficha. Dalo de baja como alumno.». `unenroll` suspends the membership (new revision) and deactivates the ficha in the same transaction; `reactivate` clears the suspension and reactivates the ficha atomically. Repeats are no-ops that preserve the revision.
+- Migration `20261220145512_SoftDeleteStudentFichas` adds nullable `Alumnos.DeletedAt` and recreates `IX_Alumnos_GimnasioId_Email` filtered by `[DeletedAt] IS NULL`. It is not applied automatically; existing unenrolled students whose ficha is still active are not backfilled.
+
+Both PATCH actions are idempotent: requesting the existing state returns 200. Rows are never physically deleted. An inactive (not deleted) ficha still reserves its gym/email unique value; duplicates return 409, including when editing another ficha.
 
 Student responses now contain the additional read-only JSON boolean `activo`, alongside `id`, `nombre`, `apellido`, and `email`. Clients enforcing exact schemas must accept the new field. Create/update requests do not accept active state or trusted gym/target fields; spoofed extra fields do not authorize or change state. Omitted `activo` on lists preserves the previous all-fichas behavior; invalid boolean values return 400. Filtering is performed in DAL before materialization, with no global query filter.
 

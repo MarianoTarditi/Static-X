@@ -9,7 +9,8 @@ public sealed class StudentRosterRowResponse
     public StudentRosterRowResponse(int id, string nombre, string apellido, string email, bool activo,
         PaymentStatus paymentStatus, DateOnly? paidThrough, DateOnly? lastPaidOn, PaymentMethod? lastPaymentMethod,
         StudentRosterAppAccessState appAccessState, DateTimeOffset? accessActivatedAt = null, DateTimeOffset? lastInvitedAt = null,
-        DateOnly? registeredOn = null, bool accessRestorable = false, bool registered = false)
+        DateOnly? registeredOn = null, bool accessRestorable = false, bool registered = false, string? trainerAccountId = null,
+        bool accountLinked = false)
     {
         Id = id;
         Nombre = nombre;
@@ -26,6 +27,8 @@ public sealed class StudentRosterRowResponse
         RegisteredOn = registeredOn;
         AccessRestorable = accessRestorable;
         Registered = registered;
+        TrainerAccountId = trainerAccountId;
+        AccountLinked = accountLinked;
     }
 
     public int Id { get; }
@@ -47,4 +50,8 @@ public sealed class StudentRosterRowResponse
     public bool AccessRestorable { get; }
     /// <summary>Whether the ficha belongs to a student who registered at least once (accepted membership or consumed invitation).</summary>
     public bool Registered { get; }
+    /// <summary>The assigned trainer account identifier, if any.</summary>
+    public string? TrainerAccountId { get; }
+    /// <summary>Whether an account is linked to the ficha; only account-free fichas can be deleted.</summary>
+    public bool AccountLinked { get; }
 }

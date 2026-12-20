@@ -197,7 +197,7 @@ public sealed partial class StudentService : IStudentService
     public Task<StudentResponse?> ReactivateAsync(int gymId, int studentId, CancellationToken cancellationToken = default) =>
         SetActiveAsync(gymId, studentId, true, cancellationToken);
 
-    /// <summary>Unenrolls a registered student by suspending its same-gym access while keeping the ficha active.</summary>
+    /// <summary>Unenrolls a registered student by suspending its same-gym access and deactivating its ficha.</summary>
     public async Task<StudentResponse?> UnenrollAsync(int gymId, int studentId, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);

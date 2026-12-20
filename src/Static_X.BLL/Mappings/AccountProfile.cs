@@ -32,7 +32,10 @@ public sealed class AccountProfile : Profile
             .ForCtorParam("lastInvitedAt", options => options.MapFrom(source => Utc(source.LastInvitedAt)))
             .ForCtorParam("deactivatedAt", options => options.MapFrom(source => Utc(source.DeactivatedAt)))
             .ForCtorParam("firstName", options => options.MapFrom(source => source.FirstName))
-            .ForCtorParam("lastName", options => options.MapFrom(source => source.LastName));
+            .ForCtorParam("lastName", options => options.MapFrom(source => source.LastName))
+            .ForCtorParam("assignedStudentCount", options => options.MapFrom(source => source.AssignedStudentCount))
+            .ForCtorParam("isAccepted", options => options.MapFrom(source => source.IsAccepted))
+            .ForCtorParam("isBlocked", options => options.MapFrom(source => source.IsBlocked));
     }
 
     /// <summary>Marks a persisted UTC timestamp as UTC without shifting it.</summary>

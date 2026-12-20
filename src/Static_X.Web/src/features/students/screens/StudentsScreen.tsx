@@ -8,6 +8,7 @@ import { Button, EmptyState, FeeStatus, FilterMenu, PageHeader, SearchField, Seg
 import { RegisterPaymentModal } from '@/features/payments/components/RegisterPaymentModal';
 import type { PaymentStudent } from '@/features/payments/components/RegisterPaymentModal';
 import { useCurrentGymName } from '@/features/memberships/api';
+import { useAllTrainers } from '@/features/trainers/api';
 import { saveBlob } from '@/lib/download';
 import { formatCount } from '@/lib/format';
 import { ApiError, isAbort } from '@/lib/http';
@@ -17,7 +18,7 @@ import {
   type AppAccessState, type RosterSort, type RosterStudent,
 } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
-import { DeactivateStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
+import { DeactivateStudentDialog, DeleteStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
 import { BulkInviteModal } from '../components/BulkInviteModal';
 import { InviteUserDialog } from '@/features/invitations/components/InviteUserDialog';
 import { StudentFormModal } from '../components/StudentFormModal';
@@ -75,6 +76,13 @@ const SEGMENT_APP_FILTERS: Record<RosterSegment, readonly AppAccessState[]> = {
   students: ['Active', 'AccessSuspended'],
 };
 
+/** Sortable columns per segment. */
+const SEGMENT_SORTS: Record<RosterSegment, readonly RosterSort[]> = {
+  fichas: ['Student', 'CoverageEnd', 'LastPayment'],
+  students: ['Student', 'CoverageEnd', 'LastPayment'],
+};
+const DEFAULT_SORT: Record<RosterSegment, RosterSort> = { fichas: 'Student', students: 'CoverageEnd' };
+
 /** Roster screen for one segment: ficha state, cuota and app filters, name search, pagination, export and ficha actions (GET /api/students/roster). */
 export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegment }) {
   const fichas = segment === 'fichas';
@@ -85,13 +93,14 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const isAdmin = access.gymAdmin(account);
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  // Ficha state applies only to Fichas: a registered student's ficha always stays active.
-  const filter = fichas ? 'active' : 'all';
+  // Ficha state applies only to Fichas (Activas / Inactivas); Alumnos filter by system state, since unenrolling deactivates the ficha.
+  const fichaState = params.get('estado') === 'inactivas' ? 'inactive' : 'active';
+  const filter = fichas ? fichaState : 'all';
   const fee = FEE_FROM_PARAM[params.get('cuota') ?? ''] ?? 'all';
   const requestedApp = APP_FROM_PARAM[params.get('app') ?? ''] ?? 'all';
   const app: AppFilter = requestedApp !== 'all' && SEGMENT_APP_FILTERS[segment].includes(requestedApp) ? requestedApp : 'all';
-  const sort = (['Student', 'CoverageEnd', 'LastPayment'] as const).includes(params.get('sort') as RosterSort)
-    ? params.get('sort') as RosterSort : 'CoverageEnd';
+  const defaultSort = DEFAULT_SORT[segment];
+  const sort = SEGMENT_SORTS[segment].includes(params.get('sort') as RosterSort) ? params.get('sort') as RosterSort : defaultSort;
   const descending = params.get('descending') === 'true';
   const isTrainer = access.trainer(account);
   const routineReviewDue = isTrainer && params.get('rutinas') === 'por-revisar';
@@ -100,12 +109,16 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const [draft, setDraft] = useState(search);
   const gymName = useCurrentGymName();
   const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending, registered });
-  // Fichas count by ficha state; Alumnos by system state (active or unenrolled), since their ficha always stays active.
+  // Fichas count by ficha state; Alumnos by system state (active or unenrolled).
   const active = useRosterCount(fichas ? 'active' : 'all', registered, fichas ? undefined : 'Active');
-  const inactive = useRosterCount('all', registered, fichas ? undefined : 'AccessSuspended');
+  const inactive = useRosterCount(fichas ? 'inactive' : 'all', registered, fichas ? undefined : 'AccessSuspended');
   const actions = useStudentActions();
   const selection = useExportSelection([...accountKey(account), segment].join('|'));
   const exporter = useStudentExport();
+  // Fichas show the assigned trainer: GymAdmin resolves names from the trainer list; a trainer only sees its own fichas.
+  const trainers = useAllTrainers(fichas && isAdmin);
+  const trainerName = (accountId: string) => accountId === account.id ? 'Vos'
+    : trainers.data?.find((trainer) => trainer.accountId === accountId)?.email.toLocaleLowerCase('es-AR');
   const [registering, setRegistering] = useState<PaymentStudent | null>(null);
   const [inviting, setInviting] = useState<number[] | null>(null);
   const [invitingUser, setInvitingUser] = useState<{ ficha?: RosterStudent } | null>(null);
@@ -148,7 +161,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const where = gymName ? ` en ${gymName}` : '';
   const summary = counts.active === undefined || counts.inactive === undefined ? 'Cargando…'
     : fichas
-      ? `${formatCount(counts.active)} ${counts.active === 1 ? 'ficha' : 'fichas'} de personas sin cuenta en el sistema${where}.`
+      ? `${formatCount(counts.active)} ${counts.active === 1 ? 'ficha activa' : 'fichas activas'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'inactiva' : 'inactivas'} de personas sin cuenta en el sistema${where}.`
       : isAdmin
         ? `${formatCount(counts.active)} ${counts.active === 1 ? 'alumno registrado activo' : 'alumnos registrados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'dado de baja' : 'dados de baja'}${where}.`
         : `Hay ${formatCount(counts.active)} ${counts.active === 1 ? 'alumno registrado activo' : 'alumnos registrados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'dado de baja' : 'dados de baja'}${where}.`;
@@ -192,7 +205,11 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
 
   const selected = selection.ids.size;
   const toolbar = <>
-    {fichas ? null : <Segmented label="Estado del alumno" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
+    {fichas ? <Segmented label="Estado de la ficha" value={fichaState} onChange={(value) => update({ estado: value === 'inactive' ? 'inactivas' : null, page: null })}
+      options={[
+        { value: 'active', label: 'Activas', count: counts.active },
+        { value: 'inactive', label: 'Inactivas', count: counts.inactive },
+      ]} /> : <Segmented label="Estado del alumno" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
       options={[
         { value: 'all', label: 'Todos', count: total },
         { value: 'Active', label: 'Activos', count: counts.active },
@@ -232,15 +249,16 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
         <Button variant="primary" icon="mail" onClick={() => setInvitingUser({})}>Invitar usuario</Button>
       </> : undefined} />
 
-      <StudentsTable label={title} students={data?.items} loading={!data} selection={isAdmin ? selection : undefined} sort={sort} descending={descending}
+      <StudentsTable label={title} variant={segment} trainerName={trainerName} students={data?.items} loading={!data} selection={isAdmin ? selection : undefined} sort={sort} descending={descending}
         toolbar={toolbar} bulkbar={bulkbar} error={error} empty={empty}
         pagination={data ? { page: data.page, pageSize: STUDENT_PAGE_SIZE, totalCount: data.totalCount,
           noun: data.totalCount === 1 ? noun : nouns, onPageChange: (next) => update({ page: next > 1 ? String(next) : null }) } : null}
-        onSort={(nextSort) => update({ sort: nextSort === 'CoverageEnd' ? null : nextSort, descending: nextSort === sort && !descending ? 'true' : null, page: null })}
+        onSort={(nextSort) => update({ sort: nextSort === defaultSort ? null : nextSort, descending: nextSort === sort && !descending ? 'true' : null, page: null })}
         onRegister={(student) => setRegistering({ id: student.id, name: fullName(student) })}
         {...(fichas && (isAdmin || isTrainer) ? { onInvite: (student: RosterStudent) => setInvitingUser({ ficha: student }) } : {})}
         {...(isAdmin ? {
           onEdit: actions.openEdit, onDeactivate: actions.openDeactivate,
+          onReactivate: (student: RosterStudent) => void actions.reactivate(student), onDelete: actions.openDelete,
           onUnenroll: actions.openUnenroll, onReactivateStudent: actions.openReactivateStudent,
         } : {})} />
 
@@ -250,6 +268,8 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
       ) : null}
       <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy} error={actions.deactivateError}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />
+      <DeleteStudentDialog student={actions.deleting} busy={actions.deleteBusy} error={actions.deleteError}
+        onCancel={actions.closeDelete} onConfirm={() => void actions.confirmDelete()} />
       <UnenrollStudentDialog student={actions.unenrolling} busy={actions.unenrollBusy} error={actions.unenrollError}
         onCancel={actions.closeUnenroll} onConfirm={() => void actions.confirmUnenroll()} />
       <ReactivateStudentDialog student={actions.restoring} busy={actions.restoreBusy} error={actions.restoreError}

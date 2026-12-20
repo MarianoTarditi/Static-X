@@ -234,7 +234,7 @@ public sealed partial class ActivationRepository : IActivationRepository
         {
             // The ficha, pending membership, request snapshot and outbox commit together or not at all.
             var fichaEmail = email.Trim().ToUpperInvariant();
-            if (await context.Alumnos.AnyAsync(s => s.GymId == gymId && s.Email == fichaEmail, cancellationToken))
+            if (await context.Alumnos.AnyAsync(s => s.GymId == gymId && s.Email == fichaEmail && s.DeletedAt == null, cancellationToken))
                 throw new DuplicateStudentEmailException();
             student = new Student { GymId = gymId, IsActive = true, FirstName = firstName!.Trim(), LastName = lastName!.Trim(), Email = fichaEmail };
             context.Alumnos.Add(student);
@@ -256,7 +256,7 @@ public sealed partial class ActivationRepository : IActivationRepository
         {
             // A trainer may invite any same-gym ficha while its selected Trainer membership stays live.
             student = await TrainerCoachingScope.Apply(context, context.Alumnos, gymId, trainer)
-                .SingleOrDefaultAsync(s => s.Id == selectedId, cancellationToken);
+                .SingleOrDefaultAsync(s => s.Id == selectedId && s.DeletedAt == null, cancellationToken);
             if (student is null) return null;
             if (!student.IsActive) throw new ProvisioningConflictException();
             if (bulkActor is not null && (student.AccountId is not null || student.Email.Trim() != email ||
