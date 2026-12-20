@@ -80,7 +80,7 @@ public sealed class StudentRoutineHttpTests
     }
 
     [Fact]
-    public async Task RoutineReview_FiltersAssignedStudentsWithoutExpiringThePublishedRoutine()
+    public async Task RoutineReview_IncludesUnassignedGymStudentsWithoutExpiringThePublishedRoutine()
     {
         await using var app = await CreateAssignedAppAsync();
         app.Clock.Now = new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
@@ -106,26 +106,26 @@ public sealed class StudentRoutineHttpTests
 
         using var first = await PutAsync(trainer, TrainerPath, WithDate(null, "2026-11-16"));
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
-        Assert.Equal(0, await DueCountAsync());
+        Assert.Equal(1, await DueCountAsync()); // The unassigned same-gym ficha is due too.
         app.Clock.Now = new DateTimeOffset(2026, 11, 16, 2, 59, 59, TimeSpan.Zero);
-        Assert.Equal(0, await DueCountAsync());
+        Assert.Equal(1, await DueCountAsync());
         app.Clock.Now = app.Clock.Now.AddSeconds(1);
         var roster = await trainer.GetFromJsonAsync<JsonElement>(duePath);
-        Assert.Equal(1, roster.GetProperty("totalCount").GetInt32());
-        Assert.Equal(1, Assert.Single(roster.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
+        Assert.Equal(2, roster.GetProperty("totalCount").GetInt32());
+        Assert.Equal(new[] { 1, 3 }, roster.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetInt32()).OrderBy(id => id));
         var routine = await ReadAsync(student, StudentPath);
         Assert.Equal("2026-11-16", routine.GetProperty("reviewOn").GetString());
         Assert.Equal("Squat", routine.GetProperty("days")[0].GetProperty("exercises")[0].GetProperty("name").GetString());
 
         using var renewed = await PutAsync(trainer, TrainerPath, WithDate(routine.GetProperty("revision").GetGuid(), "2026-11-30"));
         Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
-        Assert.Equal(0, await DueCountAsync());
+        Assert.Equal(1, await DueCountAsync());
         Assert.Equal("2026-11-30", (await ReadAsync(student, StudentPath)).GetProperty("reviewOn").GetString());
         var revision = (await ReadAsync(trainer, TrainerPath)).GetProperty("revision").GetGuid();
         using var cleared = await PutAsync(trainer, TrainerPath, Publication(revision));
         Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
         Assert.False((await ReadAsync(student, StudentPath)).TryGetProperty("reviewOn", out _));
-        Assert.Equal(0, await DueCountAsync());
+        Assert.Equal(1, await DueCountAsync());
     }
 
     private static async Task<PaymentHttpApp> CreateAssignedAppAsync()

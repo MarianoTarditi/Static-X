@@ -39,7 +39,7 @@ export function AssignmentsCard({ studentId, studentName }: { studentId: number;
 
   return (
     <div className="sx-card">
-      <div className="sx-card-head"><div><h2>Entrenador</h2><p>Solo el entrenador asignado ve esta ficha y arma su rutina.</p></div></div>
+      <div className="sx-card-head"><div><h2>Entrenador</h2><p>Dato informativo y opcional: todos los entrenadores del gimnasio pueden ver la ficha y armar su rutina.</p></div></div>
       <div className={`sx-card-body ${styles.rows}`}>
         <section className={styles.row} aria-label="Entrenador">
           <div className={styles.info}>
@@ -114,7 +114,7 @@ function TrainerModal({ studentId, studentName, current, trainers, onClose }: {
 
   return (
     <Modal open title={current ? 'Cambiar el entrenador' : 'Asignar un entrenador'} onClose={onClose} busy={busy}
-      description={`Solo el entrenador asignado va a ver la ficha de ${studentName}. Si cambiás de entrenador, el anterior deja de verla.`}
+      description={`Vas a registrar quién acompaña a ${studentName}. Es solo informativo: no cambia quién puede ver su ficha.`}
       footer={<>
         <Button onClick={onClose} disabled={busy}>Cancelar</Button>
         <Button variant="primary" loading={busy} disabled={!trainers.data || options.length === 0} onClick={() => void submit()}>

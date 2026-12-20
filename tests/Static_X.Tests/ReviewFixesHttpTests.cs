@@ -13,34 +13,37 @@ namespace Static_X.Tests;
 public sealed partial class AccountHttpTests
 {
     [Fact]
-    public async Task TenantInvite_Trainer_InvitesOnlyAssignedExistingFichas()
+    public async Task TenantInvite_Trainer_InvitesAnySameGymFichaButNotOtherGyms()
     {
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
+        var otherGym = await app.CreateGymAsync();
         var assigned = await InvitationStudentAsync(app, gym, email: "assigned@example.invalid");
         var unassigned = await InvitationStudentAsync(app, gym, email: "unassigned@example.invalid");
+        var foreign = await InvitationStudentAsync(app, otherGym, email: "foreign@example.invalid");
         var trainer = await app.CreateAccountAsync(gym, "trainer@example.invalid", "CorrectPassword1!", true, AccountRole.Trainer);
         await AssignInvitationStudentAsync(app, gym, assigned, trainer.Id);
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, gym, "trainer@example.invalid", "CorrectPassword1!")).StatusCode);
 
         using var ok = await app.PostAsync(client, InvitationsRoute, TestInvites.Request("assigned", "assigned@example.invalid", AccountRole.Student, assigned));
-        using var hidden = await app.PostAsync(client, InvitationsRoute, TestInvites.Request("unassigned", "unassigned@example.invalid", AccountRole.Student, unassigned));
+        using var unassignedOk = await app.PostAsync(client, InvitationsRoute, TestInvites.Request("unassigned", "unassigned@example.invalid", AccountRole.Student, unassigned));
+        using var hidden = await app.PostAsync(client, InvitationsRoute, TestInvites.Request("foreign", "foreign@example.invalid", AccountRole.Student, foreign));
         using var create = await app.PostAsync(client, InvitationsRoute,
             new InviteAccountRequest("new", "new@example.invalid", AccountRole.Student, null, "Ana", "Pérez"));
         using var preview = await app.PostAsync(client, InvitationsRoute + "/students/bulk/preview", new { studentIds = new[] { assigned } });
 
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, unassignedOk.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, preview.StatusCode);
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        var request = Assert.Single(await db.TenantInvitationRequests.ToListAsync());
-        Assert.Equal(assigned, request.StudentId);
-        Assert.NotNull((await db.Alumnos.SingleAsync(s => s.Id == assigned)).AccountId);
-        Assert.Null((await db.Alumnos.SingleAsync(s => s.Id == unassigned)).AccountId);
-        Assert.Equal(2, await db.Alumnos.CountAsync());
+        Assert.Equal(new[] { assigned, unassigned }, (await db.TenantInvitationRequests.Select(r => r.StudentId).ToListAsync()).OrderBy(id => id).Cast<int>().ToArray());
+        Assert.NotNull((await db.Alumnos.SingleAsync(s => s.Id == unassigned)).AccountId);
+        Assert.Null((await db.Alumnos.SingleAsync(s => s.Id == foreign)).AccountId);
+        Assert.Equal(3, await db.Alumnos.CountAsync());
     }
 
     [Fact]

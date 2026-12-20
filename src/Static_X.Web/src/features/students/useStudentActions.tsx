@@ -6,7 +6,7 @@ import { displayEmail, fullName, useStudentMutations, type Student, type Student
 /** Shared container logic for create/edit, ficha deactivate/reactivate and student unenroll/reactivate with toasts and undo. */
 export function useStudentActions() {
   const toast = useToast();
-  const { create, update, deactivate, reactivate, unenroll } = useStudentMutations();
+  const { create, update, reactivate, unenroll, remove } = useStudentMutations();
   const [editing, setEditing] = useState<Student | null>(null);
   const [creating, setCreating] = useState(false);
   const [deactivating, setDeactivating] = useState<Student | null>(null);
@@ -31,11 +31,10 @@ export function useStudentActions() {
     const student = deactivating;
     setDeactivateError(null);
     try {
-      await deactivate.mutateAsync(student.id);
+      await remove.mutateAsync(student.id);
       setDeactivating(null);
       toast({
-        tone: 'success', title: 'Ficha desactivada', description: `${fullName(student)} pasó a Inactivas.`,
-        action: { label: 'Deshacer', onAction: () => void doReactivate(student) },
+        tone: 'success', title: 'Ficha eliminada', description: `La ficha de ${fullName(student)} ya no aparece en el listado.`,
       });
     } catch (error) {
       if (isAbort(error)) return;
@@ -75,7 +74,7 @@ export function useStudentActions() {
 
   return {
     creating, editing, deactivating, restoring, unenrolling, deactivateError, restoreError, unenrollError,
-    deactivateBusy: deactivate.isPending,
+    deactivateBusy: remove.isPending,
     restoreBusy: reactivate.isPending,
     unenrollBusy: unenroll.isPending,
     openUnenroll: setUnenrolling,

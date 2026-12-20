@@ -13,12 +13,12 @@ import styles from './Dashboard.module.css';
 
 const LIST_SIZE = 5;
 const QUICK_LINKS: { to: string; icon: IconName; label: string; detail: string }[] = [
-  { to: '/students', icon: 'users', label: 'Mis alumnos', detail: 'Fichas, rutinas y estado en el sistema' },
+  { to: '/students', icon: 'users', label: 'Alumnos', detail: 'Fichas, rutinas y estado en el sistema' },
   { to: '/videos', icon: 'video', label: 'Biblioteca de videos', detail: 'Videos para sumar a las rutinas' },
   { to: '/recepcion', icon: 'scan', label: 'Check-in', detail: 'Registrar la entrada de un alumno' },
 ];
 
-/** Trainer panel: assigned-student aggregates from the trainer-scoped roster (GET /api/students/roster); no payment data. */
+/** Trainer panel: gym-wide student aggregates from the staff roster (GET /api/students/roster); no payment data. */
 export function TrainerDashboardScreen() {
   usePageTitle('Panel');
   const today = businessToday();
@@ -36,7 +36,7 @@ export function TrainerDashboardScreen() {
   return (
     <>
       <div className="sx-page-head">
-        <div><h1>Panel</h1><p>{longDate(today)}.{gymName ? ` Tus alumnos en ${gymName}.` : ''}</p></div>
+        <div><h1>Panel</h1><p>{longDate(today)}.{gymName ? ` Los alumnos de ${gymName}.` : ''}</p></div>
       </div>
 
       {failed ? (
@@ -48,8 +48,8 @@ export function TrainerDashboardScreen() {
         </div>
       ) : null}
 
-      <section className={styles.g3} aria-label="Resumen de tus alumnos">
-        <MetricCard brand label="Alumnos activos asignados" value={count(active.data)}
+      <section className={styles.g3} aria-label="Resumen de los alumnos">
+        <MetricCard brand label="Alumnos activos" value={count(active.data)}
           context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/students?estado=activas">Ver alumnos<Icon name="chevronRight" /></Link></small>} />
         <MetricCard label="Rutinas por revisar" value={count(reviewTotal)}
           context={<small><Link className={`sx-link ${styles.link} ${styles.metricLink}`} to="/students?rutinas=por-revisar">Ver la lista<Icon name="chevronRight" /></Link></small>} />
@@ -67,7 +67,7 @@ export function TrainerDashboardScreen() {
             : !review.data ? <PanelSkeleton />
               : review.data.items.length === 0 ? (
                 <p className={styles.empty}>
-                  {active.data === 0 ? 'Todavía no tenés alumnos asignados. El administrador del gimnasio te los asigna desde la ficha de cada uno.' : 'No tenés rutinas por revisar. Todas están al día.'}
+                  {active.data === 0 ? 'Todavía no hay alumnos activos en el gimnasio.' : 'No tenés rutinas por revisar. Todas están al día.'}
                 </p>
               ) : (
                 <div className="sx-table-scroll">
@@ -120,7 +120,7 @@ export function TrainerDashboardScreen() {
         </div>
         {noApp.isError ? <p className={styles.empty} role="alert">No pudimos cargar a los alumnos sin cuenta. Probá de nuevo en un momento.</p>
           : !noApp.data ? <PanelSkeleton />
-            : noApp.data.items.length === 0 ? <p className={styles.empty}>Todos tus alumnos activos ya tienen cuenta o una invitación en curso.</p>
+            : noApp.data.items.length === 0 ? <p className={styles.empty}>Todos los alumnos activos ya tienen cuenta o una invitación en curso.</p>
               : (
                 <div className="sx-table-scroll">
                   <table className={`sx-table ${dt.table} ${dt.fixed} ${styles.panelTable}`}>

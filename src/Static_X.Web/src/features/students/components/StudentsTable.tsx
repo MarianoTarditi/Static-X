@@ -32,7 +32,6 @@ export interface StudentsTableProps extends Pick<DataTableProps<RosterStudent>, 
   onInvite?: (student: RosterStudent) => void;
   onEdit?: (student: RosterStudent) => void;
   onDeactivate?: (student: RosterStudent) => void;
-  onReactivate?: (student: RosterStudent) => void;
   /** GymAdmin only, registered students: «Dar de baja» suspends the access and keeps the ficha active. */
   onUnenroll?: (student: RosterStudent) => void;
   /** GymAdmin only, registered students: «Reactivar alumno» restores an unenrolled student. */
@@ -41,9 +40,9 @@ export interface StudentsTableProps extends Pick<DataTableProps<RosterStudent>, 
 
 /** Roster table shared by Fichas and Alumnos, built on the shared DataTable. */
 export function StudentsTable({ students, loading, sort, descending, onSort, label = 'Alumnos', selection, onRegister, onInvite, onEdit, onDeactivate,
-  onReactivate, onUnenroll, onReactivateStudent, ...shell }: StudentsTableProps) {
+  onUnenroll, onReactivateStudent, ...shell }: StudentsTableProps) {
   const navigate = useNavigate();
-  const manage = Boolean(onEdit && onDeactivate && onReactivate);
+  const manage = Boolean(onEdit && onDeactivate);
   const sortable = (column: RosterSort) => ({ active: sort === column, descending, onSort: () => onSort(column) });
   const columns: DataTableColumn<RosterStudent>[] = [
     { key: 'student', header: 'Alumno', className: dt.account, sort: sortable('Student'), cell: (student) => {
@@ -85,9 +84,8 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
           actions.push({ label: 'Reactivar alumno', icon: 'rotate', onSelect: () => onReactivateStudent(student) });
         if (onUnenroll && canUnenroll(student))
           actions.push({ label: 'Dar de baja', icon: 'ban', danger: true, onSelect: () => onUnenroll(student) });
-      } else actions.push(student.activo
-        ? { label: 'Desactivar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) }
-        : { label: 'Reactivar ficha', icon: 'rotate', onSelect: () => onReactivate!(student) });
+      } else if (student.activo && student.appAccessState === 'NoAccount')
+        actions.push({ label: 'Eliminar ficha', icon: 'ban', danger: true, onSelect: () => onDeactivate!(student) });
     }
     return actions;
   };

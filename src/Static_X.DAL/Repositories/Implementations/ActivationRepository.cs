@@ -188,8 +188,8 @@ public sealed partial class ActivationRepository : IActivationRepository
         InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken,
             firstName: firstName, lastName: lastName);
 
-    /// <summary>Invites an existing Student ficha only when it is assigned to the live selected trainer, checked inside the gym lock.</summary>
-    public Task<Account?> InviteAssignedStudentAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
+    /// <summary>Invites an existing same-gym Student ficha for the live selected trainer, revalidated inside the gym lock.</summary>
+    public Task<Account?> InviteStudentAsTrainerAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(trainer);
@@ -254,7 +254,7 @@ public sealed partial class ActivationRepository : IActivationRepository
         }
         else if (studentId is int selectedId)
         {
-            // A trainer may only invite fichas in its live coaching scope; unassigned fichas are indistinguishable from missing ones.
+            // A trainer may invite any same-gym ficha while its selected Trainer membership stays live.
             student = await TrainerCoachingScope.Apply(context, context.Alumnos, gymId, trainer)
                 .SingleOrDefaultAsync(s => s.Id == selectedId, cancellationToken);
             if (student is null) return null;

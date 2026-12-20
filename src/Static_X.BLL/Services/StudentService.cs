@@ -185,6 +185,14 @@ public sealed partial class StudentService : IStudentService
     public Task<StudentResponse?> DeactivateAsync(int gymId, int studentId, CancellationToken cancellationToken = default) =>
         SetActiveAsync(gymId, studentId, false, cancellationToken);
 
+    /// <summary>Logically removes an unlinked ficha while retaining its audit history.</summary>
+    public Task<bool?> DeleteUnlinkedAsync(int gymId, int studentId, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(studentId);
+        return repository.DeleteUnlinkedAsync(gymId, studentId, cancellationToken);
+    }
+
     /// <summary>Reactivates the student record within the authorized gym.</summary>
     public Task<StudentResponse?> ReactivateAsync(int gymId, int studentId, CancellationToken cancellationToken = default) =>
         SetActiveAsync(gymId, studentId, true, cancellationToken);

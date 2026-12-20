@@ -115,7 +115,7 @@ export function InviteUserDialog({ allowTrainer, singleFicha = false, initialFic
       if (isAbort(caught)) return;
       setFormError(caught instanceof ApiError && caught.status === 409
         ? 'Esa ficha ya tiene una cuenta o una invitación reciente. Si es una invitación pendiente, reenviala desde la lista cuando pase una hora.'
-        : caught instanceof ApiError && caught.status === 404 ? 'No encontramos esa ficha entre tus alumnos. Actualizá la lista y probá de nuevo.'
+        : caught instanceof ApiError && caught.status === 404 ? 'No encontramos esa ficha en el gimnasio. Actualizá la lista y probá de nuevo.'
           : caught instanceof ApiError && caught.status === 400 ? 'Revisá el mail de la ficha antes de invitar.' : errorMessage(caught));
     }
   };

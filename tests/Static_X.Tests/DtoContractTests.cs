@@ -211,7 +211,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(124, actions.Length);
+        Assert.Equal(125, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);

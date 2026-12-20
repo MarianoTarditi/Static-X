@@ -244,19 +244,19 @@ describe('StudentsScreen', () => {
     expect(await within(dialog).findByText('Ya hay una ficha con ese email en tu gimnasio.')).toBeInTheDocument();
   });
 
-  it('deactivates after confirmation using the PATCH contract', async () => {
+  it('logically deletes an account-free ficha after confirmation', async () => {
     const { calls } = studentsApi({
-      'PATCH /api/students/1/deactivate': () => json({ id: 1, nombre: 'Julieta', apellido: 'Paz', email: 'JULIPAZ@GMAIL.COM', activo: false }),
+      'DELETE /api/students/3': () => empty(204),
     });
+    window.history.pushState({}, '', '/fichas');
     render(<App session={createSession()} />);
-    await screen.findByText('Julieta Paz');
-    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Julieta Paz' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Desactivar ficha' }));
-    const dialog = await screen.findByRole('dialog', { name: '¿Desactivar la ficha de Julieta Paz?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Desactivar ficha' }));
-    expect(await screen.findByText('Ficha desactivada')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Deshacer' })).toBeInTheDocument();
-    expect(calls.some((call) => call.method === 'PATCH' && call.path === '/api/students/1/deactivate')).toBe(true);
+    await screen.findByText('Nicolás Romero');
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Nicolás Romero' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Eliminar ficha' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Eliminar la ficha de Nicolás Romero?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Eliminar ficha' }));
+    expect(await screen.findByText('Ficha eliminada')).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'DELETE' && call.path === '/api/students/3')).toBe(true);
   });
 
   it('opens the ficha when clicking anywhere on the row', async () => {
@@ -274,7 +274,7 @@ describe('StudentsScreen', () => {
     await userEvent.click(within(row).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
     expect(screen.getByRole('menu', { name: 'Más acciones para Julieta Paz' })).toBeInTheDocument();
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual(['Registrar pago', 'Ver rutina', 'Editar ficha', 'Desactivar ficha']);
+      .toEqual(['Registrar pago', 'Ver rutina', 'Editar ficha']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Registrar pago' }));
     expect(await screen.findByRole('dialog', { name: 'Registrar pago' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/students');
@@ -294,7 +294,7 @@ describe('StudentsScreen', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Registrar pago' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Ver rutina' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Editar ficha' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Desactivar ficha' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Eliminar ficha' })).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/students');
   });
 
@@ -411,13 +411,13 @@ describe('StudentsScreen', () => {
     expect(await screen.findByText('Una o más fichas seleccionadas ya no están disponibles. Revisá la selección y probá de nuevo.')).toBeInTheDocument();
   });
 
-  it('shows trainers only their assigned students, without admin actions', async () => {
+  it('shows trainers the gym roster empty state, without admin actions', async () => {
     studentsApi({ 'GET /api/students/roster': (call) => {
       const params = new URL(call.path, 'https://localhost').searchParams;
       return json(page([], params.get('pageSize') === '1' ? 0 : 0));
     } }, TRAINER);
     render(<App session={createSession()} />);
-    expect(await screen.findByRole('heading', { name: 'Todavía no tenés alumnos registrados' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Todavía no hay alumnos registrados' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nueva ficha' })).not.toBeInTheDocument();
   });
 
@@ -600,11 +600,11 @@ describe('StudentProfileScreen', () => {
     expect(calls.some((call) => call.method === 'DELETE' && call.path === '/api/students/1/trainer')).toBe(true);
   });
 
-  it('tells a trainer when a ficha is not assigned to them and skips admin-only reads', async () => {
+  it('tells a trainer when a ficha is not visible and skips admin-only reads', async () => {
     const { calls } = profileApi({ 'GET /api/students/1/profile': () => json({ title: 'Not found' }, 404) }, TRAINER);
     render(<App session={createSession()} />);
     expect(await screen.findByRole('heading', { name: 'No podés ver esta ficha' })).toBeInTheDocument();
-    expect(screen.getByText(/pedile al administrador que te lo asigne/)).toBeInTheDocument();
+    expect(screen.getByText(/que la ficha sea de otro gimnasio o que tu acceso haya cambiado/)).toBeInTheDocument();
     expect(calls.some((call) => call.path.startsWith('/api/students/1/trainer') || call.path.startsWith('/api/students/1/plan'))).toBe(false);
   });
 });

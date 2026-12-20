@@ -16,9 +16,9 @@ public sealed partial class RoutineRepository : IRoutineRepository
         this.context = context;
     }
 
-    /// <summary>Finds the current routine only for an assigned ficha.</summary>
+    /// <summary>Finds the current routine of any same-gym ficha for a live trainer.</summary>
     public Task<RoutineReadResult?> FindForTrainerAsync(int gymId, string trainerId, int studentId, CancellationToken cancellationToken, Guid? revision = null) =>
-        FindAsync(TrainerCoachingScope.AssignedStudents(context, context.Alumnos.Where(s => s.Id == studentId), gymId, trainerId, revision), cancellationToken);
+        FindAsync(TrainerCoachingScope.LiveTrainerStudents(context, context.Alumnos.Where(s => s.Id == studentId), gymId, trainerId, revision), cancellationToken);
 
     /// <summary>Finds the current routine for the active student record explicitly linked to the account.</summary>
     public Task<RoutineReadResult?> FindForStudentAsync(int gymId, string accountId, CancellationToken cancellationToken) =>
@@ -50,7 +50,7 @@ public sealed partial class RoutineRepository : IRoutineRepository
             return new RoutineWriteResult(RoutineWriteOutcome.Forbidden);
 
         var studentId = publication.StudentId;
-        var target = TrainerCoachingScope.AssignedStudents(context, context.Alumnos.Where(s => s.Id == studentId), gymId, trainerId, membershipRevision);
+        var target = TrainerCoachingScope.LiveTrainerStudents(context, context.Alumnos.Where(s => s.Id == studentId), gymId, trainerId, membershipRevision);
         if (!await target.AnyAsync(cancellationToken))
             return new RoutineWriteResult(RoutineWriteOutcome.NotFound);
 

@@ -81,7 +81,7 @@ export function StudentProfileScreen() {
           <EmptyState title={isAdmin ? 'No encontramos esta ficha' : 'No podés ver esta ficha'} art="search"
             action={<Button variant="primary" onClick={() => navigate('/students')}>Volver a Alumnos</Button>}>
             {isAdmin ? 'Puede que el enlace esté mal o que la ficha sea de otro gimnasio.'
-              : 'Solo ves las fichas de los alumnos que tenés asignados. Si este alumno entrena con vos, pedile al administrador que te lo asigne.'}
+              : 'Puede que el enlace esté mal, que la ficha sea de otro gimnasio o que tu acceso haya cambiado.'}
           </EmptyState>
         </div>
       </>

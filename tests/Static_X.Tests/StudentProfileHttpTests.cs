@@ -64,14 +64,14 @@ public sealed partial class StudentHttpTests
     }
 
     [Fact]
-    public async Task StudentProfile_ShowsRecordedDetailsToAdminAndAssignedTrainerWithoutPlan()
+    public async Task StudentProfile_ShowsRecordedDetailsToAdminAndAnyGymTrainerWithoutPlan()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
         using var admin = await app.LoginAsync(AccountRole.GymAdmin);
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         const string profilePath = "/api/students/1/profile";
         using var unassigned = await trainer.GetAsync(profilePath);
-        Assert.Equal(HttpStatusCode.NotFound, unassigned.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, unassigned.StatusCode);
 
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();

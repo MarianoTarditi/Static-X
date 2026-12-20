@@ -86,12 +86,12 @@ public sealed partial class AccountHttpTests
 public sealed partial class StudentHttpTests
 {
     [Fact]
-    public async Task StudentRoster_RegisteredSegmentKeepsTrainerCoachingScope()
+    public async Task StudentRoster_TrainerSeesWholeGymSegmentsRegardlessOfAssignment()
     {
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
         var gym = await app.GymAsync();
         using var trainer = await app.LoginAsync(gym, AccountRole.Trainer);
-        int assignedFicha, assignedStudent;
+        int assignedFicha, assignedStudent, unassignedFicha;
         using (var seed = app.Factory.Services.CreateScope())
         {
             var db = seed.ServiceProvider.GetRequiredService<StaticXDbContext>();
@@ -108,13 +108,13 @@ public sealed partial class StudentHttpTests
             db.Add(new StudentTrainerAssignment { GymId = gym, StudentId = ficha.Id, TrainerAccountId = trainerId });
             db.Add(new StudentTrainerAssignment { GymId = gym, StudentId = registered.Id, TrainerAccountId = trainerId });
             await db.SaveChangesAsync();
-            (assignedFicha, assignedStudent) = (ficha.Id, registered.Id);
+            (assignedFicha, assignedStudent, unassignedFicha) = (ficha.Id, registered.Id, other.Id);
             Assert.NotEqual(other.Id, assignedFicha);
         }
 
         async Task<int[]> Segment(bool registered) => (await ReadRosterAsync(trainer, $"?registered={(registered ? "true" : "false")}"))
-            .GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()).ToArray();
-        Assert.Equal([assignedFicha], await Segment(false));
+            .GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetInt32()).OrderBy(id => id).ToArray();
+        Assert.Equal(new[] { assignedFicha, unassignedFicha }.Order().ToArray(), await Segment(false));
         Assert.Equal([assignedStudent], await Segment(true));
     }
 }

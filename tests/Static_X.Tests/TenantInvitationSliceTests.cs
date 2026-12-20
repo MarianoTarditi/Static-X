@@ -309,7 +309,7 @@ public sealed class TenantInvitationSliceTests
         public int Calls { get; private set; }
         public (int Gym, string Email, AccountRole Role, int? Student) Target { get; private set; }
         public TrainerStudentScope? Scope { get; private set; }
-        public Task<Account?> InviteAssignedStudentAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
+        public Task<Account?> InviteStudentAsTrainerAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
             Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
         {
             Scope = trainer;

@@ -166,12 +166,12 @@ describe('Trainer panel', () => {
     expect(calls.some((call) => call.path.includes('appAccessState=NoAccount'))).toBe(true);
   });
 
-  it('shows voseo empty states when the trainer has no assigned students', async () => {
+  it('shows voseo empty states when the gym has no active students', async () => {
     trainerApi(() => rosterPage([], 0));
     window.history.pushState({}, '', '/dashboard');
     render(<App session={createSession()} />);
-    expect(await screen.findByText(/Todavía no tenés alumnos asignados\./)).toBeInTheDocument();
-    expect(screen.getByText('Todos tus alumnos activos ya tienen cuenta o una invitación en curso.')).toBeInTheDocument();
+    expect(await screen.findByText(/Todavía no hay alumnos activos en el gimnasio\./)).toBeInTheDocument();
+    expect(screen.getByText('Todos los alumnos activos ya tienen cuenta o una invitación en curso.')).toBeInTheDocument();
     expect(window.location.pathname).toBe('/dashboard');
   });
 });

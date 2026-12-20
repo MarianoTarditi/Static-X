@@ -68,7 +68,7 @@ describe('Fichas and Alumnos segments', () => {
     await screen.findByText('Nicolás Romero');
     await userEvent.click(screen.getByRole('button', { name: /Sistema: Todas/ }));
     expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent))
-      .toEqual(['Todas', 'Sin cuenta', 'Invitación enviada', 'Invitación vencida', 'Ficha inactiva']);
+      .toEqual(['Todas', 'Sin cuenta', 'Invitación enviada', 'Invitación vencida']);
   });
 
   it('moves the same ficha to Alumnos once its account is registered, keeping its record link', async () => {

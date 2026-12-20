@@ -113,7 +113,7 @@ public sealed partial class ActivationService : IActivationService
         // Creating a ficha keeps the existing ficha-creation permission: GymAdmin only.
         var createsStudent = request.Role == Entity.AccountRole.Student && request.StudentId is null;
         if (createsStudent && actorRole != Entity.AccountRole.GymAdmin) throw new UnauthorizedAccessException();
-        // A trainer invites only an existing ficha within its trusted coaching scope.
+        // A trainer invites only an existing ficha of its gym with a trusted membership revision.
         if (actorRole == Entity.AccountRole.Trainer && (string.IsNullOrWhiteSpace(trainerId) || trainerId.Length > 450 || revision is null || revision == Guid.Empty))
             throw new UnauthorizedAccessException();
         RequireKeyRing();
@@ -124,7 +124,7 @@ public sealed partial class ActivationService : IActivationService
         try
         {
             var account = actorRole == Entity.AccountRole.Trainer
-                ? await repository.InviteAssignedStudentAsync(gymId, new Entity.TrainerStudentScope(trainerId!, revision!.Value), request.Key, request.Email.Trim(), request.StudentId!.Value,
+                ? await repository.InviteStudentAsTrainerAsync(gymId, new Entity.TrainerStudentScope(trainerId!, revision!.Value), request.Key, request.Email.Trim(), request.StudentId!.Value,
                     Hash(token), id, protectedToken, now, now.AddHours(24), ct)
                 : hasName
                 ? await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId, firstName, lastName,

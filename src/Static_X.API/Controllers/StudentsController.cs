@@ -207,6 +207,24 @@ public sealed partial class StudentsController : ControllerBase
         catch (StudentRegistrationStateException) { return RegistrationConflict(true); }
     }
 
+    /// <summary>Logically deletes an account-free ficha without removing its audit history.</summary>
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteStudent(int id, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de ficha positivo.");
+        var deleted = await students.DeleteUnlinkedAsync(gymId, id, cancellationToken);
+        if (deleted is null) return NotFound(new ProblemDetails { Status = 404, Title = "No se encontró la ficha." });
+        if (!deleted.Value) return Conflict(new ProblemDetails { Status = 409,
+            Title = "No podés eliminar una ficha asociada a una cuenta. Da de baja al alumno para conservar su historial.",
+            Extensions = { ["code"] = "student_account_linked" } });
+        return NoContent();
+    }
+
     /// <summary>Unenrolls a registered student: suspends its same-gym access and keeps the ficha active with its history.</summary>
     [HttpPatch("{id:int}/unenroll")]
     [Authorize(Roles = nameof(AccountRole.GymAdmin))]

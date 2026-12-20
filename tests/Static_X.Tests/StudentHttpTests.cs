@@ -745,6 +745,7 @@ public sealed partial class StudentHttpTests
 
     private sealed class FailingStudents : IStudentService
     {
+        public Task<bool?> DeleteUnlinkedAsync(int gymId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<IReadOnlyList<StudentResponse>?> ExportSelectedAsync(int gymId, string actorId, Guid revision, ExportStudentsRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<StudentTrainerResponse?> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> AssignTrainerAsync(int gymId, string actorId, Guid revision, int studentId, AssignTrainerRequest request, CancellationToken ct) => throw new NotSupportedException();

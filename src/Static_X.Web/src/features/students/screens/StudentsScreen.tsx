@@ -14,7 +14,7 @@ import { ApiError, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import {
   EXPORT_FILE_NAME, EXPORT_LIMIT, STUDENT_PAGE_SIZE, exportError, fullName, useRoster, useRosterCount, useStudentExport,
-  type AppAccessState, type RosterSort, type RosterStudent, type StudentFilter,
+  type AppAccessState, type RosterSort, type RosterStudent,
 } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { DeactivateStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
@@ -26,8 +26,6 @@ import styles from '../components/Students.module.css';
 import dt from '@/components/ui/DataTable.module.css';
 import { useStudentActions } from '../useStudentActions';
 
-const FILTERS: Record<string, StudentFilter> = { activas: 'active', inactivas: 'inactive', todas: 'all' };
-const FILTER_PARAM: Record<StudentFilter, string> = { active: 'activas', inactive: 'inactivas', all: 'todas' };
 
 type FeeFilter = 'all' | 'expired' | 'soon' | 'current' | 'none';
 const FEE_STATUS: Record<Exclude<FeeFilter, 'all'>, FeeStatus> = {
@@ -72,7 +70,7 @@ export type RosterSegment = 'fichas' | 'students';
 
 /** System-state filter options per segment: account states that can occur in that segment. */
 const SEGMENT_APP_FILTERS: Record<RosterSegment, readonly AppAccessState[]> = {
-  fichas: ['NoAccount', 'PendingInvitation', 'InvitationExpired', 'InactiveFicha'],
+  fichas: ['NoAccount', 'PendingInvitation', 'InvitationExpired'],
   // A registered student is never an inactive ficha: it is active or unenrolled («Dado de baja»).
   students: ['Active', 'AccessSuspended'],
 };
@@ -88,7 +86,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   // Ficha state applies only to Fichas: a registered student's ficha always stays active.
-  const filter = fichas ? FILTERS[params.get('estado') ?? ''] ?? 'all' : 'all';
+  const filter = fichas ? 'active' : 'all';
   const fee = FEE_FROM_PARAM[params.get('cuota') ?? ''] ?? 'all';
   const requestedApp = APP_FROM_PARAM[params.get('app') ?? ''] ?? 'all';
   const app: AppFilter = requestedApp !== 'all' && SEGMENT_APP_FILTERS[segment].includes(requestedApp) ? requestedApp : 'all';
@@ -104,7 +102,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending, registered });
   // Fichas count by ficha state; Alumnos by system state (active or unenrolled), since their ficha always stays active.
   const active = useRosterCount(fichas ? 'active' : 'all', registered, fichas ? undefined : 'Active');
-  const inactive = useRosterCount(fichas ? 'inactive' : 'all', registered, fichas ? undefined : 'AccessSuspended');
+  const inactive = useRosterCount('all', registered, fichas ? undefined : 'AccessSuspended');
   const actions = useStudentActions();
   const selection = useExportSelection([...accountKey(account), segment].join('|'));
   const exporter = useStudentExport();
@@ -146,14 +144,14 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   };
 
   const counts = { active: active.data, inactive: inactive.data };
-  const total = counts.active !== undefined && counts.inactive !== undefined ? counts.active + counts.inactive : undefined;
+  const total = fichas ? counts.active : counts.active !== undefined && counts.inactive !== undefined ? counts.active + counts.inactive : undefined;
   const where = gymName ? ` en ${gymName}` : '';
   const summary = counts.active === undefined || counts.inactive === undefined ? 'Cargando…'
     : fichas
-      ? `${formatCount(counts.active)} ${counts.active === 1 ? 'ficha activa' : 'fichas activas'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'inactiva' : 'inactivas'} de personas sin cuenta en el sistema${where}.`
+      ? `${formatCount(counts.active)} ${counts.active === 1 ? 'ficha' : 'fichas'} de personas sin cuenta en el sistema${where}.`
       : isAdmin
         ? `${formatCount(counts.active)} ${counts.active === 1 ? 'alumno registrado activo' : 'alumnos registrados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'dado de baja' : 'dados de baja'}${where}.`
-        : `Tenés ${formatCount(counts.active)} ${counts.active === 1 ? 'alumno asignado activo' : 'alumnos asignados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'dado de baja' : 'dados de baja'}${where}.`;
+        : `Hay ${formatCount(counts.active)} ${counts.active === 1 ? 'alumno registrado activo' : 'alumnos registrados activos'} y ${formatCount(counts.inactive)} ${counts.inactive === 1 ? 'dado de baja' : 'dados de baja'}${where}.`;
   const noun = fichas ? 'ficha' : 'alumno';
   const nouns = fichas ? 'fichas' : 'alumnos';
 
@@ -178,15 +176,13 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
       action={<Button onClick={() => { setDraft(''); update({ search: null, cuota: null, app: null, rutinas: null, page: null }); }}>Limpiar filtros</Button>}>
       {search ? `No encontramos ${nouns} con “${search}” y esos filtros. La búsqueda usa el nombre, el apellido y el DNI.` : `No encontramos ${nouns} con esos filtros.`}
     </EmptyState>
-  ) : filter === 'inactive' ? (
-    <EmptyState title={fichas ? 'No hay fichas inactivas' : 'No hay alumnos inactivos'}>Cuando se desactive una ficha, la vas a encontrar acá.</EmptyState>
   ) : fichas ? (
     <EmptyState title="No hay fichas sin cuenta" action={isAdmin ? <Button variant="primary" icon="plus" onClick={actions.openCreate}>Nueva ficha</Button> : undefined}>
       Acá aparecen las personas que entrenan en el gimnasio pero todavía no crearon su cuenta. Cuando aceptan la invitación pasan a Alumnos.
     </EmptyState>
   ) : !isAdmin ? (
-    <EmptyState title="Todavía no tenés alumnos registrados">
-      Acá vas a ver a los alumnos asignados que ya crearon su cuenta. Los que todavía no la crearon están en Fichas.
+    <EmptyState title="Todavía no hay alumnos registrados">
+      Acá vas a ver a los alumnos del gimnasio que ya crearon su cuenta. Los que todavía no la crearon están en Fichas.
     </EmptyState>
   ) : (
     <EmptyState title="Todavía no hay alumnos registrados">
@@ -196,12 +192,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
 
   const selected = selection.ids.size;
   const toolbar = <>
-    {fichas ? <Segmented label="Estado de la ficha" value={filter} onChange={(value) => update({ estado: value === 'all' ? null : FILTER_PARAM[value], page: null })}
-      options={[
-        { value: 'all', label: 'Todos', count: total },
-        { value: 'active', label: 'Activas', count: counts.active },
-        { value: 'inactive', label: 'Inactivas', count: counts.inactive },
-      ]} /> : <Segmented label="Estado del alumno" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
+    {fichas ? null : <Segmented label="Estado del alumno" value={app} onChange={(value) => update({ app: APP_PARAM[value], page: null })}
       options={[
         { value: 'all', label: 'Todos', count: total },
         { value: 'Active', label: 'Activos', count: counts.active },
@@ -250,7 +241,6 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
         {...(fichas && (isAdmin || isTrainer) ? { onInvite: (student: RosterStudent) => setInvitingUser({ ficha: student }) } : {})}
         {...(isAdmin ? {
           onEdit: actions.openEdit, onDeactivate: actions.openDeactivate,
-          onReactivate: (student: RosterStudent) => void actions.reactivate(student),
           onUnenroll: actions.openUnenroll, onReactivateStudent: actions.openReactivateStudent,
         } : {})} />
 

@@ -143,7 +143,7 @@ function useIdentityKey() {
   return state.status === 'authenticated' ? accountKey(state.account) : [];
 }
 
-/** Staff roster page (GymAdmin: whole gym; Trainer: only assigned fichas), ordered by the selected column. */
+/** Staff roster page (GymAdmin and Trainer: the whole gym), ordered by the selected column. */
 export function useRoster(options: RosterFilters, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
@@ -204,6 +204,10 @@ export function useStudentMutations() {
     mutationFn: async (id: number) => parseStudent(await session.privatePatch(`/students/${id}/deactivate`)),
     onSuccess: refresh,
   });
+  const remove = useMutation({
+    mutationFn: async (id: number) => { await session.privateDelete(`/students/${id}`); },
+    onSuccess: refresh,
+  });
   const reactivate = useMutation({
     mutationFn: async (id: number) => parseStudent(await session.privatePatch(`/students/${id}/reactivate`)),
     onSuccess: refresh,
@@ -213,7 +217,7 @@ export function useStudentMutations() {
     mutationFn: async (id: number) => parseStudent(await session.privatePatch(`/students/${id}/unenroll`)),
     onSuccess: refresh,
   });
-  return { create, update, deactivate, reactivate, unenroll };
+  return { create, update, deactivate, reactivate, unenroll, remove };
 }
 
 /* ---- Trainer assignment (GymAdmin): Docs/StudentTrainerAssignments.md ---- */

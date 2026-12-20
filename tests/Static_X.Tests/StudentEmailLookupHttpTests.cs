@@ -34,7 +34,9 @@ public sealed partial class StudentFlowHttpTests
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(Path("only-other@example.invalid"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync(Path("not-an-email"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/api/students/lookup")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await trainer.GetAsync(Path("carla@example.invalid"))).StatusCode);
+        // Any gym trainer finds unassigned same-gym fichas, never other gyms.
+        Assert.Equal(3, (await trainer.GetFromJsonAsync<JsonElement>(Path("carla@example.invalid"))).GetProperty("id").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, (await trainer.GetAsync(Path("only-other@example.invalid"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync(Path("carla@example.invalid"))).StatusCode);
     }
 }

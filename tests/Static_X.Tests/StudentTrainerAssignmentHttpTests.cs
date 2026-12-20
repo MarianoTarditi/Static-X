@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using DAL;
 using Entity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class StudentTrainerAssignmentHttpTests
     private const string Assignment = "/api/students/1/trainer";
 
     [Fact]
-    public async Task CoachingAccess_FollowsReassignmentWhilePaymentRegistrationRemainsAvailable()
+    public async Task CoachingAccess_IgnoresOptionalAssignmentForEveryGymTrainer()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
         using var admin = await app.LoginAsync(AccountRole.GymAdmin);
@@ -21,36 +22,58 @@ public sealed class StudentTrainerAssignmentHttpTests
         const string ficha = "/api/students/1";
         var publication = new { expectedRevision = (Guid?)null, days = new[] { new { exercises = new[] { new { name = "Squat", sets = 3, repetitions = 10, restSeconds = 60 } } } } };
 
-        Assert.Equal(0, (await trainer.GetFromJsonAsync<JsonElement>("/api/students")).GetProperty("totalCount").GetInt32());
-        using var unassigned = await trainer.GetAsync(ficha + "/routine");
-        Assert.Equal(HttpStatusCode.NotFound, unassigned.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Put, Assignment, "Trainer"));
+        // Without any assignment the trainer already sees and coaches the whole gym roster.
+        var roster = (await trainer.GetFromJsonAsync<JsonElement>("/api/students/roster")).GetProperty("totalCount").GetInt32();
+        Assert.True(roster > 0);
+        Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync(ficha + "/profile")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, await PutJsonAsync(trainer, ficha + "/routine", publication));
+        Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync(ficha + "/routine")).StatusCode);
         using var payment = await app.PostAsync(trainer, "/api/payments/students/1", await app.ConfirmationAsync(trainer));
         Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
-        Assert.Equal(1, (await trainer.GetFromJsonAsync<JsonElement>("/api/students/roster")).GetProperty("totalCount").GetInt32());
-        var profile = await trainer.GetFromJsonAsync<JsonElement>(ficha + "/profile");
-        var row = profile.GetProperty("student");
-        Assert.Equal("Current", row.GetProperty("paymentStatus").GetString());
-        Assert.Equal(JsonValueKind.Null, row.GetProperty("lastPaidOn").ValueKind);
-        Assert.Equal(JsonValueKind.Null, row.GetProperty("lastPaymentMethod").ValueKind);
-        Assert.Equal(HttpStatusCode.Created, await PutJsonAsync(trainer, ficha + "/routine", publication));
         Assert.Equal(HttpStatusCode.Forbidden, await PutJsonAsync(trainer, ficha, new { nombre = "Ana", apellido = "Pérez", email = "ana@example.invalid" }));
 
+        // Assigning the ficha to another trainer is informational only and keeps access unchanged.
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
         db.Users.Add(new IdentityAccount { Id = "NewCoach", Email = "newcoach@example.invalid", NormalizedEmail = "NEWCOACH@EXAMPLE.INVALID", EmailConfirmed = true });
         db.GymMemberships.Add(new GymMembership { GymId = 1, AccountId = "NewCoach", Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true });
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Put, Assignment, "NewCoach"));
+        Assert.Equal("NewCoach", (await admin.GetFromJsonAsync<JsonElement>(Assignment)).GetProperty("trainerAccountId").GetString());
         foreach (var path in new[] { ficha, ficha + "/profile", ficha + "/routine" })
         {
-            using var denied = await trainer.GetAsync(path);
-            Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+            using var allowed = await trainer.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         }
-        Assert.Equal(0, (await trainer.GetFromJsonAsync<JsonElement>("/api/students/roster")).GetProperty("totalCount").GetInt32());
-        Assert.Equal(HttpStatusCode.NotFound, await PutJsonAsync(trainer, ficha + "/routine", publication));
-        using var renewed = await app.PostAsync(trainer, "/api/payments/students/1", await app.ConfirmationAsync(trainer));
-        Assert.Equal(HttpStatusCode.Created, renewed.StatusCode);
+        Assert.Equal(roster, (await trainer.GetFromJsonAsync<JsonElement>("/api/students/roster")).GetProperty("totalCount").GetInt32());
+        var current = (await trainer.GetFromJsonAsync<JsonElement>(ficha + "/routine")).GetProperty("routine").GetProperty("revision").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, await PutJsonAsync(trainer, ficha + "/routine", new { expectedRevision = (Guid?)current, publication.days }));
+        Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Delete, Assignment, null));
+        Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync(ficha + "/profile")).StatusCode);
+    }
+
+    [Fact]
+    public async Task StudentWithoutTrainer_ReadsRoutinePaysAndChecksIn()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        using (var scope = app.Factory.Services.CreateScope())
+            Assert.False(await scope.ServiceProvider.GetRequiredService<StaticXDbContext>().Set<StudentTrainerAssignment>().AnyAsync());
+
+        using var payment = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
+        var publication = new { expectedRevision = (Guid?)null, days = new[] { new { exercises = new[] { new { name = "Squat", sets = 3, repetitions = 10, restSeconds = 60 } } } } };
+        Assert.Equal(HttpStatusCode.Created, await PutJsonAsync(trainer, "/api/students/1/routine", publication));
+        var routine = (await student.GetFromJsonAsync<JsonElement>("/api/student/me/routine")).GetProperty("routine");
+        Assert.Equal("Squat", routine.GetProperty("days")[0].GetProperty("exercises")[0].GetProperty("name").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await student.GetAsync("/api/student/me/payments")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await student.GetAsync("/api/student/me/coverage")).StatusCode);
+
+        using var attempt = await app.PostAsync(trainer, "/api/reception/students/1/attempts", null);
+        Assert.True((await attempt.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("admitted").GetBoolean());
     }
 
     private static async Task<HttpStatusCode> PutJsonAsync(HttpClient client, string path, object body)

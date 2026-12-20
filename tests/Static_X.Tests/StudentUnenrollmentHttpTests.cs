@@ -12,6 +12,32 @@ namespace Static_X.Tests;
 public sealed partial class AccountHttpTests
 {
     [Fact]
+    public async Task DeleteUnlinkedFicha_HidesItWithoutRemovingHistory_AndRejectsLinkedStudent()
+    {
+        await using var app = await TestApp.CreateAsync(activation: true);
+        var gym = await app.CreateGymAsync();
+        using var admin = await InvitationActorAsync(app, gym);
+        var (registeredId, _, fichaId) = await SeedSegmentsAsync(app, gym, registeredFichaActive: true);
+        var token = (await admin.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
+
+        using var linkedRequest = new HttpRequestMessage(HttpMethod.Delete, $"/api/students/{registeredId}");
+        linkedRequest.Headers.Add("X-CSRF-TOKEN", token);
+        using var linked = await admin.SendAsync(linkedRequest);
+        Assert.Equal(HttpStatusCode.Conflict, linked.StatusCode);
+
+        using var deleteRequest = new HttpRequestMessage(HttpMethod.Delete, $"/api/students/{fichaId}");
+        deleteRequest.Headers.Add("X-CSRF-TOKEN", token);
+        using var deleted = await admin.SendAsync(deleteRequest);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.False(await FichaActiveAsync(app, fichaId));
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        Assert.True(await db.Set<StudentMovement>().AnyAsync(m => m.StudentId == fichaId));
+        var visible = await admin.GetFromJsonAsync<JsonElement>("/api/students/roster?registered=false&activo=true");
+        Assert.DoesNotContain(visible.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetInt32() == fichaId);
+    }
+
+    [Fact]
     public async Task RegisteredStudent_FichaCannotBeDeactivated_UnenrollSuspendsAccessAndReactivationRestores()
     {
         await using var app = await TestApp.CreateAsync(activation: true);

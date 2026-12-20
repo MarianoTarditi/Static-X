@@ -22,7 +22,8 @@ public sealed class ReceptionHttpTests
         using var admin = await app.LoginAsync(AccountRole.GymAdmin);
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync("/api/students/roster")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await trainer.GetAsync("/api/students/1/profile")).StatusCode);
+        // Assignment is informational: the trainer sees the ficha before and after it.
+        Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync("/api/students/1/profile")).StatusCode);
         var assignmentToken = (await admin.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
         using var assignmentRequest = new HttpRequestMessage(HttpMethod.Put, "/api/students/1/trainer")
         {

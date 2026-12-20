@@ -125,7 +125,7 @@ public sealed class AccountInvitationsController : ControllerBase
             !Enum.TryParse<AccountRole>(User.FindFirstValue(ClaimTypes.Role), out var actorRole)) return Forbid();
         try
         {
-            // Trainers carry their trusted coaching scope so the ficha must be assigned to them.
+            // Trainers carry their trusted membership revision; any same-gym ficha is eligible.
             string? trainerId = null;
             Guid? revision = null;
             if (actorRole == AccountRole.Trainer)

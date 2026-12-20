@@ -6,10 +6,10 @@ interface StudentConfirmProps { student: Student | null; busy: boolean; error?: 
 /** Confirms deactivating a ficha that never registered, listing its effects. */
 export function DeactivateStudentDialog({ student, busy, error, onCancel, onConfirm }: StudentConfirmProps) {
   return <ConfirmDialog open={student !== null} tone="danger" busy={busy} error={error} onCancel={onCancel} onConfirm={onConfirm}
-    title={student ? `¿Desactivar la ficha de ${fullName(student)}?` : ''} confirmLabel="Desactivar ficha" busyLabel="Desactivando…"
-    effects={['La ficha pasa a Inactivas y deja de aparecer en el listado principal.',
-      'Si tiene una invitación pendiente, no va a poder usarla mientras la ficha siga inactiva.',
-      'Sus datos se conservan: podés reactivarla cuando quieras.']} />;
+    title={student ? `¿Eliminar la ficha de ${fullName(student)}?` : ''} confirmLabel="Eliminar ficha" busyLabel="Eliminando…"
+    effects={['La ficha dejará de aparecer en el listado.',
+      'Se conserva su historial para auditoría.',
+      'Si la ficha ya está asociada a una cuenta, no se podrá eliminar.']} />;
 }
 
 /** Confirms unenrolling a registered student, listing what changes and what is kept. */

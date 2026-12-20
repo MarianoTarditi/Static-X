@@ -162,6 +162,19 @@ public sealed partial class StudentRepository : IStudentRepository
         return persisted;
     }
 
+    /// <summary>Marks only an account-free ficha inactive under the gym lock, preserving its movements.</summary>
+    public async Task<bool?> DeleteUnlinkedAsync(int gymId, int studentId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken);
+        var student = await context.Alumnos.SingleOrDefaultAsync(s => s.GymId == gymId && s.Id == studentId, cancellationToken);
+        if (student is null) return null;
+        if (student.AccountId is not null) return false;
+        await SaveStateAsync(student, false, false, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     /// <summary>Suspends a registered student's same-gym access while keeping the ficha and its history active.</summary>
     public async Task<Student?> UnenrollAsync(int gymId, int studentId, CancellationToken cancellationToken)
     {

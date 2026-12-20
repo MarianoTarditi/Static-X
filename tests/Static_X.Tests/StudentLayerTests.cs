@@ -740,6 +740,7 @@ public sealed class StudentLayerTests
 
     private sealed class StubRepository : IStudentRepository
     {
+        public Task<bool?> DeleteUnlinkedAsync(int gymId, int studentId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<Student>> ReadSelectedForExportAsync(int gymId, string actorId, Guid revision, int[] studentIds, CancellationToken ct) => throw new NotSupportedException();
         public Task<(bool StudentExists, StudentTrainerAssignment? Assignment)> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> SetTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, string? trainerAccountId, CancellationToken ct) => throw new NotSupportedException();
