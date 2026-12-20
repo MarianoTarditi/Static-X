@@ -38,13 +38,6 @@ GET {{baseUrl}}/api/reception/devices/{{tablet.response.body.$.id}}
 DELETE {{baseUrl}}/api/reception/devices/{{tablet.response.body.$.id}}
 X-CSRF-TOKEN: {{csrf.response.body.$.token}}
 
-### List current occupants as selected staff.
-GET {{baseUrl}}/api/reception/occupants
-
-### Record departure for a visit ID returned by the occupants endpoint.
-PUT {{baseUrl}}/api/reception/visits/123/exit
-X-CSRF-TOKEN: {{csrf.response.body.$.token}}
-
 ### Synchronize an offline observation as selected staff using a stable event UUID.
 PUT {{baseUrl}}/api/reception/devices/{{tablet.response.body.$.id}}/offline-records/04aa1672-e799-49e9-8663-0ab5c998732f
 X-CSRF-TOKEN: {{csrf.response.body.$.token}}

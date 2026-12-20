@@ -51,7 +51,6 @@ public sealed class PersonSessionCutoverTests
         string pendingId;
         using (var lookup = app.Factory.Services.CreateScope())
             pendingId = (await lookup.ServiceProvider.GetRequiredService<StaticXDbContext>().ProvisioningRequests.SingleAsync()).InitialAdminAccountId;
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/gyms/{provisionedGym}/administrators/pending")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/gyms/{provisionedGym}/administrators/invitations")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(client, $"/api/gyms/{provisionedGym}/administrators/{pendingId}/invitation", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await app.PostAsync(client, $"/api/gyms/{provisionedGym}/administrators/{pendingId}/invitation/cancel", null)).StatusCode);
@@ -59,7 +58,7 @@ public sealed class PersonSessionCutoverTests
         using var tenant = await client.GetAsync("/api/student/me/routines");
         Assert.Equal(HttpStatusCode.Forbidden, tenant.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/trainers")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.PostAsync(client, "/api/account/memberships/select", new { gymId = gym })).StatusCode);
         var retained = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
         Assert.Equal(JsonValueKind.Null, retained.GetProperty("gymId").ValueKind);
@@ -521,7 +520,7 @@ public sealed class PersonSessionCutoverTests
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "not-platform@example.invalid", "CorrectPassword1!")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/gyms")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
         var me = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
         Assert.False(me.GetProperty("isPlatformAdministrator").GetBoolean());
         Assert.Equal(JsonValueKind.Null, me.GetProperty("role").ValueKind);
@@ -588,7 +587,7 @@ public sealed class PersonSessionCutoverTests
         {
             Assert.Equal(JsonValueKind.Null, body.GetProperty("gymId").ValueKind);
             Assert.Equal(JsonValueKind.Null, body.GetProperty("role").ValueKind);
-            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
         }
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/account/me")).StatusCode);
         using var options = await client.GetAsync("/api/account/memberships");

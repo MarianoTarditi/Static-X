@@ -27,12 +27,12 @@ Use this guide to prepare an environment, enter the first student records, and v
 
 ## 4. Verify from the reception computer
 
-Use two separate test records in the selected gym, both active: one with current monthly coverage and one with expired monthly coverage. Before the test, make sure neither record has an open visit and note the current occupancy count.
+Use two separate test records in the selected gym, both active: one with current monthly coverage and one with expired monthly coverage. Before the test, note the day's admitted count in the reception summary.
 
 | Action in **Recepción → Abrir modo recepción** | Expected result |
 | --- | --- |
-| Enter the DNI of the student with current coverage and press Enter. | **Ingreso registrado**. The field clears and regains keyboard focus. Occupancy increases by one. |
-| Enter the DNI of the student with expired coverage and press Enter. | **Consulte en recepción**. The field clears and regains keyboard focus. Occupancy does not change. |
+| Enter the DNI of the student with current coverage and press Enter. | **Ingreso registrado**. The field clears and regains keyboard focus. The admitted count increases by one. |
+| Enter the DNI of the student with expired coverage and press Enter. | **Consulte en recepción**. The field clears and regains keyboard focus. The admitted count does not change. |
 
 Return to **Recepción** as the gym administrator. Under **Ingresos de hoy**, confirm that both attempts are visible and only the first was admitted. Check that **En el gimnasio ahora** is one above the starting count, then record the test student's departure and confirm the count returns to its starting value.
 

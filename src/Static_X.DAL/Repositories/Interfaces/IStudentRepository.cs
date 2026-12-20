@@ -35,5 +35,4 @@ public interface IStudentRepository
     Task<bool?> DeleteUnlinkedAsync(int gymId, int studentId, CancellationToken cancellationToken);
     Task<Student?> UnenrollAsync(int gymId, int studentId, CancellationToken cancellationToken);
     Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken, TrainerStudentScope? trainer = null);
-    Task<StudentPage> ListAsync(int gymId, bool? active, string? search, int offset, int pageSize, CancellationToken cancellationToken, TrainerStudentScope? trainer = null);
 }

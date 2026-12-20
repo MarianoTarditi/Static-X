@@ -34,23 +34,22 @@ public sealed class DtoContractTests
         typeof(RequestLoginEmailChange), typeof(ConfirmLoginEmailChange),
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
         typeof(MembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
-        typeof(SubmitGymTrialRequest), typeof(GymTrialRequestResponse), typeof(GymTrialRequestPageResponse),
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentDniRequest), typeof(StudentResponse),
         typeof(AssignTrainerRequest), typeof(StudentTrainerResponse),
         typeof(ExportStudentsRequest),
         typeof(CreateAccountRequest), typeof(ProvisionGymRequest), typeof(CreateGymRequest), typeof(GymResponse),
-        typeof(StudentListRequest), typeof(StudentListResponse), typeof(ActivationResponse),
+        typeof(ActivationResponse),
         typeof(StudentMovementReportRequest), typeof(StudentMovementReportResponse), typeof(StudentMovementMonthResponse),
         typeof(StudentMovementDetailRequest), typeof(StudentMovementDetailResponse), typeof(StudentMovementDetailPageResponse),
         typeof(StudentRetentionReportResponse), typeof(StudentRetentionPeriodResponse),
         typeof(StudentRosterRequest), typeof(StudentRosterResponse), typeof(StudentRosterRowResponse), typeof(StudentProfileResponse),
         typeof(DashboardResponse), typeof(DashboardStudentsResponse),
-        typeof(GymListRequest), typeof(GymDirectoryRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
+        typeof(GymListRequest), typeof(GymDirectoryRequest), typeof(GymListResponse),
         typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),
         typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
         typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse), typeof(GymLogoUpload), typeof(GymLogoResponse),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
-        typeof(BulkStudentInvitationRequest), typeof(BulkStudentInvitationResult),
+        typeof(BulkStudentInvitationRequest), typeof(BulkStudentInvitationResult), typeof(ChangeAdministratorEmailRequest),
         typeof(StudentInvitationPreviewRow), typeof(StudentInvitationPreviewResponse),
         typeof(InvitationListRequest), typeof(InvitationListResponse), typeof(InvitationLifecycleResponse),
         typeof(TrainerListRequest), typeof(TrainerListResponse), typeof(TrainerResponse),
@@ -66,12 +65,8 @@ public sealed class DtoContractTests
         typeof(CashClosingHistoryRequest), typeof(CashClosingPageResponse),
         typeof(PaymentReceiptResponse), typeof(PaymentHistoryCountResponse),
         typeof(ReceptionReceiptResponse), typeof(ReceptionHistoryRequest), typeof(ReceptionHistoryResponse), typeof(ReceptionHistoryItemResponse),
-        typeof(RegisterReceptionDeviceRequest), typeof(ReceptionDeviceRegistrationResponse), typeof(ReceptionDeviceResponse),
-        typeof(ReceptionOccupantResponse),
-        typeof(DayPassPriceSettings), typeof(SellDayPassRequest), typeof(DayPassReceiptResponse),
-        typeof(ReceptionOfflineRecordRequest), typeof(ReceptionOfflineReviewRequest), typeof(ReceptionOfflineRecordResponse),
-        typeof(ReceptionPassRequest), typeof(ReceptionDniRequest), typeof(ReceptionDniResponse), typeof(ReceptionPassResponse), typeof(ReceptionPassPayload), typeof(ReceptionSummaryResponse),
-        typeof(ReceptionGraceSettingsRequest), typeof(ReceptionGraceSettingsResponse),
+        typeof(ReceptionDniRequest), typeof(ReceptionDniResponse), typeof(ReceptionSummaryResponse),
+        typeof(ReceptionWarningSettingsRequest), typeof(ReceptionWarningSettingsResponse),
         typeof(ReceptionReportRequest), typeof(ReceptionReportResponse), typeof(ReceptionReportDayResponse), typeof(ReceptionReportHourResponse),
         typeof(ReceptionReportWeekdayHourResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
@@ -140,18 +135,12 @@ public sealed class DtoContractTests
                 "{\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\"}"),
             (new StudentResponse(23, "Ana", "Smith", "ana@example.com", false),
                 "{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false}"),
-            (new StudentListResponse(new[] { new StudentResponse(23, "Ana", "Smith", "ana@example.com", false) }, 2, 1, 42),
-                "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false}],\"page\":2,\"pageSize\":1,\"totalCount\":42}"),
             (new StudentRosterResponse([new StudentRosterRowResponse(23, "Ana", "Smith", "ana@example.com", false,
                 PaymentStatus.NoPayments, null, null, null, StudentRosterAppAccessState.InvitationExpired)], 1, 20, 1, new DateOnly(2026, 11, 15)),
                 "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false,\"paymentStatus\":\"NoPayments\",\"paidThrough\":null,\"lastPaidOn\":null,\"lastPaymentMethod\":null,\"appAccessState\":\"InvitationExpired\",\"accessActivatedAt\":null,\"lastInvitedAt\":null,\"registeredOn\":null,\"accessRestorable\":false,\"registered\":false,\"trainerAccountId\":null,\"accountLinked\":false,\"trainerName\":null,\"hasRoutine\":false,\"hasDni\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1,\"businessDate\":\"2026-11-15\"}"),
             (new GymListRequest(), "{\"page\":1,\"pageSize\":20}"),
             (new GymListResponse([new GymResponse(2, "Example gym")], 1, 20, 1),
-                "{\"items\":[{\"id\":2,\"nombre\":\"Example gym\",\"isEnabled\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1}"),
-            (new PendingAdministratorResponse("opaque", "admin@example.invalid"),
-                "{\"accountId\":\"opaque\",\"email\":\"admin@example.invalid\"}"),
-            (new PendingAdministratorListResponse([new PendingAdministratorResponse("opaque", "admin@example.invalid")], 2, 1, 3),
-                "{\"items\":[{\"accountId\":\"opaque\",\"email\":\"admin@example.invalid\"}],\"page\":2,\"pageSize\":1,\"totalCount\":3}")
+                "{\"items\":[{\"id\":2,\"nombre\":\"Example gym\",\"isEnabled\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1}")
         };
         foreach (var (value, json) in examples)
         {
@@ -208,7 +197,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(122, actions.Length);
+        Assert.Equal(102, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -236,11 +225,10 @@ public sealed class DtoContractTests
             settingsWrite.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Body, settingsWrite.Parameters[0].BindingInfo?.BindingSource);
         var receptionActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(ReceptionController)).ToArray();
-        Assert.Equal(25, receptionActions.Length);
+        Assert.Equal(8, receptionActions.Length);
         var dni = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/dni/attempts");
         Assert.Equal(typeof(ReceptionDniRequest), dni.Parameters[0].ParameterType);
         Assert.Equal(BindingSource.Body, dni.Parameters[0].BindingInfo?.BindingSource);
-        Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/attempts/{attemptId:long}/payments/{paymentId:long}");
         var receptionReport = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/report");
         Assert.Equal(new[] { typeof(ReceptionReportRequest), typeof(CancellationToken) }, receptionReport.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Query, receptionReport.Parameters[0].BindingInfo?.BindingSource);
@@ -249,12 +237,6 @@ public sealed class DtoContractTests
         Assert.Equal(BindingSource.Body, receptionExport.Parameters[0].BindingInfo?.BindingSource);
         var receptionSummary = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/summary");
         Assert.Equal(typeof(CancellationToken), Assert.Single(receptionSummary.Parameters).ParameterType);
-        var scan = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/qr/attempts");
-        Assert.Equal(new[] { typeof(ReceptionPassRequest), typeof(CancellationToken) }, scan.Parameters.Select(parameter => parameter.ParameterType));
-        Assert.Equal(BindingSource.Body, scan.Parameters[0].BindingInfo?.BindingSource);
-        var issue = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentReceptionController));
-        Assert.Equal("api/student/me/reception/pass", issue.AttributeRouteInfo?.Template);
-        Assert.Equal(typeof(CancellationToken), Assert.Single(issue.Parameters).ParameterType);
         var receptionAction = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/students/{studentId:int}/attempts");
         Assert.Equal(new[] { typeof(int), typeof(CancellationToken) }, receptionAction.Parameters.Select(parameter => parameter.ParameterType));
         var receptionHistory = Assert.Single(receptionActions, action => action.AttributeRouteInfo?.Template == "api/reception/attempts");
@@ -379,7 +361,6 @@ public sealed class DtoContractTests
             ["StudentTrainerResponse"] = ["studentId", "trainerAccountId"],
             ["UpdateStudentRequest"] = ["apellido", "email", "nombre"],
             ["StudentResponse"] = ["activo", "apellido", "email", "id", "nombre"],
-            ["StudentListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["StudentRosterResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
             ["StudentRosterRowResponse"] = ["accessActivatedAt", "accessRestorable", "accountLinked", "activo", "apellido", "appAccessState", "email", "hasDni", "hasRoutine", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registered", "registeredOn", "trainerAccountId", "trainerName"],
             ["DashboardResponse"] = ["students"],
@@ -388,30 +369,16 @@ public sealed class DtoContractTests
             ["GymProfileSettingsRequest"] = ["address", "contactEmail", "displayName", "phone"],
             ["GymProfileSettingsResponse"] = ["address", "contactEmail", "displayName", "effectiveDisplayName", "phone"],
             ["GymListResponse"] = ["items", "page", "pageSize", "totalCount"],
-            ["PendingAdministratorResponse"] = ["accountId", "email"],
-            ["PendingAdministratorListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["TrainerResponse"] = ["accountId", "activatedAt", "assignedStudentCount", "deactivatedAt", "email", "emailConfirmed", "firstName", "isAccepted", "isBlocked", "isEnabled", "lastInvitedAt", "lastName"],
             ["TrainerListResponse"] = ["items", "page", "pageSize", "totalCount"],
-            ["ReceptionPassRequest"] = ["pass"],
-            ["ReceptionPassResponse"] = ["expiresAt", "pass"],
             ["ReceptionReceiptResponse"] = ["actorId", "admitted", "businessDate", "gymId", "id", "occurredAt", "reason", "studentId"],
             ["ReceptionHistoryResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
-            ["ReceptionSummaryResponse"] = ["admittedAttempts", "businessDate", "coverageExpiredDenials", "coverageNotStartedDenials", "currentOccupancy", "doorCollectedCents", "inactiveStudentDenials", "noPaymentDenials", "totalAttempts"],
+            ["ReceptionSummaryResponse"] = ["admittedAttempts", "businessDate", "coverageExpiredDenials", "coverageNotStartedDenials", "inactiveStudentDenials", "noPaymentDenials", "totalAttempts"],
             ["ReceptionReportResponse"] = ["admittedVisitsChange", "days", "from", "hours", "previousFrom", "previousTo", "previousTotalAdmittedVisits", "to", "totalAdmittedVisits", "weekdayHours"],
             ["ReceptionReportDayResponse"] = ["admittedVisits", "businessDate"],
             ["ReceptionReportHourResponse"] = ["admittedVisits", "hour"],
             ["ReceptionReportWeekdayHourResponse"] = ["admittedVisits", "averageAdmittedVisits", "dateCount", "hour", "isoWeekday"],
-            ["ReceptionHistoryItemResponse"] = ["actorId", "admitted", "id", "linkedPaymentId", "occurredAt", "reason", "studentId", "studentName"],
-            ["RegisterReceptionDeviceRequest"] = ["name"],
-            ["ReceptionDeviceRegistrationResponse"] = ["id", "token"],
-            ["ReceptionDeviceResponse"] = ["id", "isOnline", "lastContactAt", "name", "revokedAt"],
-            ["ReceptionOccupantResponse"] = ["enteredAt", "studentId", "studentName", "visitId"],
-            ["DayPassPriceSettings"] = ["amountCents"],
-            ["SellDayPassRequest"] = ["expectedAmountCents", "method", "requestId"],
-            ["DayPassReceiptResponse"] = ["amountCents", "businessDate", "currency", "expiresAt", "id", "method", "registeredAt", "studentId"],
-            ["ReceptionOfflineRecordRequest"] = ["capturedAt", "kind", "studentId"],
-            ["ReceptionOfflineReviewRequest"] = ["disposition"],
-            ["ReceptionOfflineRecordResponse"] = ["capturedAt", "deviceId", "disposition", "eventId", "id", "kind", "receivedAt", "reviewedAt", "studentId"],
+            ["ReceptionHistoryItemResponse"] = ["actorId", "admitted", "id", "occurredAt", "reason", "studentId", "studentName"],
             ["PaymentTransactionPageResponse"] = ["items", "page", "pageSize", "totalCount", "validCents", "validCount", "voidCents", "voidCount"],
             ["PaymentCollectionsReportResponse"] = ["collectedCentsChange", "current", "months", "previous"],
             ["PaymentCollectionsMonthResponse"] = ["from", "methods", "to", "totalCents"],
@@ -516,12 +483,10 @@ public sealed class DtoContractTests
         Assert.Equal("#/components/schemas/PaymentTransactionResponse", schemas.GetProperty("PaymentTransactionPageResponse")
             .GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
 
-        var listOperation = document.RootElement.GetProperty("paths").GetProperty("/api/students").GetProperty("get");
         foreach (var (path, responseType, parameters) in new[]
         {
             ("/api/gyms", "GymListResponse", new[] { "Direction", "Page", "PageSize", "Sort" }),
-            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "Registered", "Routine", "RoutineReviewDue", "Search", "Sort", "Trainer" }),
-            ("/api/gyms/{gymId}/administrators/pending", "PendingAdministratorListResponse", new[] { "Page", "PageSize", "gymId" })
+            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "Registered", "Routine", "RoutineReviewDue", "Search", "Sort", "Trainer" })
         })
         {
             var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("get");
@@ -539,13 +504,6 @@ public sealed class DtoContractTests
         Assert.False(activationResponses.TryGetProperty("204", out _));
         Assert.EndsWith("/ActivationResponse", activationResponses.GetProperty("200").GetProperty("content")
             .GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
-        var listSchema = listOperation.GetProperty("responses").GetProperty("200").GetProperty("content")
-            .GetProperty("application/json").GetProperty("schema");
-        Assert.EndsWith("/StudentListResponse", listSchema.GetProperty("$ref").GetString());
-        Assert.EndsWith("/StudentResponse", schemas.GetProperty("StudentListResponse").GetProperty("properties")
-            .GetProperty("items").GetProperty("items").GetProperty("$ref").GetString());
-        Assert.Equal(new[] { "Activo", "Page", "PageSize", "Search" }, listOperation.GetProperty("parameters")
-            .EnumerateArray().Select(p => p.GetProperty("name").GetString()).Order());
         using var csrf = await client.GetAsync("/api/account/csrf");
         csrf.EnsureSuccessStatusCode();
         using var token = JsonDocument.Parse(await csrf.Content.ReadAsStringAsync());

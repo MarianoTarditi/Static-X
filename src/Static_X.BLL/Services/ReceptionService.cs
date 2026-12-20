@@ -12,15 +12,13 @@ public sealed partial class ReceptionService : IReceptionService
 {
     private readonly IReceptionRepository repository;
     private readonly TimeProvider time;
-    private readonly IReceptionPassProtector passes;
     private readonly StudentDniLookup? dniLookup;
 
-    /// <summary>Receives the transactional repository, audit clock and pass protector.</summary>
-    public ReceptionService(IReceptionRepository repository, TimeProvider time, IReceptionPassProtector passes, StudentDniLookup? dniLookup = null)
+    /// <summary>Receives the transactional repository, audit clock and DNI lookup.</summary>
+    public ReceptionService(IReceptionRepository repository, TimeProvider time, StudentDniLookup? dniLookup = null)
     {
         this.repository = repository;
         this.time = time;
-        this.passes = passes;
         this.dniLookup = dniLookup;
     }
 
@@ -63,21 +61,7 @@ public sealed partial class ReceptionService : IReceptionService
             total - previousTotal, hours, weekdayHours);
     }
 
-    /// <summary>Validates staff scope and sets the Buenos Aires business-day bounds for payment attribution.</summary>
-    public Task<ReceptionPaymentLinkStatus> LinkPaymentAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
-        long attemptId, long paymentId, CancellationToken cancellationToken)
-    {
-        ValidateStaff(gymId, role, actorId, membershipRevision);
-        if (attemptId <= 0) throw new ArgumentOutOfRangeException(nameof(attemptId));
-        if (paymentId <= 0) throw new ArgumentOutOfRangeException(nameof(paymentId));
-
-        var now = time.GetUtcNow().ToUniversalTime();
-        var today = PaymentCoveragePolicy.BusinessDate(now);
-        return repository.LinkPaymentAsync(gymId, role, actorId, membershipRevision, attemptId, paymentId, today,
-            PaymentCoveragePolicy.BusinessDayStartUtc(today), PaymentCoveragePolicy.BusinessDayStartUtc(today.AddDays(1)), now, cancellationToken);
-    }
-
-    /// <summary>Maps the authorized gym's decision counts and linked collections for the current business day.</summary>
+    /// <summary>Maps the authorized gym's decision counts for the current business day.</summary>
     public async Task<ReceptionSummaryResponse> GetSummaryAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         CancellationToken cancellationToken)
     {
@@ -87,8 +71,7 @@ public sealed partial class ReceptionService : IReceptionService
         var today = PaymentCoveragePolicy.BusinessDate(time.GetUtcNow());
         var summary = await repository.GetSummaryAsync(gymId, actorId, membershipRevision, today, cancellationToken);
         return new ReceptionSummaryResponse(today, summary.TotalAttempts, summary.AdmittedAttempts,
-            summary.CoverageExpiredDenials, summary.InactiveStudentDenials, summary.NoPaymentDenials, summary.CoverageNotStartedDenials,
-            summary.DoorCollectedCents, summary.CurrentOccupancy);
+            summary.CoverageExpiredDenials, summary.InactiveStudentDenials, summary.NoPaymentDenials, summary.CoverageNotStartedDenials);
     }
 
     /// <summary>Validates the selected administrator and maps the current Buenos Aires day's persisted decisions.</summary>
@@ -106,7 +89,7 @@ public sealed partial class ReceptionService : IReceptionService
         var today = PaymentCoveragePolicy.BusinessDate(time.GetUtcNow());
         var page = await repository.GetHistoryAsync(gymId, actorId, membershipRevision, today, (int)offset, request.PageSize, cancellationToken);
         var items = page.Items.Select(item => new ReceptionHistoryItemResponse(item.Id, item.StudentId, item.StudentName, item.OccurredAt,
-            item.ActorId, IsAdmitted(item.Reason), item.Reason.ToString(), item.LinkedPaymentId)).ToArray();
+            item.ActorId, IsAdmitted(item.Reason), item.Reason.ToString())).ToArray();
         return new ReceptionHistoryResponse(today, items, request.Page, request.PageSize, page.TotalCount);
     }
 
@@ -117,7 +100,7 @@ public sealed partial class ReceptionService : IReceptionService
         ValidateStaff(gymId, role, actorId, membershipRevision);
         if (studentId <= 0) throw new ArgumentOutOfRangeException(nameof(studentId));
 
-        return await AppendAsync(gymId, role, actorId, membershipRevision, studentId, null, cancellationToken);
+        return await AppendAsync(gymId, role, actorId, membershipRevision, studentId, cancellationToken);
     }
 
     /// <summary>Records a DNI admission attempt and returns the reason code, a Spanish message and the first name only on admission.</summary>
@@ -131,7 +114,7 @@ public sealed partial class ReceptionService : IReceptionService
         if (lookup is null) return new ReceptionDniResponse(false, "InvalidDni", "DNI inválido");
         // An unknown DNI is not recorded: attempts reference a ficha and the plain DNI is never persisted.
         var (attempt, firstName) = await repository.AppendByDniAsync(gymId, role, actorId, membershipRevision, lookup,
-            (active, start, end, _, warningDays) => DecideAtReception(active, start, end, warningDays, null), cancellationToken);
+            (active, start, end, warningDays) => DecideAtReception(active, start, end, warningDays), cancellationToken);
         if (attempt is null) return new ReceptionDniResponse(false, "DniNotFound", "DNI no encontrado");
         var admitted = IsAdmitted(attempt.Reason);
         return new ReceptionDniResponse(admitted, attempt.Reason.ToString(), DniMessage(attempt.Reason), admitted ? firstName : null);
@@ -149,56 +132,21 @@ public sealed partial class ReceptionService : IReceptionService
         _ => IsAdmitted(reason) ? "Ingreso registrado" : "Consultá en recepción"
     };
 
-    /// <summary>Issues a short-lived pass only for the selected Student's active and covered ficha.</summary>
-    public async Task<ReceptionPassResponse?> IssuePassAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
-        CancellationToken cancellationToken)
-    {
-        if (!ValidScope(gymId, actorId, membershipRevision) || role != AccountRole.Student)
-            throw new UnauthorizedAccessException();
-
-        var snapshot = await repository.ReadOwnCoverageAsync(gymId, actorId, membershipRevision, cancellationToken);
-        if (snapshot is not { } student) return null;
-
-        var now = time.GetUtcNow().ToUniversalTime();
-        if (Decide(student.Active, student.Start, student.End, PaymentCoveragePolicy.BusinessDate(now)) != ReceptionReason.PaidCoverage)
-            return null;
-
-        var payload = new ReceptionPassPayload(Guid.NewGuid(), gymId, student.StudentId, actorId, membershipRevision, now.AddSeconds(30));
-        return new ReceptionPassResponse(passes.Protect(payload), payload.ExpiresAt);
-    }
-
-    /// <summary>Validates the protected same-gym binding before attempting a locked redemption.</summary>
-    public async Task<ReceptionReceiptResponse?> RedeemPassAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
-        ReceptionPassRequest request, CancellationToken cancellationToken)
-    {
-        ValidateStaff(gymId, role, actorId, membershipRevision);
-        ArgumentNullException.ThrowIfNull(request);
-
-        var pass = passes.Unprotect(request.Pass);
-        if (pass is null || pass.Id == Guid.Empty || pass.StudentId <= 0 || pass.GymId != gymId ||
-            !ValidScope(pass.GymId, pass.AccountId, pass.MembershipRevision) || time.GetUtcNow() >= pass.ExpiresAt)
-            return null;
-
-        return await AppendAsync(gymId, role, actorId, membershipRevision, pass.StudentId, pass, cancellationToken);
-    }
-
-    /// <summary>Decides from the locked snapshot, rechecking expiry at the same clock reading used for the audit.</summary>
+    /// <summary>Decides from the locked snapshot and maps the persisted attempt to a receipt.</summary>
     private async Task<ReceptionReceiptResponse?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
-        int studentId, ReceptionPassPayload? pass, CancellationToken cancellationToken)
+        int studentId, CancellationToken cancellationToken)
     {
-        var binding = pass is null ? null : new ReceptionPassBinding(pass.Id, pass.GymId, pass.StudentId, pass.AccountId, pass.MembershipRevision);
         var attempt = await repository.AppendAsync(gymId, role, actorId, membershipRevision, studentId,
-            (active, start, end, _, warningDays) => DecideAtReception(active, start, end, warningDays, pass?.ExpiresAt), cancellationToken, binding);
+            (active, start, end, warningDays) => DecideAtReception(active, start, end, warningDays), cancellationToken);
         return attempt is null ? null : new ReceptionReceiptResponse(attempt.Id, attempt.GymId, attempt.StudentId,
             attempt.ActorId, attempt.OccurredAt, attempt.BusinessDate, IsAdmitted(attempt.Reason), attempt.Reason.ToString());
     }
 
     /// <summary>Applies the same clock and coverage policy to every reception entry method.</summary>
     private (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)? DecideAtReception(bool active,
-        DateOnly? start, DateOnly? end, int warningDays, DateTimeOffset? passExpiresAt)
+        DateOnly? start, DateOnly? end, int warningDays)
     {
         var now = time.GetUtcNow().ToUniversalTime();
-        if (passExpiresAt is { } expires && now >= expires) return null;
         var today = PaymentCoveragePolicy.BusinessDate(now);
         var reason = Decide(active, start, end, today);
         if (reason == ReceptionReason.PaidCoverage && end is { } coverageEnd && coverageEnd.DayNumber - today.DayNumber <= warningDays)
@@ -227,37 +175,23 @@ public sealed partial class ReceptionService : IReceptionService
     }
 
     /// <summary>Identifies all persisted admission outcomes.</summary>
-    private static bool IsAdmitted(ReceptionReason reason) => reason is ReceptionReason.PaidCoverage or ReceptionReason.GracePeriod or
-        ReceptionReason.CoverageExpiringSoon or ReceptionReason.AuthorizedException or ReceptionReason.DayPass;
+    private static bool IsAdmitted(ReceptionReason reason) => reason is ReceptionReason.PaidCoverage or ReceptionReason.CoverageExpiringSoon;
 
-    /// <summary>Rejects the retired administrator exception without recording an admission.</summary>
-    public Task<ReceptionReceiptResponse?> RecordExceptionAsync(int gymId, string actorId, Guid revision, int studentId,
-        CancellationToken cancellationToken)
+    /// <summary>Reads the expiry warning window for the selected administrator's gym.</summary>
+    public async Task<ReceptionWarningSettingsResponse> ReadWarningDaysAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
     {
         if (!ValidScope(gymId, actorId, revision)) throw new UnauthorizedAccessException();
-        if (studentId <= 0) throw new ArgumentOutOfRangeException(nameof(studentId));
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult<ReceptionReceiptResponse?>(null);
+        return new ReceptionWarningSettingsResponse(await repository.ReadWarningDaysAsync(gymId, actorId, revision, cancellationToken));
     }
 
-    /// <summary>Reads expiry warnings and reports that admission grace is disabled.</summary>
-    public async Task<ReceptionGraceSettingsResponse> ReadGraceDaysAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
-    {
-        if (!ValidScope(gymId, actorId, revision)) throw new UnauthorizedAccessException();
-        var (_, warningDays) = await repository.ReadGraceDaysAsync(gymId, actorId, revision, cancellationToken);
-        return new ReceptionGraceSettingsResponse(0, warningDays);
-    }
-
-    /// <summary>Updates expiry warnings while rejecting any attempt to enable admission grace.</summary>
-    public async Task<ReceptionGraceSettingsResponse> SetGraceDaysAsync(int gymId, string actorId, Guid revision,
-        ReceptionGraceSettingsRequest request, CancellationToken cancellationToken)
+    /// <summary>Validates and updates the expiry warning window between zero and three days.</summary>
+    public async Task<ReceptionWarningSettingsResponse> SetWarningDaysAsync(int gymId, string actorId, Guid revision,
+        ReceptionWarningSettingsRequest request, CancellationToken cancellationToken)
     {
         if (!ValidScope(gymId, actorId, revision)) throw new UnauthorizedAccessException();
         ArgumentNullException.ThrowIfNull(request);
-        if (request.GraceDays != 0 || request.WarningDays is < 0 or > 3)
+        if (request.WarningDays is not { } days || days is < 0 or > 3)
             throw new ArgumentException("Invalid reception settings.", nameof(request));
-        var (graceDays, warningDays) = await repository.SetGraceDaysAsync(gymId, actorId, revision,
-            0, request.WarningDays, cancellationToken);
-        return new ReceptionGraceSettingsResponse(graceDays, warningDays);
+        return new ReceptionWarningSettingsResponse(await repository.SetWarningDaysAsync(gymId, actorId, revision, days, cancellationToken));
     }
 }

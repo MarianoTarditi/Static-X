@@ -42,8 +42,8 @@ public sealed class UnifiedIdentityTests
         await using var db = fixture.Context();
         // Raw insertion distinguishes the zero key from EF's generated-key sentinel.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO [Gimnasios] ([Id], [Nombre], [IsEnabled], [ReceptionDayPassPriceCents], [StudentEnrollmentFeeCents], [StudentCashDiscountBasisPoints])
-            VALUES ({gymId}, 'Invalid parent', 1, 0, 0, 0)
+            INSERT INTO [Gimnasios] ([Id], [Nombre], [IsEnabled], [StudentEnrollmentFeeCents], [StudentCashDiscountBasisPoints])
+            VALUES ({gymId}, 'Invalid parent', 1, 0, 0)
             """);
         var revision = Guid.Parse("11111111-1111-1111-1111-111111111111");
         var error = await Assert.ThrowsAsync<SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync(

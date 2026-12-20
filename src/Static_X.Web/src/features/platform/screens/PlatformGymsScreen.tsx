@@ -7,7 +7,7 @@ import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { newRequestKey } from '@/lib/keys';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { GYM_PAGE_SIZE, useGymAdminMutations, useGymAdministratorLists, useGymSubscriptions, useGyms, type GymSort, type SubscriptionStatus } from '../api';
-import { STATUS, gymInitials, isReadyAdmin } from '../labels';
+import { EMAIL_REGISTERED, STATUS, gymInitials, isReadyAdmin } from '../labels';
 import styles from './Platform.module.css';
 import dt from '@/components/ui/DataTable.module.css';
 
@@ -181,7 +181,9 @@ function ProvisionGymModal({ onClose, onDone }: { onClose: () => void; onDone: (
       onDone(gymId, mail);
     } catch (error) {
       if (isAbort(error)) return;
-      if (error instanceof ApiError && error.status === 409) {
+      if (error instanceof ApiError && error.code === 'email-registered') {
+        setErrors((c) => ({ ...c, email: EMAIL_REGISTERED }));
+      } else if (error instanceof ApiError && error.status === 409) {
         setKey(newRequestKey());
         setFormError('Un intento anterior con otros datos puede haber llegado. Revisá la lista de gimnasios antes de volver a dar de alta.');
       } else if (error instanceof ApiError && error.status === 400) setFormError('Revisá el nombre y el email: el email tiene que ser una dirección válida, sin nombre ni espacios.');

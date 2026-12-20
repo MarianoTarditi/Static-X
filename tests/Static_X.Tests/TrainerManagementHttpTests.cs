@@ -230,8 +230,8 @@ public sealed partial class AccountHttpTests
         foreach (var session in new[] { current, copied }) Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await actor.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, null, original.Email!, "CorrectPassword1!")).StatusCode);
-        Assert.Null((await anonymous.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
+        // A person whose only admission was revoked by staff is refused at login with the unenrolled problem.
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.LoginAsync(anonymous, null, original.Email!, "CorrectPassword1!")).StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, (await app.PostAsync(anonymous, "/api/account/forgot-password", new { email = original.Email, gymId = gym })).StatusCode);
         string rotated;
         string concurrency;
@@ -350,9 +350,7 @@ public sealed partial class AccountHttpTests
         else Assert.Null(user.PasswordHash);
         using var anonymous = app.Client();
         var loginStatus = (await app.LoginAsync(anonymous, null, "pending@example.invalid", "CorrectPassword1!")).StatusCode;
-        Assert.Equal(user.EmailConfirmed ? HttpStatusCode.OK : HttpStatusCode.Unauthorized, loginStatus);
-        if (user.EmailConfirmed)
-            Assert.Null((await anonymous.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
+        Assert.Equal(user.EmailConfirmed ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized, loginStatus);
         foreach (var result in results) result.Dispose();
     }
 

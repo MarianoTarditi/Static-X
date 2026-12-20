@@ -4,6 +4,12 @@
 
 T2 provisioning now creates disabled, nonbillable gyms. The exact provisioning-bound first GymAdmin may receive/activate/accept onboarding before enablement, without permitting tenant invitations or suspended-gym admission. Existing-person acceptance remains authenticated and never changes credentials. Platform administrators must configure a positive monthly ARS-cent price and explicitly enable after administrator admission. Admission/provisioning/delivery alone never starts billing. See [GymSubscriptions.md](GymSubscriptions.md) for safe administrator queries, accounting/lifecycle operations, CSRF/idempotency, pause revocation and the new unapplied migration's refusal of existing gyms. Historical enabled defaults do not authorize manufactured billing history. Student payments and person-wide recovery remain unchanged.
 
+## Initial administrator email rules
+
+- Provisioning refuses (409, `urn:static-x:email-registered`) any email that already belongs to a registered person, before the gym, membership or outbox are written; a platform administrator email keeps its specific refusal.
+- `PUT /api/gyms/{gymId}/administrators/{accountId}/email` (platform administrator, CSRF, body `{ email }`) replaces the email of the still-unconfirmed initial administrator created by that provisioning, under the gym lock: it applies the same registered-email rule, revokes prior links and their outbox secrets and queues a new invitation without the resend cooldown. 404 when the account is not that pending administrator; 409 when the invitation was already accepted or the person belongs to another gym.
+- Login refuses with 403 `urn:static-x:account-unenrolled` (after verifying the password) a non-platform person with no eligible membership and at least one blocked, suspended or disabled admission in a live gym. People with only pending invitations, or with another active gym, are unaffected.
+
 <a id="unified-identity-preparation-not-a-deployment-release"></a>
 
 ## Unified identity runtime: deployment gates
@@ -102,7 +108,7 @@ These read-only GET requests require a validated SuperAdmin cookie, but **no CSR
 { "items": [{ "id": 2, "nombre": "Example Gym" }], "page": 1, "pageSize": 20, "totalCount": 1 }
 ```
 
-`GET /api/gyms/2/administrators/pending?page=1&pageSize=20` lists eligible pending administrators in ascending account ID order:
+The former `GET /api/gyms/{gymId}/administrators/pending` list was removed (no client). Its historical response shape was:
 
 ```json
 { "items": [{ "accountId": "opaque-account-id", "email": "admin@example.invalid" }], "page": 1, "pageSize": 20, "totalCount": 1 }

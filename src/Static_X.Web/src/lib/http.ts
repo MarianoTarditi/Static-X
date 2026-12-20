@@ -9,7 +9,9 @@ export type ApiErrorCode =
   | 'payment-idempotency-conflict'
   | 'student-email-conflict'
   | 'student-dni-conflict'
-  | 'password-rejected';
+  | 'password-rejected'
+  | 'account-unenrolled'
+  | 'email-registered';
 
 /** Error raised for any non-success status, with an allowlisted code when recognized. */
 export class ApiError extends Error {
@@ -36,6 +38,8 @@ const PROBLEM_CODES: readonly { type: string; code: ApiErrorCode; prefix: string
   { type: 'urn:static-x:student-dni-conflict', code: 'student-dni-conflict', prefix: '/students', status: 409 },
   { type: 'urn:static-x:password-rejected', code: 'password-rejected', prefix: '/account/reset-password', status: 400 },
   { type: 'urn:static-x:password-rejected', code: 'password-rejected', prefix: '/account/activation', status: 400 },
+  { type: 'urn:static-x:account-unenrolled', code: 'account-unenrolled', prefix: '/account/login', status: 403 },
+  { type: 'urn:static-x:email-registered', code: 'email-registered', prefix: '/gyms/', status: 409 },
 ];
 
 /** Reads an allowlisted problem code for this path and status; never surfaces server text. */

@@ -10,5 +10,4 @@ public sealed class ReceptionAttempt
     public DateTimeOffset OccurredAt { get; init; }
     public DateOnly BusinessDate { get; init; }
     public ReceptionReason Reason { get; init; }
-    public Guid? PassId { get; init; }
 }

@@ -10,13 +10,10 @@ public sealed class ReceptionHistoryProjection
     public string ActorId { get; }
     public ReceptionReason Reason { get; }
 
-    public long? LinkedPaymentId { get; }
-
     public ReceptionHistoryProjection(long id, int studentId, string studentName, DateTimeOffset occurredAt, string actorId,
-        ReceptionReason reason, long? linkedPaymentId)
+        ReceptionReason reason)
     {
         Id = id;
-        LinkedPaymentId = linkedPaymentId;
         StudentId = studentId;
         StudentName = studentName;
         OccurredAt = occurredAt;

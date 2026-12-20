@@ -6,15 +6,11 @@ import type { ReceptionHistoryItem, ReceptionReason } from './api';
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** Result column of the daily history: a fixed word per persisted reason (historical rules included). */
-export function resultBadge(item: Pick<ReceptionHistoryItem, 'reason' | 'linkedPaymentId'>): { tone: BadgeTone; label: string } {
-  if (item.linkedPaymentId !== null) return { tone: 'success', label: 'Pagó en la puerta' };
+/** Result column of the daily history: a fixed word per persisted reason. */
+export function resultBadge(item: Pick<ReceptionHistoryItem, 'reason'>): { tone: BadgeTone; label: string } {
   switch (item.reason) {
     case 'PaidCoverage': return { tone: 'success', label: 'Entró' };
     case 'CoverageExpiringSoon': return { tone: 'warning', label: 'Entró con aviso' };
-    case 'GracePeriod': return { tone: 'warning', label: 'Entró con gracia' };
-    case 'AuthorizedException': return { tone: 'info', label: 'Excepción' };
-    case 'DayPass': return { tone: 'info', label: 'Pase por día' };
     default: return { tone: 'danger', label: 'No entró' };
   }
 }
@@ -26,15 +22,11 @@ const DETAIL: Record<ReceptionReason, string> = {
   NoPayment: 'Sin pagos registrados',
   CoverageNotStarted: 'La cuota todavía no empieza',
   InactiveStudent: 'Ficha inactiva',
-  GracePeriod: 'Días de gracia, regla anterior',
-  AuthorizedException: 'Excepción autorizada, regla anterior',
-  DayPass: 'Pase por día, regla anterior',
 };
 
 /** Detail column of the daily history. */
-export function resultDetail(item: Pick<ReceptionHistoryItem, 'reason' | 'linkedPaymentId'>): string {
-  const base = DETAIL[item.reason];
-  return item.linkedPaymentId !== null ? `${base}, pagó en el momento` : base;
+export function resultDetail(item: Pick<ReceptionHistoryItem, 'reason'>): string {
+  return DETAIL[item.reason];
 }
 
 export type CoverageTone = 'ok' | 'warn' | 'bad';
@@ -68,5 +60,3 @@ export function coverageHeadline(status: FeeStatus, coverageEndExclusive: string
 /** Formats a timestamp's hour in Buenos Aires, matching the API's hourly report buckets. */
 const businessHour = new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIME_ZONE, hour: '2-digit', hourCycle: 'h23' });
 export const currentBusinessHour = (now: Date = new Date()) => Number(businessHour.format(now));
-
-export const kindLabel = (kind: 'Entry' | 'Exit') => (kind === 'Entry' ? 'Entrada' : 'Salida');

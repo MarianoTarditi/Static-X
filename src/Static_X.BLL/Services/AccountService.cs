@@ -71,7 +71,8 @@ public sealed partial class AccountService : IAccountService
         if (gymId <= 0 || request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
             return null;
         // The legacy selector is ignored by persistence; only verified person credentials and live memberships select authority.
-        return mapper.Map<AccountResponse?>(await repository.SignInAsync(gymId, request.Email.Trim(), request.Password, cancellationToken));
+        try { return mapper.Map<AccountResponse?>(await repository.SignInAsync(gymId, request.Email.Trim(), request.Password, cancellationToken)); }
+        catch (DAL.Repositories.Exceptions.AccountUnenrolledException) { throw new BLL.Exceptions.AccountUnenrolledException(); }
     }
 
     /// <summary>Queries a confirmed account within the global or specified trusted gym scope.</summary>

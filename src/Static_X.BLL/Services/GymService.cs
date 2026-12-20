@@ -315,17 +315,6 @@ public sealed partial class GymService : IGymService
         return new GymListResponse(mapper.Map<GymResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
     }
 
-    /// <summary>Validates the selected gym and returns only pending administrator identifiers and emails.</summary>
-    public async Task<PendingAdministratorListResponse?> ListPendingAdministratorsAsync(int gymId, GymListRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
-        var offset = ValidatePage(request);
-        var result = await repository.ListPendingAdministratorsAsync(gymId, offset, request.PageSize, cancellationToken);
-        return result is null ? null : new PendingAdministratorListResponse(
-            mapper.Map<PendingAdministratorResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
-    }
-
     /// <summary>Requires positive pages, bounded sizes and representable offsets without overflow.</summary>
     private static int ValidatePage(GymListRequest request)
     {

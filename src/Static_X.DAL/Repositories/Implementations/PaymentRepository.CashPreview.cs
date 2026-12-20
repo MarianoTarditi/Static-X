@@ -16,11 +16,7 @@ public sealed partial class PaymentRepository
             ? context.Payments.FromSqlInterpolated($"SELECT * FROM Payments WHERE GymId = {gymId} AND CreatedAt >= {fromUtc} AND CreatedAt < {toUtc}")
             : context.Payments.Where(payment => payment.GymId == gymId && payment.CreatedAt >= fromUtc && payment.CreatedAt < toUtc);
 
-        var passes = context.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
-            ? context.Set<ReceptionDayPass>().FromSqlInterpolated($"SELECT * FROM ReceptionDayPasses WHERE GymId = {gymId} AND CreatedAt >= {fromUtc} AND CreatedAt < {toUtc}")
-            : context.Set<ReceptionDayPass>().Where(pass => pass.GymId == gymId && pass.CreatedAt >= fromUtc && pass.CreatedAt < toUtc);
-        var sales = registrations.Select(payment => new { payment.GymId, payment.Method, payment.AmountCents, IsVoid = payment.VoidedAt != null })
-            .Concat(passes.Select(pass => new { pass.GymId, pass.Method, pass.AmountCents, IsVoid = false }));
+        var sales = registrations.Select(payment => new { payment.GymId, payment.Method, payment.AmountCents, IsVoid = payment.VoidedAt != null });
         var methods = sales.GroupBy(payment => new { payment.GymId, payment.Method })
             .Select(group => new
             {

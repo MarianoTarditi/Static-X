@@ -117,24 +117,6 @@ public sealed partial class StudentService : IStudentService
             row.TrainerAccountId, row.RegisteredOn);
     }
 
-    /// <summary>Validates and normalizes filters and page bounds and maps persisted student records to public responses.</summary>
-    public async Task<StudentListResponse> ListAsync(int gymId, StudentListRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.Page);
-        if (request.PageSize < 1 || request.PageSize > 100)
-            throw new ArgumentOutOfRangeException(nameof(request.PageSize));
-        if (request.Search?.Length > 320)
-            throw new ArgumentException("Search must contain at most 320 characters.", nameof(request.Search));
-        var offset = ((long)request.Page - 1) * request.PageSize;
-        if (offset > int.MaxValue)
-            throw new ArgumentOutOfRangeException(nameof(request.Page), "The requested page offset is too large.");
-        var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim().ToUpperInvariant();
-        var result = await repository.ListAsync(gymId, request.Activo, search, (int)offset, request.PageSize, cancellationToken, ResolveTrainerScope(trainerId, revision));
-        return new StudentListResponse(mapper.Map<StudentResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
-    }
-
     /// <summary>Validates trusted scope and roster criteria, then maps the filtered page for one business date.</summary>
     public async Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request,
         CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null)

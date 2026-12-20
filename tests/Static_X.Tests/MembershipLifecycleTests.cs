@@ -110,34 +110,6 @@ public sealed class MembershipLifecycleTests
         Assert.NotEmpty((await persisted.ActivationOutbox.SingleAsync()).ProtectedToken);
     }
 
-    [Theory]
-    [InlineData("missing")]
-    [InlineData("wrong-role")]
-    [InlineData("already-enabled")]
-    public async Task PendingMembershipIntegrity_ConsistentlyGatesListingReissueAndDelivery(string scenario)
-    {
-        await using var app = await AccountHttpTests.TestApp.CreateAsync(activation: true);
-        var (gym, _) = await app.ProvisionAsync();
-        using (var arrange = app.Factory.Services.CreateScope())
-        {
-            var db = arrange.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            if (scenario == "missing") await db.GymMemberships.ExecuteDeleteAsync();
-            else if (scenario == "wrong-role") await db.GymMemberships.ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, AccountRole.Trainer));
-            else await db.GymMemberships.ExecuteUpdateAsync(s => s.SetProperty(m => m.IsEnabled, true));
-        }
-        var before = await app.LogoutStateAsync();
-        using var check = app.Factory.Services.CreateScope();
-        var persisted = check.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        var person = await persisted.Users.AsNoTracking().SingleAsync();
-        var listing = await check.ServiceProvider.GetRequiredService<IGymRepository>().ListPendingAdministratorsAsync(gym, 0, 20, default);
-        Assert.NotNull(listing);
-        Assert.Empty(listing.Items);
-        Assert.Equal(0, listing.TotalCount);
-        Assert.False(await check.ServiceProvider.GetRequiredService<IActivationService>().ReissueAsync(gym, person.Id));
-        Assert.Null(await check.ServiceProvider.GetRequiredService<IActivationDeliveryRepository>().LeaseDueAsync(DateTimeOffset.UtcNow, default));
-        Assert.True(before == await app.LogoutStateAsync(), "Invalid explicit membership must not cause reissue or delivery mutations.");
-    }
-
     [Fact]
     public async Task CredentialCreation_MembershipWriteFailureRollsBackPersonAndMembershipTogether()
     {

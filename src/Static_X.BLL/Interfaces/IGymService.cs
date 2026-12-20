@@ -6,11 +6,6 @@ namespace BLL.Services.Interfaces;
 
 public interface IGymService
 {
-    Task SubmitTrialRequestAsync(SubmitGymTrialRequest request, CancellationToken cancellationToken);
-    Task<GymTrialRequestPageResponse> ListTrialRequestsAsync(string actorId, bool isPlatformAdministrator, GymListRequest request, CancellationToken cancellationToken);
-
-
-
     Task<GymLogoResponse?> GetLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken);
     Task ReplaceLogoAsync(int gymId, string actorId, Guid revision, GymLogoUpload upload, CancellationToken cancellationToken);
     Task DeleteLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken);
@@ -24,5 +19,6 @@ public interface IGymService
         GymSubscriptionRequest request, CancellationToken cancellationToken = default);
     Task<GymResponse> AddAsync(CreateGymRequest request, CancellationToken cancellationToken = default);
     Task<GymListResponse> ListAsync(GymDirectoryRequest request, CancellationToken cancellationToken = default);
-    Task<PendingAdministratorListResponse?> ListPendingAdministratorsAsync(int gymId, GymListRequest request, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(int gymId, string actorId, bool isPlatformAdministrator, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }

@@ -131,9 +131,11 @@ export function createSession() {
       if (!identityChanged && error instanceof ApiError && [400, 401, 403, 429].includes(error.status)) {
         publish({
           status: 'anonymous', busy: false,
-          message: error.status === 401 || error.status === 400
-            ? 'No pudimos iniciar sesión. Revisá el correo y la contraseña.'
-            : errorMessage(error),
+          message: error.code === 'account-unenrolled'
+            ? 'Tu cuenta fue dada de baja en el gimnasio. Consultá con la administración.'
+            : error.status === 401 || error.status === 400
+              ? 'No pudimos iniciar sesión. Revisá el correo y la contraseña.'
+              : errorMessage(error),
         });
       } else if (sent) {
         // A lost response may still have set the cookie. Never claim anonymous here.

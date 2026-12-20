@@ -177,6 +177,7 @@ public sealed partial class ActivationService : IActivationService
                 protectedToken, now, now.AddHours(24), ct);
         }
         catch (DAL.Repositories.Exceptions.PlatformAccountMembershipException) { throw new BLL.Exceptions.PlatformTenantAccessException(); }
+        catch (DAL.Repositories.Exceptions.EmailAlreadyRegisteredException) { throw new BLL.Exceptions.EmailAlreadyRegisteredException(); }
         catch (DAL.Repositories.Exceptions.ProvisioningConflictException)
         {
             throw new BLL.Exceptions.ProvisioningConflictException();

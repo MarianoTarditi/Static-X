@@ -1,6 +1,6 @@
 namespace BLL.DTOs.Reception;
 
-/// <summary>Contains daily reception decision counts and explicitly linked payment totals in ARS cents.</summary>
+/// <summary>Contains daily reception decision counts.</summary>
 public sealed class ReceptionSummaryResponse
 {
     public DateOnly BusinessDate { get; }
@@ -10,12 +10,9 @@ public sealed class ReceptionSummaryResponse
     public int InactiveStudentDenials { get; }
     public int NoPaymentDenials { get; }
     public int CoverageNotStartedDenials { get; }
-    public long DoorCollectedCents { get; }
-    public int CurrentOccupancy { get; }
 
     public ReceptionSummaryResponse(DateOnly businessDate, int totalAttempts, int admittedAttempts,
-        int coverageExpiredDenials, int inactiveStudentDenials, int noPaymentDenials, int coverageNotStartedDenials, long doorCollectedCents,
-        int currentOccupancy)
+        int coverageExpiredDenials, int inactiveStudentDenials, int noPaymentDenials, int coverageNotStartedDenials)
     {
         BusinessDate = businessDate;
         TotalAttempts = totalAttempts;
@@ -24,7 +21,5 @@ public sealed class ReceptionSummaryResponse
         InactiveStudentDenials = inactiveStudentDenials;
         NoPaymentDenials = noPaymentDenials;
         CoverageNotStartedDenials = coverageNotStartedDenials;
-        DoorCollectedCents = doorCollectedCents;
-        CurrentOccupancy = currentOccupancy;
     }
 }

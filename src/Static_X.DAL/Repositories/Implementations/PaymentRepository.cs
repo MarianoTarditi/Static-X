@@ -87,7 +87,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
             !context.Payments.Any(next => next.GymId == gymId && next.StudentId == p.StudentId && next.VoidedAt == null && next.Sequence > p.Sequence))
             .Select(p => new { End = p.CoverageEndExclusive }).Select(renewal => new
             {
-                Amount = context.GymPassPrices.Where(price => price.GymId == gymId && price.PlanId == null &&
+                Amount = context.GymPassPrices.Where(price => price.GymId == gymId &&
                         price.EffectiveFrom <= renewal.End)
                     .OrderByDescending(price => price.EffectiveFrom).Select(price => (long?)price.AmountCents).FirstOrDefault()
             });
@@ -212,7 +212,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
         if (ficha is null) return null;
         var last = await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId && p.VoidedAt == null)
             .OrderByDescending(p => p.Sequence).FirstOrDefaultAsync(cancellationToken);
-        var price = await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.PlanId == null && p.EffectiveFrom <= paidOn)
+        var price = await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.EffectiveFrom <= paidOn)
             .OrderByDescending(p => p.EffectiveFrom).FirstOrDefaultAsync(cancellationToken);
         return new PaymentSnapshot(ficha, last, price);
     }
@@ -232,8 +232,8 @@ public sealed partial class PaymentRepository : IPaymentRepository
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, price.GymId, cancellationToken) != 1) throw new KeyNotFoundException();
-        if (price.PlanId is not null || price.AmountCents is <= 0 or > 10000000000 || string.IsNullOrWhiteSpace(price.CreatedBy)) throw new ArgumentException("Invalid general price.");
-        var generalPrices = context.GymPassPrices.Where(p => p.GymId == price.GymId && p.PlanId == null);
+        if (price.AmountCents is <= 0 or > 10000000000 || string.IsNullOrWhiteSpace(price.CreatedBy)) throw new ArgumentException("Invalid general price.");
+        var generalPrices = context.GymPassPrices.Where(p => p.GymId == price.GymId);
         var exists = await generalPrices.AnyAsync(cancellationToken);
         if (initial == exists || await generalPrices.AnyAsync(p => p.EffectiveFrom == price.EffectiveFrom, cancellationToken))
             throw new InvalidOperationException("A price already exists for that effective date. Retry on the next business day.");
@@ -299,7 +299,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
 
     /// <summary>Gets gym price history without entity tracking.</summary>
     public async Task<IReadOnlyList<GymPassPrice>> PricesAsync(int gymId, CancellationToken cancellationToken) =>
-        await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId && p.PlanId == null).OrderBy(p => p.EffectiveFrom).ToArrayAsync(cancellationToken);
+        await context.GymPassPrices.AsNoTracking().Where(p => p.GymId == gymId).OrderBy(p => p.EffectiveFrom).ToArrayAsync(cancellationToken);
 
     /// <summary>Gets a deterministic page of the student's complete payment history.</summary>
     public async Task<IReadOnlyList<Payment>> HistoryAsync(int gymId, int studentId, int skip, int take, CancellationToken cancellationToken) =>
@@ -341,7 +341,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
             .Select(r => new
             {
                 r.Student, r.Last,
-                PriceId = context.GymPassPrices.Where(p => p.GymId == gymId && p.PlanId == null && p.EffectiveFrom <= today)
+                PriceId = context.GymPassPrices.Where(p => p.GymId == gymId && p.EffectiveFrom <= today)
                     .OrderByDescending(p => p.EffectiveFrom).Select(p => p.Id).FirstOrDefault()
             }).ToArrayAsync(cancellationToken);
         var ids = page.Where(r => r.PriceId != 0).Select(r => r.PriceId).Distinct().ToArray();

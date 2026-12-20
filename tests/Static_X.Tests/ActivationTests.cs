@@ -22,7 +22,7 @@ using System.Text;
 
 namespace Static_X.Tests;
 
-public sealed class ActivationTests
+public sealed partial class ActivationTests
 {
     [Theory]
     [InlineData("null")]

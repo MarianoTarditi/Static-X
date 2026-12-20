@@ -203,6 +203,11 @@ public sealed partial class AccountRepository : IAccountRepository
         var user = candidates[0];
         if (!(await signIn.CheckPasswordSignInAsync(user, password, true)).Succeeded) return null;
         var memberships = await ListMembershipsAsync(user.Id, cancellationToken);
+        // Refuse only after verifying the password, and only when every admission in a live gym was revoked by staff.
+        if (memberships.Count == 0 && !user.IsPlatformAdministrator && await context.GymMemberships.AsNoTracking().AnyAsync(m =>
+                m.AccountId == user.Id && (m.IsBlocked || m.StudentAccessSuspended || m.IsAccepted && !m.IsEnabled) &&
+                context.Gimnasios.Any(g => g.Id == m.GymId && g.IsEnabled && g.DeletedAt == null), cancellationToken))
+            throw new DAL.Repositories.Exceptions.AccountUnenrolledException();
         var session = await FindByIdAsync(memberships.Count == 1 ? memberships[0].GymId : null, user.Id, cancellationToken);
         if (session is null) return null;
         var loginSession = await ResolveSessionAsync(user, null, cancellationToken);

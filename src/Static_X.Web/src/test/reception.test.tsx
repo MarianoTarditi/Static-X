@@ -4,8 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { parseReceipt } from '@/features/reception/api';
-import { DEVICE_LINK_KEY, parseDeviceLink, readDeviceLink } from '@/features/reception/deviceLink';
-import { qrPath } from '@/features/reception/components/QrCode';
 import { coverageHeadline, resultBadge } from '@/features/reception/labels';
 import { FeeStatus } from '@/components/ui/Badge';
 import { CSRF_HEADER } from '@/lib/http';
@@ -14,8 +12,6 @@ import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
 
 const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
 const TRAINER_WINDOW_KEY = receptionWindowKey(TRAINER.id, TRAINER.gymId);
-const STUDENT = { ...ADMIN, id: 'person-3', email: 'martu@example.com', role: 3 };
-const DEVICE_ID = '5b1f0c8e-2a3d-4e6f-9a1b-3c5d7e9f1a2b';
 
 const receipt = (reason: string, admitted: boolean, id = 42) => ({
   id, gymId: 7, studentId: 51, actorId: 'person-1', occurredAt: '2026-12-03T14:48:00+00:00', businessDate: '2026-12-03', admitted, reason,
@@ -23,21 +19,20 @@ const receipt = (reason: string, admitted: boolean, id = 42) => ({
 const HISTORY = {
   businessDate: '2026-12-03', page: 1, pageSize: 20, totalCount: 3,
   items: [
-    { id: 3, studentId: 51, studentName: 'Martina Giménez', occurredAt: '2026-12-03T14:48:00+00:00', actorId: 'x', admitted: true, reason: 'PaidCoverage', linkedPaymentId: null },
-    { id: 2, studentId: 52, studentName: 'Julieta Paz', occurredAt: '2026-12-03T14:41:00+00:00', actorId: 'x', admitted: false, reason: 'CoverageExpired', linkedPaymentId: null },
-    { id: 1, studentId: 53, studentName: 'Tomás Aguirre', occurredAt: '2026-12-03T14:30:00+00:00', actorId: 'x', admitted: true, reason: 'CoverageExpiringSoon', linkedPaymentId: null },
+    { id: 3, studentId: 51, studentName: 'Martina Giménez', occurredAt: '2026-12-03T14:48:00+00:00', actorId: 'x', admitted: true, reason: 'PaidCoverage' },
+    { id: 2, studentId: 52, studentName: 'Julieta Paz', occurredAt: '2026-12-03T14:41:00+00:00', actorId: 'x', admitted: false, reason: 'CoverageExpired' },
+    { id: 1, studentId: 53, studentName: 'Tomás Aguirre', occurredAt: '2026-12-03T14:30:00+00:00', actorId: 'x', admitted: true, reason: 'CoverageExpiringSoon' },
   ],
 };
 const SUMMARY = {
   businessDate: '2026-12-03', totalAttempts: 3, admittedAttempts: 2, coverageExpiredDenials: 1, inactiveStudentDenials: 0,
-  noPaymentDenials: 0, coverageNotStartedDenials: 0, doorCollectedCents: 4_200_000, currentOccupancy: 2,
+  noPaymentDenials: 0, coverageNotStartedDenials: 0,
 };
 const REPORT = {
   from: '2026-12-03', to: '2026-12-03', totalAdmittedVisits: 2, previousFrom: '2026-12-02', previousTo: '2026-12-02',
   previousTotalAdmittedVisits: 1, admittedVisitsChange: 1, days: [{ businessDate: '2026-12-03', admittedVisits: 2 }],
   hours: Array.from({ length: 24 }, (_, hour) => ({ hour, admittedVisits: hour === 11 ? 2 : 0 })), weekdayHours: [],
 };
-const OCCUPANTS = [{ visitId: 900, studentId: 51, studentName: 'Martina Giménez', enteredAt: '2026-12-03T14:48:00+00:00' }];
 const COVERAGE_ROW = {
   studentId: 51, fullName: 'Martina Giménez', active: true, pricePer30DaysCents: 4_200_000, lastPayment: null,
   businessDate: '2026-12-03', paidThrough: null, coverageEndExclusive: null, status: 0,
@@ -54,10 +49,7 @@ function staffApi(account: typeof ADMIN, extra: Record<string, (call: RecordedCa
     'GET /api/reception/attempts': () => json(HISTORY),
     'GET /api/reception/summary': () => json(SUMMARY),
     'GET /api/reception/report': () => json(REPORT),
-    'GET /api/reception/occupants': () => json(OCCUPANTS),
-    'GET /api/reception/settings/grace-period': () => json({ graceDays: 0, warningDays: 0 }),
-    'GET /api/reception/devices': () => json([{ id: DEVICE_ID, name: 'Recepción principal', lastContactAt: '2026-12-03T14:50:00+00:00', revokedAt: null, isOnline: true }]),
-    'GET /api/reception/offline-records': () => json([]),
+    'GET /api/reception/settings/warning': () => json({ warningDays: 0 }),
     'GET /api/payments': () => json({ items: [COVERAGE_ROW], page: 1, pageSize: 6, totalCount: 1 }),
     'GET /api/students/51': () => json({ id: 51, nombre: 'Martina', apellido: 'Giménez', email: 'm@example.com', activo: true }),
     'GET /api/payments/students/51': () => json([]),
@@ -72,8 +64,7 @@ describe('reception contracts', () => {
     expect(parseReceipt(receipt('PaidCoverage', true)).reason).toBe('PaidCoverage');
     expect(() => parseReceipt(receipt('CoverageExpired', true))).toThrow();
     expect(() => parseReceipt(receipt('Unknown', false))).toThrow();
-    expect(resultBadge({ reason: 'CoverageExpired', linkedPaymentId: null })).toEqual({ tone: 'danger', label: 'No entró' });
-    expect(resultBadge({ reason: 'CoverageExpired', linkedPaymentId: 9 }).label).toBe('Pagó en la puerta');
+    expect(resultBadge({ reason: 'CoverageExpired' })).toEqual({ tone: 'danger', label: 'No entró' });
   });
 
   it('uses the approved cuota words with covered days', () => {
@@ -85,15 +76,10 @@ describe('reception contracts', () => {
 
 
 
-  it('encodes QR modules with a quiet zone', () => {
-    const { size, path } = qrPath('pase-opaco');
-    expect(size).toBe(21 + 8);
-    expect(path.startsWith('M4 4h1v1h-1z')).toBe(true);
-  });
 });
 
 describe('ReceptionScreen', () => {
-  it('shows the admin panel with metrics, today history, rules and the tablet state', async () => {
+  it('shows the admin panel with metrics, today history and rules', async () => {
     window.history.pushState({}, '', '/recepcion');
     staffApi(ADMIN);
     render(<App session={createSession()} />);
@@ -101,8 +87,7 @@ describe('ReceptionScreen', () => {
     expect(await screen.findByText('Julieta Paz')).toBeInTheDocument();
     expect(screen.getByText('No entró')).toBeInTheDocument();
     expect(screen.getByText('Entró con aviso')).toBeInTheDocument();
-    expect(screen.getByText('$ 42.000')).toBeInTheDocument();
-    expect(await screen.findByText(/Conectada, último contacto/)).toBeInTheDocument();
+    expect(screen.queryByText('En el gimnasio ahora')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Check-in' })).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Check-in, Static-X');
     for (const removed of [/vs\. ayer/, /Pagos registrados a quien no pudo entrar/, /lo último primero/i, /inflar la ocupación/, /Nadie quedó afuera/]) {
@@ -128,70 +113,24 @@ describe('ReceptionScreen', () => {
     expect(post.headers.get(CSRF_HEADER)).toBe('csrf-staff');
   });
 
-  it('saves only the warning days and keeps grace days at zero', async () => {
+  it('saves the warning days', async () => {
     window.history.pushState({}, '', '/recepcion');
-    const { calls } = staffApi(ADMIN, { 'PUT /api/reception/settings/grace-period': () => json({ graceDays: 0, warningDays: 2 }) });
+    const { calls } = staffApi(ADMIN, { 'PUT /api/reception/settings/warning': () => json({ warningDays: 2 }) });
     render(<App session={createSession()} />);
     const rules = await screen.findByRole('region', { name: 'Reglas de ingreso' });
     await userEvent.click(await within(rules).findByRole('button', { name: '2 días' }));
     await userEvent.click(within(rules).getByRole('button', { name: 'Guardar reglas' }));
     expect(await screen.findByText('Reglas guardadas')).toBeInTheDocument();
-    expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ graceDays: 0, warningDays: 2 });
+    expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ warningDays: 2 });
   });
 
-  it('gives trainers entry and exit without the admin-only reads', async () => {
+  it('gives trainers manual entry without the admin-only reads', async () => {
     window.history.pushState({}, '', '/recepcion');
-    const { calls } = staffApi(TRAINER, { 'PUT /api/reception/visits/900/exit': () => empty(204) });
+    const { calls } = staffApi(TRAINER);
     render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Registrar la salida de Martina Giménez' }));
-    expect(await screen.findByText('Salida registrada')).toBeInTheDocument();
-    const put = calls.find((call) => call.method === 'PUT')!;
-    expect(put.path).toBe('/api/reception/visits/900/exit');
-    expect(put.headers.get(CSRF_HEADER)).toBe('csrf-staff');
-    expect(calls.some((call) => /\/api\/reception\/(attempts|summary|report|devices|settings)/.test(call.path))).toBe(false);
-  });
-});
-
-describe('ReceptionDevicesScreen', () => {
-  it('registers a tablet showing its credential once and revokes after confirmation', async () => {
-    window.history.pushState({}, '', '/recepcion/tablets');
-    const { calls } = staffApi(ADMIN, {
-      'POST /api/reception/devices': () => json({ id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', token: 'tablet-secret-token' }, 201),
-      [`DELETE /api/reception/devices/${DEVICE_ID}`]: () => empty(204),
-    });
-    render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Registrar tablet' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Registrar tablet' });
-    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Recepción planta alta');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Registrar tablet' }));
-    expect(await screen.findByText('tablet-secret-token')).toBeInTheDocument();
-    expect(calls.find((call) => call.method === 'POST')!.body).toEqual({ name: 'Recepción planta alta' });
-    await userEvent.click(screen.getByRole('button', { name: 'Listo, ya la guardé' }));
-
-    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Recepción principal' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Revocar tablet' }));
-    expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
-    const confirm = await screen.findByRole('dialog', { name: '¿Revocar Recepción principal?' });
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Revocar tablet' }));
-    expect(await screen.findByText('Tablet revocada')).toBeInTheDocument();
-  });
-
-  it('reviews a pending offline record', async () => {
-    window.history.pushState({}, '', '/recepcion/tablets');
-    const pending = {
-      id: 5, deviceId: DEVICE_ID, eventId: '0e7a2a4c-9b1d-4c2e-8f3a-6b5c4d3e2f1a', studentId: 51, kind: 'Entry',
-      capturedAt: '2026-12-03T13:00:00+00:00', receivedAt: '2026-12-03T13:05:00+00:00', disposition: null, reviewedAt: null,
-    };
-    const { calls } = staffApi(TRAINER, {
-      'GET /api/reception/offline-records': () => json([pending]),
-      'PUT /api/reception/offline-records/5/review': () => json({ ...pending, disposition: 'Discarded', reviewedAt: '2026-12-03T15:00:00+00:00' }),
-    });
-    render(<App session={createSession()} />);
-    expect(await screen.findByText('Martina Giménez')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Registrar tablet' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Descartar el registro 5' }));
-    expect(await screen.findByText('Registro descartado')).toBeInTheDocument();
-    expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ disposition: 'Discarded' });
+    expect(await screen.findByRole('button', { name: 'Ingreso manual' })).toBeInTheDocument();
+    expect(screen.getByText('Registrá ingresos manuales o abrí el modo recepción.')).toBeInTheDocument();
+    expect(calls.some((call) => /\/api\/reception\/(attempts|summary|report|devices|settings|occupants)/.test(call.path))).toBe(false);
   });
 });
 
@@ -316,134 +255,5 @@ describe('floating reception window', () => {
     expect(windowZ).toBeGreaterThan(z(read('../components/ui/Menu.module.css'), '.menu'));
     expect(windowZ).toBeLessThan(z(read('../components/ui/Modal.module.css'), '.overlay'));
     expect(windowZ).toBeLessThan(z(read('../components/ui/Toast.module.css'), '.region'));
-  });
-});
-
-describe('StudentPassScreen', () => {
-  function studentApi(pass: () => Response) {
-    return mockApi({
-      'GET /api/account/me': () => json(STUDENT),
-      'GET /api/account/csrf': () => json({ token: 'csrf-student' }),
-      'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 3 }]),
-      'GET /api/student/me/profile': () => json({ id: 31, nombre: 'Martina', apellido: 'Gómez', email: 'martu@example.com', activo: true }),
-      'GET /api/student/me/coverage': () => json({ ...COVERAGE_ROW, studentId: 31, fullName: 'Martina Gómez' }),
-      'POST /api/student/me/reception/pass': pass,
-    });
-  }
-
-  it('redirects an old pass bookmark without requesting a QR', async () => {
-    window.history.pushState({}, '', '/app/pase');
-    const { calls } = studentApi(() => json({ pass: 'opaque-pass', expiresAt: new Date(Date.now() + 30_000).toISOString() }));
-    render(<App session={createSession()} />);
-    await waitFor(() => expect(window.location.pathname).toBe('/app'));
-    expect(calls.some((call) => call.path === '/api/student/me/reception/pass')).toBe(false);
-    expect(screen.queryByRole('img', { name: 'Código QR de tu pase de ingreso' })).not.toBeInTheDocument();
-  });
-});
-
-describe('reception tablet link', () => {
-  const TOKEN = 'A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90';
-  afterEach(() => { window.localStorage.clear(); });
-
-  it('normalizes pasted values and refuses malformed credentials', () => {
-    expect(parseDeviceLink(` ${DEVICE_ID.toUpperCase()} `, `${TOKEN.slice(0, 32)} ${TOKEN.slice(32)}`)).toEqual({ id: DEVICE_ID, token: TOKEN });
-    expect(parseDeviceLink(DEVICE_ID, 'tablet-secret-token')).toBeNull();
-    expect(parseDeviceLink('not-a-guid', TOKEN)).toBeNull();
-  });
-
-  it('links the kiosk and sends the bearer heartbeat without cookies or CSRF', async () => {
-    window.history.pushState({}, '', '/recepcion/tablets');
-    const { calls, fetchMock } = staffApi(TRAINER, { [`POST /api/reception/devices/${DEVICE_ID}/heartbeat`]: () => empty(204) });
-    render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Vincular tablet' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Vincular esta tablet' });
-    await userEvent.type(within(dialog).getByLabelText('Identificador'), DEVICE_ID);
-    await userEvent.type(within(dialog).getByLabelText('Credencial'), 'corta');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Vincular' }));
-    expect(within(dialog).getByText(/Revisá el identificador y la credencial/)).toBeInTheDocument();
-    expect(calls.some((call) => call.path.endsWith('/heartbeat'))).toBe(false);
-
-    await userEvent.clear(within(dialog).getByLabelText('Credencial'));
-    await userEvent.type(within(dialog).getByLabelText('Credencial'), TOKEN);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Vincular' }));
-    expect(await screen.findByRole('button', { name: 'Tablet conectada' })).toBeInTheDocument();
-    const beat = calls.find((call) => call.path === `/api/reception/devices/${DEVICE_ID}/heartbeat`)!;
-    expect(beat.method).toBe('POST');
-    expect(beat.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
-    expect(beat.headers.has(CSRF_HEADER)).toBe(false);
-    const init = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/heartbeat'))![1] as RequestInit;
-    expect(init.credentials).toBe('omit');
-    expect(JSON.parse(window.localStorage.getItem(DEVICE_LINK_KEY)!)).toEqual({ id: DEVICE_ID, token: TOKEN });
-  });
-
-  it('reports a revoked credential and lets staff unlink the tablet', async () => {
-    window.localStorage.setItem(DEVICE_LINK_KEY, JSON.stringify({ id: DEVICE_ID, token: TOKEN }));
-    window.history.pushState({}, '', '/recepcion/tablets');
-    staffApi(TRAINER, { [`POST /api/reception/devices/${DEVICE_ID}/heartbeat`]: () => empty(401) });
-    render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Credencial rechazada' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Tablet vinculada' });
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('La credencial no es válida o la tablet fue revocada.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Desvincular' }));
-    expect(await screen.findByRole('button', { name: 'Vincular tablet' })).toBeInTheDocument();
-    expect(window.localStorage.getItem(DEVICE_LINK_KEY)).toBeNull();
-  });
-
-  it('stores a freshly registered tablet on this device from the registration dialog', async () => {
-    window.history.pushState({}, '', '/recepcion/tablets');
-    staffApi(ADMIN, { 'POST /api/reception/devices': () => json({ id: DEVICE_ID, token: TOKEN }, 201) });
-    render(<App session={createSession()} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Registrar tablet' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Registrar tablet' });
-    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Recepción');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Registrar tablet' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Usar en este dispositivo' }));
-    expect(screen.getByRole('button', { name: 'Vinculada a este dispositivo' })).toBeDisabled();
-    expect(readDeviceLink()).toEqual({ id: DEVICE_ID, token: TOKEN });
-  });
-});
-
-describe('reception list pagination', () => {
-  const occupant = (index: number) => ({ visitId: 1000 + index, studentId: 100 + index, studentName: `Persona ${index}`, enteredAt: '2026-12-03T14:48:00+00:00' });
-  const device = (index: number) => ({ id: `5b1f0c8e-2a3d-4e6f-9a1b-${String(index).padStart(12, '0')}`, name: `Tablet ${index}`, lastContactAt: null, revokedAt: null, isOnline: false });
-  const offline = (index: number) => ({
-    id: index, deviceId: DEVICE_ID, eventId: `0e7a2a4c-9b1d-4c2e-8f3a-${String(index).padStart(12, '0')}`, studentId: 51, kind: 'Entry',
-    capturedAt: '2026-12-03T13:00:00+00:00', receivedAt: '2026-12-03T13:05:00+00:00', disposition: null, reviewedAt: null,
-  });
-
-  it('pages the people inside 10 at a time instead of appending with «Ver más»', async () => {
-    window.history.pushState({}, '', '/recepcion');
-    const all = Array.from({ length: 55 }, (_, index) => occupant(index + 1));
-    const { calls } = staffApi(ADMIN, {
-      'GET /api/reception/occupants': (call) => json(call.path.endsWith('afterStudentId=0') ? all.slice(0, 50) : all.slice(50)),
-    });
-    render(<App session={createSession()} />);
-    const card = within(await screen.findByRole('region', { name: 'En el gimnasio ahora' }));
-    expect(await card.findByText(/Mostrando 1–10 de 55/)).toBeInTheDocument();
-    expect(card.getAllByRole('button', { name: /Registrar la salida/ })).toHaveLength(10);
-    expect(card.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
-    expect(calls.some((call) => call.path === '/api/reception/occupants?afterStudentId=150')).toBe(true);
-    await userEvent.click(card.getByRole('button', { name: 'Página 6' }));
-    expect(card.getByText('Persona 55')).toBeInTheDocument();
-    expect(card.queryByText('Persona 1')).not.toBeInTheDocument();
-  });
-
-  it('pages tablets and offline records 10 at a time', async () => {
-    window.history.pushState({}, '', '/recepcion/tablets');
-    staffApi(ADMIN, {
-      'GET /api/reception/devices': () => json(Array.from({ length: 12 }, (_, index) => device(index + 1))),
-      'GET /api/reception/offline-records': () => json(Array.from({ length: 13 }, (_, index) => offline(index + 1))),
-    });
-    render(<App session={createSession()} />);
-    const tablets = within(await screen.findByRole('region', { name: 'Tablets' }));
-    expect(await tablets.findByText(/Mostrando 1–10 de 12 tablets/)).toBeInTheDocument();
-    await userEvent.click(tablets.getByRole('button', { name: 'Página 2' }));
-    expect(tablets.getByText('Tablet 12')).toBeInTheDocument();
-    expect(tablets.queryByText('Tablet 1')).not.toBeInTheDocument();
-    const records = within(screen.getByRole('region', { name: 'Registros sin conexión' }));
-    expect(await records.findByText(/Mostrando 1–10 de 13 registros/)).toBeInTheDocument();
-    expect(records.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
-    await userEvent.click(records.getByRole('button', { name: 'Página 2' }));
-    expect(records.getByRole('button', { name: 'Confirmar el registro 13' })).toBeInTheDocument();
   });
 });

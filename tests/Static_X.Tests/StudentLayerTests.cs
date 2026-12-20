@@ -43,54 +43,6 @@ public sealed class StudentLayerTests
     }
 
     [Theory]
-    [InlineData(0, 20, false)]
-    [InlineData(-1, 20, false)]
-    [InlineData(1, 0, false)]
-    [InlineData(1, -1, false)]
-    [InlineData(1, 101, false)]
-    [InlineData(int.MaxValue, 100, false)]
-    [InlineData(1, 20, true)]
-    public async Task List_ServiceInvalidBoundsAndSearch_RejectBeforeRepository(int page, int size, bool longSearch)
-    {
-        var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListAsync(7, new StudentListRequest
-        { Page = page, PageSize = size, Search = longSearch ? new string('a', 321) : null }));
-        await Assert.ThrowsAsync<ArgumentNullException>(() => service.ListAsync(7, null!));
-        Assert.Equal(0, repository.Calls);
-    }
-
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData("  ", null)]
-    [InlineData(" aNa ", "ANA")]
-    public async Task List_ServiceNormalizesAndForwardsBoundsAndCancellation_MapsPersistedPage(string? search, string? expected)
-    {
-        var repository = new StubRepository { TotalCount = 42, Rows = new[]
-        { new Student { Id = 23, GymId = 7, FirstName = "Persisted", LastName = "Smith", Email = "A@B.COM", IsActive = false } } };
-        using var cancellation = new CancellationTokenSource();
-        var result = await new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup).ListAsync(7,
-            new StudentListRequest { Page = 3, PageSize = 5, Search = search, Activo = false }, cancellation.Token);
-        Assert.Equal((7, (bool?)false, expected, 10, 5, cancellation.Token),
-            (repository.Gym, repository.Active, repository.Search, repository.Offset, repository.PageSize, repository.Token));
-        Assert.Equal((3, 5, 42), (result.Page, result.PageSize, result.TotalCount));
-        var item = Assert.Single(result.Items);
-        Assert.Equal((23, "Persisted", "Smith", "A@B.COM", false), (item.Id, item.Nombre, item.Apellido, item.Email, item.Activo));
-    }
-
-    [Fact]
-    public async Task List_ServiceMaximumSearchAndOffset_AreAcceptedWithoutOverflow()
-    {
-        var repository = new StubRepository();
-        var result = await new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup).ListAsync(7,
-            new StudentListRequest { Page = int.MaxValue, PageSize = 1, Search = new string('a', 320) });
-        Assert.Equal(int.MaxValue - 1, repository.Offset);
-        Assert.Equal(new string('A', 320), repository.Search);
-        Assert.Equal((int.MaxValue, 1, 0), (result.Page, result.PageSize, result.TotalCount));
-        Assert.Empty(result.Items);
-    }
-
-    [Theory]
     [InlineData("name")]
     [InlineData("surname")]
     [InlineData("email-blank")]
@@ -115,85 +67,6 @@ public sealed class StudentLayerTests
             Email = scenario switch { "email-null" => null!, "email-blank" => " ", "email-invalid" => "invalid", "email-long" => new string('a', 309) + "@example.com", _ => "ana@example.com" }
         }));
         Assert.Equal(0, repository.Calls);
-    }
-
-    [Fact]
-    public async Task Service_MaximumEmail_NormalizesFieldsAndPropagatesCancellation()
-    {
-        var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
-        using var cancellation = new CancellationTokenSource();
-        var email = new string('a', 308) + "@example.com";
-        Assert.Equal(320, email.Length);
-        var result = await service.AddAsync(7, new CreateStudentRequest { Nombre = " Ana ", Apellido = " Smith ", Email = $" {email} ", Dni = TestDni.Next() }, cancellation.Token);
-        Assert.Equal("Ana", result.Nombre);
-        Assert.Equal("Smith", result.Apellido);
-        Assert.Equal(email.ToUpperInvariant(), result.Email);
-        Assert.Equal(7, repository.Added?.GymId);
-        Assert.Equal(cancellation.Token, repository.Token);
-        Assert.Equal(23, result.Id);
-        Assert.NotNull(repository.Added);
-        Assert.Equal((23, 7, "Ana", "Smith", email.ToUpperInvariant()),
-            (repository.Added.Id, repository.Added.GymId, repository.Added.FirstName, repository.Added.LastName, repository.Added.Email));
-        await service.ListAsync(7, new StudentListRequest(), cancellation.Token);
-        Assert.Equal(cancellation.Token, repository.Token);
-        Assert.Equal(7, repository.Gym);
-        await service.FindAsync(7, 23, cancellation.Token);
-        Assert.Equal(cancellation.Token, repository.Token);
-        Assert.Equal(7, repository.Gym);
-        Assert.Equal(23, repository.Id);
-        var updated = await service.UpdateAsync(7, 23, new UpdateStudentRequest { Nombre = " Bea ", Apellido = " Jones ", Email = $" {email} " }, cancellation.Token);
-        Assert.NotNull(updated);
-        Assert.Equal((23, "Bea", "Jones", email.ToUpperInvariant()),
-            (updated.Id, updated.Nombre, updated.Apellido, updated.Email));
-        Assert.Equal(7, repository.Gym);
-        Assert.Equal(cancellation.Token, repository.Token);
-    }
-
-    [Theory]
-    [InlineData("add")]
-    [InlineData("list")]
-    [InlineData("find")]
-    [InlineData("update")]
-    public async Task Service_NonpositiveGym_RejectsBeforeRepository(string operation)
-    {
-        var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-        {
-            if (operation == "add") await service.AddAsync(0, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() });
-            else if (operation == "list") await service.ListAsync(0, new StudentListRequest());
-            else if (operation == "update") await service.UpdateAsync(0, 1, new UpdateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" });
-            else await service.FindAsync(0, 1);
-        });
-        Assert.Null(repository.Added);
-        Assert.Equal(0, repository.Calls);
-    }
-
-    [Fact]
-    public async Task Service_Reads_MapAllFichaFieldsAndPreserveEmptyAndMissingResults()
-    {
-        var repository = new StubRepository
-        {
-            Rows = new[]
-            {
-                new Student { Id = 23, GymId = 7, FirstName = "Ana", LastName = "Smith", Email = "ANA@EXAMPLE.COM" },
-                new Student { Id = 24, GymId = 7, FirstName = "Bea", LastName = "Jones", Email = "BEA@EXAMPLE.COM" }
-            }
-        };
-        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
-        using var cancellation = new CancellationTokenSource();
-        var list = await service.ListAsync(7, new StudentListRequest(), cancellation.Token);
-        Assert.Equal(new[] { (23, "Ana", "Smith", "ANA@EXAMPLE.COM"), (24, "Bea", "Jones", "BEA@EXAMPLE.COM") },
-            list.Items.Select(student => (student.Id, student.Nombre, student.Apellido, student.Email)));
-        Assert.Equal((7, cancellation.Token), (repository.Gym, repository.Token));
-        var found = await service.FindAsync(7, 24, cancellation.Token);
-        Assert.NotNull(found);
-        Assert.Equal((24, "Bea", "Jones", "BEA@EXAMPLE.COM"), (found.Id, found.Nombre, found.Apellido, found.Email));
-        Assert.Equal((7, 24, cancellation.Token), (repository.Gym, repository.Id, repository.Token));
-        Assert.Null(await service.FindAsync(7, 99));
-        repository.Rows = Array.Empty<Student>();
-        Assert.Empty((await service.ListAsync(7, new StudentListRequest())).Items);
     }
 
     [Fact]
@@ -251,63 +124,6 @@ public sealed class StudentLayerTests
         var canceled = new OperationCanceledException(cancellation.Token);
         repository.Failure = canceled;
         Assert.Same(canceled, await Assert.ThrowsAsync<OperationCanceledException>(() => service.UpdateAsync(1, 23, update, cancellation.Token)));
-    }
-
-    [Fact]
-    public async Task Controller_AllOperations_ForwardSessionGymAndCancellation()
-    {
-        var repository = new StubRepository();
-        var controller = new StudentsController(new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup))
-        {
-            ControllerContext = new ControllerContext
-            {
-                HttpContext = new DefaultHttpContext
-                {
-                     User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("gym_id", "7"), new Claim(ClaimTypes.Role, "GymAdmin") }, "test"))
-                }
-            }
-        };
-        using var cancellation = new CancellationTokenSource();
-        await controller.CreateStudent(new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() }, cancellation.Token);
-        Assert.Equal(cancellation.Token, repository.Token);
-        Assert.Equal(7, repository.Added?.GymId);
-        await controller.GetStudents(new StudentListRequest(), cancellation.Token);
-        Assert.Equal(cancellation.Token, repository.Token);
-        Assert.Equal(7, repository.Gym);
-        await controller.GetStudentById(23, cancellation.Token);
-        Assert.Equal(cancellation.Token, repository.Token);
-        Assert.Equal(7, repository.Gym);
-        Assert.Equal(23, repository.Id);
-        var update = await controller.UpdateStudent(23, new UpdateStudentRequest { Nombre = " Bea ", Apellido = " Jones ", Email = " bea@example.com " }, cancellation.Token);
-        var response = Assert.IsType<StudentResponse>(Assert.IsType<OkObjectResult>(update.Result).Value);
-        Assert.Equal((23, "Bea", "Jones", "BEA@EXAMPLE.COM"), (response.Id, response.Nombre, response.Apellido, response.Email));
-        Assert.Equal(cancellation.Token, repository.Token);
-        Assert.Equal(7, repository.Gym);
-        Assert.Equal(23, repository.Id);
-        Assert.Equal(4, repository.Calls);
-    }
-
-    [Theory]
-    [InlineData("missing")]
-    [InlineData("malformed")]
-    [InlineData("zero")]
-    [InlineData("negative")]
-    public async Task Controller_InvalidGymClaim_AllOperationsFailClosedWithoutServiceAccess(string scenario)
-    {
-        var repository = new StubRepository();
-        var identity = new ClaimsIdentity("test");
-        if (scenario != "missing") identity.AddClaim(new Claim("gym_id", scenario switch { "malformed" => "invalid", "zero" => "0", _ => "-1" }));
-        var controller = new StudentsController(new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup))
-        {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) } }
-        };
-        Assert.IsType<ForbidResult>((await controller.CreateStudent(new CreateStudentRequest(), default)).Result);
-        Assert.IsType<ForbidResult>((await controller.GetStudents(new StudentListRequest(), default)).Result);
-        Assert.IsType<ForbidResult>((await controller.GetStudentById(1, default)).Result);
-        Assert.IsType<ForbidResult>((await controller.UpdateStudent(1, new UpdateStudentRequest(), default)).Result);
-        Assert.IsType<ForbidResult>((await controller.DeactivateStudent(1, default)).Result);
-        Assert.IsType<ForbidResult>((await controller.ReactivateStudent(1, default)).Result);
-        Assert.Equal(0, repository.Calls);
     }
 
     [Theory]
@@ -397,32 +213,6 @@ public sealed class StudentLayerTests
     }
 
     [Fact]
-    public async Task Repository_ReadsAreScopedOrderedAndUntracked_AndCancellationIsObserved()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connection).Options);
-        await db.Database.EnsureCreatedAsync();
-        db.Gimnasios.AddRange(new Gym { Id = 1, Name = "First" }, new Gym { Id = 2, Name = "Second" });
-        await db.SaveChangesAsync();
-        var repository = new StudentRepository(db);
-        await repository.AddAsync(new Student { GymId = 1, FirstName = "Second", LastName = "Smith", Email = "B@EXAMPLE.COM" }, default);
-        await repository.AddAsync(new Student { GymId = 2, FirstName = "Other", LastName = "Smith", Email = "B@EXAMPLE.COM" }, default);
-        await repository.AddAsync(new Student { GymId = 1, FirstName = "Third", LastName = "Smith", Email = "C@EXAMPLE.COM" }, default);
-        db.ChangeTracker.Clear();
-        Assert.Equal(new[] { 1, 3 }, (await repository.ListAsync(1, null, null, 0, 20, default)).Items.Select(s => s.Id));
-        Assert.Null(await repository.FindAsync(1, 2, default));
-        Assert.Equal("Second", (await repository.FindAsync(1, 1, default))?.FirstName);
-        Assert.Empty(db.ChangeTracker.Entries<Student>());
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.ListAsync(1, null, null, 0, 20, cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.FindAsync(1, 1, cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.AddAsync(new Student(), cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.UpdateAsync(1, 1, "New", "Name", "NEW@EXAMPLE.COM", cancellation.Token));
-    }
-
-    [Fact]
     public async Task Repository_UpdateConflict_DetachesFailedChangeAndPreservesStoredFicha()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
@@ -475,37 +265,6 @@ public sealed class StudentLayerTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task State_ControllerAndService_ForwardTrustedContextAndMapPersistedResult(bool active)
-    {
-        var repository = new StubRepository
-        {
-            WriteResult = new Student { Id = 23, GymId = 7, FirstName = "Stored", LastName = "Name", Email = "STORED@EXAMPLE.COM", IsActive = !active }
-        };
-        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
-        var controller = new StudentsController(service)
-        {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext
-             { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("gym_id", "7"), new Claim(ClaimTypes.Role, "GymAdmin") }, "test")) } }
-        };
-        using var cancellation = new CancellationTokenSource();
-        var result = active ? await controller.ReactivateStudent(23, cancellation.Token) : await controller.DeactivateStudent(23, cancellation.Token);
-        var response = Assert.IsType<StudentResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
-        Assert.Equal((23, "Stored", "Name", "STORED@EXAMPLE.COM", !active),
-            (response.Id, response.Nombre, response.Apellido, response.Email, response.Activo));
-        Assert.Equal((7, 23, (bool?)active, cancellation.Token), (repository.Gym, repository.Id, repository.Active, repository.Token));
-        await controller.GetStudents(new StudentListRequest { Activo = active }, cancellation.Token);
-        Assert.Equal((7, (bool?)active, cancellation.Token), (repository.Gym, repository.Active, repository.Token));
-        repository.Missing = true;
-        Assert.Null(active ? await service.ReactivateAsync(7, 23) : await service.DeactivateAsync(7, 23));
-        var missing = active ? await controller.ReactivateStudent(23, default) : await controller.DeactivateStudent(23, default);
-        Assert.IsType<NotFoundObjectResult>(missing.Result);
-        repository.Failure = new OperationCanceledException(cancellation.Token);
-        await Assert.ThrowsAsync<OperationCanceledException>(() => active ? service.ReactivateAsync(7, 23, cancellation.Token) : service.DeactivateAsync(7, 23, cancellation.Token));
-    }
-
-    [Theory]
     [InlineData(0, 1)]
     [InlineData(-1, 1)]
     [InlineData(1, 0)]
@@ -517,50 +276,6 @@ public sealed class StudentLayerTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.DeactivateAsync(gym, id));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ReactivateAsync(gym, id));
         Assert.Equal(0, repository.Calls);
-    }
-
-    [Fact]
-    public async Task State_RepositoryCreationDefaultsAndFiltering_ArePersistedScopedOrderedAndUntracked()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var commands = new QueryCapture();
-        await using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connection).AddInterceptors(commands).Options);
-        await db.Database.EnsureCreatedAsync();
-        db.Gimnasios.AddRange(new Gym { Id = 1, Name = "First" }, new Gym { Id = 2, Name = "Other" });
-        await db.SaveChangesAsync();
-        Assert.True(new Student().IsActive);
-        var repository = new StudentRepository(db);
-        var first = await repository.AddAsync(new Student { GymId = 1, FirstName = "Ana", LastName = "Smith", Email = "A@EXAMPLE.COM", IsActive = false }, default);
-        Assert.True(first.IsActive);
-        var second = await repository.AddAsync(new Student { GymId = 1, FirstName = "Ben", LastName = "Jones", Email = "B@EXAMPLE.COM" }, default);
-        await repository.AddAsync(new Student { GymId = 2, FirstName = "Other", LastName = "Gym", Email = "A@EXAMPLE.COM" }, default);
-        Assert.False((await repository.SetActiveAsync(1, first.Id, false, default))!.IsActive);
-        Assert.Null(await repository.SetActiveAsync(2, first.Id, false, default));
-        Assert.Null(await repository.SetActiveAsync(1, int.MaxValue, false, default));
-        db.ChangeTracker.Clear();
-        Assert.Equal(new[] { first.Id, second.Id }, (await repository.ListAsync(1, null, null, 0, 20, default)).Items.Select(s => s.Id));
-        Assert.Equal(second.Id, Assert.Single((await repository.ListAsync(1, true, null, 0, 20, default)).Items).Id);
-        Assert.Equal(first.Id, Assert.Single((await repository.ListAsync(1, false, null, 0, 20, default)).Items).Id);
-        var sql = commands.LastReaderSql;
-        var predicate = sql[sql.IndexOf("WHERE", StringComparison.Ordinal)..];
-        Assert.Contains("\"GimnasioId\"", predicate);
-        Assert.Contains("\"Activo\"", predicate);
-        Assert.Contains("ORDER BY", predicate);
-        Assert.Contains("\"Id\"", predicate);
-        Assert.Empty((await repository.ListAsync(2, false, null, 0, 20, default)).Items);
-        Assert.False((await repository.FindAsync(1, first.Id, default))!.IsActive);
-        Assert.Empty(db.ChangeTracker.Entries<Student>());
-        var updated = await repository.UpdateAsync(1, first.Id, "Updated", "Name", "NEW@EXAMPLE.COM", default);
-        Assert.False(updated!.IsActive);
-        db.ChangeTracker.Clear();
-        // An omitted column exercises the relational default, independently of the CLR initializer.
-        await db.Database.ExecuteSqlRawAsync("INSERT INTO Alumnos (GimnasioId, Nombre, Apellido, Email) VALUES (1, 'Default', 'Name', 'DEFAULT@EXAMPLE.COM')");
-        Assert.True((await db.Alumnos.SingleAsync(s => s.Email == "DEFAULT@EXAMPLE.COM")).IsActive);
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.SetActiveAsync(1, first.Id, true, cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.ListAsync(1, false, null, 0, 20, cancellation.Token));
     }
 
     [Theory]
@@ -797,17 +512,6 @@ public sealed class StudentLayerTests
             Id = studentId;
             Token = cancellationToken;
             return Task.FromResult(Rows.SingleOrDefault(student => student.Id == studentId && student.GymId == gimnasioId));
-        }
-        public Task<StudentPage> ListAsync(int gimnasioId, bool? activo, string? search, int offset, int pageSize, CancellationToken cancellationToken, TrainerStudentScope? trainer = null)
-        {
-            Calls++;
-            Gym = gimnasioId;
-            Token = cancellationToken;
-            Active = activo;
-            Search = search;
-            Offset = offset;
-            PageSize = pageSize;
-            return Task.FromResult(new StudentPage(Rows, TotalCount ?? Rows.Count));
         }
     }
 }

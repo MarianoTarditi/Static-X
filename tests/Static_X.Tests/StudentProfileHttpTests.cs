@@ -75,8 +75,6 @@ public sealed partial class StudentHttpTests
 
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        var plan = new GymPlan { GymId = 1, Name = "Monthly strength" };
-        db.Add(new StudentGymPlan { GymId = 1, StudentId = 1, Plan = plan });
         db.Add(new StudentTrainerAssignment { GymId = 1, StudentId = 1, TrainerAccountId = "Trainer" });
         db.AddRange(
             new StudentMovement { GymId = 1, StudentId = 1, Kind = StudentMovementKind.Registration,
@@ -106,7 +104,7 @@ public sealed partial class StudentHttpTests
         using var foreign = await app.PostAsync(other, Valid());
         Assert.Equal(HttpStatusCode.Created, own.StatusCode);
         Assert.Equal(HttpStatusCode.Created, foreign.StatusCode);
-        var before = await client.GetStringAsync("/api/students");
+        var before = await client.GetStringAsync("/api/students/roster");
         var foreignBefore = await other.GetStringAsync(foreign.Headers.Location);
 
         async Task<string> AssertProblem(string path, HttpStatusCode status, string title)
@@ -127,7 +125,7 @@ public sealed partial class StudentHttpTests
         var missing = await AssertProblem($"/api/students/{int.MaxValue}/profile", HttpStatusCode.NotFound, "No se encontró al alumno.");
         var cross = await AssertProblem($"{foreign.Headers.Location}/profile?gymId={otherGym}&gimnasioId={otherGym}", HttpStatusCode.NotFound, "No se encontró al alumno.");
         Assert.Equal(missing, cross);
-        Assert.Equal(before, await client.GetStringAsync("/api/students"));
+        Assert.Equal(before, await client.GetStringAsync("/api/students/roster"));
         Assert.Equal(foreignBefore, await other.GetStringAsync(foreign.Headers.Location));
     }
 

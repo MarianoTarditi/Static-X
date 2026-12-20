@@ -111,19 +111,6 @@ public sealed partial class StudentRepository : IStudentRepository
         StudentRosterQueries.ExactProfile(context, gymId, studentId, utcNow, businessDate, expiringBefore, trainer)
             .SingleOrDefaultAsync(cancellationToken);
 
-    /// <summary>Counts gym matches and retrieves an ordered untracked page using sequential queries.</summary>
-    public async Task<StudentPage> ListAsync(int gymId, bool? active, string? search, int offset, int pageSize, CancellationToken cancellationToken, TrainerStudentScope? trainer = null)
-    {
-        var query = TrainerCoachingScope.Apply(context, context.Alumnos, gymId, trainer).Where(s => s.DeletedAt == null);
-        if (active.HasValue) query = query.Where(s => s.IsActive == active.Value);
-        if (search is not null)
-            query = query.Where(s => s.FirstName.ToUpper().Contains(search) ||
-                s.LastName.ToUpper().Contains(search) || s.Email.ToUpper().Contains(search));
-        var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query.AsNoTracking().OrderBy(s => s.Id).Skip(offset).Take(pageSize).ToListAsync(cancellationToken);
-        return new StudentPage(items, totalCount);
-    }
-
     /// <summary>Counts the roster matches and reads the bounded page using the same SQL criteria.</summary>
     public async Task<StudentRosterPage> ListRosterAsync(int gymId, StudentRosterQuery query, CancellationToken cancellationToken, TrainerStudentScope? trainer = null)
     {

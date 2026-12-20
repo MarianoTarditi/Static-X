@@ -42,22 +42,6 @@ async function recordPayment() {
 
 const posts = (calls: RecordedCall[]) => calls.filter((call) => call.method === 'POST' && call.path === '/api/gyms/7/subscription/operations');
 
-it('accepts a public trial request through the protected form', async () => {
-  window.history.pushState({}, '', '/solicitar-prueba');
-  const { calls } = platformApi({
-    'GET /api/account/me': () => json({}, 401),
-    'POST /api/trial-requests': () => new Response(null, { status: 204 }),
-  });
-  render(<App session={createSession()} />);
-  await userEvent.type(screen.getByLabelText('Nombre del gimnasio'), 'Arena Norte');
-  await userEvent.type(screen.getByLabelText('WhatsApp'), '+54 9 11 5555-0100');
-  await userEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
-  expect(await screen.findByText(/Recibimos su solicitud/)).toBeVisible();
-  const submission = calls.find((call) => call.method === 'POST' && call.path === '/api/trial-requests');
-  expect(submission?.body).toMatchObject({ key: expect.any(String), gymName: 'Arena Norte', whatsApp: '+54 9 11 5555-0100' });
-  expect(submission?.headers.get(CSRF_HEADER)).toBe('csrf-platform');
-});
-
 it('shows only Gimnasios and Mi cuenta to a platform-only session, without summary helper labels', async () => {
   window.history.pushState({}, '', '/gyms');
   platformApi();
@@ -296,5 +280,68 @@ describe('PlatformGymsScreen', () => {
     const post = calls.find((call) => call.path === '/api/gyms/provision')!;
     expect(post.body).toMatchObject({ gymName: 'Atlas Training', email: 'pablo@atlas.com' });
     expect(window.location.pathname).toBe('/gyms/8');
+  });
+});
+
+const problem = (type: string, status: number) =>
+  new Response(JSON.stringify({ type, title: 'x', status }), { status, headers: { 'Content-Type': 'application/problem+json' } });
+const SUSPENDED = { ...SUBSCRIPTION, status: 'Suspended', suspendedAt: '2026-12-01T13:00:00Z', suspensionActorId: 'person-9' };
+const PENDING_ADMIN = { accountId: 'acc-2', gymId: 7, email: 'equivocado@bulldog.com', emailConfirmed: false, isAccepted: false, isEnabled: false, isBlocked: false };
+
+describe('Platform gym administration changes', () => {
+  it('shows the registered-email error on the provisioning field', async () => {
+    window.history.pushState({}, '', '/gyms');
+    platformApi({ 'POST /api/gyms/provision': () => problem('urn:static-x:email-registered', 409) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Alta de gimnasio' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Alta de gimnasio' });
+    await userEvent.type(within(dialog).getByLabelText('Nombre del gimnasio'), 'Atlas Training');
+    await userEvent.type(within(dialog).getByLabelText('Email del administrador'), 'usado@atlas.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta' }));
+    expect(await within(dialog).findByText('Ese correo ya tiene una cuenta en Static-X. Usá otro.')).toBeInTheDocument();
+  });
+
+  it('changes the email of a pending administrator and sends a new invitation', async () => {
+    const { calls } = platformApi({
+      'GET /api/gyms/7/administrators': () => json({ items: [PENDING_ADMIN], totalCount: 1, page: 1, pageSize: 20 }),
+      'PUT /api/gyms/7/administrators/acc-2/email': () => new Response(null, { status: 204 }),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cambiar el correo de equivocado@bulldog.com' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cambiar correo del administrador' });
+    await userEvent.type(within(dialog).getByLabelText('Correo nuevo'), 'leandro@bulldog.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cambiar y reenviar' }));
+    expect(await screen.findByText('Correo actualizado')).toBeInTheDocument();
+    const put = calls.find((call) => call.method === 'PUT')!;
+    expect(put.body).toEqual({ email: 'leandro@bulldog.com' });
+    expect(put.headers.get(CSRF_HEADER)).toBe('csrf-platform');
+  });
+
+  it('never offers the email change for an accepted administrator', async () => {
+    platformApi();
+    render(<App session={createSession()} />);
+    expect(await screen.findByText('leandro@bulldog.com')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cambiar el correo/ })).not.toBeInTheDocument();
+  });
+
+  it('deletes a suspended gym only after confirmation and returns to the list', async () => {
+    const { calls } = platformApi({
+      'GET /api/gyms/7/subscription': () => json(SUSPENDED),
+      'DELETE /api/gyms/7': () => new Response(null, { status: 204 }),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar gimnasio' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Eliminar Bulldog Box?' });
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Eliminar gimnasio' }));
+    expect(await screen.findByText('Gimnasio eliminado')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/gyms');
+  });
+
+  it('does not offer deletion for an operational gym', async () => {
+    platformApi();
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('button', { name: 'Suspender gimnasio' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eliminar gimnasio' })).not.toBeInTheDocument();
   });
 });

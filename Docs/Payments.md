@@ -34,7 +34,7 @@ NoPayments means no nonvoid ledger entry. Expired means today is at/after the ex
 
 ## Tariffs
 
-GymAdmin alone sets prices. The first general tariff requires `initialEffectiveFrom`, which can be today or a past date, never a future date. Subsequent general prices take effect tomorrow in the business timezone. Every ficha, with or without a plan, pays the general tariff chosen by `paidOn`; plans carry no price (see [GymPlans.md](GymPlans.md)). Each payment permanently records its price ID and exact amount.
+GymAdmin alone sets prices. The first general tariff requires `initialEffectiveFrom`, which can be today or a past date, never a future date. Subsequent general prices take effect tomorrow in the business timezone. Every ficha, with or without a plan, pays the general tariff chosen by `paidOn`; plans carry no price (see. Each payment permanently records its price ID and exact amount.
 
 ### Enrollment fee and cash discount (removed)
 

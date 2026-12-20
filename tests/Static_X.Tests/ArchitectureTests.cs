@@ -419,7 +419,26 @@ public class ArchitectureTests
         // Account simplification: the person display name is dropped and sessions gain a parsed device label.
         Assert.Equal(["AddColumnOperation:AccountSessions.DeviceLabel", "DropColumnOperation"],
             Shape(differ.GetDifferences(routinesDraft.GetRelationalModel(), accountDraft.GetRelationalModel())));
-        Assert.Empty(differ.GetDifferences(accountDraft.GetRelationalModel(), snapshot.GetRelationalModel()));
+        var extrasMigration = assembly.CreateMigration(assembly.Migrations["20261220223333_RemoveReceptionExtras"], context.Database.ProviderName!);
+        var extrasDraft = context.GetService<IModelRuntimeInitializer>().Initialize(extrasMigration.TargetModel, designTime: true);
+        var unusedMigration = assembly.CreateMigration(assembly.Migrations["20261220223808_DropUnusedTables"], context.Database.ProviderName!);
+        var unusedDraft = context.GetService<IModelRuntimeInitializer>().Initialize(unusedMigration.TargetModel, designTime: true);
+        // Thesis cleanup: reception extras and unused tables are dropped; nothing is created.
+        Assert.DoesNotContain(differ.GetDifferences(accountDraft.GetRelationalModel(), extrasDraft.GetRelationalModel()),
+            operation => operation is Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation);
+        Assert.DoesNotContain(differ.GetDifferences(extrasDraft.GetRelationalModel(), unusedDraft.GetRelationalModel()),
+            operation => operation is Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation);
+        var cleanupMigration = assembly.CreateMigration(assembly.Migrations["20261220230424_RemoveVisitsTrialRequestsAndPaymentLinks"], context.Database.ProviderName!);
+        var cleanupDraft = context.GetService<IModelRuntimeInitializer>().Initialize(cleanupMigration.TargetModel, designTime: true);
+        // Visits, public trial requests and attempt-payment links are dropped; only the attempt FK index replaces the alternate key.
+        Assert.Equal(["CreateIndexOperation:ReceptionAttempts.IX_ReceptionAttempts_GymId_StudentId", "DropTableOperation", "DropTableOperation", "DropTableOperation", "DropUniqueConstraintOperation"],
+            Shape(differ.GetDifferences(unusedDraft.GetRelationalModel(), cleanupDraft.GetRelationalModel())));
+        var gymDeletionMigration = assembly.CreateMigration(assembly.Migrations["20261220231959_SoftDeleteGyms"], context.Database.ProviderName!);
+        var gymDeletionDraft = context.GetService<IModelRuntimeInitializer>().Initialize(gymDeletionMigration.TargetModel, designTime: true);
+        // Platform gym deletion is logical: only a nullable deletion stamp is added.
+        Assert.Equal(["AddColumnOperation:Gimnasios.DeletedAt"],
+            Shape(differ.GetDifferences(cleanupDraft.GetRelationalModel(), gymDeletionDraft.GetRelationalModel())));
+        Assert.Empty(differ.GetDifferences(gymDeletionDraft.GetRelationalModel(), snapshot.GetRelationalModel()));
         Assert.Empty(differ.GetDifferences(snapshot.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
@@ -481,9 +500,9 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(14, contracts.Length);
+        Assert.Equal(13, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
-                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender), typeof(IReceptionPassProtector) })
+                .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender) })
                 .OrderBy(type => type.FullName),
             contracts.OrderBy(type => type.FullName));
         Assert.Contains(typeof(BLL.Interfaces.IPasswordRecoveryEmailSender), contracts);
@@ -520,7 +539,6 @@ public class ArchitectureTests
         AssertSignature<IStudentService>("FindAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken), typeof(string), typeof(Guid?));
         AssertSignature<IStudentService>("ListRosterAsync", typeof(Task<StudentRosterResponse>), typeof(int), typeof(AccountRole), typeof(StudentRosterRequest), typeof(CancellationToken), typeof(string), typeof(Guid?));
         AssertSignature<IStudentRepository>("ListRosterAsync", typeof(Task<StudentRosterPage>), typeof(int), typeof(StudentRosterQuery), typeof(CancellationToken), typeof(TrainerStudentScope));
-        AssertSignature<IStudentService>("ListAsync", typeof(Task<StudentListResponse>), typeof(int), typeof(StudentListRequest), typeof(CancellationToken), typeof(string), typeof(Guid?));
         AssertSignature<IStudentService>("DeactivateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken));
         AssertSignature<IStudentService>("ReactivateAsync", typeof(Task<StudentResponse>), typeof(int), typeof(int), typeof(CancellationToken));
         AssertSignature<IAccountService>("CreateAsync", typeof(Task<AccountResponse>), typeof(int), typeof(CreateAccountRequest), typeof(AccountRole), typeof(CancellationToken));
@@ -540,7 +558,6 @@ public class ArchitectureTests
         Assert.Equal(new[] { "CurrentPassword", "NewPassword" }, typeof(ChangePasswordRequest).GetProperties().Select(property => property.Name).Order());
         AssertSignature<IGymService>("AddAsync", typeof(Task<GymResponse>), typeof(CreateGymRequest), typeof(CancellationToken));
         AssertSignature<IGymService>("ListAsync", typeof(Task<GymListResponse>), typeof(GymDirectoryRequest), typeof(CancellationToken));
-        AssertSignature<IGymService>("ListPendingAdministratorsAsync", typeof(Task<PendingAdministratorListResponse>), typeof(int), typeof(GymListRequest), typeof(CancellationToken));
         Assert.Equal(new[] { "Page", "PageSize" }, typeof(GymListRequest).GetProperties().Select(property => property.Name).Order());
         Assert.Equal(new[] { "Direction", "Page", "PageSize", "Sort" }, typeof(GymDirectoryRequest).GetProperties().Select(property => property.Name).Order());
         AssertSignature<IActivationService>("ProvisionAsync", typeof(Task<int>), typeof(ProvisionGymRequest), typeof(CancellationToken));
@@ -553,7 +570,6 @@ public class ArchitectureTests
         Assert.Equal(new[] { "Email", "Password" }, typeof(CreateAccountRequest).GetProperties().Select(property => property.Name).Order());
         Assert.Equal(new[] { "Apellido", "Dni", "Email", "Nombre" }, typeof(CreateStudentRequest).GetProperties().Select(property => property.Name).Order());
         Assert.Equal(new[] { "Apellido", "Email", "Nombre" }, typeof(UpdateStudentRequest).GetProperties().Select(property => property.Name).Order());
-        Assert.Equal(new[] { "Activo", "Page", "PageSize", "Search" }, typeof(StudentListRequest).GetProperties().Select(property => property.Name).Order());
     }
 
     private static void AssertSignature<T>(string name, Type result, params Type[] parameters)
@@ -728,7 +744,7 @@ public class ArchitectureTests
         Assert.Same(configuration, second.ServiceProvider.GetRequiredService<IMapper>().ConfigurationProvider);
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
-        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
+        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
                 "GymProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "StudentProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
@@ -769,12 +785,9 @@ public class ArchitectureTests
     public void RepositoryContractsAndProviderAdapters_OccupyTheirOwningLayers()
     {
         AssertSignature<IGymRepository>("ListAsync", typeof(Task<global::DAL.Repositories.Models.GymPage>), typeof(int), typeof(int), typeof(CancellationToken));
-        AssertSignature<IGymRepository>("ListPendingAdministratorsAsync", typeof(Task<global::DAL.Repositories.Models.PendingAdministratorPage>), typeof(int), typeof(int), typeof(int), typeof(CancellationToken));
         Assert.Same(typeof(StaticXDbContext).Assembly, typeof(global::DAL.Repositories.Models.GymPage).Assembly);
-        Assert.Same(typeof(StaticXDbContext).Assembly, typeof(global::DAL.Repositories.Models.PendingAdministratorPage).Assembly);
         Assert.Same(typeof(StaticXDbContext).Assembly, typeof(global::DAL.Repositories.Models.DashboardStudentCounts).Assembly);
         Assert.Equal(typeof(IReadOnlyList<Gym>), typeof(global::DAL.Repositories.Models.GymPage).GetProperty("Items")!.PropertyType);
-        Assert.Equal(typeof(IReadOnlyList<Account>), typeof(global::DAL.Repositories.Models.PendingAdministratorPage).GetProperty("Items")!.PropertyType);
         var ports = new[] { typeof(IAccountRepository), typeof(IGymRepository),
             typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository),
             typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository) };
@@ -936,7 +949,9 @@ public class ArchitectureTests
             "20261215022151_AddFeeReminderDelivery", "20261216022642_AddRoutineAiSuggestions",
             "20261219160903_AddGymMembershipBlockedAt", "20261219170717_AddPersonNames",
             "20261220042147_RemoveNotificationsAndVideos", "20261220145512_SoftDeleteStudentFichas",
-            "20261220165215_AddMultipleStudentRoutines", "20261220181935_AccountProfileAndSessionDevice"
+            "20261220165215_AddMultipleStudentRoutines", "20261220181935_AccountProfileAndSessionDevice",
+            "20261220223333_RemoveReceptionExtras", "20261220223808_DropUnusedTables",
+            "20261220230424_RemoveVisitsTrialRequestsAndPaymentLinks", "20261220231959_SoftDeleteGyms"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

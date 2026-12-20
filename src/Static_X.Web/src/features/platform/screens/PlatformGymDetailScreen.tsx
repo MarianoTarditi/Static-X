@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge, Breadcrumbs, Button, EmptyState, Icon, Pagination, Skeleton, useToast } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
 import { displayEmail } from '@/features/students/api';
@@ -15,11 +15,12 @@ import {
   type OperationOutcome, type Subscription, type SubscriptionEntry, type SubscriptionOperation,
 } from '../api';
 import { EnableChecklist, EnableModal, ResumeModal, RetryBanner, SuspendModal, SuspendedBanner } from '../components/Lifecycle';
+import { ChangeAdminEmailModal, DeleteGymModal } from '../components/GymAdminModals';
 import { ACTION_LABEL, ENTRY, STATUS, adminState, gymInitials } from '../labels';
 import { usePageReserve } from '@/components/ui/usePageReserve';
 import styles from './Platform.module.css';
 
-type Confirm = 'enable' | 'suspend' | 'resume' | null;
+type Confirm = 'enable' | 'suspend' | 'resume' | 'delete' | null;
 const DAY_MS = 86_400_000;
 /** Height (px) of one subscription history row: two text lines plus padding and border. */
 const LEDGER_ROW_HEIGHT = 71;
@@ -66,7 +67,9 @@ export function PlatformGymDetailScreen() {
   const { attach: attachAdmins, style: adminsStyle } = usePageReserve({ enabled: adminTotal > ADMIN_PAGE_SIZE, pageSize: ADMIN_PAGE_SIZE, rowCount: admins.data?.items.length, rowHeight: ADMIN_ROW_HEIGHT });
   const { attach: attachInvitations, style: invitationsStyle } = usePageReserve({ enabled: invitationTotal > ADMIN_PAGE_SIZE, pageSize: ADMIN_PAGE_SIZE, rowCount: invitations.data?.items.length, rowHeight: INVITATION_ROW_HEIGHT });
   const ops = useSubscriptionOperations(gymId);
-  const { reissue, cancel } = useGymAdminMutations();
+  const { reissue, cancel, changeEmail, remove } = useGymAdminMutations();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState<{ accountId: string; email: string } | null>(null);
   const [pending, setPending] = useState<SubscriptionOperation | null>(() => ops.pending());
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [cancelling, setCancelling] = useState<Invitation | null>(null);
@@ -146,6 +149,25 @@ export function PlatformGymDetailScreen() {
           : error instanceof ApiError && error.status === 503 ? 'El envío de invitaciones no está disponible en este momento.' : errorMessage(error) });
     }
   };
+  const submitEmail = async (email: string) => {
+    if (!editing) return;
+    await changeEmail.mutateAsync({ gymId, accountId: editing.accountId, email });
+    setEditing(null);
+    toast({ tone: 'success', title: 'Correo actualizado', description: `Le enviamos una invitación nueva a ${displayEmail(email)}. El link anterior deja de funcionar.` });
+  };
+  const confirmDelete = async () => {
+    try {
+      await remove.mutateAsync(gymId);
+      setConfirm(null);
+      toast({ tone: 'success', title: 'Gimnasio eliminado', description: `${gymName} ya no aparece en la plataforma.` });
+      navigate('/gyms');
+    } catch (error) {
+      if (isAbort(error)) return;
+      setConfirm(null);
+      toast({ tone: 'danger', title: 'No pudimos eliminar el gimnasio',
+        description: error instanceof ApiError && error.status === 409 ? 'Solo podés eliminar un gimnasio suspendido. Revisá su estado actualizado.' : errorMessage(error) });
+    }
+  };
   const confirmCancel = async () => {
     if (!cancelling) return;
     const invitation = cancelling;
@@ -183,6 +205,7 @@ export function PlatformGymDetailScreen() {
         {data ? (
           <div className="sx-actions">
             {data.status === 'Operational' ? <Button icon="close" disabled={disabled} onClick={() => setConfirm('suspend')}>Suspender gimnasio</Button> : null}
+            {data.status === 'Suspended' ? <Button variant="danger" icon="close" disabled={disabled || remove.isPending} onClick={() => setConfirm('delete')}>Eliminar gimnasio</Button> : null}
             {data.status === 'Suspended' ? <Button variant="primary" icon="play" disabled={disabled} onClick={() => setConfirm('resume')}>Reanudar gimnasio</Button> : null}
           </div>
         ) : null}
@@ -241,6 +264,10 @@ export function PlatformGymDetailScreen() {
                         <span className="sx-person"><span className="sx-avatar sx-avatar--sm" aria-hidden="true">{email.slice(0, 2).toLocaleUpperCase('es-AR')}</span><span><strong>{email}</strong></span></span>
                         {admin.emailConfirmed ? <span className="sx-access is-on"><Icon name="success" />Confirmado</span> : <span className="sx-access is-pending"><Icon name="mail" />Sin confirmar</span>}
                         <Badge tone={state.tone}>{state.label}</Badge>
+                        {!admin.isAccepted && !admin.emailConfirmed ? (
+                          <Button size="sm" variant="ghost" icon="mail" disabled={changeEmail.isPending} aria-label={`Cambiar el correo de ${email}`}
+                            onClick={() => setEditing({ accountId: admin.accountId, email: admin.email })}>Cambiar correo</Button>
+                        ) : null}
                       </li>
                     );
                   })}
@@ -304,8 +331,10 @@ export function PlatformGymDetailScreen() {
           <SuspendModal open={confirm === 'suspend'} gymName={gymName} debtCents={data.debtCents} busy={ops.busy} onCancel={() => setConfirm(null)} onConfirm={() => lifecycle('Suspend')} />
           <ResumeModal open={confirm === 'resume'} gymName={gymName} debtCents={data.debtCents} pausedDays={pausedDays} estimatedEnd={data.estimatedResumedPeriodEnd} busy={ops.busy}
             onCancel={() => setConfirm(null)} onConfirm={() => lifecycle('Resume')} />
+          <DeleteGymModal open={confirm === 'delete'} gymName={gymName} busy={remove.isPending} onCancel={() => setConfirm(null)} onConfirm={() => void confirmDelete()} />
         </>
       ) : null}
+      {editing ? <ChangeAdminEmailModal currentEmail={editing.email} busy={changeEmail.isPending} onCancel={() => setEditing(null)} onSubmit={submitEmail} /> : null}
       <CancelInvitationModal invitation={cancelling} busy={cancel.isPending} onCancel={() => setCancelling(null)} onConfirm={() => void confirmCancel()} />
     </>
   );

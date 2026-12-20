@@ -186,7 +186,17 @@ export function useGymAdminMutations() {
     },
     onSuccess: refresh,
   });
-  return { provision, reissue, cancel };
+  const changeEmail = useMutation({
+    mutationFn: async ({ gymId, accountId, email }: { gymId: number; accountId: string; email: string }) => {
+      await session.privatePut(`/gyms/${gymId}/administrators/${encodeURIComponent(accountId)}/email`, { email });
+    },
+    onSuccess: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: async (gymId: number) => { await session.privateDelete(`/gyms/${gymId}`); },
+    onSuccess: refresh,
+  });
+  return { provision, reissue, cancel, changeEmail, remove };
 }
 
 /* Uncertain-outcome memory (Docs/WebAccess.md): memory-only, per session object and identity epoch. It survives leaving and

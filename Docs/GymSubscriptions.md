@@ -37,6 +37,10 @@ Lifecycle actions use zero `amountCents` and no `receivedAt`. A payment requires
 
 Use a new nonempty GUID `key` per intended operation. Keys are unique per gym and fingerprint actor/action/amount/normalized receipt timestamp. Exact replay returns the original ID/timestamp/debt receipt even if more debt has accrued. Changed input or another actor conflicts. A backwards operation clock is rejected instead of rewriting history.
 
+## Logical gym deletion
+
+`DELETE /api/gyms/{gymId}` (platform administrator, CSRF) sets `Gimnasios.DeletedAt` (migration `SoftDeleteGyms`, unapplied) only for a disabled gym with a suspended subscription; any other state returns 409 and an unknown or already deleted gym returns 404. Deleted gyms are excluded from the gym list and its count, from administrator and subscription reads (404) and from every subscription operation, so they can never be resumed. Membership revisions rotate, the gym stays disabled and therefore never live for selection, and all data remains stored.
+
 ## Calendar, prices and pauses
 
 - Periods use the original UTC start anchor, not calendar-month boundaries. Each anniversary is computed directly from the anchor and clamped to a valid destination day, retaining time/tick precision. January 31 → February 29 → March 31 in a leap year; a February clamp never changes March's day.

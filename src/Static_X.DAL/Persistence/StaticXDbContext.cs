@@ -22,13 +22,6 @@ namespace DAL
         public DbSet<TenantInvitationRequest> TenantInvitationRequests => Set<TenantInvitationRequest>();
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<ReceptionAttempt> ReceptionAttempts => Set<ReceptionAttempt>();
-        public DbSet<GymClassSession> GymClassSessions => Set<GymClassSession>();
-        public DbSet<ClassBooking> ClassBookings => Set<ClassBooking>();
-        public DbSet<ClassAttendance> ClassAttendances => Set<ClassAttendance>();
-        public DbSet<ClassWaitlistEntry> ClassWaitlistEntries => Set<ClassWaitlistEntry>();
-        public DbSet<ClassWaitlistHold> ClassWaitlistHolds => Set<ClassWaitlistHold>();
-        public DbSet<ClassWaitlistNotice> ClassWaitlistNotices => Set<ClassWaitlistNotice>();
-        public DbSet<WaitlistWhatsAppConsent> WaitlistWhatsAppConsents => Set<WaitlistWhatsAppConsent>();
         public DbSet<GymPassPrice> GymPassPrices => Set<GymPassPrice>();
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
         public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
@@ -47,15 +40,11 @@ namespace DAL
 
         private void ValidateAppendOnlyHistory()
         {
-            if (ChangeTracker.Entries<ReceptionDayPass>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
-                throw new InvalidOperationException("Day pass receipts are immutable.");
             ChangeTracker.DetectChanges();
             if (ChangeTracker.Entries<GymSubscriptionEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Subscription history is immutable.");
             if (ChangeTracker.Entries<ReceptionAttempt>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Reception history is immutable.");
-            if (ChangeTracker.Entries<ReceptionPaymentLink>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
-                throw new InvalidOperationException("Reception payment attribution is immutable.");
             if (ChangeTracker.Entries<StudentMovement>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Student movement history is immutable.");
             if (ChangeTracker.Entries<CashClosing>().Any(e => e.State is EntityState.Modified or EntityState.Deleted) ||
@@ -69,21 +58,9 @@ namespace DAL
             GymLogoConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             PaymentConfiguration.Configure(modelBuilder);
             CashClosingConfiguration.Configure(modelBuilder);
-            FeeReminderConsentConfiguration.Configure(modelBuilder);
-            FeeReminderSimulationConfiguration.Configure(modelBuilder);
-            FeeReminderScheduleConfiguration.Configure(modelBuilder);
-            GymTrialRequestConfiguration.Configure(modelBuilder);
             ReceptionConfiguration.Configure(modelBuilder);
-            GymClassSessionConfiguration.Configure(modelBuilder);
-            ClassBookingConfiguration.Configure(modelBuilder);
-            ClassAttendanceConfiguration.Configure(modelBuilder);
             StudentMovementConfiguration.Configure(modelBuilder);
-            ClassWaitlistEntryConfiguration.Configure(modelBuilder);
-            ClassWaitlistHoldConfiguration.Configure(modelBuilder);
-            ClassWaitlistNoticeConfiguration.Configure(modelBuilder);
-            WaitlistWhatsAppConsentConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             GymSubscriptionConfiguration.Configure(modelBuilder);
-            GymPlanConfiguration.Configure(modelBuilder);
             modelBuilder.Entity<AccountSession>(session =>
             {
                 session.ToTable("AccountSessions");
@@ -104,39 +81,7 @@ namespace DAL
                 assignment.HasOne<GymMembership>().WithMany().HasForeignKey(row => new { AccountId = row.TrainerAccountId, row.GymId })
                     .OnDelete(DeleteBehavior.Restrict);
             });
-            modelBuilder.Entity<GymSetupProgress>(progress =>
-            {
-                progress.ToTable("GymSetupProgress", table => table.HasCheckConstraint("CK_GymSetupProgress_Step",
-                    "[Step] IN ('Profile', 'Plans', 'Payments', 'Review', 'Completed')"));
-                progress.HasKey(row => row.GymId);
-                progress.Property(row => row.GymId).ValueGeneratedNever();
-                progress.Property(row => row.Step).HasMaxLength(16).IsRequired();
-                progress.HasOne<Gym>().WithOne().HasForeignKey<GymSetupProgress>(row => row.GymId).OnDelete(DeleteBehavior.Restrict);
-            });
             StudentRoutineConfiguration.Configure(modelBuilder);
-            modelBuilder.Entity<RoutineAiSuggestion>(suggestion =>
-            {
-                suggestion.ToTable("RoutineAiSuggestions", table =>
-                {
-                    table.HasCheckConstraint("CK_RoutineAiSuggestions_State",
-                        "([State] = 1 AND [ResolvedAt] IS NULL AND [AppliedRoutineRevision] IS NULL) OR " +
-                        "([State] = 2 AND [ResolvedAt] IS NOT NULL AND [AppliedRoutineRevision] IS NOT NULL) OR " +
-                        "([State] = 3 AND [ResolvedAt] IS NOT NULL AND [AppliedRoutineRevision] IS NULL)");
-                    table.HasCheckConstraint("CK_RoutineAiSuggestions_Tokens",
-                        "([InputTokens] IS NULL OR [InputTokens] >= 0) AND ([OutputTokens] IS NULL OR [OutputTokens] >= 0)");
-                });
-                suggestion.HasKey(s => s.Id);
-                suggestion.Property(s => s.RequestedById).HasMaxLength(450).IsRequired();
-                suggestion.Property(s => s.BriefJson).IsRequired();
-                suggestion.Property(s => s.DraftJson).IsRequired();
-                suggestion.Property(s => s.Generator).HasMaxLength(32).IsRequired();
-                suggestion.Property(s => s.Model).HasMaxLength(200);
-                suggestion.HasIndex(s => new { s.GymId, s.StudentId, s.CreatedAt });
-                suggestion.HasOne<Student>().WithMany().HasForeignKey(s => new { s.GymId, s.StudentId })
-                    .HasPrincipalKey(s => new { s.GymId, s.Id }).OnDelete(DeleteBehavior.Restrict);
-                suggestion.HasOne<GymMembership>().WithMany().HasForeignKey(s => new { AccountId = s.RequestedById, s.GymId })
-                    .OnDelete(DeleteBehavior.Restrict);
-            });
             modelBuilder.Entity<IdentityAccount>(account =>
             {
                 account.Property(a => a.Email).IsRequired();

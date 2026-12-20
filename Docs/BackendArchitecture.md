@@ -165,7 +165,7 @@ The own-password action remains in `AuthenticationController` → `IAccountServi
 
 ### Administrative query contract extension
 
-`GymRegistrationController` exposes SuperAdmin-only `GET /api/gyms` and `GET /api/gyms/{gymId}/administrators/pending`. Both use the validated cookie and return no-store, bounded pages without requiring CSRF on safe GET requests. The existing POST routes remain CSRF-protected. Invalid pagination/gym selectors return safe 400, a positive missing gym returns 404, and unexpected query failures return generic 500; cancellation propagates. No tenant or student access is added.
+`GymRegistrationController` exposes SuperAdmin-only `GET /api/gyms` (the pending-administrator list endpoint was removed as it had no client). It uses the validated cookie and return no-store, bounded pages without requiring CSRF on safe GET requests. The existing POST routes remain CSRF-protected. Invalid pagination/gym selectors return safe 400, a positive missing gym returns 404, and unexpected query failures return generic 500; cancellation propagates. No tenant or student access is added.
 
 The existing `IGymService`/`GymService` own independent pagination validation, response mapping and page metadata. Their `GymListRequest` contains only page bounds; the selected administrative gym ID remains separate. DAL `IGymRepository`/`GymRepository` execute no-tracking, async database counts and ordered bounded item queries, returning materialized `Repositories/Models/GymPage` (Entity `Gym`) or `PendingAdministratorPage` (pure Entity `Account`), never BLL DTOs or full Identity entities. A missing gym returns null internally; an existing empty gym returns an empty page. Count/items are separate reads without a snapshot guarantee.
 

@@ -39,3 +39,6 @@ export function adminState(admin: Administrator): { label: string; tone: BadgeTo
 
 /** Admitted, enabled, unblocked administrator with confirmed email: the Enable prerequisite. */
 export const isReadyAdmin = (admin: Administrator) => admin.isAccepted && admin.isEnabled && !admin.isBlocked && admin.emailConfirmed;
+
+/** Field error when a gym administrator email already belongs to a Static-X account. */
+export const EMAIL_REGISTERED = 'Ese correo ya tiene una cuenta en Static-X. Usá otro.';

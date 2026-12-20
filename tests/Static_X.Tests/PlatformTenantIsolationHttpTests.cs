@@ -33,7 +33,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.Forbidden, select.StatusCode);
         Assert.Equal("Las cuentas de plataforma no pueden entrar a un gimnasio.", (await select.Content.ReadFromJsonAsync<ProblemDetails>())!.Title);
         Assert.Null((await client.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/gyms")).StatusCode);
         using var scope = app.Factory.Services.CreateScope();
         // The persisted membership is ignored for authority, never deleted.
@@ -50,10 +50,10 @@ public sealed partial class AccountHttpTests
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "owner@example.com", "OwnerPassword1!")).StatusCode);
         Assert.Equal(gym, (await client.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/students/roster")).StatusCode);
         await PromoteToPlatformAsync(app, tenant.Id);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students/roster")).StatusCode);
     }
 
     [Fact]

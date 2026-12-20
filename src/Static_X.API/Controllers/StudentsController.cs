@@ -79,17 +79,6 @@ public sealed partial class StudentsController : ControllerBase
         return CreatedAtAction(nameof(GetStudentById), new { id = student.Id }, student);
     }
 
-    /// <summary>Returns a student page in the session gym, optionally filtered by state and substring.</summary>
-    [HttpGet]
-    [ProducesResponseType<StudentListResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<StudentListResponse>> GetStudents([FromQuery] StudentListRequest request, CancellationToken cancellationToken)
-    {
-        if (!TryGetCurrentGymId(out var gymId) || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
-        var result = await students.ListAsync(gymId, request, cancellationToken, trainer, revision);
-        return Ok(result);
-    }
-
     /// <summary>Returns a filtered student roster with coverage and account admission.</summary>
     [HttpGet("roster")]
     [EndpointSummary("Listado de alumnos del gimnasio seleccionado")]

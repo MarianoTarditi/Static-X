@@ -341,27 +341,25 @@ public sealed partial class ActivationRepository : IActivationRepository
             return await VerifyExistingAsync(existing, gymName, email, cancellationToken);
         }
 
+        // A new gym always invites a brand-new person: any registered email is refused before the gym or outbox exist.
+        var registered = await context.Users.AsNoTracking().Where(u => u.NormalizedEmail == users.NormalizeEmail(email))
+            .Select(u => (bool?)u.IsPlatformAdministrator).FirstOrDefaultAsync(cancellationToken);
+        if (registered == true) throw new PlatformAccountMembershipException();
+        if (registered is not null) throw new EmailAlreadyRegisteredException();
         var gym = new Gym { Name = gymName, IsEnabled = false };
         context.Gimnasios.Add(gym);
         await context.SaveChangesAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gym.Id, cancellationToken) != 1)
             throw new InvalidOperationException("The target gym is unavailable.");
-        var accountToCreate = await context.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == users.NormalizeEmail(email), cancellationToken);
-        if (accountToCreate is null)
+        var personId = Guid.NewGuid().ToString("N");
+        var accountToCreate = new IdentityAccount { Id = personId, UserName = personId, Email = email, GymId = gym.Id, Role = AccountRole.GymAdmin };
+        var creation = await users.CreateAsync(accountToCreate);
+        if (!creation.Succeeded)
         {
-            var personId = Guid.NewGuid().ToString("N");
-            accountToCreate = new IdentityAccount { Id = personId, UserName = personId, Email = email, GymId = gym.Id, Role = AccountRole.GymAdmin };
-            var creation = await users.CreateAsync(accountToCreate);
-            if (!creation.Succeeded)
-            {
-                if (creation.Errors.Any(e => e.Code == "DuplicateEmail")) throw new ProvisioningConflictException();
-                throw new InvalidOperationException("Account creation failed.");
-            }
+            // A competing registration of the same email committed after the first check.
+            if (creation.Errors.Any(e => e.Code == "DuplicateEmail")) throw new EmailAlreadyRegisteredException();
+            throw new InvalidOperationException("Account creation failed.");
         }
-        else if (accountToCreate.IsPlatformAdministrator)
-            throw new PlatformAccountMembershipException();
-        else if (!accountToCreate.IsEnabled || !accountToCreate.EmailConfirmed || accountToCreate.PasswordHash is null)
-            throw new ProvisioningConflictException();
         var id = accountToCreate.Id;
         context.GymMemberships.Add(new GymMembership { AccountId = id, GymId = gym.Id, Role = AccountRole.GymAdmin });
         context.ProvisioningRequests.Add(new GymProvisioningRecord { IdempotencyKey = key, GymId = gym.Id, InitialAdminAccountId = id });

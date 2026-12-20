@@ -14,8 +14,6 @@ import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
 import { ReceiptScreen } from '@/features/payments/screens/ReceiptScreen';
 import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGymDetailScreen';
 import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScreen';
-import { TrialRequestScreen } from '@/features/platform/screens/TrialRequestScreen';
-import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
 import { OpenReceptionWindowRoute } from '@/features/reception/floating/OpenReceptionWindowRoute';
 import { ReportsScreen } from '@/features/reports/screens/ReportsScreen';
@@ -32,7 +30,6 @@ import { HomeRedirect, RequireAccess, RequireAnonymous, RequireSession, Restrict
 const appRoutes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
   { path: '/login', element: <LoginScreen /> },
-  { path: '/solicitar-prueba', element: <TrialRequestScreen /> },
   { element: <RequireAnonymous />, children: [{ path: '/forgot-password', element: <ForgotPasswordScreen /> }] },
   { path: '/reset-password', element: <ResetPasswordScreen /> },
   { path: '/activate', element: <ActivationScreen /> },
@@ -50,7 +47,6 @@ const appRoutes: RouteObject[] = [
           { path: '/students/:id', element: <StudentProfileScreen /> },
           { path: '/payments', element: <PaymentsScreen /> },
           { path: '/recepcion', element: <ReceptionScreen /> },
-          { path: '/recepcion/tablets', element: <ReceptionDevicesScreen /> },
           { path: '/recepcion/modo', element: <OpenReceptionWindowRoute /> },
         ],
       },
@@ -97,7 +93,6 @@ const appRoutes: RouteObject[] = [
       { index: true, element: <StudentHomeScreen /> },
       { path: 'rutina', element: <StudentRoutineScreen /> },
       { path: 'pagos', element: <StudentPaymentsScreen /> },
-      { path: 'pase', element: <Navigate to="/app" replace /> },
     ],
   },
   { path: '*', element: <RestrictPlatformOnly><NotFoundScreen /></RestrictPlatformOnly> },

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui';
 import type { Payment } from '@/features/payments/api';
 import type { PaymentStudent } from '@/features/payments/components/RegisterPaymentModal';
@@ -8,16 +9,17 @@ import { isChargeableReason, useReceptionMutations, type ReceptionReceipt } from
 /** A recorded decision; `payment` is set when the person paid at the door and a new attempt admitted them. */
 export interface AttemptOutcome { receipt: ReceptionReceipt; payment: Payment | null; name: string | null }
 
-export type FlowFailure = 'invalidPass' | 'notFound' | null;
+export type FlowFailure = 'notFound' | null;
 
 /**
- * Manual and QR attempts plus the door charge: after a denial for no payment or expired coverage, staff register
- * the payment with the existing payment dialog; the new payment is linked to the denied attempt and a new attempt
+ * Manual attempts plus the door charge: after a denial for no payment or expired coverage, staff register
+ * the payment with the existing payment dialog; a new attempt
  * is recorded, because the original decision never changes.
  */
 export function useAttemptFlow() {
   const toast = useToast();
-  const { recordAttempt, redeemPass, linkNewPayment } = useReceptionMutations();
+  const { recordAttempt } = useReceptionMutations();
+  const queryClient = useQueryClient();
   const [outcome, setOutcome] = useState<AttemptOutcome | null>(null);
   const [failure, setFailure] = useState<FlowFailure>(null);
   const [charging, setCharging] = useState<PaymentStudent | null>(null);
@@ -47,18 +49,7 @@ export function useAttemptFlow() {
     }
   };
 
-  const redeem = async (pass: string) => {
-    setFailure(null);
-    try {
-      const receipt = await redeemPass.mutateAsync(pass);
-      setOutcome({ receipt, payment: null, name: null });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 400) { setOutcome(null); setFailure('invalidPass'); return; }
-      fail(error, 'No pudimos leer el pase');
-    }
-  };
-
-  /** Remembers the payment the dialog confirmed so the door flow links exactly that one. */
+  /** Remembers the payment the dialog confirmed so the door flow admits with exactly that one. */
   const noteRegistered = (payment: Payment) => { registeredRef.current = payment; };
 
   const startCharge = (name: string) => {
@@ -75,24 +66,13 @@ export function useAttemptFlow() {
     if (!current) return;
     setSettling(true);
     try {
-      let link;
-      try {
-        if (!registered) {
-          toast({ tone: 'info', title: 'No se registró un pago nuevo', description: 'El intento sigue sin ingreso. Podés cobrar de nuevo o volver al inicio.' });
-          return;
-        }
-        link = await linkNewPayment.mutateAsync({ attempt: current.receipt, payment: registered });
-      } catch (error) {
-        // The payment may already exist: drop the denied outcome so staff cannot charge twice from it.
-        afterUncertainCharge(error, 'No pudimos confirmar el pago');
+      if (!registered) {
+        toast({ tone: 'info', title: 'No se registró un pago nuevo', description: 'El intento sigue sin ingreso. Podés cobrar de nuevo o volver al inicio.' });
         return;
       }
-      if (!link.linked) {
-        // The payment exists but cannot be attributed (for example, registered on another day); admission still applies.
-        toast({ tone: 'warning', title: 'El pago no quedó vinculado al intento', description: 'Igual registramos un ingreso nuevo con la cuota actualizada.' });
-      }
+      void queryClient.invalidateQueries({ queryKey: ['payments'] });
       const receipt = await recordAttempt.mutateAsync(current.receipt.studentId);
-      setOutcome({ receipt, payment: link.payment, name: current.name });
+      setOutcome({ receipt, payment: registered, name: current.name });
     } catch (error) {
       afterUncertainCharge(error, 'No pudimos registrar el ingreso');
     } finally {
@@ -103,7 +83,7 @@ export function useAttemptFlow() {
   const reset = () => { setOutcome(null); setFailure(null); };
 
   return {
-    outcome, failure, charging, reset, recordManual, redeem, startCharge, finishCharge, noteRegistered,
-    busy: recordAttempt.isPending || redeemPass.isPending || settling,
+    outcome, failure, charging, reset, recordManual, startCharge, finishCharge, noteRegistered,
+    busy: recordAttempt.isPending || settling,
   };
 }

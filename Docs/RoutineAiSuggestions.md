@@ -1,6 +1,6 @@
 # AI-assisted routine suggestions
 
-> **Status: deferred (17/12/2026).** The AI integration was removed from `thesis/core-use-cases` in commit `fd7dcc4`; only manual routines ship. The full code lives in the `archive/routine-ai` branch. The `RoutineAiSuggestions` table and migration remain in the schema. Restore with `git revert fd7dcc4`.
+> **Status: deferred (17/12/2026); the unused `RoutineAiSuggestions` table is dropped by migration `DropUnusedTables` (20/12/2026).** The AI integration was removed from `thesis/core-use-cases` in commit `fd7dcc4`; only manual routines ship. The full code lives in the `archive/routine-ai` branch. The `RoutineAiSuggestions` table and migration remain in the schema. Restore with `git revert fd7dcc4`.
 
 > **Staff authority (20/12/2026, user-approved).** Routine authoring and approval now belong to routine staff: a live selected same-gym GymAdmin **or** Trainer membership. `StudentRoutinesController` accepts both roles, `RoutineService` requires either one and `RoutineRepository` scopes through `TrainerCoachingScope.LiveStaffStudents`. References to "Trainer" below describe the original design; when the AI path is restored it must apply the same staff rule. Legacy names such as `trainerId` parameters (and the suggestion requester column, if restored) keep their names for compatibility and may hold a GymAdmin person ID. Platform authority alone still grants no access.
 

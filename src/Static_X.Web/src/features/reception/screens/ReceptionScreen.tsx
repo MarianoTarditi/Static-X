@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ActionMenu, Badge, Button, EmptyState, Icon, MetricCard, Pagination, Person, SkeletonRows, useRowContextMenu } from '@/components/ui';
+import { ActionMenu, Badge, Button, EmptyState, MetricCard, Pagination, Person, SkeletonRows, useRowContextMenu } from '@/components/ui';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { longDate } from '@/lib/dates';
-import { formatCount, formatMoney, formatTime } from '@/lib/format';
+import { formatCount, formatTime } from '@/lib/format';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { HISTORY_PAGE_SIZE, useReceptionHistory, useReceptionSummary, useTodayReport, type ReceptionSummary } from '../api';
 import { resultBadge, resultDetail } from '../labels';
 import { ManualEntryModal } from '../components/ManualEntryModal';
-import { DeviceChip, HoursCard, OccupantsCard, RulesCard } from '../components/ReceptionCards';
+import { HoursCard, RulesCard } from '../components/ReceptionCards';
 import { useReceptionWindow } from '../floating/ReceptionWindowProvider';
 import styles from './Reception.module.css';
 import dt from '@/components/ui/DataTable.module.css';
@@ -33,9 +33,6 @@ function Metrics({ summary }: { summary: ReceptionSummary | undefined }) {
       <MetricCard label="Ingresos hoy" icon="success" value={value((s) => formatCount(s.admittedAttempts))} />
       <MetricCard label="Frenados por cuota" icon="lock" value={value(() => formatCount(denied))}
         context={deniedDetail ? <small>{deniedDetail}</small> : undefined} />
-      <MetricCard brand label="Cobrado en la puerta" icon="cash" value={value((s) => formatMoney(s.doorCollectedCents))} />
-      <MetricCard label="En el gimnasio ahora" icon="users" value={value((s) => formatCount(s.currentOccupancy))}
-        context={<small>Visitas abiertas sin salida</small>} />
     </section>
   );
 }
@@ -99,7 +96,7 @@ function HistoryTable() {
 
 /**
  * Check-in and access control (AccessControlScreen). Every selected staff member records entries and exits;
- * the daily history, summary, hourly report, rules and tablets are GymAdmin-only reads on the API.
+ * the daily history, summary, hourly report and rules are GymAdmin-only reads on the API.
  */
 export function ReceptionScreen() {
   usePageTitle('Check-in');
@@ -115,10 +112,9 @@ export function ReceptionScreen() {
       <div className="sx-page-head">
         <div>
           <h1>Check-in y control de acceso</h1>
-          <p>{isAdmin ? 'Quién entró hoy, a quién frenó la tablet y cuánto se cobró en el momento.' : 'Registrá ingresos y salidas, y mirá quién está en el gimnasio.'}</p>
+          <p>{isAdmin ? 'Quién entró hoy y a quién frenó la tablet.' : 'Registrá ingresos manuales o abrí el modo recepción.'}</p>
         </div>
         <div className="sx-actions">
-          {isAdmin ? <DeviceChip /> : <Link className="sx-btn sx-btn--ghost" to="/recepcion/tablets"><Icon name="tablet" />Registros sin conexión</Link>}
           <Button icon="search" onClick={() => setManual(true)}>Ingreso manual</Button>
           <Button variant="primary" icon="scan" onClick={openWindow}>Abrir modo recepción</Button>
         </div>
@@ -131,7 +127,6 @@ export function ReceptionScreen() {
           <div className={styles.lay}>
             <div className={styles.left}>
               <HistoryTable />
-              <OccupantsCard />
             </div>
             <aside className={styles.side} aria-label="Reglas y horarios">
               <RulesCard />
@@ -139,9 +134,7 @@ export function ReceptionScreen() {
             </aside>
           </div>
         </div>
-      ) : (
-        <div className={styles.narrow}><OccupantsCard /></div>
-      )}
+      ) : null}
 
       {manual ? <ManualEntryModal onClose={() => setManual(false)} /> : null}
     </>

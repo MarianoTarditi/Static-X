@@ -220,8 +220,6 @@ public sealed class ServiceDtoTests
 
     private sealed class Gyms : IGymRepository
     {
-        public Task<GymSetupProgress?> ReadSetupProgressAsync(int gymId, string actorId, Guid revision, CancellationToken ct) => throw new NotSupportedException();
-        public Task<GymSetupProgress> SaveSetupProgressAsync(int gymId, string actorId, Guid revision, string step, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<GymLogo?> ReadLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task WriteLogoAsync(int gymId, string actorId, Guid revision, GymLogo? replacement, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -230,7 +228,6 @@ public sealed class ServiceDtoTests
         public Task<global::DAL.Repositories.Models.GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, int paymentYear, CancellationToken ct) => throw new NotSupportedException();
         public Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey, Func<global::DAL.Repositories.Models.GymSubscriptionSnapshot, global::DAL.Repositories.Models.GymSubscriptionCommit> calculate, CancellationToken ct) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<global::DAL.Repositories.Models.PendingAdministratorPage?> ListPendingAdministratorsAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Gym? Added { get; private set; }
         public CancellationToken Token { get; private set; }

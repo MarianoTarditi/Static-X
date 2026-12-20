@@ -26,8 +26,7 @@ public sealed partial class ReceptionRepository : IReceptionRepository
 
         var daily = context.ReceptionAttempts
             .Where(attempt => attempt.GymId == gymId && attempt.BusinessDate >= from && attempt.BusinessDate <= to &&
-                (attempt.Reason == ReceptionReason.PaidCoverage || attempt.Reason == ReceptionReason.GracePeriod ||
-                    attempt.Reason == ReceptionReason.CoverageExpiringSoon || attempt.Reason == ReceptionReason.AuthorizedException || attempt.Reason == ReceptionReason.DayPass))
+                (attempt.Reason == ReceptionReason.PaidCoverage || attempt.Reason == ReceptionReason.CoverageExpiringSoon))
             .GroupBy(attempt => new { attempt.GymId, attempt.BusinessDate })
             .Select(group => new { group.Key.GymId, group.Key.BusinessDate, AdmittedVisits = group.Count() });
         // The outer authority row distinguishes an authorized empty period from revoked membership.
@@ -53,8 +52,7 @@ public sealed partial class ReceptionRepository : IReceptionRepository
 
         var attempts = context.ReceptionAttempts.Where(attempt => attempt.GymId == gymId &&
             attempt.BusinessDate >= from && attempt.BusinessDate <= to &&
-            (attempt.Reason == ReceptionReason.PaidCoverage || attempt.Reason == ReceptionReason.GracePeriod ||
-                attempt.Reason == ReceptionReason.CoverageExpiringSoon || attempt.Reason == ReceptionReason.AuthorizedException || attempt.Reason == ReceptionReason.DayPass));
+            (attempt.Reason == ReceptionReason.PaidCoverage || attempt.Reason == ReceptionReason.CoverageExpiringSoon));
         var counts = new long[7, 24];
         var provider = context.Database.ProviderName;
         if (utcHourAnchor.HasValue && provider is "Microsoft.EntityFrameworkCore.Sqlite" or "Microsoft.EntityFrameworkCore.SqlServer")
@@ -98,7 +96,7 @@ public sealed partial class ReceptionRepository : IReceptionRepository
             .Select(hour => new ReceptionReportHour((DayOfWeek)day, hour, counts[day, hour]))).ToArray();
     }
 
-    /// <summary>Aggregates daily decision counts and non-voided door collections for the selected gym.</summary>
+    /// <summary>Aggregates daily decision counts for the selected gym.</summary>
     public async Task<ReceptionSummary> GetSummaryAsync(int gymId, string actorId, Guid membershipRevision, DateOnly businessDate,
         CancellationToken cancellationToken)
     {
@@ -110,20 +108,13 @@ public sealed partial class ReceptionRepository : IReceptionRepository
             .Select(group => new ReceptionSummary
             {
                 TotalAttempts = group.Count(),
-                AdmittedAttempts = group.Sum(attempt => attempt.Reason == ReceptionReason.PaidCoverage || attempt.Reason == ReceptionReason.GracePeriod ||
-                    attempt.Reason == ReceptionReason.CoverageExpiringSoon || attempt.Reason == ReceptionReason.AuthorizedException || attempt.Reason == ReceptionReason.DayPass ? 1 : 0),
+                AdmittedAttempts = group.Sum(attempt => attempt.Reason == ReceptionReason.PaidCoverage || attempt.Reason == ReceptionReason.CoverageExpiringSoon ? 1 : 0),
                 CoverageExpiredDenials = group.Sum(attempt => attempt.Reason == ReceptionReason.CoverageExpired ? 1 : 0),
                 InactiveStudentDenials = group.Sum(attempt => attempt.Reason == ReceptionReason.InactiveStudent ? 1 : 0),
                 NoPaymentDenials = group.Sum(attempt => attempt.Reason == ReceptionReason.NoPayment ? 1 : 0),
                 CoverageNotStartedDenials = group.Sum(attempt => attempt.Reason == ReceptionReason.CoverageNotStarted ? 1 : 0)
             }).SingleOrDefaultAsync(cancellationToken) ?? new ReceptionSummary();
 
-        summary.DoorCollectedCents = await context.Set<ReceptionPaymentLink>()
-            .Where(link => link.GymId == gymId && link.Attempt.BusinessDate == businessDate && link.Payment.VoidedAt == null)
-            .SumAsync(link => link.Payment.AmountCents, cancellationToken);
-        summary.DoorCollectedCents += await context.Set<ReceptionDayPass>()
-            .Where(pass => pass.GymId == gymId && pass.BusinessDate == businessDate).SumAsync(pass => pass.AmountCents, cancellationToken);
-        summary.CurrentOccupancy = await OpenVisits(gymId).CountAsync(cancellationToken);
         return summary;
     }
 
@@ -146,9 +137,7 @@ public sealed partial class ReceptionRepository : IReceptionRepository
             : rows.OrderByDescending(row => row.Attempt.OccurredAt);
         var page = await ordered.ThenByDescending(row => row.Attempt.Id).Skip(skip).Take(take)
             .Select(row => new ReceptionHistoryProjection(row.Attempt.Id, row.Attempt.StudentId, row.StudentName, row.Attempt.OccurredAt,
-                row.Attempt.ActorId, row.Attempt.Reason, context.Set<ReceptionPaymentLink>()
-                    .Where(link => link.GymId == gymId && link.AttemptId == row.Attempt.Id)
-                    .Select(link => (long?)link.PaymentId).FirstOrDefault())).ToArrayAsync(cancellationToken);
+                row.Attempt.ActorId, row.Attempt.Reason)).ToArrayAsync(cancellationToken);
         return new ReceptionHistoryPage(page, count);
     }
 
@@ -168,86 +157,60 @@ public sealed partial class ReceptionRepository : IReceptionRepository
             membership.IsAccepted && membership.IsEnabled && !membership.IsBlocked && !membership.StudentAccessSuspended
         select membership.GymId;
 
-    /// <summary>Reads the grace and warning settings under the live selected administrator predicate.</summary>
-    public async Task<(int GraceDays, int WarningDays)> ReadGraceDaysAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
+    /// <summary>Reads the expiry warning window under the live selected administrator predicate.</summary>
+    public async Task<int> ReadWarningDaysAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
     {
-        var settings = await (from id in AuthorizedHistoryGymQuery(gymId, actorId, revision)
-                              join gym in context.Gimnasios on id equals gym.Id
-                              select new { gym.ReceptionGraceDays, gym.ReceptionWarningDays }).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new UnauthorizedAccessException();
-        return (settings.ReceptionGraceDays, settings.ReceptionWarningDays);
+        var days = await (from id in AuthorizedHistoryGymQuery(gymId, actorId, revision)
+                          join gym in context.Gimnasios on id equals gym.Id
+                          select (int?)gym.ReceptionWarningDays).SingleOrDefaultAsync(cancellationToken);
+        return days ?? throw new UnauthorizedAccessException();
     }
 
-    /// <summary>Updates reception grace and optional warning days under the admission mutex.</summary>
-    public async Task<(int GraceDays, int WarningDays)> SetGraceDaysAsync(int gymId, string actorId, Guid revision,
-        int graceDays, int? warningDays, CancellationToken cancellationToken)
+    /// <summary>Updates the expiry warning window under the admission mutex.</summary>
+    public async Task<int> SetWarningDaysAsync(int gymId, string actorId, Guid revision, int warningDays, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAndAuthorizeAsync(gymId, AccountRole.GymAdmin, actorId, revision, cancellationToken);
         var gym = await context.Gimnasios.SingleAsync(row => row.Id == gymId, cancellationToken);
-        gym.ReceptionGraceDays = graceDays;
-        if (warningDays is { } days) gym.ReceptionWarningDays = days;
+        gym.ReceptionWarningDays = warningDays;
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return (gym.ReceptionGraceDays, gym.ReceptionWarningDays);
+        return gym.ReceptionWarningDays;
     }
 
-    /// <summary>Reads the live selected Student's linked ficha, coverage and reception policy under the tenant mutex.</summary>
-    public async Task<(int StudentId, bool Active, DateOnly? Start, DateOnly? End, int GraceDays)?> ReadOwnCoverageAsync(int gymId, string actorId,
-        Guid membershipRevision, CancellationToken cancellationToken)
-    {
-        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        await LockAndAuthorizeAsync(gymId, AccountRole.Student, actorId, membershipRevision, cancellationToken);
-        var student = await context.Alumnos.Where(s => s.GymId == gymId && s.AccountId == actorId)
-            .Select(s => new { s.Id, s.IsActive }).SingleOrDefaultAsync(cancellationToken);
-        if (student is null) return null;
-
-        var coverage = await ReadLatestCoverageAsync(gymId, student.Id, cancellationToken);
-        var graceDays = await ReadLockedGraceDaysAsync(gymId, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return (student.Id, student.IsActive, coverage.Start, coverage.End, graceDays);
-    }
-
-    /// <summary>Serializes the admission decision and consumes a QR pass in the same append, when provided.</summary>
+    /// <summary>Serializes the admission decision for an explicitly selected ficha.</summary>
     public async Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
-        Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
-        CancellationToken cancellationToken, ReceptionPassBinding? pass = null) =>
-        (await AppendCoreAsync(gymId, role, actorId, membershipRevision, studentId, null, decide, cancellationToken, pass)).Attempt;
+        Func<bool, DateOnly?, DateOnly?, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
+        CancellationToken cancellationToken) =>
+        (await AppendCoreAsync(gymId, role, actorId, membershipRevision, studentId, null, decide, cancellationToken)).Attempt;
 
     /// <summary>Resolves a gym-bound DNI lookup inside the same locked admission operation and returns the first name for the verdict.</summary>
     public Task<(ReceptionAttempt? Attempt, string? FirstName)> AppendByDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, string lookup,
-        Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
+        Func<bool, DateOnly?, DateOnly?, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
         CancellationToken cancellationToken) =>
-        AppendCoreAsync(gymId, role, actorId, membershipRevision, null, lookup, decide, cancellationToken, null);
+        AppendCoreAsync(gymId, role, actorId, membershipRevision, null, lookup, decide, cancellationToken);
 
-    /// <summary>Authorizes, resolves the student, and persists the decision and occupancy atomically.</summary>
+    /// <summary>Authorizes, resolves the student, and persists the decision atomically.</summary>
     private async Task<(ReceptionAttempt? Attempt, string? FirstName)> AppendCoreAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         int? requestedStudentId, string? dniLookup,
-        Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
-        CancellationToken cancellationToken, ReceptionPassBinding? pass)
+        Func<bool, DateOnly?, DateOnly?, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
+        CancellationToken cancellationToken)
     {
         // The gym lock orders cooperative writers; serializable protects the ficha from direct unlinked updates.
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await LockAndAuthorizeAsync(gymId, role, actorId, membershipRevision, cancellationToken);
 
-        if (pass is not null && (pass.GymId != gymId || pass.StudentId != requestedStudentId ||
-            !await HasLiveMembershipAsync(gymId, AccountRole.Student, pass.AccountId, pass.MembershipRevision, cancellationToken) ||
-            await ConsumedPassQuery(pass.Id).AnyAsync(cancellationToken)))
-            return (null, null);
-
         var students = context.Alumnos.Where(s => s.GymId == gymId);
         students = dniLookup is null ? students.Where(s => s.Id == requestedStudentId) : students.Where(s => s.DniLookup == dniLookup);
-        var student = await students.Select(s => new { s.Id, s.IsActive, s.AccountId, s.FirstName }).SingleOrDefaultAsync(cancellationToken);
-        if (student is null || (pass is not null && student.AccountId != pass.AccountId)) return (null, null);
+        var student = await students.Select(s => new { s.Id, s.IsActive, s.FirstName }).SingleOrDefaultAsync(cancellationToken);
+        if (student is null) return (null, null);
         var studentId = student.Id;
 
         var coverage = await ReadLatestCoverageAsync(gymId, studentId, cancellationToken);
-        var settings = await context.Gimnasios.Where(gym => gym.Id == gymId)
-            .Select(gym => new { gym.ReceptionGraceDays, gym.ReceptionWarningDays }).SingleAsync(cancellationToken);
-        if (decide(student.IsActive, coverage.Start, coverage.End, settings.ReceptionGraceDays, settings.ReceptionWarningDays) is not { } decision)
+        var warningDays = await context.Gimnasios.Where(gym => gym.Id == gymId)
+            .Select(gym => gym.ReceptionWarningDays).SingleAsync(cancellationToken);
+        if (decide(student.IsActive, coverage.Start, coverage.End, warningDays) is not { } decision)
             return (null, null);
-        if (decision.Reason is ReceptionReason.GracePeriod or ReceptionReason.AuthorizedException or ReceptionReason.DayPass)
-            throw new InvalidOperationException("Historical admission reasons cannot authorize new visits.");
         var attempt = new ReceptionAttempt
         {
             GymId = gymId,
@@ -255,30 +218,13 @@ public sealed partial class ReceptionRepository : IReceptionRepository
             ActorId = actorId,
             OccurredAt = decision.OccurredAt,
             BusinessDate = decision.BusinessDate,
-            Reason = decision.Reason,
-            PassId = pass?.Id
+            Reason = decision.Reason
         };
         context.ReceptionAttempts.Add(attempt);
-        if ((attempt.Reason is ReceptionReason.PaidCoverage or ReceptionReason.CoverageExpiringSoon) &&
-            !await OpenVisits(gymId).AnyAsync(visit => visit.StudentId == studentId, cancellationToken))
-        {
-            context.Set<ReceptionVisit>().Add(new ReceptionVisit { GymId = gymId, StudentId = studentId, OpeningAttempt = attempt });
-        }
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (attempt, student.FirstName);
     }
-
-    /// <summary>Reads the gym's reception rule within the caller's locked operation.</summary>
-    private Task<int> ReadLockedGraceDaysAsync(int gymId, CancellationToken cancellationToken) =>
-        context.Gimnasios.Where(gym => gym.Id == gymId).Select(gym => gym.ReceptionGraceDays).SingleAsync(cancellationToken);
-
-    /// <summary>Looks up replay under the tenant mutex without retaining a serializable range lock on the global pass index.</summary>
-    private IQueryable<int> ConsumedPassQuery(Guid passId) =>
-        context.Database.IsSqlServer()
-            ? context.Database.SqlQuery<int>(
-                $"SELECT 1 AS [Value] FROM [ReceptionAttempts] WITH (READCOMMITTEDLOCK) WHERE [PassId] = {passId}")
-            : context.ReceptionAttempts.Where(attempt => attempt.PassId == passId).Select(_ => 1);
 
     /// <summary>Acquires the transaction-owned tenant lock and checks live selected authority.</summary>
     private async Task LockAndAuthorizeAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,

@@ -20,9 +20,6 @@ public sealed class AccountProfile : Profile
             .ForCtorParam("GymId", options => options.MapFrom(source => source.GymId))
             .ForCtorParam("Email", options => options.MapFrom(source => source.Email))
             .ForCtorParam("Role", options => options.MapFrom(source => source.Role));
-        CreateMap<Account, PendingAdministratorResponse>()
-            .ForCtorParam("accountId", options => options.MapFrom(source => source.Id))
-            .ForCtorParam("email", options => options.MapFrom(source => source.Email));
         CreateMap<TrainerAccountProjection, TrainerResponse>()
             .ForCtorParam("accountId", options => options.MapFrom(source => source.AccountId))
             .ForCtorParam("email", options => options.MapFrom(source => source.Email))

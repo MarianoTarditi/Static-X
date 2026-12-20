@@ -132,7 +132,6 @@ builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IReceptionRepository, ReceptionRepository>();
 builder.Services.AddScoped<IReceptionService, ReceptionService>();
-builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -229,11 +228,6 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
-    options.AddPolicy("trial-request", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 5, Window = TimeSpan.FromMinutes(15), QueueLimit = 0, AutoReplenishment = true
-        }));
     options.OnRejected = async (context, cancellationToken) =>
     {
         var seconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry.TotalSeconds : 900;
@@ -243,7 +237,6 @@ builder.Services.AddRateLimiter(options =>
         var path = context.HttpContext.Request.Path;
         var title = path.Value?.Contains("/routine/ai-suggestions", StringComparison.OrdinalIgnoreCase) == true
             ? "Alcanzaste el límite de borradores por hora. Intentá de nuevo más tarde."
-            : path.StartsWithSegments("/api/trial-requests") ? "Se recibieron demasiadas solicitudes de prueba."
             : path.StartsWithSegments("/api/account/login-email") ? "Se recibieron demasiadas solicitudes de cambio de correo."
             : "Se recibieron demasiadas solicitudes de recuperación.";
         await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = title }, cancellationToken);

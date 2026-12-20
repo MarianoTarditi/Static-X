@@ -102,6 +102,11 @@ public sealed class GymSubscriptionHttpTests
         using (var arrange = app.Factory.Services.CreateScope())
         {
             var service = arrange.ServiceProvider.GetRequiredService<IActivationService>();
+            if (existingPerson)
+            {
+                await Assert.ThrowsAsync<BLL.Exceptions.EmailAlreadyRegisteredException>(() => service.ProvisionAsync(new ProvisionGymRequest("first-onboarding", "Pending gym", email)));
+                return;
+            }
             gym = await service.ProvisionAsync(new ProvisionGymRequest("first-onboarding", "Pending gym", email));
             var db = arrange.ServiceProvider.GetRequiredService<StaticXDbContext>();
             Assert.False((await db.Gimnasios.SingleAsync(g => g.Id == gym)).IsEnabled);

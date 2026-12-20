@@ -30,4 +30,7 @@ public interface IActivationRepository
         CancellationToken cancellationToken);
     Task<bool> ReissueAsync(int gymId, string accountId, string tokenHash, Guid invitationId,
         string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken);
+    Task<bool> ChangeAdministratorEmailAsync(int gymId, string accountId, string email, string tokenHash, Guid invitationId,
+        string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 }

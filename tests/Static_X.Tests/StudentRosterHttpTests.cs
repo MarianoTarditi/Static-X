@@ -55,8 +55,6 @@ public sealed partial class StudentHttpTests
         Assert.Equal(1, activeMatches.GetProperty("totalCount").GetInt32());
         Assert.Equal(20, activeMatches.GetProperty("pageSize").GetInt32());
         Assert.Empty((await ReadRosterAsync(client, "?search=match-only")).GetProperty("items").EnumerateArray());
-        var legacy = await client.GetFromJsonAsync<JsonElement>("/api/students?search=match-only");
-        Assert.Equal(emailOnly.Id, Assert.Single(legacy.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
         var all = await ReadRosterAsync(client);
         Assert.Equal(new[] { first.Id, second.Id, third.Id, emailOnly.Id }, all.GetProperty("items").EnumerateArray().Select(r => r.GetProperty("id").GetInt32()));
         var empty = await ReadRosterAsync(client, "?page=2147483647&pageSize=1");

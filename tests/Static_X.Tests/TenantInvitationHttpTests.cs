@@ -248,8 +248,7 @@ public sealed partial class AccountHttpTests
         }
         Assert.Equal(HttpStatusCode.OK, (await InvitationPatchAsync(app, actor, student, "unenroll")).StatusCode);
         foreach (var session in new[] { current, copied }) Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, null, "member@example.invalid", "CorrectPassword1!")).StatusCode);
-        Assert.Null((await anonymous.GetFromJsonAsync<AccountResponse>("/api/account/me"))!.GymId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.LoginAsync(anonymous, null, "member@example.invalid", "CorrectPassword1!")).StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, (await app.PostAsync(anonymous, "/api/account/forgot-password", new { email = "member@example.invalid", gymId = gym })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await InvitationPatchAsync(app, actor, student, "reactivate")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await copied.GetAsync("/api/account/me")).StatusCode);
@@ -582,33 +581,6 @@ public sealed partial class AccountHttpTests
         var job = await context.PasswordRecoveryOutbox.SingleAsync();
         Assert.NotNull(job.RevokedAt);
         Assert.Empty(job.ProtectedPayload);
-    }
-
-    [Fact]
-    public async Task GlobalPendingAdministrators_ExcludeDisabledTargetsAndReissueRemainsNotFound()
-    {
-        await using var app = await TestApp.CreateAsync(activation: true);
-        var provisioned = await app.ProvisionAsync();
-        await app.CreateGlobalAsync("global@example.invalid", "CorrectPassword1!");
-        string id;
-        using (var scope = app.Factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            var admin = await db.Users.SingleAsync(u => u.GymId == provisioned.Gym);
-            id = admin.Id;
-            admin.IsEnabled = false;
-            await db.SaveChangesAsync();
-        }
-        using var client = app.Client();
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "global@example.invalid", "CorrectPassword1!")).StatusCode);
-        using var listed = await client.GetAsync($"/api/gyms/{provisioned.Gym}/administrators/pending");
-        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
-        var page = await listed.Content.ReadFromJsonAsync<BLL.DTOs.Gyms.PendingAdministratorListResponse>();
-        Assert.Empty(page!.Items);
-        Assert.Equal(0, page.TotalCount);
-        Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(client, $"/api/gyms/{provisioned.Gym}/administrators/{id}/invitation", null)).StatusCode);
-        using var verify = app.Factory.Services.CreateScope();
-        Assert.Single(await verify.ServiceProvider.GetRequiredService<StaticXDbContext>().ActivationInvitations.ToListAsync());
     }
 
     [Theory]

@@ -17,12 +17,9 @@ public static class PaymentConfiguration
         {
             price.HasKey(p => p.Id);
             price.HasAlternateKey(p => new { p.GymId, p.Id });
-            price.HasIndex(p => new { p.GymId, p.EffectiveFrom }).IsUnique().HasFilter("[PlanId] IS NULL");
-            price.HasIndex(p => new { p.GymId, p.PlanId, p.EffectiveFrom }).IsUnique().HasFilter("[PlanId] IS NOT NULL");
+            price.HasIndex(p => new { p.GymId, p.EffectiveFrom }).IsUnique();
             price.Property(p => p.CreatedBy).HasMaxLength(450).IsRequired();
             price.HasOne<Gym>().WithMany().HasForeignKey(p => p.GymId).OnDelete(DeleteBehavior.Restrict);
-            price.HasOne<GymPlan>().WithMany().HasForeignKey(p => new { p.GymId, p.PlanId })
-                .HasPrincipalKey(p => new { p.GymId, p.Id }).OnDelete(DeleteBehavior.Restrict);
             price.ToTable("GymPassPrices", t => t.HasCheckConstraint("CK_GymPassPrices_Amount", "[AmountCents] > 0 AND [AmountCents] <= 10000000000"));
         });
         modelBuilder.Entity<Payment>(payment =>

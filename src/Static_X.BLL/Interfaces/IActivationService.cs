@@ -19,4 +19,6 @@ public interface IActivationService
     Task<int> ProvisionAsync(ProvisionGymRequest request, CancellationToken ct = default);
     Task<ActivationResponse?> ActivateAsync(ActivateAccountRequest request, CancellationToken ct = default);
     Task<bool> ReissueAsync(int gymId, string accountId, CancellationToken ct = default);
+    Task<bool> ChangeAdministratorEmailAsync(int gymId, string accountId, ChangeAdministratorEmailRequest request, CancellationToken ct = default) =>
+        throw new NotSupportedException();
 }

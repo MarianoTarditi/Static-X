@@ -88,6 +88,75 @@ public sealed class GymRegistrationController : ControllerBase
         }, cancellationToken);
     }
 
+    [HttpDelete("{gymId:int:min(1)}")]
+    [AllowWithoutPayment]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Logically delete a suspended gym, hiding it from platform administration while keeping its data.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> DeleteGym(int gymId, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            return await gyms.DeleteAsync(gymId, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+                User.IsInRole("SuperAdmin"), cancellationToken)
+                ? NoContent()
+                : NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el gimnasio." });
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de eliminación no es válida." }); }
+        catch (InvalidOperationException)
+        { return Conflict(new ProblemDetails { Status = 409, Title = "Solo podés eliminar un gimnasio suspendido." }); }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError("Gym deletion failed.");
+            return Problem(statusCode: 500, title: "No se pudo eliminar el gimnasio.");
+        }
+    }
+
+    [HttpPut("{gymId:int:min(1)}/administrators/{accountId}/email")]
+    [AllowWithoutPayment]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Change the email of a pending initial administrator and queue a new invitation to it.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ChangeAdministratorEmail(int gymId, string accountId, ChangeAdministratorEmailRequest request,
+        CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            return await activation.ChangeAdministratorEmailAsync(gymId, accountId, request, cancellationToken)
+                ? NoContent()
+                : NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al administrador pendiente." });
+        }
+        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "Ingresá un correo válido." }); }
+        catch (BLL.Exceptions.EmailAlreadyRegisteredException)
+        { return Conflict(new ProblemDetails { Status = 409, Title = EmailAlreadyRegisteredTitle, Type = "urn:static-x:email-registered" }); }
+        catch (BLL.Exceptions.InvitationAlreadyAcceptedException)
+        { return Conflict(new ProblemDetails { Status = 409, Title = "El administrador ya aceptó la invitación; no se puede cambiar el correo." }); }
+        catch (InvalidOperationException)
+        { return StatusCode(503, new ProblemDetails { Status = 503, Title = "El envío de invitaciones no está disponible." }); }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError("Administrator email change failed. Inspect restricted database and service health without exposing request data.");
+            return Problem(statusCode: 500, title: "No se pudo cambiar el correo del administrador.");
+        }
+    }
+
+    private const string EmailAlreadyRegisteredTitle = "Ese correo ya tiene una cuenta en Static-X. Usá otro.";
+
     private async Task<IActionResult> SubscriptionActionAsync(Func<Task<IActionResult>> action, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
@@ -169,32 +238,6 @@ public sealed class GymRegistrationController : ControllerBase
         }
     }
 
-    [HttpGet("{gymId}/administrators/pending")]
-    [AllowWithoutPayment]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("List pending gym administrators eligible for invitation reissue.")]
-    [ProducesResponseType<PendingAdministratorListResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<PendingAdministratorListResponse>> ListPendingAdministrators(
-        [Range(1, int.MaxValue)] int gymId, [FromQuery] GymListRequest request, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var result = await gyms.ListPendingAdministratorsAsync(gymId, request, cancellationToken);
-            return result is null ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el gimnasio." }) : Ok(result);
-        }
-        catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La consulta administrativa no es válida." }); }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogError("Pending administrator query failed.");
-            return Problem(statusCode: 500, title: "No se pudo realizar la consulta administrativa.");
-        }
-    }
-
     [HttpPost("provision")]
     [AllowWithoutPayment]
     [ProducesResponseType<int>(StatusCodes.Status200OK)]
@@ -206,6 +249,8 @@ public sealed class GymRegistrationController : ControllerBase
         Response.Headers.CacheControl = "no-store";
         try { return Ok(await activation.ProvisionAsync(request, cancellationToken)); }
         catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de creación del gimnasio no es válida." }); }
+        catch (BLL.Exceptions.EmailAlreadyRegisteredException)
+        { return Conflict(new ProblemDetails { Status = 409, Title = EmailAlreadyRegisteredTitle, Type = "urn:static-x:email-registered" }); }
         catch (BLL.Exceptions.ProvisioningConflictException)
         { return Conflict(new ProblemDetails { Status = 409, Title = "La clave de creación del gimnasio pertenece a otra solicitud." }); }
         catch (BLL.Exceptions.PlatformTenantAccessException)

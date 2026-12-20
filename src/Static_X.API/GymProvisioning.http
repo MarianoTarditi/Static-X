@@ -15,10 +15,8 @@ X-CSRF-TOKEN: {{csrf}}
 GET {{baseUrl}}/api/gyms?page=1&pageSize=20
 
 ### Select a pending administrator using only accountId/email. This does not issue an invitation.
-GET {{baseUrl}}/api/gyms/{{approvedGymId}}/administrators/pending?page=1&pageSize=20
 
 ### An unknown positive gym returns 404 for an authenticated SuperAdmin.
-GET {{baseUrl}}/api/gyms/2147483647/administrators/pending
 
 ### Invalid pagination returns 400; pageSize is bounded to 1–100.
 GET {{baseUrl}}/api/gyms?page=0&pageSize=101

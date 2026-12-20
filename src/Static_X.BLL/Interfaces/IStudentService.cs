@@ -35,5 +35,4 @@ public interface IStudentService
     Task<StudentResponse?> ReactivateAsync(int gymId, int studentId, CancellationToken cancellationToken = default);
     Task<StudentResponse?> UnenrollAsync(int gymId, int studentId, CancellationToken cancellationToken = default);
     Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null);
-    Task<StudentListResponse> ListAsync(int gymId, StudentListRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null);
 }

@@ -47,7 +47,7 @@ public sealed partial class AccountHttpTests
             await db.SaveChangesAsync();
         }
         foreach (var query in new[] { "/api/students/roster", "/api/students/roster?activo=false", "/api/students/roster?registered=false&activo=true",
-            "/api/students?page=1&pageSize=100", "/api/students?page=1&pageSize=100&activo=false", "/api/payments?pageSize=100" })
+            "/api/students/roster?page=1&pageSize=100", "/api/students/roster?page=1&pageSize=100&activo=false", "/api/payments?pageSize=100" })
         {
             var page = await admin.GetFromJsonAsync<JsonElement>(query);
             Assert.DoesNotContain(page.GetProperty("items").EnumerateArray(), item =>

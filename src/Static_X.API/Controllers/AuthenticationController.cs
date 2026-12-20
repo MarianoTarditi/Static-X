@@ -79,7 +79,18 @@ public sealed partial class AuthenticationController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<AccountResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var account = await accounts.SignInAsync(request.GymId, request, cancellationToken);
+        AccountResponse? account;
+        try { account = await accounts.SignInAsync(request.GymId, request, cancellationToken); }
+        catch (BLL.Exceptions.AccountUnenrolledException)
+        {
+            Response.Headers.CacheControl = "no-store";
+            return StatusCode(403, new ProblemDetails
+            {
+                Status = 403,
+                Type = "urn:static-x:account-unenrolled",
+                Title = "Tu cuenta fue dada de baja en el gimnasio. Consultá con la administración."
+            });
+        }
         if (account is null)
             return Unauthorized(new ProblemDetails { Status = 401, Title = "Las credenciales no son válidas." });
         Response.Headers.CacheControl = "no-store";

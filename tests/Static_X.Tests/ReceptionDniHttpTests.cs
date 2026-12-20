@@ -50,15 +50,14 @@ public sealed partial class StudentFlowHttpTests
         Assert.Equal((await db.Alumnos.AsNoTracking().SingleAsync(s => s.Id == 1)).FirstName, admitted.FirstName);
         Assert.DoesNotContain("12345678", admitted.Raw);
         Assert.DoesNotContain((await db.Alumnos.AsNoTracking().SingleAsync(s => s.Id == 1)).DniLookup!, admitted.Raw);
-        var visit = await db.Set<ReceptionVisit>().AsNoTracking().SingleAsync();
-        Assert.Equal(1, visit.StudentId);
+        Assert.Equal(1, await db.ReceptionAttempts.CountAsync(attempt => attempt.Reason == ReceptionReason.PaidCoverage));
         using var corrected = await SendAsync(admin, HttpMethod.Put, editor, new { dni = "23456789" });
         Assert.Equal(HttpStatusCode.NoContent, corrected.StatusCode);
         Assert.Equal("DniNotFound", (await Enter("12345678")).Reason);
         app.Clock.Now = app.Clock.Now.AddDays(10);
         var expired = await Enter("23456789");
         Assert.Equal((false, "CoverageExpired", "Cuota vencida", (string?)null), (expired.Admitted, expired.Reason, expired.Message, expired.FirstName));
-        Assert.Equal(1, await db.Set<ReceptionVisit>().CountAsync());
+        Assert.Equal(1, await db.ReceptionAttempts.CountAsync(attempt => attempt.Reason == ReceptionReason.PaidCoverage));
         using var cleared = await SendAsync(admin, HttpMethod.Put, editor, new { dni = (string?)null });
         Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
         Assert.False(await admin.GetFromJsonAsync<bool>(editor));

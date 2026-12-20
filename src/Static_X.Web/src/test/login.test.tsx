@@ -63,4 +63,18 @@ describe('LoginScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos iniciar sesión. Revisá el correo y la contraseña.');
     expect(screen.queryByText(/Invalid credentials/)).not.toBeInTheDocument();
   });
+
+  it('shows the unenrolled message when the gym removed the person', async () => {
+    mockApi({
+      'GET /api/account/me': () => json({}, 401),
+      'GET /api/account/csrf': () => json({ token: 't' }),
+      'POST /api/account/login': () => new Response(JSON.stringify({ type: 'urn:static-x:account-unenrolled', title: 'x', status: 403 }),
+        { status: 403, headers: { 'Content-Type': 'application/problem+json' } }),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.type(await screen.findByLabelText('Correo electrónico'), 'agus@example.com');
+    await userEvent.type(screen.getByLabelText('Contraseña'), 'Secreta1!');
+    await userEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tu cuenta fue dada de baja en el gimnasio. Consultá con la administración.');
+  });
 });
