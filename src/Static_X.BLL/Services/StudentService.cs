@@ -44,6 +44,8 @@ public sealed partial class StudentService : IStudentService
             LastName = Required(request.Apellido, "apellido"),
             Email = normalizedEmail
         };
+        // Every new ficha carries a gym-bound DNI lookup so reception can identify the person.
+        student.DniLookup = (dniLookup ?? throw new StudentDniUnavailableException()).Require(gymId, request.Dni);
         try
         {
             return mapper.Map<StudentResponse>(await repository.AddAsync(student, cancellationToken));
@@ -51,6 +53,10 @@ public sealed partial class StudentService : IStudentService
         catch (DuplicateStudentEmailException)
         {
             throw new StudentEmailConflictException();
+        }
+        catch (DuplicateStudentDniException)
+        {
+            throw new StudentDniConflictException();
         }
     }
 
@@ -154,6 +160,14 @@ public sealed partial class StudentService : IStudentService
         if (request.Trainer is not null && (string.IsNullOrWhiteSpace(request.Trainer) || request.Trainer.Length > 450))
             throw new ArgumentException("Trainer must be a nonblank account identifier.", nameof(request.Trainer));
 
+        bool? hasRoutine = request.Routine switch
+        {
+            null => null,
+            "any" => true,
+            "none" => false,
+            _ => throw new ArgumentException("Routine must be 'any' or 'none'.", nameof(request.Routine))
+        };
+
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var now = time.GetUtcNow();
         var today = GetBusinessDate(now);
@@ -163,6 +177,7 @@ public sealed partial class StudentService : IStudentService
         {
             RoutineReviewDue = role == AccountRole.Trainer && request.RoutineReviewDue,
             Registered = request.Registered,
+            HasRoutine = hasRoutine,
             // The assigned-trainer filter is a GymAdmin view; a Trainer is always limited to its own coaching scope.
             AssignedTrainerId = role == AccountRole.GymAdmin ? request.Trainer : null,
             DniLookup = dniLookup is { IsConfigured: true } ? dniLookup.Compute(gymId, search) : null

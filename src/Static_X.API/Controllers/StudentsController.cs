@@ -74,6 +74,7 @@ public sealed partial class StudentsController : ControllerBase
     public async Task<ActionResult<StudentResponse>> CreateStudent(CreateStudentRequest request, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        // DNI rejections, conflicts and unavailability map to Spanish problems in StudentApiErrorsMiddleware.
         var student = await students.AddAsync(gymId, request, cancellationToken);
         return CreatedAtAction(nameof(GetStudentById), new { id = student.Id }, student);
     }
@@ -108,6 +109,9 @@ public sealed partial class StudentsController : ControllerBase
         ValidateRosterStateFilter("sort");
         ValidateRosterStateFilter("descending");
         ValidateRosterStateFilter("trainer");
+        ValidateRosterStateFilter("routine");
+        if (request.Routine is not null && request.Routine is not ("any" or "none"))
+            ModelState.AddModelError("routine", "El filtro de rutina no es válido.");
         if (request.Trainer is not null && string.IsNullOrWhiteSpace(request.Trainer))
             ModelState.AddModelError("trainer", "El entrenador indicado no es válido.");
         if (!ModelState.IsValid)

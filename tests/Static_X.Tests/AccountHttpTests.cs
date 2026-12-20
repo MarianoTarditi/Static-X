@@ -978,7 +978,7 @@ public sealed partial class AccountHttpTests
         public async Task<HttpResponseMessage> PostAsync(HttpClient client, string route, object? body)
         {
             var csrf = await client.GetFromJsonAsync<CsrfToken>("/api/account/csrf");
-            using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = body is null ? null : JsonContent.Create(body) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = body is null ? null : JsonContent.Create(TestDniBodies.WithDni(route, body)) };
             request.Headers.Add("X-CSRF-TOKEN", csrf!.Token);
             return await client.SendAsync(request);
         }

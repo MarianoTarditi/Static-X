@@ -61,4 +61,11 @@ public sealed partial class StudentPaymentsController : ControllerBase
     [HttpGet("payments")]
     public async Task<IActionResult> History([FromQuery] PaymentListRequest request, CancellationToken cancellationToken) =>
         Ok(await payments.HistoryAsync(Gym, AccountRole.Student, Actor, null, request, cancellationToken));
+
+    /// <summary>Returns how many payments the own ledger holds, so the app can paginate it.</summary>
+    [AllowWithoutPayment]
+    [HttpGet("payments/count")]
+    [ProducesResponseType<PaymentHistoryCountResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> HistoryCount(CancellationToken cancellationToken) =>
+        Ok(new PaymentHistoryCountResponse(await payments.OwnHistoryCountAsync(Gym, AccountRole.Student, Actor, cancellationToken)));
 }

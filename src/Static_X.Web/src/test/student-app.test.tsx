@@ -33,6 +33,7 @@ function studentApi(extra: Record<string, (call: RecordedCall) => Response> = {}
     'GET /api/student/me/profile': () => json({ id: 31, nombre: 'Martina', apellido: 'Gómez', email: 'martu@example.com', activo: true }),
     'GET /api/student/me/coverage': () => json(COVERAGE),
     'GET /api/student/me/payments': () => json([PAYMENT(12, '2026-11-21'), PAYMENT(11, '2026-10-22', true)]),
+    'GET /api/student/me/payments/count': () => json({ totalCount: 2 }),
     'GET /api/student/me/routines': () => json({ routines: [SUMMARY(ROUTINE)] }),
     'GET /api/student/me/routines/4': () => json(ROUTINE),
     [`GET ${PROGRESS_PATH}`]: () => json({ businessDate: '2026-12-03', completedByDay: {} }),
@@ -139,6 +140,22 @@ describe('StudentAppScreen', () => {
     expect(screen.getByRole('link', { name: 'Empezar' })).toHaveAttribute('href', '/app/rutina?rutina=4');
     expect(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: /Pagos/ })).toHaveAttribute('href', '/app/pagos');
     expect(calls.every((call) => call.method === 'GET')).toBe(true);
+  });
+
+  it('pages the payment history 10 at a time so older payments stay reachable', async () => {
+    const { calls } = studentApi({
+      'GET /api/student/me/payments': (call) => json(call.path.includes('page=2')
+        ? [PAYMENT(3, '2025-01-05')]
+        : Array.from({ length: 10 }, (_, index) => PAYMENT(20 - index, '2026-11-21'))),
+      'GET /api/student/me/payments/count': () => json({ totalCount: 11 }),
+    });
+    window.history.pushState({}, '', '/app/pagos');
+    render(<App session={createSession()} />);
+    expect(await screen.findByText(/Mostrando 1–10 de 11 pagos/)).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/student/me/payments?page=1&pageSize=10')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Página 2' }));
+    expect(await screen.findByRole('link', { name: /Ver el recibo N° 3 / })).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/student/me/payments?page=2&pageSize=10')).toBe(true);
   });
 
   it('shows the fee state with the approved words and a voided payment', async () => {

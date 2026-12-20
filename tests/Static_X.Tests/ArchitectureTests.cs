@@ -551,7 +551,7 @@ public class ArchitectureTests
         AssertSignature<IAccountService>("ResetAsync", typeof(Task<string>), typeof(ResetPasswordRequest), typeof(CancellationToken));
         AssertSignature<IPasswordRecoveryDispatcher>("DispatchOneAsync", typeof(Task<bool>), typeof(CancellationToken));
         Assert.Equal(new[] { "Email", "Password" }, typeof(CreateAccountRequest).GetProperties().Select(property => property.Name).Order());
-        Assert.Equal(new[] { "Apellido", "Email", "Nombre" }, typeof(CreateStudentRequest).GetProperties().Select(property => property.Name).Order());
+        Assert.Equal(new[] { "Apellido", "Dni", "Email", "Nombre" }, typeof(CreateStudentRequest).GetProperties().Select(property => property.Name).Order());
         Assert.Equal(new[] { "Apellido", "Email", "Nombre" }, typeof(UpdateStudentRequest).GetProperties().Select(property => property.Name).Order());
         Assert.Equal(new[] { "Activo", "Page", "PageSize", "Search" }, typeof(StudentListRequest).GetProperties().Select(property => property.Name).Order());
     }

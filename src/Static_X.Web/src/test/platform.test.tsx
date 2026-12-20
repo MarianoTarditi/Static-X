@@ -97,6 +97,30 @@ beforeEach(() => { window.history.pushState({}, '', '/gyms/7'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Platform gym subscription operations', () => {
+  it('pages administrators and their invitations 6 at a time on the server', async () => {
+    const admin = (index: number) => ({ accountId: `acc-${index}`, gymId: 7, email: `admin${index}@bulldog.com`, emailConfirmed: true, isAccepted: true, isEnabled: true, isBlocked: false });
+    const invite = (index: number) => ({ accountId: `inv-${index}`, email: `invitado${index}@bulldog.com`, role: 1, status: 'Pending',
+      queuedAt: '2026-12-01T12:00:00Z', expiresAt: '2026-12-08T12:00:00Z', nextResendAt: '2026-12-01T12:00:00Z', revokedAt: null });
+    const { calls } = platformApi({
+      'GET /api/gyms/7/administrators': (call) => json(call.path.includes('page=2')
+        ? { items: [admin(7)], totalCount: 7, page: 2, pageSize: 6 }
+        : { items: [1, 2, 3, 4, 5, 6].map(admin), totalCount: 7, page: 1, pageSize: 6 }),
+      'GET /api/gyms/7/administrators/invitations': (call) => json(call.path.includes('offset=6')
+        ? { items: [invite(7), invite(8)], totalCount: 8 }
+        : { items: [1, 2, 3, 4, 5, 6].map(invite), totalCount: 8 }),
+    });
+    render(<App session={createSession()} />);
+    expect(await screen.findByText(/Mostrando 1–6 de 7 administradores/)).toBeInTheDocument();
+    expect(await screen.findByText(/Mostrando 1–6 de 8 invitaciones/)).toBeInTheDocument();
+    const [adminPages, invitePages] = screen.getAllByRole('navigation', { name: 'Paginación' }).filter((nav) => within(nav).queryByRole('button', { name: 'Página 2' }));
+    await userEvent.click(within(adminPages!).getByRole('button', { name: 'Página 2' }));
+    expect(await screen.findByText('admin7@bulldog.com')).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/gyms/7/administrators?page=2&pageSize=6')).toBe(true);
+    await userEvent.click(within(invitePages!).getByRole('button', { name: 'Página 2' }));
+    expect(await screen.findByText('invitado8@bulldog.com')).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/gyms/7/administrators/invitations?offset=6&pageSize=6')).toBe(true);
+  });
+
   it('paginates the subscription history on the server with the shared pagination', async () => {
     const entries = Array.from({ length: 9 }, (_, index) => ENTRY('Payment', 1_000_000 * (index + 1), 0, `2026-10-${String(index + 10)}T14:00:00Z`, { receivedAt: `2026-10-${String(index + 10)}T03:00:00Z` }));
     const { calls } = platformApi({
@@ -239,7 +263,7 @@ describe('PlatformGymsScreen', () => {
     await userEvent.click(within(table).getByRole('button', { name: 'Precio mensual. Ordenar ascendente' }));
     expect(within(table).getByRole('columnheader', { name: /Precio mensual/ })).toHaveAttribute('aria-sort', 'ascending');
     expect(window.location.search).toBe('?orden=precio&dir=asc');
-    await vi.waitFor(() => expect(calls.some((call) => call.path === '/api/gyms?page=1&pageSize=100&sort=price&direction=asc')).toBe(true));
+    await vi.waitFor(() => expect(calls.some((call) => call.path === '/api/gyms?page=1&pageSize=20&sort=price&direction=asc')).toBe(true));
 
     await userEvent.click(within(table).getByRole('button', { name: 'Precio mensual. Ordenar descendente' }));
     expect(within(table).getByRole('columnheader', { name: /Precio mensual/ })).toHaveAttribute('aria-sort', 'descending');

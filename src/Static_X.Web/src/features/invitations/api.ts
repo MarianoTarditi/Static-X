@@ -65,7 +65,8 @@ export function useInvitationActions() {
   const invite = useMutation({
     mutationFn: async (input: InviteUserInput) => {
       const body = input.role === Role.Trainer || input.studentId === undefined
-        ? { key: input.key, email: input.email, role: input.role, firstName: input.firstName, lastName: input.lastName }
+        ? { key: input.key, email: input.email, role: input.role, firstName: input.firstName, lastName: input.lastName,
+          ...(input.role === Role.Student && input.dni !== undefined ? { dni: input.dni } : {}) }
         : { key: input.key, email: input.email, role: input.role, studentId: input.studentId };
       await session.privatePost('/accounts/invitations', body);
     },
@@ -75,4 +76,6 @@ export function useInvitationActions() {
 }
 
 /** POST /api/accounts/invitations: a Trainer (names required) or a Student, either an existing ficha or a new one created with its invitation. */
-export interface InviteUserInput { key: string; email: string; role: typeof Role.Trainer | typeof Role.Student; firstName?: string; lastName?: string; studentId?: number }
+export interface InviteUserInput { key: string; email: string; role: typeof Role.Trainer | typeof Role.Student; firstName?: string; lastName?: string; studentId?: number;
+  /** Required only when a Student invitation creates a new ficha; never read back. */
+  dni?: string }

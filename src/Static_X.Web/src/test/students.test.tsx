@@ -58,6 +58,7 @@ describe('roster contract', () => {
       .toBe('/students/roster?page=1&pageSize=20&paymentStatus=Expired&appAccessState=PendingInvitation');
     expect(rosterPath({ page: 1, filter: 'all', sort: 'LastPayment', descending: true }))
       .toBe('/students/roster?page=1&pageSize=20&sort=LastPayment&descending=true');
+    expect(rosterPath({ page: 1, filter: 'all', routine: 'none' })).toBe('/students/roster?page=1&pageSize=20&routine=none');
   });
 
   it('parses enum names and rejects unknown values', () => {
@@ -218,6 +219,14 @@ describe('StudentsScreen', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Nueva ficha' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear ficha' }));
     expect(within(dialog).getByText('Ingresá el nombre. Por ejemplo: Lucía')).toBeInTheDocument();
+    expect(within(dialog).getByText('Ingresá el DNI.')).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText('DNI'), '12-34');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Crear ficha' }));
+    expect(within(dialog).getByText(/Ingresá un DNI válido de 7 u 8 dígitos/)).toBeInTheDocument();
+    await userEvent.clear(within(dialog).getByLabelText('DNI'));
+    await userEvent.type(within(dialog).getByLabelText('DNI'), '30.123.456');
+    expect(within(dialog).getByLabelText('DNI')).toHaveAttribute('inputmode', 'numeric');
+    expect(within(dialog).getByLabelText('DNI')).toHaveAttribute('autocomplete', 'off');
 
     await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Lucía');
     await userEvent.type(within(dialog).getByLabelText('Apellido'), 'Fernández');
@@ -226,7 +235,7 @@ describe('StudentsScreen', () => {
 
     expect(await screen.findByText('Ficha creada')).toBeInTheDocument();
     const post = calls.find((call) => call.method === 'POST' && call.path === '/api/students')!;
-    expect(post.body).toEqual({ nombre: 'Lucía', apellido: 'Fernández', email: 'lucia@gmail.com' });
+    expect(post.body).toEqual({ nombre: 'Lucía', apellido: 'Fernández', email: 'lucia@gmail.com', dni: '30.123.456' });
     expect(post.headers.get(CSRF_HEADER)).toBe('csrf-admin');
   });
 
@@ -240,6 +249,7 @@ describe('StudentsScreen', () => {
     await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Julieta');
     await userEvent.type(within(dialog).getByLabelText('Apellido'), 'Paz');
     await userEvent.type(within(dialog).getByLabelText('Email'), 'julipaz@gmail.com');
+    await userEvent.type(within(dialog).getByLabelText('DNI'), '30123456');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear ficha' }));
     expect(await within(dialog).findByText('Ya hay una ficha con ese email en tu gimnasio.')).toBeInTheDocument();
   });
@@ -492,6 +502,13 @@ describe('StudentProfileScreen', () => {
     expect(screen.queryByText('Pase libre')).not.toBeInTheDocument();
   });
 
+  it('shows «Sin DNI» in the ficha header for the gym administrator', async () => {
+    profileApi();
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Julieta Paz' })).toBeInTheDocument();
+    expect(await screen.findByText('Sin DNI')).toBeInTheDocument();
+  });
+
   it('shows coverage and app badges from the profile, and the assigned trainer', async () => {
     profileApi();
     render(<App session={createSession()} />);
@@ -694,5 +711,67 @@ describe('StudentProfileScreen', () => {
     expect(await screen.findByRole('heading', { name: 'No podés ver esta ficha' })).toBeInTheDocument();
     expect(screen.getByText(/que la ficha sea de otro gimnasio o que tu acceso haya cambiado/)).toBeInTheDocument();
     expect(calls.some((call) => call.path.startsWith('/api/students/1/trainer') || call.path.startsWith('/api/students/1/plan'))).toBe(false);
+  });
+});
+
+describe('ficha DNI', () => {
+  it('maps a DNI conflict on «Nueva ficha» to the DNI field', async () => {
+    studentsApi({ 'POST /api/students': () => new Response(JSON.stringify({ type: 'urn:static-x:student-dni-conflict', status: 409 }),
+      { status: 409, headers: { 'Content-Type': 'application/problem+json' } }) });
+    window.history.pushState({}, '', '/fichas');
+    render(<App session={createSession()} />);
+    await screen.findByText('Julieta Paz');
+    await userEvent.click(screen.getByRole('button', { name: 'Nueva ficha' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva ficha' });
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Ana');
+    await userEvent.type(within(dialog).getByLabelText('Apellido'), 'Gómez');
+    await userEvent.type(within(dialog).getByLabelText('Email'), 'ana@gmail.com');
+    await userEvent.type(within(dialog).getByLabelText('DNI'), '30123456');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Crear ficha' }));
+    expect(await within(dialog).findByText('Ya hay una ficha con ese DNI en el gimnasio.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Ya hay una ficha con ese email en tu gimnasio.')).not.toBeInTheDocument();
+  });
+
+  it('shows the DNI status in «Editar ficha» and loads it without sending it in the ficha update', async () => {
+    let configured = false;
+    const { calls } = studentsApi({
+      'GET /api/students/1/dni': () => json(configured),
+      'PUT /api/students/1/dni': () => { configured = true; return empty(204); },
+    });
+    render(<App session={createSession()} />);
+    const row = await screen.findByRole('row', { name: /Julieta Paz/ });
+    await userEvent.click(within(row).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Editar ficha' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar ficha' });
+    expect(await within(dialog).findByText('Sin DNI')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cargar DNI' }));
+    await userEvent.type(within(dialog).getByLabelText('DNI'), '123');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar DNI' }));
+    expect(within(dialog).getByText(/Ingresá un DNI válido/)).toBeInTheDocument();
+    await userEvent.clear(within(dialog).getByLabelText('DNI'));
+    await userEvent.type(within(dialog).getByLabelText('DNI'), '30.123.456');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar DNI' }));
+    expect(await within(dialog).findByText('DNI cargado')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Reemplazar DNI' })).toBeInTheDocument();
+    expect(calls.find((call) => call.method === 'PUT' && call.path === '/api/students/1/dni')?.body).toEqual({ dni: '30.123.456' });
+    expect(within(dialog).queryByText('30.123.456')).not.toBeInTheDocument();
+  });
+
+  it('flags fichas without DNI only for the gym administrator, next to «Sin rutina»', async () => {
+    const rows = [{ ...ROWS[0]!, hasDni: false, hasRoutine: false }, { ...ROWS[1]!, hasDni: true, hasRoutine: true }];
+    studentsApi({ 'GET /api/students/roster': rosterHandler(rows) });
+    const { unmount } = render(<App session={createSession()} />);
+    const flagged = await screen.findByRole('row', { name: /Julieta Paz/ });
+    expect(within(flagged).getByText('Sin DNI')).toBeInTheDocument();
+    expect(within(flagged).getByText('Sin rutina')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /Bruno Ledesma/ })).queryByText('Sin DNI')).not.toBeInTheDocument();
+    unmount();
+
+    vi.unstubAllGlobals();
+    studentsApi({ 'GET /api/students/roster': rosterHandler(rows) }, TRAINER);
+    render(<App session={createSession()} />);
+    const trainerRow = await screen.findByRole('row', { name: /Julieta Paz/ });
+    expect(within(trainerRow).getByText('Sin rutina')).toBeInTheDocument();
+    expect(within(trainerRow).queryByText('Sin DNI')).not.toBeInTheDocument();
   });
 });

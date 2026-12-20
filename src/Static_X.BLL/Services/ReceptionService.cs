@@ -120,19 +120,34 @@ public sealed partial class ReceptionService : IReceptionService
         return await AppendAsync(gymId, role, actorId, membershipRevision, studentId, null, cancellationToken);
     }
 
-    /// <summary>Records a DNI admission attempt and returns only whether admission succeeded.</summary>
-    public async Task<bool> RecordDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, ReceptionDniRequest request,
+    /// <summary>Records a DNI admission attempt and returns the reason code, a Spanish message and the first name only on admission.</summary>
+    public async Task<ReceptionDniResponse> RecordDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, ReceptionDniRequest request,
         CancellationToken cancellationToken)
     {
         ValidateStaff(gymId, role, actorId, membershipRevision);
         ArgumentNullException.ThrowIfNull(request);
         if (dniLookup is not { IsConfigured: true }) throw new StudentDniUnavailableException();
         var lookup = dniLookup.Compute(gymId, request.Dni);
-        if (lookup is null) return false;
-        var attempt = await repository.AppendByDniAsync(gymId, role, actorId, membershipRevision, lookup,
+        if (lookup is null) return new ReceptionDniResponse(false, "InvalidDni", "DNI inválido");
+        // An unknown DNI is not recorded: attempts reference a ficha and the plain DNI is never persisted.
+        var (attempt, firstName) = await repository.AppendByDniAsync(gymId, role, actorId, membershipRevision, lookup,
             (active, start, end, _, warningDays) => DecideAtReception(active, start, end, warningDays, null), cancellationToken);
-        return attempt is not null && IsAdmitted(attempt.Reason);
+        if (attempt is null) return new ReceptionDniResponse(false, "DniNotFound", "DNI no encontrado");
+        var admitted = IsAdmitted(attempt.Reason);
+        return new ReceptionDniResponse(admitted, attempt.Reason.ToString(), DniMessage(attempt.Reason), admitted ? firstName : null);
     }
+
+    /// <summary>Maps a persisted reception reason to the Spanish message shown at the desk.</summary>
+    private static string DniMessage(ReceptionReason reason) => reason switch
+    {
+        ReceptionReason.InactiveStudent => "Ficha inactiva",
+        ReceptionReason.NoPayment => "Sin pagos registrados",
+        ReceptionReason.CoverageExpired => "Cuota vencida",
+        ReceptionReason.CoverageNotStarted => "La cuota todavía no empezó",
+        ReceptionReason.CoverageExpiringSoon => "Cuota por vencer",
+        ReceptionReason.PaidCoverage => "Ingreso registrado",
+        _ => IsAdmitted(reason) ? "Ingreso registrado" : "Consultá en recepción"
+    };
 
     /// <summary>Issues a short-lived pass only for the selected Student's active and covered ficha.</summary>
     public async Task<ReceptionPassResponse?> IssuePassAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,

@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Person, Segmented, Skeleton, useToast } from '@/components/ui';
+import { Button, Pagination, Person, Segmented, Skeleton, useToast } from '@/components/ui';
+import { usePageReserve } from '@/components/ui/usePageReserve';
 import { formatCount, formatDate, formatTime } from '@/lib/format';
 import { errorMessage, isAbort } from '@/lib/http';
 import { MAX_WARNING_DAYS, useDevices, useOccupants, useReceptionMutations, useReceptionSettings, type ReceptionDevice, type ReceptionReport } from '../api';
 import { currentBusinessHour } from '../labels';
+import { useClientPage, useLoadAllPages } from '../useClientPages';
 import styles from './ReceptionCards.module.css';
 
 const when = (value: string) => `${formatDate(value, { short: true })} ${formatTime(value)}`;
+/** Approximate height of one occupant row, in px, used to keep the pagination bar fixed. */
+const OCCUPANT_ROW_HEIGHT = 52;
 
 /** Tablet connection summary for the page head (null without data or active tablets): online when a non-revoked tablet sent a heartbeat in the last 90 s. */
 export function deviceStatus(devices: ReceptionDevice[] | undefined): { online: boolean; title: string; detail: string } | null {
@@ -118,7 +122,13 @@ export function OccupantsCard() {
   const occupants = useOccupants();
   const { recordExit } = useReceptionMutations();
   const [leaving, setLeaving] = useState<number | null>(null);
+  useLoadAllPages(occupants);
   const items = occupants.data?.pages.flat() ?? [];
+  const pager = useClientPage(occupants.data ? items : undefined);
+  const loadingMore = occupants.hasNextPage || occupants.isFetchingNextPage;
+  // Several pages keep the list at a full page's height so the pagination bar never moves on the last page.
+  const { attach: attachReserve, style: reserveStyle } = usePageReserve({ enabled: pager.totalCount > pager.pageSize,
+    pageSize: pager.pageSize, rowCount: pager.rows?.length, rowHeight: OCCUPANT_ROW_HEIGHT });
   const exit = async (visitId: number, name: string) => {
     setLeaving(visitId);
     try {
@@ -131,7 +141,7 @@ export function OccupantsCard() {
   return (
     <section className="sx-card" aria-label="En el gimnasio ahora">
       <div className="sx-card-head">
-        <div><h3>En el gimnasio ahora</h3><p>{occupants.data ? (items.length === 0 ? 'No hay visitas abiertas' : `${formatCount(items.length)}${occupants.hasNextPage ? ' o más' : ''} con la visita abierta`) : 'Cargando…'}</p></div>
+        <div><h3>En el gimnasio ahora</h3><p>{occupants.data ? (items.length === 0 ? 'No hay visitas abiertas' : `${formatCount(items.length)}${loadingMore ? ' o más' : ''} con la visita abierta`) : 'Cargando…'}</p></div>
       </div>
       {occupants.isError && !occupants.data ? (
         <p className={styles.empty} role="alert">No pudimos cargar quién está en el gimnasio. <button type="button" className={styles.inlineLink} onClick={() => void occupants.refetch()}>Probar de nuevo</button></p>
@@ -140,8 +150,9 @@ export function OccupantsCard() {
       ) : items.length === 0 ? (
         <p className={styles.empty}>Cuando alguien entra, aparece acá hasta que registres su salida.</p>
       ) : (
+        <div ref={attachReserve} style={reserveStyle}>
         <ul className={`sx-rows ${styles.occupants}`}>
-          {items.map((item) => (
+          {(pager.rows ?? []).map((item) => (
             <li key={item.visitId}>
               <Person name={item.studentName} detail={`Entró ${formatDate(item.enteredAt, { short: true })} a las ${formatTime(item.enteredAt)}`} />
               <Button size="sm" icon="logout" loading={leaving === item.visitId} disabled={leaving !== null && leaving !== item.visitId}
@@ -149,9 +160,10 @@ export function OccupantsCard() {
             </li>
           ))}
         </ul>
+        </div>
       )}
-      {occupants.hasNextPage ? (
-        <div className="sx-card-foot"><Button size="sm" variant="ghost" loading={occupants.isFetchingNextPage} onClick={() => void occupants.fetchNextPage()}>Ver más</Button></div>
+      {pager.totalCount > pager.pageSize ? (
+        <Pagination page={pager.page} pageSize={pager.pageSize} totalCount={pager.totalCount} noun="personas" onPageChange={pager.setPage} />
       ) : null}
     </section>
   );

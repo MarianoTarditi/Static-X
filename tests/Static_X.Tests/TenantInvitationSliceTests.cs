@@ -325,7 +325,7 @@ public sealed class TenantInvitationSliceTests
             Assert.NotEmpty(protectedToken);
             return Task.FromResult<Account?>(new Account("persisted", gymId, email, role));
         }
-        public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName,
+        public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName, string? dniLookup,
             string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
         {
             Assert.False(string.IsNullOrWhiteSpace(firstName));

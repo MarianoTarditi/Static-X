@@ -306,6 +306,10 @@ public sealed partial class PaymentRepository : IPaymentRepository
         await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId)
             .OrderByDescending(p => p.Sequence).Skip(skip).Take(take).ToArrayAsync(cancellationToken);
 
+    /// <summary>Counts the student's complete payment history, voided payments included.</summary>
+    public Task<int> HistoryCountAsync(int gymId, int studentId, CancellationToken cancellationToken) =>
+        context.Payments.AsNoTracking().CountAsync(p => p.GymId == gymId && p.StudentId == studentId, cancellationToken);
+
     /// <summary>Projects only the name fields of the requested persons, never credentials.</summary>
     public async Task<IReadOnlyList<IdentityAccount>> PersonNamesAsync(IReadOnlyCollection<string> personIds, CancellationToken cancellationToken)
     {

@@ -40,7 +40,7 @@ public sealed partial class StudentHttpTests
         Assert.Equal(1, page.GetProperty("pageSize").GetInt32());
         Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
         var row = Assert.Single(page.GetProperty("items").EnumerateArray());
-        Assert.Equal(new[] { "accessActivatedAt", "accessRestorable", "accountLinked", "activo", "apellido", "appAccessState", "email", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registered", "registeredOn", "trainerAccountId" }, row.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "accessActivatedAt", "accessRestorable", "accountLinked", "activo", "apellido", "appAccessState", "email", "hasDni", "hasRoutine", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registered", "registeredOn", "trainerAccountId", "trainerName" }, row.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(second.Id, row.GetProperty("id").GetInt32());
         Assert.False(row.GetProperty("activo").GetBoolean());
         Assert.Equal("Ana%_", row.GetProperty("nombre").GetString());

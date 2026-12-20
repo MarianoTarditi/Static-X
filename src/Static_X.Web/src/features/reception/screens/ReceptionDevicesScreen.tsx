@@ -8,12 +8,13 @@ import { formatDate, formatTime } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import {
-  SERVER_PAGE_SIZE, useDevices, useOfflineRecords, useReceptionMutations,
+  useAllDevices, useDevices, useOfflineRecords, useReceptionMutations,
   type OfflineDisposition, type OfflineRecord, type ReceptionDevice, type ReceptionDeviceRegistration,
 } from '../api';
 import { parseDeviceLink, saveDeviceLink, useDeviceHeartbeat } from '../deviceLink';
 import { DeviceLinkControl } from '../components/DeviceLinkControl';
 import { kindLabel } from '../labels';
+import { useClientPage, useLoadAllPages } from '../useClientPages';
 import styles from './ReceptionDevices.module.css';
 import dt from '@/components/ui/DataTable.module.css';
 
@@ -83,8 +84,9 @@ function RegisterDeviceModal({ onClose }: { onClose: () => void }) {
 
 function DevicesCard() {
   const toast = useToast();
-  const [page, setPage] = useState(1);
-  const devices = useDevices(page);
+  const devices = useAllDevices();
+  useLoadAllPages(devices);
+  const pager = useClientPage(devices.data?.pages.flat());
   const { revokeDevice } = useReceptionMutations();
   const [registering, setRegistering] = useState(false);
   const [revoking, setRevoking] = useState<ReceptionDevice | null>(null);
@@ -103,9 +105,8 @@ function DevicesCard() {
       if (!isAbort(error)) setRevokeError(errorMessage(error));
     }
   };
-  const items = devices.data ?? [];
   return (
-    <DataTable regionLabel="Tablets" label="Tablets" rows={devices.data ? items : undefined} rowKey={(device) => device.id} skeletonRows={3}
+    <DataTable regionLabel="Tablets" label="Tablets" rows={pager.rows} rowKey={(device) => device.id} skeletonRows={3}
       heading={<>
         <div><h3>Tablets</h3><p>Una tablet figura conectada si informó su conexión en el último minuto y medio.</p></div>
         <Button variant="primary" size="sm" icon="plus" onClick={() => setRegistering(true)}>Registrar tablet</Button>
@@ -123,13 +124,8 @@ function DevicesCard() {
           Revisá tu conexión y probá de nuevo.
         </EmptyState>
       ) : undefined}
-      empty={page === 1 ? <EmptyState title="Todavía no registraste tablets">Registrá la tablet de recepción para ver si está conectada.</EmptyState> : undefined}>
-      {page > 1 || items.length === SERVER_PAGE_SIZE ? (
-        <div className="sx-card-foot">
-          <Button size="sm" variant="ghost" icon="chevronLeft" disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</Button>
-          <Button size="sm" variant="ghost" disabled={items.length < SERVER_PAGE_SIZE} onClick={() => setPage(page + 1)}>Siguiente</Button>
-        </div>
-      ) : null}
+      pagination={pager.totalCount > 0 ? { page: pager.page, pageSize: pager.pageSize, totalCount: pager.totalCount, noun: 'tablets', onPageChange: pager.setPage } : null}
+      empty={<EmptyState title="Todavía no registraste tablets">Registrá la tablet de recepción para ver si está conectada.</EmptyState>}>
       {registering ? <RegisterDeviceModal onClose={() => setRegistering(false)} /> : null}
       <ConfirmDialog open={revoking !== null} title={`¿Revocar ${revoking?.name ?? 'la tablet'}?`} onCancel={closeRevoke} busy={revokeDevice.isPending} error={revokeError}
         description="Su credencial deja de funcionar y se conserva el último contacto. Para volver a usarla, registrala de nuevo."
@@ -149,7 +145,8 @@ function OfflineCard({ deviceNames }: { deviceNames: Map<string, string> }) {
   const records = useOfflineRecords();
   const { reviewOffline } = useReceptionMutations();
   const [busy, setBusy] = useState<number | null>(null);
-  const items = records.data?.pages.flat() ?? [];
+  useLoadAllPages(records);
+  const pager = useClientPage(records.data?.pages.flat());
   const review = async (record: OfflineRecord, disposition: OfflineDisposition) => {
     setBusy(record.id);
     try {
@@ -163,7 +160,7 @@ function OfflineCard({ deviceNames }: { deviceNames: Map<string, string> }) {
     } finally { setBusy(null); }
   };
   return (
-    <DataTable regionLabel="Registros sin conexión" label="Registros sin conexión" rows={records.data ? items : undefined} rowKey={(record) => record.id} skeletonRows={3}
+    <DataTable regionLabel="Registros sin conexión" label="Registros sin conexión" rows={pager.rows} rowKey={(record) => record.id} skeletonRows={3}
       heading={<div><h3>Registros sin conexión</h3><p>Entradas y salidas que una tablet anotó sin conexión y esperan revisión.</p></div>}
       columns={[
         { key: 'student', header: 'Alumno', className: dt.account, cell: (record) => <OfflineStudent studentId={record.studentId} /> },
@@ -185,10 +182,8 @@ function OfflineCard({ deviceNames }: { deviceNames: Map<string, string> }) {
           Revisá tu conexión y probá de nuevo.
         </EmptyState>
       ) : undefined}
+      pagination={pager.totalCount > 0 ? { page: pager.page, pageSize: pager.pageSize, totalCount: pager.totalCount, noun: 'registros', onPageChange: pager.setPage } : null}
       empty={<EmptyState title="No hay registros pendientes">Cuando una tablet vuelva a conectarse, sus registros aparecen acá para revisarlos.</EmptyState>}>
-      {records.hasNextPage ? (
-        <div className="sx-card-foot"><Button size="sm" variant="ghost" loading={records.isFetchingNextPage} onClick={() => void records.fetchNextPage()}>Ver más</Button></div>
-      ) : null}
       <p className={styles.tip}>Confirmar solo deja constancia: no valida pases ni cambia quién está en el gimnasio. Si la persona está presente, registrá su ingreso o salida desde Check-in.</p>
     </DataTable>
   );

@@ -28,7 +28,7 @@ export interface StudentsTableProps extends Pick<DataTableProps<RosterStudent>, 
   label?: string;
   /** «fichas»: people without a registered account; adds trainer and invitation state columns. */
   variant?: 'fichas' | 'students';
-  /** Fichas only: display name for an assigned trainer account; undefined while unknown. */
+  /** Fichas only: display name override for an assigned trainer account (e.g. «Vos»); falls back to the row's trainerName. */
   trainerName?: (accountId: string) => string | undefined;
   /** GymAdmin only: selection for the export and ficha actions. */
   selection?: StudentSelection;
@@ -57,12 +57,18 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
   const fichas = variant === 'fichas';
   const person: DataTableColumn<RosterStudent> = { key: 'student', header: fichas ? 'Ficha' : 'Alumno', className: dt.account, sort: sortable('Student'), cell: (student) => {
       const name = fullName(student);
+      // Status flags sit in their own row under the email so long names keep the full cell width.
+      const flags = [
+        student.activo || student.registered ? null : <Badge key="inactive">Inactiva</Badge>,
+        student.hasRoutine === false ? <Badge key="routine">Sin rutina</Badge> : null,
+        manage && student.hasDni === false ? <Badge key="dni" tone="warning">Sin DNI</Badge> : null,
+      ].filter(Boolean);
       return (
         <span className={styles.who}>
           <Link to={`/students/${student.id}`} className={dt.personLink} aria-label={`Ver la ficha de ${name}`}>
             <Person name={name} detail={displayEmail(student.email)} />
           </Link>
-          {student.activo || student.registered ? null : <Badge>Inactiva</Badge>}
+          {flags.length > 0 ? <span className={styles.flags}>{flags}</span> : null}
         </span>
       );
     } };
@@ -87,7 +93,7 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
     ...payment.map((column) => ({ ...column, width: COMPACT[column.key] ?? column.width })),
     { key: 'trainer', header: 'Entrenador', width: '160px', cell: (student) => {
       if (!student.trainerAccountId) return <span className={dt.secondary}>Sin asignar</span>;
-      const trainer = trainerName?.(student.trainerAccountId);
+      const trainer = trainerName?.(student.trainerAccountId) ?? student.trainerName ?? undefined;
       return trainer ? <span className={`${dt.secondary} ${styles.clip}`} title={trainer}>{trainer}</span> : <span className={dt.secondary}>—</span>;
     } },
     { key: 'invitation', header: 'Estado de la invitación', width: '180px', cell: (student) => (
@@ -111,7 +117,7 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
       actions.push({ label: student.appAccessState === 'InvitationExpired' ? 'Reenviar invitación' : 'Ver invitación', icon: 'mail',
         onSelect: () => navigate('/invitaciones') });
     if (onRegister && student.activo) actions.push({ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister(student) });
-    if (manage) actions.push({ label: 'Ver rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}?tab=rutina`) });
+    if (manage || student.hasRoutine) actions.push({ label: 'Ver rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}?tab=rutina`) });
     actions.push({ label: 'Nueva rutina', icon: 'plus', onSelect: () => navigate(routineEditorPath(student.id, 'nueva')) });
     if (manage) {
       actions.push({ label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) });

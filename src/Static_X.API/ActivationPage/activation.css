@@ -39,10 +39,12 @@ label { font-weight: 600; font-size: 14px; color: var(--neutral-900); }
 .control { position: relative; }
 input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border-control); border-radius: var(--radius-md);
     background: var(--neutral-0); color: var(--neutral-900); font: 400 16px/24px var(--font-sans); }
-.control input { padding-right: 84px; }
+.control input { padding-right: 48px; }
 input[aria-invalid="true"] { border-color: var(--status-danger); }
-.reveal { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px;
-    background: none; color: var(--violet-600); font: 600 12px var(--font-sans); cursor: pointer; }
+.reveal { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px;
+    background: none; color: var(--violet-600); cursor: pointer; }
+.reveal svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.reveal svg[hidden] { display: none; }
 .reveal:hover { background: var(--violet-100); }
 .rules { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
 .rules li { padding: 2px 10px; border-radius: 999px; background: var(--neutral-0); border: 1px solid var(--neutral-200); color: var(--neutral-500); font-size: 12px; line-height: 20px; }

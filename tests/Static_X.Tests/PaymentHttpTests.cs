@@ -593,6 +593,8 @@ public sealed class PaymentHttpTests
         Assert.Equal(paymentId, ownPayment.GetProperty("id").GetInt64());
         Assert.False(ownPayment.TryGetProperty("registeredAt", out _));
         Assert.False(ownPayment.TryGetProperty("audit", out _));
+        var ownCount = await student.GetFromJsonAsync<JsonElement>("/api/student/me/payments/count");
+        Assert.Equal(1, ownCount.GetProperty("totalCount").GetInt32());
         var coverage = await student.GetFromJsonAsync<JsonElement>("/api/student/me/coverage");
         var coveragePayment = coverage.GetProperty("lastPayment");
         Assert.Equal(paymentId, coveragePayment.GetProperty("id").GetInt64());
@@ -991,7 +993,7 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
     private PaymentHttpApp(SqliteConnection connection, WebApplicationFactory<Program> factory, PaymentClock clock, PaymentFault fault)
     { this.connection = connection; Factory = factory; Clock = clock; Fault = fault; }
 
-    public static async Task<PaymentHttpApp> CreateAsync(bool enableDni = false)
+    public static async Task<PaymentHttpApp> CreateAsync(bool enableDni = true)
     {
         var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True"); await connection.OpenAsync();
         var clock = new PaymentClock(); var fault = new PaymentFault();
@@ -1050,7 +1052,7 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
     public async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, object? body)
     {
         var token = (await client.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
-        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body is null ? null : JsonContent.Create(body) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body is null ? null : JsonContent.Create(TestDniBodies.WithDni(path, body)) };
         request.Headers.Add("X-CSRF-TOKEN", token);
         return await client.SendAsync(request);
     }

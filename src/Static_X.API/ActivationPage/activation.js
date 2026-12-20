@@ -48,14 +48,17 @@
         password.addEventListener('input', () => {
             ruleItems.forEach((item) => item.classList.toggle('met', rules[item.dataset.rule](password.value)));
         });
-        toggle.addEventListener('click', () => {
-            const show = password.type === 'password';
-            password.type = show ? 'text' : 'password';
-            toggle.textContent = show ? 'Ocultar' : 'Mostrar';
-            toggle.setAttribute('aria-pressed', String(show));
-            toggle.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        // Each password field toggles its own visibility with an eye / eye-off icon.
+        [[toggle, password], [document.getElementById('toggle-repeat'), repeat]].forEach(([button, input]) => {
+            button.addEventListener('click', () => {
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                button.querySelector('.eye-on').hidden = show;
+                button.querySelector('.eye-off').hidden = !show;
+                button.setAttribute('aria-pressed', String(show));
+                button.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+            });
         });
-        toggle.setAttribute('aria-label', 'Mostrar contraseña');
 
         form.addEventListener('submit', async (event) => {
             event.preventDefault();

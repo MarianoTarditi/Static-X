@@ -9,7 +9,8 @@ import { optionalTimestamp } from '@/features/trainers/api';
 
 /** StudentResponse contract (API property names are Spanish domain terms kept as-is). */
 export interface Student { id: number; nombre: string; apellido: string; email: string; activo: boolean }
-export interface StudentInput { nombre: string; apellido: string; email: string }
+/** Ficha fields; `dni` is sent only when creating and is never read back. */
+export interface StudentInput { nombre: string; apellido: string; email: string; dni?: string }
 export type StudentFilter = 'active' | 'inactive' | 'all';
 export type RosterSort = 'Student' | 'CoverageEnd' | 'LastPayment';
 
@@ -34,6 +35,12 @@ export interface RosterStudent extends Student {
   registered: boolean;
   /** The assigned trainer account, if any (StudentRosterRowResponse.TrainerAccountId). */
   trainerAccountId: string | null;
+  /** The assigned trainer's display name (first and last name, or email), resolvable by every staff role. */
+  trainerName?: string | null;
+  /** True when the ficha has at least one routine. */
+  hasRoutine?: boolean;
+  /** True when the ficha has a DNI for reception check-in; the DNI itself is never returned. */
+  hasDni?: boolean;
   /** True when an account is linked to the ficha (accountLinked); only account-free fichas can be deleted. */
   accountLinked?: boolean;
 }
@@ -50,7 +57,8 @@ export interface RosterPage { items: RosterStudent[]; page: number; pageSize: nu
 export interface StudentProfile {
   student: RosterStudent; businessDate: string; trainerAccountId: string | null; registeredOn: string | null;
 }
-export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean; sort?: RosterSort; descending?: boolean; /** true: ever-registered students (Alumnos); false: fichas without an accepted account (Fichas). */ registered?: boolean; /** GymAdmin only: the assigned trainer's account id. */ trainer?: string | null }
+export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean; sort?: RosterSort; descending?: boolean; /** true: ever-registered students (Alumnos); false: fichas without an accepted account (Fichas). */ registered?: boolean; /** GymAdmin only: the assigned trainer's account id. */ trainer?: string | null; /** Routine presence: 'any' keeps fichas with routines, 'none' those without any. */ routine?: RosterRoutineFilter | null }
+export type RosterRoutineFilter = 'any' | 'none';
 
 export const STUDENT_PAGE_SIZE = 20;
 /** Maximum fichas per Excel export (Docs/StudentRosterExport.md). */
@@ -100,6 +108,8 @@ export function parseRosterStudent(value: unknown): RosterStudent {
     accessActivatedAt: optionalTimestamp(s.accessActivatedAt), lastInvitedAt: optionalTimestamp(s.lastInvitedAt), registeredOn: optionalDate(s.registeredOn),
     accessRestorable: s.accessRestorable === true, registered: s.registered === true, accountLinked: s.accountLinked === true,
     trainerAccountId: typeof s.trainerAccountId === 'string' && s.trainerAccountId.trim() ? s.trainerAccountId : null,
+    trainerName: typeof s.trainerName === 'string' && s.trainerName.trim() ? s.trainerName.trim() : null,
+    hasRoutine: s.hasRoutine === true, hasDni: s.hasDni === true,
   };
 }
 
@@ -142,6 +152,7 @@ export function rosterPath(options: RosterFilters) {
   if (options.routineReviewDue) params.set('routineReviewDue', 'true');
   if (options.registered !== undefined) params.set('registered', String(options.registered));
   if (options.trainer) params.set('trainer', options.trainer);
+  if (options.routine) params.set('routine', options.routine);
   if (options.sort && options.sort !== 'CoverageEnd') params.set('sort', options.sort);
   if (options.descending) params.set('descending', 'true');
   return `/students/roster?${params.toString()}`;
@@ -157,7 +168,7 @@ export function useRoster(options: RosterFilters, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false, options.registered ?? null, options.trainer ?? null],
+    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false, options.registered ?? null, options.trainer ?? null, options.routine ?? null],
     queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath(options), signal)),
     placeholderData: keepPreviousData,
     enabled,
@@ -206,7 +217,8 @@ export function useStudentMutations() {
     onSuccess: refresh,
   });
   const update = useMutation({
-    mutationFn: async ({ id, input }: { id: number; input: StudentInput }) => parseStudent(await session.privatePut(`/students/${id}`, input)),
+    mutationFn: async ({ id, input }: { id: number; input: StudentInput }) =>
+      parseStudent(await session.privatePut(`/students/${id}`, { nombre: input.nombre, apellido: input.apellido, email: input.email })),
     onSuccess: refresh,
   });
   const deactivate = useMutation({
@@ -394,5 +406,36 @@ export function useFichaByEmail(email: string, enabled: boolean) {
       }
     },
     enabled: enabled && normalized.length > 0,
+  });
+}
+
+/** Accepts 7–8 digits or the dotted form (12.345.678), matching the server normalization. */
+export const DNI_PATTERN = /^(?:\d{7,8}|\d{1,2}\.\d{3}\.\d{3})$/;
+
+/** Spanish validation for a required DNI; returns undefined when valid. */
+export function validateDni(value: string): string | undefined {
+  const dni = value.trim();
+  if (!dni) return 'Ingresá el DNI.';
+  return DNI_PATTERN.test(dni) ? undefined : 'Ingresá un DNI válido de 7 u 8 dígitos. Por ejemplo: 30123456';
+}
+
+/** GymAdmin only: whether the ficha has a DNI (never the DNI itself). */
+export function useStudentDniStatus(id: number, enabled = true) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['students', 'dni', ...identity, id],
+    queryFn: async ({ signal }) => (await session.privateGet(`/students/${id}/dni`, signal)) === true,
+    enabled: enabled && Number.isSafeInteger(id) && id > 0,
+  });
+}
+
+/** GymAdmin only: loads or replaces the ficha DNI; refreshes roster badges and the DNI status. */
+export function useSetStudentDni(id: number) {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (dni: string) => { await session.privatePut(`/students/${id}/dni`, { dni: dni.trim() }); },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['students'] }),
   });
 }

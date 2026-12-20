@@ -11,7 +11,7 @@ public sealed partial class ReceptionController
     [AdministrativeQueryResponse]
     [RequestSizeLimit(1024)]
     [EndpointSummary("Registrar un intento de ingreso por DNI")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ReceptionDniResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RecordDni([FromBody] ReceptionDniRequest request, CancellationToken cancellationToken)
     {
         if (ReadReceptionStaffScope() is not { } scope) return Forbid();

@@ -200,16 +200,45 @@ describe('floating reception window', () => {
 
   it('opens from /recepcion/modo, submits a DNI with Enter, clears the field, and shows only the verdict', async () => {
     window.history.pushState({}, '', '/recepcion/modo');
-    const { calls } = staffApi(TRAINER, { 'POST /api/reception/dni/attempts': () => json(true) });
+    const { calls } = staffApi(TRAINER, { 'POST /api/reception/dni/attempts': () => json({ admitted: true, reason: 'PaidCoverage', message: 'x', firstName: 'Ana' }) });
     render(<App session={createSession()} />);
     const windowEl = await screen.findByRole('dialog', { name: /Modo recepción/ });
     await waitFor(() => expect(window.location.pathname).toBe('/recepcion'));
     const input = within(windowEl).getByLabelText('DNI');
     await userEvent.type(input, '12345678{Enter}');
     expect(await within(windowEl).findByText('Ingreso registrado')).toBeInTheDocument();
+    expect(within(windowEl).getByText('Bienvenido/a, Ana')).toBeInTheDocument();
     expect(input).toHaveValue('');
     expect(input).toHaveFocus();
     expect(calls.find((call) => call.path === '/api/reception/dni/attempts')?.body).toEqual({ dni: '12345678' });
+  });
+
+  it.each([
+    ['DniNotFound', 'DNI no encontrado'],
+    ['InactiveStudent', 'Ficha inactiva'],
+    ['NoPayment', 'Sin pagos registrados'],
+    ['CoverageExpired', 'Cuota vencida'],
+    ['CoverageNotStarted', 'La cuota todavía no empezó'],
+  ])('shows the %s rejection reason without any name', async (reason, copy) => {
+    window.history.pushState({}, '', '/recepcion/modo');
+    staffApi(TRAINER, { 'POST /api/reception/dni/attempts': () => json({ admitted: false, reason, message: 'x', firstName: 'Ana' }) });
+    render(<App session={createSession()} />);
+    const windowEl = await screen.findByRole('dialog', { name: /Modo recepción/ });
+    await userEvent.type(within(windowEl).getByLabelText('DNI'), '12345678{Enter}');
+    expect(await within(windowEl).findByText(copy)).toBeInTheDocument();
+    expect(within(windowEl).getByText('Consultá en recepción.')).toBeInTheDocument();
+    expect(within(windowEl).queryByText(/Ana/)).not.toBeInTheDocument();
+    expect(within(windowEl).queryByText('Ingreso registrado')).not.toBeInTheDocument();
+  });
+
+  it('admits with an expiry warning and the first name', async () => {
+    window.history.pushState({}, '', '/recepcion/modo');
+    staffApi(TRAINER, { 'POST /api/reception/dni/attempts': () => json({ admitted: true, reason: 'CoverageExpiringSoon', message: 'x', firstName: 'Bea' }) });
+    render(<App session={createSession()} />);
+    const windowEl = await screen.findByRole('dialog', { name: /Modo recepción/ });
+    await userEvent.type(within(windowEl).getByLabelText('DNI'), '12345678{Enter}');
+    expect(await within(windowEl).findByText('Cuota por vencer')).toBeInTheDocument();
+    expect(within(windowEl).getByText('Bienvenido/a, Bea')).toBeInTheDocument();
   });
 
   it('does not confirm admission when the request fails', async () => {
@@ -371,5 +400,50 @@ describe('reception tablet link', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Usar en este dispositivo' }));
     expect(screen.getByRole('button', { name: 'Vinculada a este dispositivo' })).toBeDisabled();
     expect(readDeviceLink()).toEqual({ id: DEVICE_ID, token: TOKEN });
+  });
+});
+
+describe('reception list pagination', () => {
+  const occupant = (index: number) => ({ visitId: 1000 + index, studentId: 100 + index, studentName: `Persona ${index}`, enteredAt: '2026-12-03T14:48:00+00:00' });
+  const device = (index: number) => ({ id: `5b1f0c8e-2a3d-4e6f-9a1b-${String(index).padStart(12, '0')}`, name: `Tablet ${index}`, lastContactAt: null, revokedAt: null, isOnline: false });
+  const offline = (index: number) => ({
+    id: index, deviceId: DEVICE_ID, eventId: `0e7a2a4c-9b1d-4c2e-8f3a-${String(index).padStart(12, '0')}`, studentId: 51, kind: 'Entry',
+    capturedAt: '2026-12-03T13:00:00+00:00', receivedAt: '2026-12-03T13:05:00+00:00', disposition: null, reviewedAt: null,
+  });
+
+  it('pages the people inside 10 at a time instead of appending with «Ver más»', async () => {
+    window.history.pushState({}, '', '/recepcion');
+    const all = Array.from({ length: 55 }, (_, index) => occupant(index + 1));
+    const { calls } = staffApi(ADMIN, {
+      'GET /api/reception/occupants': (call) => json(call.path.endsWith('afterStudentId=0') ? all.slice(0, 50) : all.slice(50)),
+    });
+    render(<App session={createSession()} />);
+    const card = within(await screen.findByRole('region', { name: 'En el gimnasio ahora' }));
+    expect(await card.findByText(/Mostrando 1–10 de 55/)).toBeInTheDocument();
+    expect(card.getAllByRole('button', { name: /Registrar la salida/ })).toHaveLength(10);
+    expect(card.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/reception/occupants?afterStudentId=150')).toBe(true);
+    await userEvent.click(card.getByRole('button', { name: 'Página 6' }));
+    expect(card.getByText('Persona 55')).toBeInTheDocument();
+    expect(card.queryByText('Persona 1')).not.toBeInTheDocument();
+  });
+
+  it('pages tablets and offline records 10 at a time', async () => {
+    window.history.pushState({}, '', '/recepcion/tablets');
+    staffApi(ADMIN, {
+      'GET /api/reception/devices': () => json(Array.from({ length: 12 }, (_, index) => device(index + 1))),
+      'GET /api/reception/offline-records': () => json(Array.from({ length: 13 }, (_, index) => offline(index + 1))),
+    });
+    render(<App session={createSession()} />);
+    const tablets = within(await screen.findByRole('region', { name: 'Tablets' }));
+    expect(await tablets.findByText(/Mostrando 1–10 de 12 tablets/)).toBeInTheDocument();
+    await userEvent.click(tablets.getByRole('button', { name: 'Página 2' }));
+    expect(tablets.getByText('Tablet 12')).toBeInTheDocument();
+    expect(tablets.queryByText('Tablet 1')).not.toBeInTheDocument();
+    const records = within(screen.getByRole('region', { name: 'Registros sin conexión' }));
+    expect(await records.findByText(/Mostrando 1–10 de 13 registros/)).toBeInTheDocument();
+    expect(records.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
+    await userEvent.click(records.getByRole('button', { name: 'Página 2' }));
+    expect(records.getByRole('button', { name: 'Confirmar el registro 13' })).toBeInTheDocument();
   });
 });

@@ -23,6 +23,16 @@ public sealed class StudentRosterRow
     public DateTime? AccessActivatedAt { get; init; }
     public DateTime? LastInvitedAt { get; init; }
     public DateOnly? RegisteredOn { get; init; }
-    /// <summary>The assigned trainer account, if any; trainers only ever see their own coached fichas.</summary>
+    /// <summary>The assigned trainer account, if any; trainer assignment never limits staff visibility.</summary>
     public string? TrainerAccountId { get; init; }
+    /// <summary>The assigned trainer's person first name, if any.</summary>
+    public string? TrainerFirstName { get; init; }
+    /// <summary>The assigned trainer's person last name, if any.</summary>
+    public string? TrainerLastName { get; init; }
+    /// <summary>The assigned trainer's person email, used as display fallback.</summary>
+    public string? TrainerEmail { get; init; }
+    /// <summary>True when the ficha has at least one routine.</summary>
+    public bool HasRoutine { get; init; }
+    /// <summary>True when the ficha has a DNI lookup; the lookup itself is never projected.</summary>
+    public bool HasDni { get; init; }
 }

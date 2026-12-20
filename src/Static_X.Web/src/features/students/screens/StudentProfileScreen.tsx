@@ -11,7 +11,7 @@ import { useAllTrainers } from '@/features/trainers/api';
 import { formatDate } from '@/lib/format';
 import { ApiError } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { canDeleteFicha, canReactivateStudent, canUnenroll, displayEmail, fullName, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
+import { canDeleteFicha, canReactivateStudent, canUnenroll, displayEmail, fullName, useStudentDniStatus, useStudentProfile, useTrainerAssignment, type AppAccessState } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { AssignmentsCard } from '../components/AssignmentsCard';
 import { DeactivateStudentDialog, DeleteStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
@@ -33,6 +33,12 @@ const APP_BADGE: Record<AppAccessState, { tone: 'success' | 'info' | 'warning' |
 };
 
 const UNENROLLED_BADGE = { tone: 'warning' as const, label: 'Dado de baja' };
+
+/** GymAdmin only: flags a ficha without DNI, which cannot check in at reception by DNI. */
+function HeroDniBadge({ studentId }: { studentId: number }) {
+  const status = useStudentDniStatus(studentId);
+  return status.data === false ? <Badge tone="warning">Sin DNI</Badge> : null;
+}
 
 /** Assigned coach in the header (GymAdmin only: the assignment endpoint is administrative). */
 function HeroTrainer({ studentId }: { studentId: number }) {
@@ -125,6 +131,7 @@ export function StudentProfileScreen() {
                   {student.registered ? null : student.activo ? <Badge tone="success">Ficha activa</Badge> : <Badge>Ficha inactiva</Badge>}
                   <Badge tone={fee.tone}>{fee.label}</Badge>
                   <Badge tone={app.tone}>{app.label}</Badge>
+                  {isAdmin ? <HeroDniBadge studentId={studentId} /> : null}
                 </div>
               </div>
             </div>
@@ -198,7 +205,8 @@ export function StudentProfileScreen() {
       </div>
 
       {actions.editing ? (
-        <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
+        <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} dniStudentId={isAdmin ? actions.editing.id : undefined}
+          onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
       ) : null}
       {registering && student ? <RegisterPaymentModal open student={{ id: student.id, name }} onClose={closeRegister} /> : null}
       <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy} error={actions.deactivateError}

@@ -234,6 +234,19 @@ export function useDevices(page: number, enabled = true) {
   });
 }
 
+/** Every registered tablet, read 50 per server page and paged locally by the screen (selected GymAdmin only). */
+export function useAllDevices(enabled = true) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useInfiniteQuery({
+    queryKey: ['reception', 'devices', ...identity, 'all'],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam, signal }) => list(await session.privateGet(`/reception/devices?page=${pageParam}`, signal), parseDevice),
+    getNextPageParam: (last, pages) => (last.length === SERVER_PAGE_SIZE ? pages.length + 1 : undefined),
+    enabled,
+  });
+}
+
 /** Offline observations pending review, 50 per page by id (selected staff). */
 export function useOfflineRecords() {
   const { session } = useSession();

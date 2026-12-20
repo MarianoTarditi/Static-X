@@ -30,7 +30,7 @@ GymAdmin and Trainer can create, view, edit, deactivate, and reactivate student 
 
 | Request | Behavior |
 | --- | --- |
-| `POST /api/students` | Creates an active ficha; returns 201 and Location. |
+| `POST /api/students` | Creates an active ficha with a required DNI (see «DNI and reception check-in»); returns 201 and Location. |
 | `GET /api/students` | Returns page 1 of 20 fichas, including both states, ordered by unique Id. |
 | `GET /api/students?activo=true` | Pages active fichas only. |
 | `GET /api/students?activo=false` | Pages inactive fichas only. |
@@ -52,6 +52,16 @@ GymAdmin and Trainer can create, view, edit, deactivate, and reactivate student 
 Both PATCH actions are idempotent: requesting the existing state returns 200. Rows are never physically deleted. An inactive (not deleted) ficha still reserves its gym/email unique value; duplicates return 409, including when editing another ficha.
 
 Student responses now contain the additional read-only JSON boolean `activo`, alongside `id`, `nombre`, `apellido`, and `email`. Clients enforcing exact schemas must accept the new field. Create/update requests do not accept active state or trusted gym/target fields; spoofed extra fields do not authorize or change state. Omitted `activo` on lists preserves the previous all-fichas behavior; invalid boolean values return 400. Filtering is performed in DAL before materialization, with no global query filter.
+
+## DNI and reception check-in
+
+Every **new** ficha must carry a DNI so reception can identify and validate the person. Fichas created before this rule may still lack one; staff load it later.
+
+- **Input:** 7–8 digits, or the dotted form `12.345.678`; dots are removed before hashing. The plain DNI is never stored, logged, exported or returned. `StudentDniLookup` derives a gym-bound HMAC-SHA256 lookup (`Student.DniLookup`, unique filtered index `(GymId, DniLookup)`), keyed by `StudentDni:LookupKey` (external configuration only).
+- **Creation:** `POST /api/students` (GymAdmin) and `POST /api/accounts/invitations` when it creates a new Student ficha (GymAdmin only; trainers invite existing fichas only) require `dni`. The lookup is written in the same gym-mutex transaction as the ficha (and, for invitations, the pending membership, request snapshot and outbox). Missing → 400 «Ingresá el DNI.»; malformed → 400 «Ingresá un DNI válido de 7 u 8 dígitos.»; same-gym duplicate → 409 `urn:static-x:student-dni-conflict` «Ya hay una ficha con ese DNI en el gimnasio.»; unconfigured key → 503. Invitations for an existing ficha reject a `dni` field (400). Idempotent invitation replays return the original result without re-checking the DNI.
+- **Editing:** `GET /api/students/{id}/dni` returns only presence (`true`/`false`); `PUT /api/students/{id}/dni` loads, replaces or clears it (GymAdmin, 409 on duplicate). «Editar ficha» shows «DNI cargado» / «Sin DNI» with «Cargar DNI» / «Reemplazar DNI».
+- **Roster:** each row exposes only `hasDni`. The web app shows a compact «Sin DNI» flag to GymAdmins in Fichas/Alumnos (in the flags row under the email, next to «Inactiva» and «Sin rutina») and in the ficha header.
+- **Reception:** `POST /api/reception/dni/attempts` (selected GymAdmin or Trainer) returns `{ admitted, reason, message, firstName }`. `reason` is an English code: `InvalidDni`, `DniNotFound`, `InactiveStudent`, `NoPayment`, `CoverageExpired`, `CoverageNotStarted`, `PaidCoverage`, `CoverageExpiringSoon`. `message` is the Spanish desk copy («DNI no encontrado», «Ficha inactiva», «Sin pagos registrados», «Cuota vencida», «La cuota todavía no empezó», «Ingreso registrado», «Cuota por vencer»); the web app renders its own copy from `reason`. `firstName` is returned only on admission («Bienvenido/a, Nombre»); rejections never reveal the owner. Invalid or unknown DNIs are **not** recorded (attempts reference a ficha and the DNI is never persisted); every other outcome is recorded under the existing locked admission transaction. Lookups are bound to the selected gym, so another gym's DNI resolves as `DniNotFound`. No lockout/rate limit exists for this endpoint beyond staff authentication.
 
 ## List response and query rules
 

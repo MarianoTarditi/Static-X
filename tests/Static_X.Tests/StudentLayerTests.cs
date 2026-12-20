@@ -27,7 +27,7 @@ public sealed class StudentLayerTests
     public async Task StudentRoster_ServiceRejectsInvalidScopeAndQueryBeforeAccessingRepository()
     {
         var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ListRosterAsync(0, AccountRole.Trainer, new()));
         await Assert.ThrowsAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.Student, new()));
         await Assert.ThrowsAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.SuperAdmin, new()));
@@ -53,7 +53,7 @@ public sealed class StudentLayerTests
     public async Task List_ServiceInvalidBoundsAndSearch_RejectBeforeRepository(int page, int size, bool longSearch)
     {
         var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListAsync(7, new StudentListRequest
         { Page = page, PageSize = size, Search = longSearch ? new string('a', 321) : null }));
         await Assert.ThrowsAsync<ArgumentNullException>(() => service.ListAsync(7, null!));
@@ -69,7 +69,7 @@ public sealed class StudentLayerTests
         var repository = new StubRepository { TotalCount = 42, Rows = new[]
         { new Student { Id = 23, GymId = 7, FirstName = "Persisted", LastName = "Smith", Email = "A@B.COM", IsActive = false } } };
         using var cancellation = new CancellationTokenSource();
-        var result = await new StudentService(repository, TestMapper.Instance).ListAsync(7,
+        var result = await new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup).ListAsync(7,
             new StudentListRequest { Page = 3, PageSize = 5, Search = search, Activo = false }, cancellation.Token);
         Assert.Equal((7, (bool?)false, expected, 10, 5, cancellation.Token),
             (repository.Gym, repository.Active, repository.Search, repository.Offset, repository.PageSize, repository.Token));
@@ -82,7 +82,7 @@ public sealed class StudentLayerTests
     public async Task List_ServiceMaximumSearchAndOffset_AreAcceptedWithoutOverflow()
     {
         var repository = new StubRepository();
-        var result = await new StudentService(repository, TestMapper.Instance).ListAsync(7,
+        var result = await new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup).ListAsync(7,
             new StudentListRequest { Page = int.MaxValue, PageSize = 1, Search = new string('a', 320) });
         Assert.Equal(int.MaxValue - 1, repository.Offset);
         Assert.Equal(new string('A', 320), repository.Search);
@@ -102,7 +102,7 @@ public sealed class StudentLayerTests
     public async Task Service_InvalidFields_RejectsBeforeRepository(string scenario)
     {
         var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         await Assert.ThrowsAsync<ArgumentException>(() => service.AddAsync(1, new CreateStudentRequest
         {
             Nombre = scenario == "name-null" ? null! : scenario == "name" ? " " : "Ana", Apellido = scenario == "surname-null" ? null! : scenario == "surname" ? " " : "Smith",
@@ -121,11 +121,11 @@ public sealed class StudentLayerTests
     public async Task Service_MaximumEmail_NormalizesFieldsAndPropagatesCancellation()
     {
         var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         using var cancellation = new CancellationTokenSource();
         var email = new string('a', 308) + "@example.com";
         Assert.Equal(320, email.Length);
-        var result = await service.AddAsync(7, new CreateStudentRequest { Nombre = " Ana ", Apellido = " Smith ", Email = $" {email} " }, cancellation.Token);
+        var result = await service.AddAsync(7, new CreateStudentRequest { Nombre = " Ana ", Apellido = " Smith ", Email = $" {email} ", Dni = TestDni.Next() }, cancellation.Token);
         Assert.Equal("Ana", result.Nombre);
         Assert.Equal("Smith", result.Apellido);
         Assert.Equal(email.ToUpperInvariant(), result.Email);
@@ -158,10 +158,10 @@ public sealed class StudentLayerTests
     public async Task Service_NonpositiveGym_RejectsBeforeRepository(string operation)
     {
         var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
         {
-            if (operation == "add") await service.AddAsync(0, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" });
+            if (operation == "add") await service.AddAsync(0, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() });
             else if (operation == "list") await service.ListAsync(0, new StudentListRequest());
             else if (operation == "update") await service.UpdateAsync(0, 1, new UpdateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" });
             else await service.FindAsync(0, 1);
@@ -181,7 +181,7 @@ public sealed class StudentLayerTests
                 new Student { Id = 24, GymId = 7, FirstName = "Bea", LastName = "Jones", Email = "BEA@EXAMPLE.COM" }
             }
         };
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         using var cancellation = new CancellationTokenSource();
         var list = await service.ListAsync(7, new StudentListRequest(), cancellation.Token);
         Assert.Equal(new[] { (23, "Ana", "Smith", "ANA@EXAMPLE.COM"), (24, "Bea", "Jones", "BEA@EXAMPLE.COM") },
@@ -200,7 +200,7 @@ public sealed class StudentLayerTests
     public async Task Service_NullRequests_RejectBeforeRepository()
     {
         var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         await Assert.ThrowsAsync<ArgumentNullException>(() => service.AddAsync(7, null!));
         await Assert.ThrowsAsync<ArgumentNullException>(() => service.UpdateAsync(7, 23, null!));
         await Assert.ThrowsAsync<ArgumentException>(() => service.AddAsync(7, new CreateStudentRequest()));
@@ -217,10 +217,10 @@ public sealed class StudentLayerTests
         {
             WriteResult = new Student { Id = 71, GymId = 7, FirstName = "Stored name", LastName = "Stored surname", Email = "STORED@EXAMPLE.COM", IsActive = false }
         };
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         using var cancellation = new CancellationTokenSource();
         var result = operation == "add"
-            ? await service.AddAsync(7, new CreateStudentRequest { Nombre = " Input name ", Apellido = " Input surname ", Email = " input@example.com " }, cancellation.Token)
+            ? await service.AddAsync(7, new CreateStudentRequest { Nombre = " Input name ", Apellido = " Input surname ", Email = " input@example.com ", Dni = TestDni.Next() }, cancellation.Token)
             : await service.UpdateAsync(7, 23, new UpdateStudentRequest { Nombre = " Input name ", Apellido = " Input surname ", Email = " input@example.com " }, cancellation.Token);
 
         Assert.NotNull(result);
@@ -237,8 +237,8 @@ public sealed class StudentLayerTests
     public async Task Service_DuplicateOnly_TranslatesRepositoryConflict()
     {
         var repository = new StubRepository { Failure = new DuplicateStudentEmailException() };
-        var service = new StudentService(repository, TestMapper.Instance);
-        var create = new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" };
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
+        var create = new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() };
         var update = new UpdateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" };
         await Assert.ThrowsAsync<StudentEmailConflictException>(() => service.AddAsync(1, create));
         await Assert.ThrowsAsync<StudentEmailConflictException>(() => service.UpdateAsync(1, 23, update));
@@ -257,7 +257,7 @@ public sealed class StudentLayerTests
     public async Task Controller_AllOperations_ForwardSessionGymAndCancellation()
     {
         var repository = new StubRepository();
-        var controller = new StudentsController(new StudentService(repository, TestMapper.Instance))
+        var controller = new StudentsController(new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup))
         {
             ControllerContext = new ControllerContext
             {
@@ -268,7 +268,7 @@ public sealed class StudentLayerTests
             }
         };
         using var cancellation = new CancellationTokenSource();
-        await controller.CreateStudent(new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" }, cancellation.Token);
+        await controller.CreateStudent(new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() }, cancellation.Token);
         Assert.Equal(cancellation.Token, repository.Token);
         Assert.Equal(7, repository.Added?.GymId);
         await controller.GetStudents(new StudentListRequest(), cancellation.Token);
@@ -297,7 +297,7 @@ public sealed class StudentLayerTests
         var repository = new StubRepository();
         var identity = new ClaimsIdentity("test");
         if (scenario != "missing") identity.AddClaim(new Claim("gym_id", scenario switch { "malformed" => "invalid", "zero" => "0", _ => "-1" }));
-        var controller = new StudentsController(new StudentService(repository, TestMapper.Instance))
+        var controller = new StudentsController(new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) } }
         };
@@ -316,8 +316,8 @@ public sealed class StudentLayerTests
     public async Task Service_NonpositiveStudentId_RejectsBeforeRepository(int id)
     {
         var repository = new StubRepository();
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => new StudentService(repository, TestMapper.Instance).FindAsync(1, id));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => new StudentService(repository, TestMapper.Instance).UpdateAsync(1, id, new UpdateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" }));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup).FindAsync(1, id));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup).UpdateAsync(1, id, new UpdateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" }));
         Assert.Equal(0, repository.Calls);
     }
 
@@ -325,7 +325,7 @@ public sealed class StudentLayerTests
     public async Task Service_UpdateMissing_ReturnsNullWithoutInventingStudent()
     {
         var repository = new StubRepository { Missing = true };
-        Assert.Null(await new StudentService(repository, TestMapper.Instance).UpdateAsync(7, 23, new UpdateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" }));
+        Assert.Null(await new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup).UpdateAsync(7, 23, new UpdateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" }));
         Assert.Equal((7, 23, 1), (repository.Gym, repository.Id, repository.Calls));
     }
 
@@ -483,7 +483,7 @@ public sealed class StudentLayerTests
         {
             WriteResult = new Student { Id = 23, GymId = 7, FirstName = "Stored", LastName = "Name", Email = "STORED@EXAMPLE.COM", IsActive = !active }
         };
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         var controller = new StudentsController(service)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext
@@ -513,7 +513,7 @@ public sealed class StudentLayerTests
     public async Task State_ServiceInvalidIdentifiers_RejectBeforeRepository(int gym, int id)
     {
         var repository = new StubRepository();
-        var service = new StudentService(repository, TestMapper.Instance);
+        var service = new StudentService(repository, TestMapper.Instance, null, TestDni.Lookup);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.DeactivateAsync(gym, id));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ReactivateAsync(gym, id));
         Assert.Equal(0, repository.Calls);

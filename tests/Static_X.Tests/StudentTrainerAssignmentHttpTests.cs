@@ -178,6 +178,63 @@ public sealed class StudentTrainerAssignmentHttpTests
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
 
+    [Fact]
+    public async Task Roster_ProjectsTrainerNameAndFiltersByRoutinePresence()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Users.Add(new IdentityAccount { Id = "OtherCoach", FirstName = "Laura", LastName = "Gómez", Email = "laura@example.invalid", NormalizedEmail = "LAURA@EXAMPLE.INVALID", EmailConfirmed = true });
+            db.Users.Add(new IdentityAccount { Id = "NamelessCoach", Email = "nameless@example.invalid", NormalizedEmail = "NAMELESS@EXAMPLE.INVALID", EmailConfirmed = true });
+            db.GymMemberships.Add(new GymMembership { GymId = 1, AccountId = "OtherCoach", Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true });
+            db.GymMemberships.Add(new GymMembership { GymId = 1, AccountId = "NamelessCoach", Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Put, Assignment, "OtherCoach"));
+
+        // Another trainer's assignment is resolvable by name for a trainer, without any trainer-list call.
+        foreach (var client in new[] { trainer, admin })
+        {
+            var row = await RosterRowAsync(client, 1);
+            Assert.Equal("OtherCoach", row.GetProperty("trainerAccountId").GetString());
+            Assert.Equal("Laura Gómez", row.GetProperty("trainerName").GetString());
+        }
+        Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Put, Assignment, "NamelessCoach"));
+        Assert.Equal("nameless@example.invalid", (await RosterRowAsync(trainer, 1)).GetProperty("trainerName").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Delete, Assignment, null));
+        Assert.Equal(JsonValueKind.Null, (await RosterRowAsync(trainer, 1)).GetProperty("trainerName").ValueKind);
+
+        // Routine presence filter: "none" and "any" partition the roster and agree with the row flag.
+        var total = (await trainer.GetFromJsonAsync<JsonElement>("/api/students/roster?pageSize=100")).GetProperty("totalCount").GetInt32();
+        Assert.False((await RosterRowAsync(trainer, 1)).GetProperty("hasRoutine").GetBoolean());
+        var publication = new { name = "Rutina", days = new[] { new { exercises = new[] { new { name = "Squat", sets = 3, repetitions = 10, restSeconds = 60 } } } } };
+        using (var created = await app.PostAsync(trainer, "/api/students/1/routines", publication))
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.True((await RosterRowAsync(trainer, 1)).GetProperty("hasRoutine").GetBoolean());
+        foreach (var client in new[] { trainer, admin })
+        {
+            var none = await client.GetFromJsonAsync<JsonElement>("/api/students/roster?routine=none&pageSize=100");
+            var any = await client.GetFromJsonAsync<JsonElement>("/api/students/roster?routine=any&pageSize=100");
+            Assert.Equal(total, none.GetProperty("totalCount").GetInt32() + any.GetProperty("totalCount").GetInt32());
+            Assert.All(none.GetProperty("items").EnumerateArray(), row => Assert.False(row.GetProperty("hasRoutine").GetBoolean()));
+            Assert.DoesNotContain(none.GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetInt32() == 1);
+            var withRoutine = Assert.Single(any.GetProperty("items").EnumerateArray());
+            Assert.Equal(1, withRoutine.GetProperty("id").GetInt32());
+        }
+        foreach (var invalid in new[] { "routine=", "routine=all", "routine=None", "routine=none&routine=any", "routine=none,any" })
+        {
+            using var response = await trainer.GetAsync("/api/students/roster?" + invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+    }
+
+    private static async Task<JsonElement> RosterRowAsync(HttpClient client, int studentId) =>
+        (await client.GetFromJsonAsync<JsonElement>("/api/students/roster?pageSize=100")).GetProperty("items").EnumerateArray()
+            .Single(row => row.GetProperty("id").GetInt32() == studentId);
+
     private static async Task<int> TrainerRosterCountAsync(HttpClient client, string trainerId) =>
         (await client.GetFromJsonAsync<JsonElement>("/api/students/roster?trainer=" + Uri.EscapeDataString(trainerId))).GetProperty("totalCount").GetInt32();
 

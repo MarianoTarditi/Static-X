@@ -39,5 +39,7 @@ public interface IPaymentRepository
         Task.FromResult<IReadOnlyList<DAL.IdentityAccount>>(Array.Empty<DAL.IdentityAccount>());
 
     Task<IReadOnlyList<Payment>> HistoryAsync(int gymId, int studentId, int skip, int take, CancellationToken cancellationToken);
+    /// <summary>Counts the student's complete payment history, voided payments included.</summary>
+    Task<int> HistoryCountAsync(int gymId, int studentId, CancellationToken cancellationToken);
     Task<PaymentStudentPage> ListAsync(int gymId, string? search, PaymentStatus? status, bool? active, DateOnly today, int skip, int take, CancellationToken cancellationToken);
 }

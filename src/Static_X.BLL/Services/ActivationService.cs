@@ -26,6 +26,7 @@ public sealed partial class ActivationService : IActivationService
     private readonly IDataProtectionProvider protection;
     private readonly IConfiguration configuration;
     private readonly TimeProvider clock;
+    private readonly StudentDniLookup? dniLookup;
 
     /// <summary>Validates scope and returns a safe page of the latest persisted invitation states.</summary>
     public async Task<InvitationListResponse> ListInvitationsAsync(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole,
@@ -82,8 +83,10 @@ public sealed partial class ActivationService : IActivationService
     }
 
     /// <summary>Receives persistence, token protection, configuration and the activation clock.</summary>
-    public ActivationService(IActivationRepository repository, IDataProtectionProvider protection, IConfiguration configuration, TimeProvider clock)
+    public ActivationService(IActivationRepository repository, IDataProtectionProvider protection, IConfiguration configuration, TimeProvider clock,
+        StudentDniLookup? dniLookup = null)
     {
+        this.dniLookup = dniLookup;
         this.repository = repository;
         this.protection = protection;
         this.configuration = configuration;
@@ -115,6 +118,9 @@ public sealed partial class ActivationService : IActivationService
         // Creating a ficha keeps the existing ficha-creation permission: GymAdmin only.
         var createsStudent = request.Role == Entity.AccountRole.Student && request.StudentId is null;
         if (createsStudent && actorRole != Entity.AccountRole.GymAdmin) throw new UnauthorizedAccessException();
+        // A DNI belongs only to a newly created ficha; existing fichas keep their own DNI editing flow.
+        if (!createsStudent && request.Dni is not null) throw new ArgumentException("Unexpected invitation DNI.");
+        var dni = createsStudent ? (dniLookup ?? throw new BLL.Exceptions.StudentDniUnavailableException()).Require(gymId, request.Dni) : null;
         // A trainer invites only an existing ficha of its gym with a trusted membership revision.
         if (actorRole == Entity.AccountRole.Trainer && (string.IsNullOrWhiteSpace(trainerId) || trainerId.Length > 450 || revision is null || revision == Guid.Empty))
             throw new UnauthorizedAccessException();
@@ -129,7 +135,7 @@ public sealed partial class ActivationService : IActivationService
                 ? await repository.InviteStudentAsTrainerAsync(gymId, new Entity.TrainerStudentScope(trainerId!, revision!.Value), request.Key, request.Email.Trim(), request.StudentId!.Value,
                     Hash(token), id, protectedToken, now, now.AddHours(24), ct)
                 : hasName
-                ? await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId, firstName, lastName,
+                ? await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId, firstName, lastName, dni,
                     Hash(token), id, protectedToken, now, now.AddHours(24), ct)
                 : await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId,
                     Hash(token), id, protectedToken, now, now.AddHours(24), ct);
@@ -142,6 +148,7 @@ public sealed partial class ActivationService : IActivationService
         }
         catch (DAL.Repositories.Models.InvitationCooldownException) { throw new BLL.Exceptions.InvitationCooldownException(); }
         catch (DAL.Repositories.Exceptions.DuplicateStudentEmailException) { throw new BLL.Exceptions.StudentEmailConflictException(); }
+        catch (DAL.Repositories.Exceptions.DuplicateStudentDniException) { throw new BLL.Exceptions.StudentDniConflictException(); }
     }
 
     // Validate data and the key ring, generate a token and request creation with its hash and protected copy.

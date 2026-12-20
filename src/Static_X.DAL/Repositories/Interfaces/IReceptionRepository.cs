@@ -4,7 +4,7 @@ namespace DAL.Repositories.Interfaces;
 
 public interface IReceptionRepository
 {
-    Task<ReceptionAttempt?> AppendByDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, string lookup,
+    Task<(ReceptionAttempt? Attempt, string? FirstName)> AppendByDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, string lookup,
         Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
         CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
     Task<long> GetDayPassPriceAsync(int gymId, AccountRole role, string actorId, Guid revision, CancellationToken ct);

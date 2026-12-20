@@ -16,7 +16,7 @@ import { ApiError, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import {
   EXPORT_FILE_NAME, EXPORT_LIMIT, STUDENT_PAGE_SIZE, exportError, fullName, useRoster, useRosterCount, useStudentExport,
-  type AppAccessState, type RosterSort, type RosterStudent,
+  type AppAccessState, type RosterRoutineFilter, type RosterSort, type RosterStudent,
 } from '../api';
 import { APP_ACCESS_LABEL } from '../components/AppAccess';
 import { DeactivateStudentDialog, DeleteStudentDialog, ReactivateStudentDialog, UnenrollStudentDialog } from '../components/StudentConfirmDialogs';
@@ -67,6 +67,10 @@ function useExportSelection(owner: string) {
   };
 }
 
+type RoutineFilter = 'all' | RosterRoutineFilter;
+const ROUTINE_FROM_PARAM: Record<string, RoutineFilter> = { con: 'any', sin: 'none' };
+const ROUTINE_PARAM: Record<RoutineFilter, string | null> = { all: null, any: 'con', none: 'sin' };
+
 /** Roster segment: «Fichas» are people without a registered account; «Alumnos» registered at least once (any state). */
 export type RosterSegment = 'fichas' | 'students';
 
@@ -109,10 +113,12 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   // «Entrenador: …» chip (GymAdmin): keeps only the fichas assigned to that trainer, linked from /entrenadores.
   const trainerFilter = isAdmin ? params.get('entrenador') || null : null;
+  // «Rutina» filter (every staff role): ?rutina=sin keeps fichas without any routine, ?rutina=con those with one.
+  const routine = ROUTINE_FROM_PARAM[params.get('rutina') ?? ''] ?? 'all';
   const navigate = useNavigate();
   const [draft, setDraft] = useState(search);
   const gymName = useCurrentGymName();
-  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending, registered, trainer: trainerFilter });
+  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending, registered, trainer: trainerFilter, routine: routine === 'all' ? null : routine });
   // Fichas count by ficha state; Alumnos by system state (active or unenrolled).
   const active = useRosterCount(fichas ? 'active' : 'all', registered, fichas ? undefined : 'Active', trainerFilter);
   const inactive = useRosterCount(fichas ? 'inactive' : 'all', registered, fichas ? undefined : 'AccessSuspended', trainerFilter);
@@ -121,13 +127,12 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const actions = useStudentActions();
   const selection = useExportSelection([...accountKey(account), segment].join('|'));
   const exporter = useStudentExport();
-  // Fichas show the assigned trainer: GymAdmin resolves names from the trainer list; a trainer only sees its own fichas.
-  const trainers = useAllTrainers((fichas || Boolean(trainerFilter)) && isAdmin);
+  // The roster row carries the assigned trainer's name for every staff role; the trainer list only labels the GymAdmin «Entrenador» chip.
+  const trainers = useAllTrainers(Boolean(trainerFilter) && isAdmin);
   const filteredTrainer = trainerFilter ? trainers.data?.find((trainer) => trainer.accountId === trainerFilter) : undefined;
   const filteredTrainerLabel = filteredTrainer ? fullTrainerName(filteredTrainer) || filteredTrainer.email.toLocaleLowerCase('es-AR')
     : trainers.isLoading ? 'Cargando…' : 'Entrenador no encontrado';
-  const trainerName = (accountId: string) => accountId === account.id ? 'Vos'
-    : trainers.data?.find((trainer) => trainer.accountId === accountId)?.email.toLocaleLowerCase('es-AR');
+  const trainerName = (accountId: string) => accountId === account.id ? 'Vos' : undefined;
   const [registering, setRegistering] = useState<PaymentStudent | null>(null);
   const [inviting, setInviting] = useState<number[] | null>(null);
   const [invitingUser, setInvitingUser] = useState<{ ficha?: RosterStudent } | null>(null);
@@ -177,7 +182,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const noun = fichas ? 'ficha' : 'alumno';
   const nouns = fichas ? 'fichas' : 'alumnos';
 
-  const filtered = Boolean(search) || fee !== 'all' || app !== 'all' || routineReviewDue || Boolean(trainerFilter);
+  const filtered = Boolean(search) || fee !== 'all' || app !== 'all' || routineReviewDue || Boolean(trainerFilter) || routine !== 'all';
   const data = list.data;
   let error;
   if (list.isError && !data) {
@@ -195,7 +200,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   }
   const empty = filtered ? (
     <EmptyState title="Sin resultados" art="search"
-      action={<Button onClick={() => { setDraft(''); update({ search: null, cuota: null, app: null, rutinas: null, entrenador: null, page: null }); }}>Limpiar filtros</Button>}>
+      action={<Button onClick={() => { setDraft(''); update({ search: null, cuota: null, app: null, rutinas: null, rutina: null, entrenador: null, page: null }); }}>Limpiar filtros</Button>}>
       {search ? `No encontramos ${nouns} con “${search}” y esos filtros. La búsqueda usa el nombre, el apellido y el DNI.` : `No encontramos ${nouns} con esos filtros.`}
     </EmptyState>
   ) : fichas ? (
@@ -236,6 +241,8 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
         { value: 'all', label: 'Todas' },
         ...SEGMENT_APP_FILTERS[segment].map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
       ]} /> : null}
+    <FilterMenu label="Rutina" icon="dumbbell" value={routine} onChange={(value) => update({ rutina: ROUTINE_PARAM[value], page: null })}
+      options={[{ value: 'all', label: 'Todas' }, { value: 'any', label: 'Con rutina' }, { value: 'none', label: 'Sin rutina' }]} />
     {trainerFilter ? <button type="button" className="sx-filter-chip is-active" aria-label={`Quitar filtro Entrenador: ${filteredTrainerLabel}`}
       title="Quitar filtro" onClick={() => update({ entrenador: null, page: null })}>
       Entrenador: <b>{filteredTrainerLabel}</b><Icon name="close" />
@@ -281,7 +288,8 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
 
       {actions.creating ? <StudentFormModal open mode="create" onClose={actions.closeCreate} onSubmit={actions.submitCreate} /> : null}
       {actions.editing ? (
-        <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
+        <StudentFormModal key={actions.editing.id} open mode="edit" initial={actions.editInitial} dniStudentId={isAdmin ? actions.editing.id : undefined}
+          onClose={actions.closeEdit} onSubmit={actions.submitEdit} />
       ) : null}
       <DeactivateStudentDialog student={actions.deactivating} busy={actions.deactivateBusy} error={actions.deactivateError}
         onCancel={actions.closeDeactivate} onConfirm={() => void actions.confirmDeactivate()} />

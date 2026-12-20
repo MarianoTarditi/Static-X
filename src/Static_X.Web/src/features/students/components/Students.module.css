@@ -1,7 +1,9 @@
 /* Student roster cells and forms; the list table itself uses the shared DataTable styles. */
-.who { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
-.who > a { min-width: 0; }
-.who > :not(a) { flex: none; }
+.who { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: 100%; }
+.who > a { min-width: 0; max-width: 100%; }
+/* Compact flags aligned with the name (32px avatar + 12px gap). */
+.flags { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 44px; }
+.flags :global(.sx-badge) { font-size: 11px; line-height: 14px; padding: 1px 8px; }
 .cellstack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cellstack :global(.sx-method) { font-weight: 400; color: var(--text-muted); }
 .danger { color: var(--status-danger-text); font-weight: 600; }
@@ -19,3 +21,14 @@
 .inviteList > li { gap: 12px; flex-wrap: wrap; }
 .inviteWho { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .clip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* DNI status inside «Editar ficha» (GymAdmin): presence only, never the stored value. */
+.dniBox { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border-subtle, var(--border)); border-radius: 10px; }
+.dniRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dniLabel { font-weight: 600; }
+.dniOk { color: var(--status-success-text, inherit); font-size: 14px; }
+.dniMissing { color: var(--status-warning-text, var(--text-muted)); font-size: 14px; }
+.dniRow > :last-child { margin-left: auto; }
+.dniHint { margin: 8px 0 0; color: var(--text-muted); font-size: 13px; }
+.dniEdit { display: grid; gap: 10px; margin-top: 12px; }
+.dniActions { display: flex; justify-content: flex-end; gap: 8px; }

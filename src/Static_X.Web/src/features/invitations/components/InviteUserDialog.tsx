@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Role } from '@/app/roles';
 import { Button, Field, Modal, Pagination, Person, SearchField, Segmented } from '@/components/ui';
-import { displayEmail, fullName, INVITATION_LIMIT, useFichaByEmail, useRoster, type FichaByEmail, type RosterStudent } from '@/features/students/api';
+import { displayEmail, fullName, INVITATION_LIMIT, useFichaByEmail, useRoster, validateDni, type FichaByEmail, type RosterStudent } from '@/features/students/api';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { useInvitationActions } from '../api';
 import styles from '../screens/Invitations.module.css';
@@ -90,7 +90,8 @@ export function InviteUserDialog({ allowTrainer, singleFicha = false, initialFic
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [errors, setErrors] = useState<{ email?: string; firstName?: string; lastName?: string }>({});
+  const [dni, setDni] = useState('');
+  const [errors, setErrors] = useState<{ email?: string; firstName?: string; lastName?: string; dni?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);
   const busy = invite.isPending;
@@ -127,16 +128,22 @@ export function InviteUserDialog({ allowTrainer, singleFicha = false, initialFic
     if (!EMAIL.test(trimmedEmail) || trimmedEmail.length > 256) next.email = 'Ingresá un mail válido. Por ejemplo: carla@gmail.com';
     if (!firstName.trim()) next.firstName = 'Ingresá el nombre.';
     if (!lastName.trim()) next.lastName = 'Ingresá el apellido.';
+    const dniError = creatingStudent ? validateDni(dni) : undefined;
+    if (dniError) next.dni = dniError;
     setErrors(next);
     if (Object.keys(next).length > 0 || (creatingStudent && existing.match)) return;
     keyRef.current ??= newKey();
     setFormError(null);
     try {
       await invite.mutateAsync({ key: keyRef.current, email: trimmedEmail, role: type === 'trainer' ? Role.Trainer : Role.Student,
-        firstName: firstName.trim(), lastName: lastName.trim() });
+        firstName: firstName.trim(), lastName: lastName.trim(), ...(creatingStudent ? { dni: dni.trim() } : {}) });
       onInvited(type, type === 'student');
     } catch (caught) {
       if (isAbort(caught)) return;
+      if (caught instanceof ApiError && caught.code === 'student-dni-conflict') {
+        setErrors((current) => ({ ...current, dni: 'Ya hay una ficha con ese DNI en el gimnasio.' }));
+        return;
+      }
       if (caught instanceof ApiError && caught.code === 'student-email-conflict') {
         setFormError('Ya existe una ficha con ese mail. Usá esa ficha en lugar de crear otra.');
         void existing.refetch();
@@ -144,7 +151,7 @@ export function InviteUserDialog({ allowTrainer, singleFicha = false, initialFic
       }
       setFormError(caught instanceof ApiError && caught.status === 409
         ? 'Ese mail ya tiene una cuenta o una invitación reciente. Si es una invitación pendiente, reenviala desde la lista cuando pase una hora.'
-        : caught instanceof ApiError && caught.status === 400 ? 'Revisá el mail, el nombre y el apellido.' : errorMessage(caught));
+        : caught instanceof ApiError && caught.status === 400 ? (creatingStudent ? 'Revisá el mail, el nombre, el apellido y el DNI.' : 'Revisá el mail, el nombre y el apellido.') : errorMessage(caught));
     }
   };
 
@@ -179,6 +186,8 @@ export function InviteUserDialog({ allowTrainer, singleFicha = false, initialFic
           {emailField}
           {creatingStudent && existing.match ? <ExistingFicha student={existing.match} onUse={() => onSelectFichas([existing.match!.id])} /> : null}
           {nameFields}
+          {creatingStudent ? <Field label="DNI" autoComplete="off" inputMode="numeric" spellCheck={false} maxLength={24} value={dni} error={errors.dni}
+            hint="Lo usa para ingresar en recepción. Solo números o con puntos." onChange={(event) => edit(() => setDni(event.target.value), 'dni')} /> : null}
           {creatingStudent ? <p className="sx-hint">Se crea la ficha del alumno y se le envía la invitación en un solo paso.</p> : null}
         </>}
         {formError ? <p className="sx-error-text" role="alert">{formError}</p> : null}

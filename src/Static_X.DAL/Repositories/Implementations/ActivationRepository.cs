@@ -185,10 +185,10 @@ public sealed partial class ActivationRepository : IActivationRepository
         InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);
 
     /// <summary>Creates an invitation that may also create a new Student ficha or name a new person, all in one gym-serialized transaction.</summary>
-    public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName,
+    public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName, string? dniLookup,
         string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
         InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken,
-            firstName: firstName, lastName: lastName);
+            firstName: firstName, lastName: lastName, dniLookup: dniLookup);
 
     /// <summary>Invites an existing same-gym Student ficha for the live selected trainer, revalidated inside the gym lock.</summary>
     public Task<Account?> InviteStudentAsTrainerAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
@@ -203,7 +203,7 @@ public sealed partial class ActivationRepository : IActivationRepository
     private async Task<Account?> InviteCoreAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken,
         string? bulkActor = null, Guid bulkRevision = default, string? firstName = null, string? lastName = null,
-        TrainerStudentScope? trainer = null)
+        TrainerStudentScope? trainer = null, string? dniLookup = null)
     {
         var hasName = !string.IsNullOrWhiteSpace(firstName) && !string.IsNullOrWhiteSpace(lastName);
         var createsStudent = role == AccountRole.Student && studentId is null && hasName && bulkActor is null;
@@ -238,7 +238,10 @@ public sealed partial class ActivationRepository : IActivationRepository
             var fichaEmail = email.Trim().ToUpperInvariant();
             if (await context.Alumnos.AnyAsync(s => s.GymId == gymId && s.Email == fichaEmail && s.DeletedAt == null, cancellationToken))
                 throw new DuplicateStudentEmailException();
-            student = new Student { GymId = gymId, IsActive = true, FirstName = firstName!.Trim(), LastName = lastName!.Trim(), Email = fichaEmail };
+            if (dniLookup is not null && await context.Alumnos.AnyAsync(s => s.GymId == gymId && s.DniLookup == dniLookup && s.DeletedAt == null, cancellationToken))
+                throw new DuplicateStudentDniException();
+            student = new Student { GymId = gymId, IsActive = true, FirstName = firstName!.Trim(), LastName = lastName!.Trim(), Email = fichaEmail,
+                DniLookup = dniLookup };
             context.Alumnos.Add(student);
             var utc = now.ToUniversalTime();
             context.Set<StudentMovement>().Add(new StudentMovement { Student = student, GymId = gymId, Kind = StudentMovementKind.Registration,

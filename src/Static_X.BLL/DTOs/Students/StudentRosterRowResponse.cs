@@ -10,7 +10,7 @@ public sealed class StudentRosterRowResponse
         PaymentStatus paymentStatus, DateOnly? paidThrough, DateOnly? lastPaidOn, PaymentMethod? lastPaymentMethod,
         StudentRosterAppAccessState appAccessState, DateTimeOffset? accessActivatedAt = null, DateTimeOffset? lastInvitedAt = null,
         DateOnly? registeredOn = null, bool accessRestorable = false, bool registered = false, string? trainerAccountId = null,
-        bool accountLinked = false)
+        bool accountLinked = false, string? trainerName = null, bool hasRoutine = false, bool hasDni = false)
     {
         Id = id;
         Nombre = nombre;
@@ -29,6 +29,9 @@ public sealed class StudentRosterRowResponse
         Registered = registered;
         TrainerAccountId = trainerAccountId;
         AccountLinked = accountLinked;
+        TrainerName = trainerName;
+        HasRoutine = hasRoutine;
+        HasDni = hasDni;
     }
 
     public int Id { get; }
@@ -54,4 +57,10 @@ public sealed class StudentRosterRowResponse
     public string? TrainerAccountId { get; }
     /// <summary>Whether an account is linked to the ficha; only account-free fichas can be deleted.</summary>
     public bool AccountLinked { get; }
+    /// <summary>The assigned trainer's display name (first and last name, falling back to email), if any.</summary>
+    public string? TrainerName { get; }
+    /// <summary>Whether the ficha has at least one routine.</summary>
+    public bool HasRoutine { get; }
+    /// <summary>Whether the ficha has a DNI for reception check-in; the DNI itself is never returned.</summary>
+    public bool HasDni { get; }
 }

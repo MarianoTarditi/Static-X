@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Avatar, Badge, Button, EmptyState, FeeBadge, FeeStatus, Icon, Select, Skeleton } from '@/components/ui';
+import { Avatar, Badge, Button, EmptyState, FeeBadge, FeeStatus, Icon, Pagination, Select, Skeleton } from '@/components/ui';
+import { usePageReserve } from '@/components/ui/usePageReserve';
 import { useAccount } from '@/app/SessionProvider';
 import { useCurrentGymName } from '@/features/memberships/api';
 import type { Coverage } from '@/features/payments/api';
@@ -11,10 +12,12 @@ import { daysBetween } from '@/lib/dates';
 import { formatDate, formatMoney } from '@/lib/format';
 import { ApiError, errorMessage } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { useMyCoverage, useMyPayments, useMyProfile } from '../api';
+import { MY_PAYMENTS_PAGE_SIZE, useMyCoverage, useMyPaymentCount, useMyPayments, useMyProfile } from '../api';
 import styles from './StudentApp.module.css';
 
 const PERIOD_DAYS = 30;
+/** Approximate height of one payment row, in px, used to keep the pagination bar fixed. */
+const PAYMENT_ROW_HEIGHT = 64;
 
 /** Gradient coverage card (sx-coverage): days left, covered-until date and the elapsed part of the period. */
 export function CoverageHero({ coverage }: { coverage: Coverage }) {
@@ -167,7 +170,13 @@ export function StudentPaymentsScreen() {
   usePageTitle('Mis pagos');
   const gymName = useCurrentGymName();
   const coverage = useMyCoverage();
-  const payments = useMyPayments();
+  const [page, setPage] = useState(1);
+  const payments = useMyPayments(page);
+  const paymentCount = useMyPaymentCount();
+  const totalPayments = paymentCount.data ?? 0;
+  // Several pages keep the list at a full page's height so the pagination bar never moves on the last page.
+  const { attach: attachReserve, style: reserveStyle } = usePageReserve({ enabled: totalPayments > MY_PAYMENTS_PAGE_SIZE,
+    pageSize: MY_PAYMENTS_PAGE_SIZE, rowCount: payments.data?.length, rowHeight: PAYMENT_ROW_HEIGHT });
   const data = coverage.data;
   return (
     <div className={styles.scr}>
@@ -190,7 +199,8 @@ export function StudentPaymentsScreen() {
       {payments.isPending ? <div className={styles.skel} aria-busy="true"><Skeleton width="100%" height={60} /><Skeleton width="100%" height={60} /><Skeleton width="100%" height={60} /></div>
         : payments.isError ? <Retry title="No pudimos cargar tus pagos" error={payments.error} onRetry={() => void payments.refetch()} />
           : payments.data.length === 0 ? <div className={styles.panel}><p className={styles.note}>Todavía no hay pagos registrados.</p></div>
-            : (
+            : (<>
+              <div ref={attachReserve} style={reserveStyle}>
               <ul className={styles.pl}>
                 {payments.data.map((payment) => (
                   <li key={payment.id}>
@@ -203,7 +213,11 @@ export function StudentPaymentsScreen() {
                   </li>
                 ))}
               </ul>
-            )}
+              </div>
+              {totalPayments > MY_PAYMENTS_PAGE_SIZE ? (
+                <Pagination page={page} pageSize={MY_PAYMENTS_PAGE_SIZE} totalCount={totalPayments} noun="pagos" onPageChange={setPage} />
+              ) : null}
+            </>)}
     </div>
   );
 }

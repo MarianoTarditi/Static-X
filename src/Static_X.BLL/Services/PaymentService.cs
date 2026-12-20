@@ -370,6 +370,15 @@ public sealed partial class PaymentService : IPaymentService
         return repository.FindOwnAsync(gymId, accountId, cancellationToken);
     }
 
+    /// <summary>Counts the authenticated Student's own payment history for pagination.</summary>
+    public async Task<int> OwnHistoryCountAsync(int gymId, AccountRole role, string actorId, CancellationToken cancellationToken)
+    {
+        Actor(actorId);
+        if (role != AccountRole.Student) throw new UnauthorizedAccessException();
+        var studentId = (await OwnAsync(gymId, role, actorId, cancellationToken))?.Id ?? throw new KeyNotFoundException();
+        return await repository.HistoryCountAsync(gymId, studentId, cancellationToken);
+    }
+
     /// <summary>Gets paged history and rejects filters exclusive to the student table.</summary>
     public async Task<IReadOnlyList<PaymentResponse>> HistoryAsync(int gymId, AccountRole role, string actorId, int? studentId, PaymentListRequest request, CancellationToken cancellationToken)
     {

@@ -19,10 +19,10 @@ public sealed class TenantStudentTests
         var gyms = new GymService(new GymRepository(db.Context), TestMapper.Instance);
         var first = await gyms.AddAsync(new CreateGymRequest(" First gym "));
         var second = await gyms.AddAsync(new CreateGymRequest("Second gym"));
-        var students = new StudentService(new StudentRepository(db.Context), TestMapper.Instance);
+        var students = new StudentService(new StudentRepository(db.Context), TestMapper.Instance, null, TestDni.Lookup);
 
-        var created = await students.AddAsync(first.Id, new CreateStudentRequest { Nombre = " Ana ", Apellido = " Smith ", Email = " Ana@Example.com " });
-        var secondStudent = await students.AddAsync(second.Id, new CreateStudentRequest { Nombre = "Ben", Apellido = "Jones", Email = "ana@example.com" });
+        var created = await students.AddAsync(first.Id, new CreateStudentRequest { Nombre = " Ana ", Apellido = " Smith ", Email = " Ana@Example.com ", Dni = TestDni.Next() });
+        var secondStudent = await students.AddAsync(second.Id, new CreateStudentRequest { Nombre = "Ben", Apellido = "Jones", Email = "ana@example.com", Dni = TestDni.Next() });
 
         Assert.Equal("First gym", first.Nombre);
         Assert.Equal(first.Id, (await db.Context.Alumnos.SingleAsync(s => s.Id == created.Id)).GymId);
@@ -41,8 +41,8 @@ public sealed class TenantStudentTests
         var gyms = new GymService(new GymRepository(db.Context), TestMapper.Instance);
         var first = await gyms.AddAsync(new CreateGymRequest("First"));
         var second = await gyms.AddAsync(new CreateGymRequest("Second"));
-        var students = new StudentService(new StudentRepository(db.Context), TestMapper.Instance);
-        var student = await students.AddAsync(first.Id, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" });
+        var students = new StudentService(new StudentRepository(db.Context), TestMapper.Instance, null, TestDni.Lookup);
+        var student = await students.AddAsync(first.Id, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() });
 
         Assert.Null(await students.FindAsync(second.Id, student.Id));
         Assert.Equal(student.Id, (await students.FindAsync(first.Id, student.Id))?.Id);
@@ -54,22 +54,22 @@ public sealed class TenantStudentTests
     {
         await using var db = await TestDatabase.CreateAsync();
         var gym = await new GymService(new GymRepository(db.Context), TestMapper.Instance).AddAsync(new CreateGymRequest("First"));
-        var students = new StudentService(new StudentRepository(db.Context), TestMapper.Instance);
-        await students.AddAsync(gym.Id, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" });
+        var students = new StudentService(new StudentRepository(db.Context), TestMapper.Instance, null, TestDni.Lookup);
+        await students.AddAsync(gym.Id, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() });
 
         await Assert.ThrowsAsync<StudentEmailConflictException>(() =>
-            students.AddAsync(gym.Id, new CreateStudentRequest { Nombre = "Ben", Apellido = "Jones", Email = " ANA@EXAMPLE.COM " }));
+            students.AddAsync(gym.Id, new CreateStudentRequest { Nombre = "Ben", Apellido = "Jones", Email = " ANA@EXAMPLE.COM ", Dni = TestDni.Next() }));
     }
 
     [Fact]
     public async Task Add_RejectsMissingGymAndBlankStudentFields()
     {
         await using var db = await TestDatabase.CreateAsync();
-        var students = new StudentService(new StudentRepository(db.Context), TestMapper.Instance);
+        var students = new StudentService(new StudentRepository(db.Context), TestMapper.Instance, null, TestDni.Lookup);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => students.AddAsync(0, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "a@b.com" }));
-        await Assert.ThrowsAsync<ArgumentException>(() => students.AddAsync(1, new CreateStudentRequest { Nombre = "  ", Apellido = "Smith", Email = "a@b.com" }));
-        await Assert.ThrowsAsync<DbUpdateException>(() => students.AddAsync(999, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "a@b.com" }));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => students.AddAsync(0, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "a@b.com", Dni = TestDni.Next() }));
+        await Assert.ThrowsAsync<ArgumentException>(() => students.AddAsync(1, new CreateStudentRequest { Nombre = "  ", Apellido = "Smith", Email = "a@b.com", Dni = TestDni.Next() }));
+        await Assert.ThrowsAsync<DbUpdateException>(() => students.AddAsync(999, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "a@b.com", Dni = TestDni.Next() }));
     }
 
     private sealed class TestDatabase : IAsyncDisposable

@@ -550,7 +550,7 @@ public sealed partial class StudentHttpTests
         int id;
         using (var scope = app.Factory.Services.CreateScope())
         {
-            id = (await scope.ServiceProvider.GetRequiredService<IStudentService>().AddAsync(gym, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" })).Id;
+            id = (await scope.ServiceProvider.GetRequiredService<IStudentService>().AddAsync(gym, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() })).Id;
         }
         var url = $"/api/students/{id}";
         using var request = new HttpRequestMessage(HttpMethod.Put, url) { Content = JsonContent.Create(new { nombre = "Changed", apellido = "Changed", email = "changed@example.com" }) };
@@ -856,7 +856,7 @@ public sealed partial class StudentHttpTests
 
         public async Task<HttpResponseMessage> PostAsync(HttpClient client, object body)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/students") { Content = JsonContent.Create(body) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/students") { Content = JsonContent.Create(TestDniBodies.WithDni("/api/students", body)) };
             request.Headers.Add("X-CSRF-TOKEN", await TokenAsync(client));
             return await client.SendAsync(request);
         }

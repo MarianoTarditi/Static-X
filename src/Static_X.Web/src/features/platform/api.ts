@@ -26,7 +26,11 @@ export type OperationAction = 'Price' | 'Enable' | 'Suspend' | 'Resume' | 'Payme
 /** Exact request body; retried byte-for-byte when the first outcome is unknown. */
 export interface SubscriptionOperation { action: OperationAction; key: string; amountCents: number; receivedAt?: string }
 
-export const GYM_PAGE_SIZE = 100;
+export const GYM_PAGE_SIZE = 20;
+/** Page size of the gym-name lookup in the gym panel (the API maximum), independent of the list page size. */
+export const GYM_LOOKUP_PAGE_SIZE = 100;
+/** Administrators and administrator invitations shown per page in the gym panel. */
+export const ADMIN_PAGE_SIZE = 6;
 /** History page size chosen so the history card ends level with the Administradores card at 1440px. */
 export const LEDGER_PAGE_SIZE = 7;
 export const MAX_CENTS = 1_000_000_000_000;
@@ -106,13 +110,13 @@ const administratorsQuery = (session: SessionApi, identity: unknown[], gymId: nu
 /** Server-side gym list sort keys (whitelisted by GET /api/gyms). */
 export type GymSort = 'name' | 'status' | 'price';
 
-export function useGyms(page: number, sort?: { key: GymSort; descending: boolean } | null) {
+export function useGyms(page: number, sort?: { key: GymSort; descending: boolean } | null, pageSize = GYM_PAGE_SIZE) {
   const { session } = useSession();
   const identity = useIdentityKey();
   const order = sort ? `&sort=${sort.key}&direction=${sort.descending ? 'desc' : 'asc'}` : '';
   return useQuery({
-    queryKey: ['platform', 'gyms', ...identity, page, order],
-    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms?page=${page}&pageSize=${GYM_PAGE_SIZE}${order}`, signal), parseGym),
+    queryKey: ['platform', 'gyms', ...identity, page, order, pageSize],
+    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms?page=${page}&pageSize=${pageSize}${order}`, signal), parseGym),
     placeholderData: keepPreviousData,
   });
 }
@@ -136,19 +140,28 @@ export function useSubscription(gymId: number, page: number) {
   return useQuery({ ...subscriptionQuery(session, identity, gymId, page, LEDGER_PAGE_SIZE), placeholderData: keepPreviousData, enabled: gymId > 0 });
 }
 
-export function useAdministrators(gymId: number) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({ ...administratorsQuery(session, identity, gymId), enabled: gymId > 0 });
-}
-
-export function useAdministratorInvitations(gymId: number) {
+/** One page of the gym's administrators (gym panel). */
+export function useAdministrators(gymId: number, page = 1) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['platform', 'invitations', ...identity, gymId],
-    queryFn: async ({ signal }) => parseInvitationPage(await session.privateGet(`/gyms/${gymId}/administrators/invitations?offset=0&pageSize=25`, signal)),
+    queryKey: ['platform', 'administrators', ...identity, gymId, 'page', page],
+    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms/${gymId}/administrators?page=${page}&pageSize=${ADMIN_PAGE_SIZE}`, signal), parseAdministrator),
     enabled: gymId > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the gym's administrator invitations (gym panel). */
+export function useAdministratorInvitations(gymId: number, page = 1) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['platform', 'invitations', ...identity, gymId, page],
+    queryFn: async ({ signal }) => parseInvitationPage(await session.privateGet(
+      `/gyms/${gymId}/administrators/invitations?offset=${(page - 1) * ADMIN_PAGE_SIZE}&pageSize=${ADMIN_PAGE_SIZE}`, signal)),
+    enabled: gymId > 0,
+    placeholderData: keepPreviousData,
   });
 }
 

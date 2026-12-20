@@ -57,7 +57,7 @@ public sealed partial class AccountHttpTests
         interceptor.Armed = true;
         using var response = await app.PostAsync(actor, InvitationsRoute,
             new InviteAccountRequest("race", "race@example.invalid", AccountRole.Student, null, "Ana", "Pérez"));
-        Assert.True(interceptor.Applied);
+        Assert.True(interceptor.Applied, $"{response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("urn:static-x:student-email-conflict", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("type").GetString());
         using var scope = app.Factory.Services.CreateScope();

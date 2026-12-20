@@ -6,7 +6,30 @@ import { useCurrentGymName } from '@/features/memberships/api';
 import { useReceptionWindow, type WindowPosition } from './ReceptionWindowProvider';
 import styles from './ReceptionWindow.module.css';
 
-type Result = 'admitted' | 'declined' | 'unavailable';
+/** Reception DNI verdict: a machine reason code, a server Spanish message never shown verbatim, and the first name only on admission. */
+interface DniVerdict { admitted: boolean; reason: string; firstName: string | null }
+type Result = DniVerdict | 'unavailable';
+
+/** Spanish desk copy per reason code; unknown codes fall back to a neutral message. */
+const REASON_COPY: Record<string, string> = {
+  PaidCoverage: 'Ingreso registrado',
+  CoverageExpiringSoon: 'Cuota por vencer',
+  DniNotFound: 'DNI no encontrado',
+  InvalidDni: 'DNI inválido',
+  InactiveStudent: 'Ficha inactiva',
+  NoPayment: 'Sin pagos registrados',
+  CoverageExpired: 'Cuota vencida',
+  CoverageNotStarted: 'La cuota todavía no empezó',
+};
+
+/** Accepts only the documented verdict shape; anything else is treated as unavailable. */
+function parseVerdict(value: unknown): DniVerdict | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.admitted !== 'boolean' || typeof v.reason !== 'string') return null;
+  const firstName = v.admitted && typeof v.firstName === 'string' && v.firstName.trim() ? v.firstName.trim() : null;
+  return { admitted: v.admitted, reason: v.reason, firstName };
+}
 const MARGIN = 8;
 const KEY_STEP = 24;
 
@@ -24,6 +47,7 @@ function DniForm() {
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+  const verdict = result && result !== 'unavailable' ? result : null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,7 +60,7 @@ function DniForm() {
     setResult(null);
     try {
       const response = await session.privatePost('/reception/dni/attempts', { dni });
-      setResult(response === true ? 'admitted' : response === false ? 'declined' : 'unavailable');
+      setResult(parseVerdict(response) ?? 'unavailable');
     } catch {
       setResult('unavailable');
     } finally {
@@ -56,8 +80,12 @@ function DniForm() {
           autoComplete="off" spellCheck={false} required maxLength={24} readOnly={busy} onInput={() => setResult(null)} />
         <Button type="submit" variant="primary" loading={busy}>Registrar ingreso</Button>
       </form>
-      <p role="status" className={styles.result}>{busy ? 'Verificando ingreso…' : result === 'admitted' ? 'Ingreso registrado' :
-        result ? 'Consultá en recepción' : ''}</p>
+      <p role="status" className={`${styles.result} ${verdict ? (verdict.admitted ? styles.admitted : styles.denied) : ''}`}>
+        {busy ? 'Verificando ingreso…' : verdict ? REASON_COPY[verdict.reason] ?? (verdict.admitted ? 'Ingreso registrado' : 'Consultá en recepción')
+          : result ? 'Consultá en recepción' : ''}
+      </p>
+      {!busy && verdict?.admitted && verdict.firstName ? <p className={styles.welcome}>Bienvenido/a, {verdict.firstName}</p> : null}
+      {!busy && verdict && !verdict.admitted ? <p className={styles.hint}>Consultá en recepción.</p> : null}
       {result === 'unavailable' ? <p className={styles.hint}>No pudimos confirmar el ingreso.</p> : null}
     </div>
   );

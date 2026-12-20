@@ -64,13 +64,13 @@ public sealed class DtoContractTests
         typeof(CashPreviewResponse),
         typeof(CashClosingRequest), typeof(CashClosingResponse),
         typeof(CashClosingHistoryRequest), typeof(CashClosingPageResponse),
-        typeof(PaymentReceiptResponse),
+        typeof(PaymentReceiptResponse), typeof(PaymentHistoryCountResponse),
         typeof(ReceptionReceiptResponse), typeof(ReceptionHistoryRequest), typeof(ReceptionHistoryResponse), typeof(ReceptionHistoryItemResponse),
         typeof(RegisterReceptionDeviceRequest), typeof(ReceptionDeviceRegistrationResponse), typeof(ReceptionDeviceResponse),
         typeof(ReceptionOccupantResponse),
         typeof(DayPassPriceSettings), typeof(SellDayPassRequest), typeof(DayPassReceiptResponse),
         typeof(ReceptionOfflineRecordRequest), typeof(ReceptionOfflineReviewRequest), typeof(ReceptionOfflineRecordResponse),
-        typeof(ReceptionPassRequest), typeof(ReceptionDniRequest), typeof(ReceptionPassResponse), typeof(ReceptionPassPayload), typeof(ReceptionSummaryResponse),
+        typeof(ReceptionPassRequest), typeof(ReceptionDniRequest), typeof(ReceptionDniResponse), typeof(ReceptionPassResponse), typeof(ReceptionPassPayload), typeof(ReceptionSummaryResponse),
         typeof(ReceptionGraceSettingsRequest), typeof(ReceptionGraceSettingsResponse),
         typeof(ReceptionReportRequest), typeof(ReceptionReportResponse), typeof(ReceptionReportDayResponse), typeof(ReceptionReportHourResponse),
         typeof(ReceptionReportWeekdayHourResponse),
@@ -132,10 +132,10 @@ public sealed class DtoContractTests
                 "{\"token\":\"activation-token\",\"password\":\"example\"}"),
             (new ActivationResponse(2), "{\"gymId\":2}"),
             (new InviteAccountRequest("opaque", "member@example.invalid", AccountRole.Student, 23),
-                "{\"key\":\"opaque\",\"email\":\"member@example.invalid\",\"role\":3,\"studentId\":23,\"firstName\":null,\"lastName\":null}"),
+                "{\"key\":\"opaque\",\"email\":\"member@example.invalid\",\"role\":3,\"studentId\":23,\"firstName\":null,\"lastName\":null,\"dni\":null}"),
             (new AccountInvitationResponse("persisted"), "{\"accountId\":\"persisted\"}"),
             (new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" },
-                "{\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\"}"),
+                "{\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"dni\":null}"),
             (new UpdateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" },
                 "{\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\"}"),
             (new StudentResponse(23, "Ana", "Smith", "ana@example.com", false),
@@ -144,7 +144,7 @@ public sealed class DtoContractTests
                 "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false}],\"page\":2,\"pageSize\":1,\"totalCount\":42}"),
             (new StudentRosterResponse([new StudentRosterRowResponse(23, "Ana", "Smith", "ana@example.com", false,
                 PaymentStatus.NoPayments, null, null, null, StudentRosterAppAccessState.InvitationExpired)], 1, 20, 1, new DateOnly(2026, 11, 15)),
-                "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false,\"paymentStatus\":\"NoPayments\",\"paidThrough\":null,\"lastPaidOn\":null,\"lastPaymentMethod\":null,\"appAccessState\":\"InvitationExpired\",\"accessActivatedAt\":null,\"lastInvitedAt\":null,\"registeredOn\":null,\"accessRestorable\":false,\"registered\":false,\"trainerAccountId\":null,\"accountLinked\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1,\"businessDate\":\"2026-11-15\"}"),
+                "{\"items\":[{\"id\":23,\"nombre\":\"Ana\",\"apellido\":\"Smith\",\"email\":\"ana@example.com\",\"activo\":false,\"paymentStatus\":\"NoPayments\",\"paidThrough\":null,\"lastPaidOn\":null,\"lastPaymentMethod\":null,\"appAccessState\":\"InvitationExpired\",\"accessActivatedAt\":null,\"lastInvitedAt\":null,\"registeredOn\":null,\"accessRestorable\":false,\"registered\":false,\"trainerAccountId\":null,\"accountLinked\":false,\"trainerName\":null,\"hasRoutine\":false,\"hasDni\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1,\"businessDate\":\"2026-11-15\"}"),
             (new GymListRequest(), "{\"page\":1,\"pageSize\":20}"),
             (new GymListResponse([new GymResponse(2, "Example gym")], 1, 20, 1),
                 "{\"items\":[{\"id\":2,\"nombre\":\"Example gym\",\"isEnabled\":false}],\"page\":1,\"pageSize\":20,\"totalCount\":1}"),
@@ -208,7 +208,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(121, actions.Length);
+        Assert.Equal(122, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -300,9 +300,10 @@ public sealed class DtoContractTests
         {
             Assert.Contains(actions.SelectMany(action => action.Parameters), parameter => parameter.ParameterType == type);
             var metadata = provider.GetMetadataForType(type);
-            // Invitation names are conditionally required (Trainer / new ficha) and validated in BLL.
+            // Invitation names and new-ficha DNIs are conditionally required and validated in BLL with Spanish messages.
             Assert.All(metadata.Properties.Where(property => property.ModelType == typeof(string) &&
-                !(type == typeof(InviteAccountRequest) && property.PropertyName is "FirstName" or "LastName")), property =>
+                !(type == typeof(InviteAccountRequest) && property.PropertyName is "FirstName" or "LastName" or "Dni") &&
+                !(type == typeof(CreateStudentRequest) && property.PropertyName == "Dni")), property =>
                 Assert.Contains(property.ValidatorMetadata, validator => validator is RequiredAttribute));
         }
     }
@@ -365,14 +366,14 @@ public sealed class DtoContractTests
             ["PersonNameResponse"] = ["firstName", "lastName"],
             ["AccountSessionResponse"] = ["createdAt", "deviceLabel", "expiresAt", "id", "isCurrent"],
             ["ActivateAccountRequest"] = ["password", "token"],
-            ["InviteAccountRequest"] = ["email", "firstName", "key", "lastName", "role", "studentId"],
+            ["InviteAccountRequest"] = ["dni", "email", "firstName", "key", "lastName", "role", "studentId"],
             ["AccountInvitationResponse"] = ["accountId"],
             ["BulkStudentInvitationRequest"] = ["batchId", "previewToken", "studentIds"],
             ["StudentInvitationPreviewRow"] = ["email", "name", "status", "studentId"],
             ["StudentInvitationPreviewResponse"] = ["previewToken", "rows"],
             ["BulkStudentInvitationResult"] = ["status", "studentId"],
             ["ActivationResponse"] = ["gymId"],
-            ["CreateStudentRequest"] = ["apellido", "email", "nombre"],
+            ["CreateStudentRequest"] = ["apellido", "dni", "email", "nombre"],
             ["AssignTrainerRequest"] = ["trainerAccountId"],
             ["ExportStudentsRequest"] = ["studentIds"],
             ["StudentTrainerResponse"] = ["studentId", "trainerAccountId"],
@@ -380,7 +381,7 @@ public sealed class DtoContractTests
             ["StudentResponse"] = ["activo", "apellido", "email", "id", "nombre"],
             ["StudentListResponse"] = ["items", "page", "pageSize", "totalCount"],
             ["StudentRosterResponse"] = ["businessDate", "items", "page", "pageSize", "totalCount"],
-            ["StudentRosterRowResponse"] = ["accessActivatedAt", "accessRestorable", "accountLinked", "activo", "apellido", "appAccessState", "email", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registered", "registeredOn", "trainerAccountId"],
+            ["StudentRosterRowResponse"] = ["accessActivatedAt", "accessRestorable", "accountLinked", "activo", "apellido", "appAccessState", "email", "hasDni", "hasRoutine", "id", "lastInvitedAt", "lastPaidOn", "lastPaymentMethod", "nombre", "paidThrough", "paymentStatus", "registered", "registeredOn", "trainerAccountId", "trainerName"],
             ["DashboardResponse"] = ["students"],
             ["DashboardStudentsResponse"] = ["active", "activeWithoutAccount", "inactive", "total"],
             ["GymResponse"] = ["id", "isEnabled", "nombre"],
@@ -419,6 +420,7 @@ public sealed class DtoContractTests
             ["CashPreviewResponse"] = ["businessDate", "expectedCashCents", "methods", "totalCollectedCents"],
             ["CashClosingRequest"] = ["businessDate", "countedCashCents", "expectedCashCents", "explanation", "requestKey"],
             ["CashClosingPageResponse"] = ["items", "page", "pageSize", "totalCount"],
+            ["PaymentHistoryCountResponse"] = ["totalCount"],
             ["CashClosingResponse"] = ["businessDate", "closedAt", "closedBy", "countedCashCents", "differenceCents", "expectedCashCents", "explanation", "methods", "totalCollectedCents"],
             ["RecentPaymentResponse"] = ["amountCents", "id", "isVoid", "method", "operatorDisplay", "paidOn", "registeredAt", "studentId", "studentName"]
         };
@@ -518,7 +520,7 @@ public sealed class DtoContractTests
         foreach (var (path, responseType, parameters) in new[]
         {
             ("/api/gyms", "GymListResponse", new[] { "Direction", "Page", "PageSize", "Sort" }),
-            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "Registered", "RoutineReviewDue", "Search", "Sort", "Trainer" }),
+            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "Registered", "Routine", "RoutineReviewDue", "Search", "Sort", "Trainer" }),
             ("/api/gyms/{gymId}/administrators/pending", "PendingAdministratorListResponse", new[] { "Page", "PageSize", "gymId" })
         })
         {

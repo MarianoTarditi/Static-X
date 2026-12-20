@@ -30,6 +30,9 @@ public sealed class TestHostConfiguration : IHostingStartup
     internal static void Initialize()
     {
         Environment.SetEnvironmentVariable("DOTNET_hostBuilder__reloadConfigOnChange", "false");
+        // Every new ficha requires a DNI, so test hosts always have a deterministic, test-only lookup key.
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("StudentDni__LookupKey")))
+            Environment.SetEnvironmentVariable("StudentDni__LookupKey", TestDni.Key);
         const string HostingStartupVariable = "ASPNETCORE_HOSTINGSTARTUPASSEMBLIES";
         var testAssembly = typeof(TestHostConfiguration).Assembly.GetName().Name!;
         var existing = Environment.GetEnvironmentVariable(HostingStartupVariable);

@@ -179,8 +179,8 @@ public sealed class TenantAccountTests
     {
         await using var db = await AccountDatabase.CreateAsync();
         var gym = await db.Gyms.AddAsync(new CreateGymRequest("First"));
-        var student = await new StudentService(new StudentRepository(db.Context), TestMapper.Instance)
-            .AddAsync(gym.Id, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" });
+        var student = await new StudentService(new StudentRepository(db.Context), TestMapper.Instance, null, TestDni.Lookup)
+            .AddAsync(gym.Id, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() });
 
         Assert.True(student.Id > 0);
         Assert.Null(await db.Accounts.FindByEmailAsync(gym.Id, "ana@example.com"));

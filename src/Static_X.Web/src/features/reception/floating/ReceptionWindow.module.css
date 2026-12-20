@@ -17,3 +17,6 @@
 .form { display: grid; gap: 8px; margin-top: 14px; }
 .form input { font-size: 20px; }
 .result { min-height: 1.5em; margin: 12px 0 0; font-size: 18px; font-weight: 700; }
+.admitted { color: var(--status-success-text); }
+.denied { color: var(--status-danger-text); }
+.welcome { margin: 4px 0 0; font-size: 15px; font-weight: 600; }

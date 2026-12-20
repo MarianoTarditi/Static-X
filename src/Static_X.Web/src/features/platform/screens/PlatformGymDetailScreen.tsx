@@ -11,7 +11,7 @@ import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { newRequestKey } from '@/lib/keys';
 import { usePageTitle } from '@/lib/usePageTitle';
 import {
-  LEDGER_PAGE_SIZE, MAX_CENTS, useAdministratorInvitations, useAdministrators, useGymAdminMutations, useGyms, useSubscription, useSubscriptionOperations,
+  ADMIN_PAGE_SIZE, GYM_LOOKUP_PAGE_SIZE, LEDGER_PAGE_SIZE, MAX_CENTS, useAdministratorInvitations, useAdministrators, useGymAdminMutations, useGyms, useSubscription, useSubscriptionOperations,
   type OperationOutcome, type Subscription, type SubscriptionEntry, type SubscriptionOperation,
 } from '../api';
 import { EnableChecklist, EnableModal, ResumeModal, RetryBanner, SuspendModal, SuspendedBanner } from '../components/Lifecycle';
@@ -23,6 +23,9 @@ type Confirm = 'enable' | 'suspend' | 'resume' | null;
 const DAY_MS = 86_400_000;
 /** Height (px) of one subscription history row: two text lines plus padding and border. */
 const LEDGER_ROW_HEIGHT = 71;
+/** Approximate heights of one administrator and one invitation row, in px, to keep their pagination bars fixed. */
+const ADMIN_ROW_HEIGHT = 52;
+const INVITATION_ROW_HEIGHT = 64;
 // Calendar day before the next-charge boundary, as the design shows periods ("09/11 al 08/12").
 const lastDay = (exclusiveEnd: string) => new Date(Date.parse(exclusiveEnd) - DAY_MS);
 const when = (value: string) => `${formatDate(value, { short: true })} ${formatTime(value)}`;
@@ -43,13 +46,25 @@ export function PlatformGymDetailScreen() {
   const account = useAccount();
   const toast = useToast();
   const [page, setPage] = useState(1);
-  const gyms = useGyms(1);
+  const gyms = useGyms(1, null, GYM_LOOKUP_PAGE_SIZE);
   const subscription = useSubscription(gymId, page);
   // Several ledger pages keep the list at a full page's height so the pagination bar never moves on the last page.
   const ledger = subscription.data;
   const { attach: attachLedger, style: ledgerStyle } = usePageReserve({ enabled: !!ledger && ledger.totalCount > LEDGER_PAGE_SIZE, pageSize: LEDGER_PAGE_SIZE, rowCount: ledger?.items.length, rowHeight: LEDGER_ROW_HEIGHT });
-  const admins = useAdministrators(gymId);
-  const invitations = useAdministratorInvitations(gymId);
+  const [adminPage, setAdminPage] = useState(1);
+  const [invitationPage, setInvitationPage] = useState(1);
+  const admins = useAdministrators(gymId, adminPage);
+  const invitations = useAdministratorInvitations(gymId, invitationPage);
+  const adminTotal = admins.data?.totalCount ?? 0;
+  const invitationTotal = invitations.data?.totalCount ?? 0;
+  // A page emptied by a change (for example a cancelled invitation) steps back to the previous one.
+  const adminPageEmpty = !!admins.data && !admins.isPlaceholderData && admins.data.items.length === 0 && adminPage > 1;
+  const invitationPageEmpty = !!invitations.data && !invitations.isPlaceholderData && invitations.data.items.length === 0 && invitationPage > 1;
+  if (adminPageEmpty) setAdminPage(adminPage - 1);
+  if (invitationPageEmpty) setInvitationPage(invitationPage - 1);
+  // Several pages keep each list at a full page's height so its pagination bar never moves on the last page.
+  const { attach: attachAdmins, style: adminsStyle } = usePageReserve({ enabled: adminTotal > ADMIN_PAGE_SIZE, pageSize: ADMIN_PAGE_SIZE, rowCount: admins.data?.items.length, rowHeight: ADMIN_ROW_HEIGHT });
+  const { attach: attachInvitations, style: invitationsStyle } = usePageReserve({ enabled: invitationTotal > ADMIN_PAGE_SIZE, pageSize: ADMIN_PAGE_SIZE, rowCount: invitations.data?.items.length, rowHeight: INVITATION_ROW_HEIGHT });
   const ops = useSubscriptionOperations(gymId);
   const { reissue, cancel } = useGymAdminMutations();
   const [pending, setPending] = useState<SubscriptionOperation | null>(() => ops.pending());
@@ -215,7 +230,8 @@ export function PlatformGymDetailScreen() {
             {admins.isError ? (
               <p className={styles.empty} role="alert">No pudimos cargar a los administradores. <button type="button" className="sx-link" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => void admins.refetch()}>Probar de nuevo</button></p>
             ) : !admins.data ? <div className={styles.skel}><Skeleton width="100%" height={36} /><Skeleton width="100%" height={36} /></div>
-              : admins.data.items.length === 0 ? <p className={styles.empty}>Este gimnasio no tiene administradores.</p> : (
+              : admins.data.items.length === 0 ? <p className={styles.empty}>Este gimnasio no tiene administradores.</p> : (<>
+                <div ref={attachAdmins} style={adminsStyle}>
                 <ul className={`sx-rows ${styles.adm}`}>
                   {admins.data.items.map((admin) => {
                     const state = adminState(admin);
@@ -229,10 +245,15 @@ export function PlatformGymDetailScreen() {
                     );
                   })}
                 </ul>
-              )}
+                </div>
+                {adminTotal > ADMIN_PAGE_SIZE ? (
+                  <Pagination page={adminPage} pageSize={ADMIN_PAGE_SIZE} totalCount={adminTotal} noun="administradores" onPageChange={setAdminPage} />
+                ) : null}
+              </>)}
             {invitations.data && invitations.data.items.length > 0 ? (
               <div className={styles.invites}>
                 <h4>Invitaciones</h4>
+                <div ref={attachInvitations} style={invitationsStyle}>
                 <ul className="sx-rows">
                   {invitations.data.items.map((invitation) => {
                     const canResend = Date.parse(invitation.nextResendAt) <= now;
@@ -254,6 +275,10 @@ export function PlatformGymDetailScreen() {
                     );
                   })}
                 </ul>
+                </div>
+                {invitationTotal > ADMIN_PAGE_SIZE ? (
+                  <Pagination page={invitationPage} pageSize={ADMIN_PAGE_SIZE} totalCount={invitationTotal} noun="invitaciones" onPageChange={setInvitationPage} />
+                ) : null}
               </div>
             ) : null}
           </div>

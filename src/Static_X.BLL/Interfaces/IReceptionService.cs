@@ -5,7 +5,7 @@ namespace BLL.Services.Interfaces;
 
 public interface IReceptionService
 {
-    Task<bool> RecordDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, ReceptionDniRequest request,
+    Task<ReceptionDniResponse> RecordDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, ReceptionDniRequest request,
         CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
     Task<DayPassPriceSettings> GetDayPassPriceAsync(int gymId, AccountRole role, string actorId, Guid revision, CancellationToken ct);
     Task<DayPassPriceSettings> SetDayPassPriceAsync(int gymId, AccountRole role, string actorId, Guid revision, DayPassPriceSettings request, CancellationToken ct);

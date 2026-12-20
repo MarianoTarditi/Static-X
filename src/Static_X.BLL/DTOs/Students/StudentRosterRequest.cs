@@ -28,6 +28,10 @@ public sealed class StudentRosterRequest
     [MaxLength(450)]
     [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string? Trainer { get; init; }
+    /// <summary>Optional routine presence filter: "any" keeps fichas with routines, "none" keeps fichas without any.</summary>
+    [MaxLength(8)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string? Routine { get; init; }
     public StudentRosterSort Sort { get; init; } = StudentRosterSort.CoverageEnd;
     public bool Descending { get; init; }
 }

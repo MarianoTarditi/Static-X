@@ -37,4 +37,6 @@ public sealed class StudentRosterQuery
     public bool? Registered { get; init; }
     /// <summary>Optional assigned-trainer account identifier; keeps only fichas assigned to that trainer in the same gym.</summary>
     public string? AssignedTrainerId { get; init; }
+    /// <summary>Optional routine presence filter: true keeps fichas with routines, false keeps fichas without any.</summary>
+    public bool? HasRoutine { get; init; }
 }

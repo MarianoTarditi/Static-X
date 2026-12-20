@@ -75,7 +75,7 @@ public sealed class StudentPaginationTests
         await connection.OpenAsync();
         await using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connection).Options);
         await SeedAsync(db);
-        var service = new StudentService(new StudentRepository(db), TestMapper.Instance);
+        var service = new StudentService(new StudentRepository(db), TestMapper.Instance, null, TestDni.Lookup);
         var result = await service.ListAsync(1, new StudentListRequest { Search = search });
         Assert.Equal(expected.Length, result.TotalCount);
         Assert.Equal(expected, result.Items.Select(s => s.Id));

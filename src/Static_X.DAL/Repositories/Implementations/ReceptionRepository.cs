@@ -209,19 +209,19 @@ public sealed partial class ReceptionRepository : IReceptionRepository
     }
 
     /// <summary>Serializes the admission decision and consumes a QR pass in the same append, when provided.</summary>
-    public Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
+    public async Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
         Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
         CancellationToken cancellationToken, ReceptionPassBinding? pass = null) =>
-        AppendCoreAsync(gymId, role, actorId, membershipRevision, studentId, null, decide, cancellationToken, pass);
+        (await AppendCoreAsync(gymId, role, actorId, membershipRevision, studentId, null, decide, cancellationToken, pass)).Attempt;
 
-    /// <summary>Resolves a gym-bound DNI lookup inside the same locked admission operation.</summary>
-    public Task<ReceptionAttempt?> AppendByDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, string lookup,
+    /// <summary>Resolves a gym-bound DNI lookup inside the same locked admission operation and returns the first name for the verdict.</summary>
+    public Task<(ReceptionAttempt? Attempt, string? FirstName)> AppendByDniAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, string lookup,
         Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
         CancellationToken cancellationToken) =>
         AppendCoreAsync(gymId, role, actorId, membershipRevision, null, lookup, decide, cancellationToken, null);
 
     /// <summary>Authorizes, resolves the student, and persists the decision and occupancy atomically.</summary>
-    private async Task<ReceptionAttempt?> AppendCoreAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
+    private async Task<(ReceptionAttempt? Attempt, string? FirstName)> AppendCoreAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         int? requestedStudentId, string? dniLookup,
         Func<bool, DateOnly?, DateOnly?, int, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,
         CancellationToken cancellationToken, ReceptionPassBinding? pass)
@@ -233,19 +233,19 @@ public sealed partial class ReceptionRepository : IReceptionRepository
         if (pass is not null && (pass.GymId != gymId || pass.StudentId != requestedStudentId ||
             !await HasLiveMembershipAsync(gymId, AccountRole.Student, pass.AccountId, pass.MembershipRevision, cancellationToken) ||
             await ConsumedPassQuery(pass.Id).AnyAsync(cancellationToken)))
-            return null;
+            return (null, null);
 
         var students = context.Alumnos.Where(s => s.GymId == gymId);
         students = dniLookup is null ? students.Where(s => s.Id == requestedStudentId) : students.Where(s => s.DniLookup == dniLookup);
-        var student = await students.Select(s => new { s.Id, s.IsActive, s.AccountId }).SingleOrDefaultAsync(cancellationToken);
-        if (student is null || (pass is not null && student.AccountId != pass.AccountId)) return null;
+        var student = await students.Select(s => new { s.Id, s.IsActive, s.AccountId, s.FirstName }).SingleOrDefaultAsync(cancellationToken);
+        if (student is null || (pass is not null && student.AccountId != pass.AccountId)) return (null, null);
         var studentId = student.Id;
 
         var coverage = await ReadLatestCoverageAsync(gymId, studentId, cancellationToken);
         var settings = await context.Gimnasios.Where(gym => gym.Id == gymId)
             .Select(gym => new { gym.ReceptionGraceDays, gym.ReceptionWarningDays }).SingleAsync(cancellationToken);
         if (decide(student.IsActive, coverage.Start, coverage.End, settings.ReceptionGraceDays, settings.ReceptionWarningDays) is not { } decision)
-            return null;
+            return (null, null);
         if (decision.Reason is ReceptionReason.GracePeriod or ReceptionReason.AuthorizedException or ReceptionReason.DayPass)
             throw new InvalidOperationException("Historical admission reasons cannot authorize new visits.");
         var attempt = new ReceptionAttempt
@@ -266,7 +266,7 @@ public sealed partial class ReceptionRepository : IReceptionRepository
         }
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return attempt;
+        return (attempt, student.FirstName);
     }
 
     /// <summary>Reads the gym's reception rule within the caller's locked operation.</summary>

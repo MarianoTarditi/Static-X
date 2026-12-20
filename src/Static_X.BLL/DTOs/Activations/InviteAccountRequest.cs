@@ -18,9 +18,13 @@ public sealed class InviteAccountRequest
     /// <summary>Required for Trainer invitations and for Student invitations that create a new ficha.</summary>
     [MaxLength(100)]
     public string? LastName { get; init; }
+    /// <summary>Required only for Student invitations that create a new ficha; never stored or returned in plain.</summary>
+    public string? Dni { get; init; }
 
-    public InviteAccountRequest(string key, string email, AccountRole role, int? studentId = null, string? firstName = null, string? lastName = null)
+    public InviteAccountRequest(string key, string email, AccountRole role, int? studentId = null, string? firstName = null, string? lastName = null,
+        string? dni = null)
     {
+        Dni = dni;
         FirstName = firstName;
         LastName = lastName;
         Key = key;

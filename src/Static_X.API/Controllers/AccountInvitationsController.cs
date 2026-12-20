@@ -141,6 +141,11 @@ public sealed class AccountInvitationsController : ControllerBase
                 : Ok(result);
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (BLL.Exceptions.StudentDniRejectedException exception)
+        { return Problem(statusCode: 400, title: exception.Missing ? "Ingresá el DNI." : "Ingresá un DNI válido de 7 u 8 dígitos."); }
+        catch (BLL.Exceptions.StudentDniConflictException)
+        { return Problem(statusCode: 409, type: "urn:static-x:student-dni-conflict", title: "Ya hay una ficha con ese DNI en el gimnasio."); }
+        catch (BLL.Exceptions.StudentDniUnavailableException) { return Problem(statusCode: 503, title: "La carga de DNI no está disponible en este momento."); }
         catch (ArgumentException) { return Problem(statusCode: 400, title: "La solicitud de invitación no es válida. Revisá el mail, el nombre y el apellido."); }
         catch (BLL.Exceptions.StudentEmailConflictException)
         {

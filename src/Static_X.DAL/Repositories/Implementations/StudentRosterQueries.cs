@@ -20,6 +20,8 @@ internal static class StudentRosterQueries
         if (criteria.RoutineReviewDue)
             students = students.Where(student => context.StudentRoutines.Any(routine => routine.StudentId == student.Id &&
                 routine.ReviewOn != null && routine.ReviewOn <= criteria.BusinessDate));
+        if (criteria.HasRoutine is bool hasRoutine)
+            students = students.Where(student => context.StudentRoutines.Any(routine => routine.StudentId == student.Id) == hasRoutine);
         if (criteria.Active is bool active)
             students = students.Where(s => s.IsActive == active);
         if (criteria.AssignedTrainerId is string assignedTrainerId)
@@ -75,6 +77,9 @@ internal static class StudentRosterQueries
                 let registered = s.AccountId != null && (context.GymMemberships.Any(m => m.GymId == gymId && m.AccountId == s.AccountId &&
                         m.Role == AccountRole.Student && m.IsAccepted) || context.ActivationInvitations.Any(i => i.GymId == gymId &&
                         i.AccountId == s.AccountId && i.ExpectedRole == AccountRole.Student && i.ConsumedAt != null))
+                let trainerId = context.Set<StudentTrainerAssignment>().Where(row => row.GymId == gymId && row.StudentId == s.Id)
+                    .Select(row => row.TrainerAccountId).FirstOrDefault()
+                let trainer = context.Users.Where(u => u.Id == trainerId).Select(u => new { u.FirstName, u.LastName, u.Email }).FirstOrDefault()
                 let liveFicha = s.IsActive && context.Gimnasios.Any(g => g.Id == gymId && g.IsEnabled)
                 let admitted = liveFicha && s.AccountId != null && context.GymMemberships.Any(m =>
                     m.GymId == gymId && m.AccountId == s.AccountId && m.Role == AccountRole.Student &&
@@ -136,8 +141,13 @@ internal static class StudentRosterQueries
                     RegisteredOn = context.Set<StudentMovement>()
                         .Where(row => row.GymId == gymId && row.StudentId == s.Id && row.Kind == StudentMovementKind.Registration)
                         .Min(row => (DateOnly?)row.BusinessDate),
-                    TrainerAccountId = context.Set<StudentTrainerAssignment>().Where(row => row.GymId == gymId && row.StudentId == s.Id)
-                        .Select(row => row.TrainerAccountId).FirstOrDefault()
+                    TrainerAccountId = trainerId,
+                    // Only the display name/email already visible to staff; never credentials or membership state.
+                    TrainerFirstName = trainer == null ? null : trainer.FirstName,
+                    TrainerLastName = trainer == null ? null : trainer.LastName,
+                    TrainerEmail = trainer == null ? null : trainer.Email,
+                    HasRoutine = context.StudentRoutines.Any(routine => routine.StudentId == s.Id),
+                    HasDni = s.DniLookup != null
                 };
     }
 

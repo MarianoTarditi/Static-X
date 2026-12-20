@@ -212,9 +212,13 @@ describe('InvitationsScreen trainer management', () => {
     await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Ana');
     await userEvent.type(within(dialog).getByLabelText('Apellido'), 'Paz');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear ficha e invitar' }));
+    expect(within(dialog).getByText('Ingresá el DNI.')).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'POST' && call.path === '/api/accounts/invitations')).toBe(false);
+    await userEvent.type(within(dialog).getByLabelText('DNI'), '30123456');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Crear ficha e invitar' }));
     expect(await screen.findByText('Invitación enviada', { selector: 'strong' })).toBeInTheDocument();
     const post = calls.find((call) => call.method === 'POST' && call.path === '/api/accounts/invitations')!;
-    expect(post.body).toMatchObject({ email: 'ana@gmail.com', role: 3, firstName: 'Ana', lastName: 'Paz' });
+    expect(post.body).toMatchObject({ email: 'ana@gmail.com', role: 3, firstName: 'Ana', lastName: 'Paz', dni: '30123456' });
     expect(post.body).not.toHaveProperty('studentId');
   });
 

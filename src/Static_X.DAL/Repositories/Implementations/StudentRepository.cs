@@ -27,6 +27,12 @@ public sealed partial class StudentRepository : IStudentRepository
     {
         cancellationToken.ThrowIfCancellationRequested();
         student.IsActive = true;
+        // DNI writers serialize on the gym mutex so the same-gym uniqueness check and insert are atomic.
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+        if (student.DniLookup is { } lookup && await TenantAccountLock.AcquireAsync(context, student.GymId, cancellationToken) == 1 &&
+            await context.Alumnos.AnyAsync(s => s.GymId == student.GymId && s.DeletedAt == null && s.DniLookup == lookup, cancellationToken))
+            throw new DuplicateStudentDniException();
         await context.Alumnos.AddAsync(student, cancellationToken);
         var movement = AddMovement(student, StudentMovementKind.Registration);
         try
@@ -39,6 +45,7 @@ public sealed partial class StudentRepository : IStudentRepository
             context.Entry(student).State = EntityState.Detached;
             throw new DuplicateStudentEmailException();
         }
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return student;
     }
 

@@ -64,12 +64,11 @@ describe('Fichas and Alumnos segments', () => {
   it('shows ficha columns with cuota columns plus trainer, invitation and creation date, and offers Registrar pago on a ficha', async () => {
     window.history.pushState({}, '', '/fichas');
     const { calls } = segmentedApi(ADMIN, {
-      'GET /api/trainers': () => json({ items: [{ accountId: 'trainer-a', email: 'CARLA@EXAMPLE.COM', isEnabled: true, emailConfirmed: true }], page: 1, pageSize: 100, totalCount: 1 }),
       'GET /api/students/roster': (call) => {
         const params = new URL(call.path, 'https://localhost').searchParams;
         if (params.get('pageSize') === '1') return json({ ...page([]), totalCount: 2 });
         return json(page([
-          { ...row(3, 'Nicolás', 'Romero', 'NoAccount'), trainerAccountId: 'trainer-a', registeredOn: '2026-11-02' },
+          { ...row(3, 'Nicolás', 'Romero', 'NoAccount'), trainerAccountId: 'trainer-a', trainerName: 'Carla Díaz', registeredOn: '2026-11-02' },
           { ...row(4, 'Ana', 'Sosa', 'PendingInvitation'), lastInvitedAt: '2026-12-01T12:00:00Z' },
         ]));
       },
@@ -79,7 +78,8 @@ describe('Fichas and Alumnos segments', () => {
     await within(table).findByText('Nicolás Romero');
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[↑↓]/g, '').trim()).filter(Boolean))
       .toEqual(['Ficha', 'Cuota', 'Cubierto hasta', 'Último pago', 'Entrenador', 'Estado de la invitación', 'Acciones']);
-    expect(await within(table).findByText('carla@example.com')).toBeInTheDocument();
+    expect(await within(table).findByText('Carla Díaz')).toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith('/api/trainers'))).toBe(false);
     expect(within(table).getByText('Sin asignar')).toBeInTheDocument();
     expect(within(table).getByText('Sin invitar')).toBeInTheDocument();
     expect(within(table).getByText('Enviada el 01/12/2026')).toBeInTheDocument();
@@ -91,6 +91,49 @@ describe('Fichas and Alumnos segments', () => {
     expect(items).toContain('Invitar a la app');
     expect(items).toContain('Eliminar ficha');
     expect(items).toContain('Registrar pago');
+  });
+
+  it('shows a trainer the name of another trainer, «Vos» for its own fichas, and «Ver rutina» when a routine exists', async () => {
+    window.history.pushState({}, '', '/fichas');
+    const { calls } = segmentedApi(TRAINER, {
+      'GET /api/students/roster': (call) => {
+        const params = new URL(call.path, 'https://localhost').searchParams;
+        if (params.get('pageSize') === '1') return json({ ...page([]), totalCount: 2 });
+        return json(page([
+          { ...row(3, 'Nicolás', 'Romero', 'NoAccount'), trainerAccountId: 'trainer-a', trainerName: 'Carla Díaz', hasRoutine: true },
+          { ...row(4, 'Ana', 'Sosa', 'NoAccount'), trainerAccountId: TRAINER.id, trainerName: 'Diego Ruiz', hasRoutine: false },
+        ]));
+      },
+    });
+    render(<App session={createSession()} />);
+    const table = await screen.findByRole('table', { name: 'Fichas' });
+    expect(await within(table).findByText('Carla Díaz')).toBeInTheDocument();
+    expect(within(table).getByText('Vos')).toBeInTheDocument();
+    expect(within(within(table).getByRole('row', { name: /Ana Sosa/ })).getByText('Sin rutina')).toBeInTheDocument();
+    expect(within(within(table).getByRole('row', { name: /Nicolás Romero/ })).queryByText('Sin rutina')).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith('/api/trainers'))).toBe(false);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Nicolás Romero' }));
+    let items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(items).toEqual(expect.arrayContaining(['Ver rutina', 'Nueva rutina']));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Ana Sosa' }));
+    items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(items).toContain('Nueva rutina');
+    expect(items).not.toContain('Ver rutina');
+  });
+
+  it.each([['/fichas', 'registered=false'], ['/students', 'registered=true']])('filters %s by «Sin rutina» through the URL and the routine query', async (path, segment) => {
+    window.history.pushState({}, '', path);
+    const { calls } = segmentedApi(TRAINER);
+    render(<App session={createSession()} />);
+    await screen.findAllByRole('link', { name: /Ver la ficha de/ });
+    await userEvent.click(screen.getByRole('button', { name: /Rutina: Todas/ }));
+    expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Todas', 'Con rutina', 'Sin rutina']);
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Sin rutina' }));
+    await waitFor(() => expect(window.location.search).toContain('rutina=sin'));
+    await waitFor(() => expect(calls.some((call) => call.path.includes('routine=none') && call.path.includes(segment) && call.path.includes('pageSize=20'))).toBe(true));
+    expect(screen.getByRole('button', { name: /Rutina: Sin rutina/ })).toBeInTheDocument();
   });
 
   it('offers only the system states of each segment', async () => {
