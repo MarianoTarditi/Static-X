@@ -79,7 +79,7 @@ export function MembershipSelectionScreen() {
       <div className="sx-page-head">
         <div>
           <h1>Elegí tu gimnasio</h1>
-          <p>{account.isPlatformAdministrator ? 'Elegí un gimnasio para trabajar con sus datos. La administración de la plataforma sigue disponible en Gimnasios.' : 'Elegí con qué gimnasio querés trabajar. Podés cambiarlo cuando quieras desde el menú.'}</p>
+          <p>Elegí con qué gimnasio querés trabajar. Podés cambiarlo cuando quieras desde el menú.</p>
         </div>
       </div>
       <section className={`sx-card ${styles.card}`} aria-label="Gimnasios disponibles">{body}</section>

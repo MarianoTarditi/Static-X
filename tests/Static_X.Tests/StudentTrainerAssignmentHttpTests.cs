@@ -20,14 +20,16 @@ public sealed class StudentTrainerAssignmentHttpTests
         using var admin = await app.LoginAsync(AccountRole.GymAdmin);
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         const string ficha = "/api/students/1";
-        var publication = new { expectedRevision = (Guid?)null, days = new[] { new { exercises = new[] { new { name = "Squat", sets = 3, repetitions = 10, restSeconds = 60 } } } } };
+        var publication = new { name = "Rutina", days = new[] { new { exercises = new[] { new { name = "Squat", sets = 3, repetitions = 10, restSeconds = 60 } } } } };
 
         // Without any assignment the trainer already sees and coaches the whole gym roster.
         var roster = (await trainer.GetFromJsonAsync<JsonElement>("/api/students/roster")).GetProperty("totalCount").GetInt32();
         Assert.True(roster > 0);
         Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync(ficha + "/profile")).StatusCode);
-        Assert.Equal(HttpStatusCode.Created, await PutJsonAsync(trainer, ficha + "/routine", publication));
-        Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync(ficha + "/routine")).StatusCode);
+        using var created = await app.PostAsync(trainer, ficha + "/routines", publication);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var routineId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync($"{ficha}/routines/{routineId}")).StatusCode);
         using var payment = await app.PostAsync(trainer, "/api/payments/students/1", await app.ConfirmationAsync(trainer));
         Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, await PutJsonAsync(trainer, ficha, new { nombre = "Ana", apellido = "Pérez", email = "ana@example.invalid" }));
@@ -40,14 +42,14 @@ public sealed class StudentTrainerAssignmentHttpTests
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Put, Assignment, "NewCoach"));
         Assert.Equal("NewCoach", (await admin.GetFromJsonAsync<JsonElement>(Assignment)).GetProperty("trainerAccountId").GetString());
-        foreach (var path in new[] { ficha, ficha + "/profile", ficha + "/routine" })
+        foreach (var path in new[] { ficha, ficha + "/profile", $"{ficha}/routines/{routineId}" })
         {
             using var allowed = await trainer.GetAsync(path);
             Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         }
         Assert.Equal(roster, (await trainer.GetFromJsonAsync<JsonElement>("/api/students/roster")).GetProperty("totalCount").GetInt32());
-        var current = (await trainer.GetFromJsonAsync<JsonElement>(ficha + "/routine")).GetProperty("routine").GetProperty("revision").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, await PutJsonAsync(trainer, ficha + "/routine", new { expectedRevision = (Guid?)current, publication.days }));
+        var current = (await trainer.GetFromJsonAsync<JsonElement>($"{ficha}/routines/{routineId}")).GetProperty("revision").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, await PutJsonAsync(trainer, $"{ficha}/routines/{routineId}", new { name = "Rutina", expectedRevision = (Guid?)current, publication.days }));
         Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Delete, Assignment, null));
         Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync(ficha + "/profile")).StatusCode);
     }
@@ -64,9 +66,12 @@ public sealed class StudentTrainerAssignmentHttpTests
 
         using var payment = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
         Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
-        var publication = new { expectedRevision = (Guid?)null, days = new[] { new { exercises = new[] { new { name = "Squat", sets = 3, repetitions = 10, restSeconds = 60 } } } } };
-        Assert.Equal(HttpStatusCode.Created, await PutJsonAsync(trainer, "/api/students/1/routine", publication));
-        var routine = (await student.GetFromJsonAsync<JsonElement>("/api/student/me/routine")).GetProperty("routine");
+        var publication = new { name = "Rutina", days = new[] { new { exercises = new[] { new { name = "Squat", sets = 3, repetitions = 10, restSeconds = 60 } } } } };
+        using var created = await app.PostAsync(trainer, "/api/students/1/routines", publication);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var routineId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        Assert.Equal(routineId, Assert.Single((await student.GetFromJsonAsync<JsonElement>("/api/student/me/routines")).GetProperty("routines").EnumerateArray()).GetProperty("id").GetInt32());
+        var routine = await student.GetFromJsonAsync<JsonElement>($"/api/student/me/routines/{routineId}");
         Assert.Equal("Squat", routine.GetProperty("days")[0].GetProperty("exercises")[0].GetProperty("name").GetString());
 
         Assert.Equal(HttpStatusCode.OK, (await student.GetAsync("/api/student/me/payments")).StatusCode);
@@ -132,6 +137,49 @@ public sealed class StudentTrainerAssignmentHttpTests
         Assert.Equal(HttpStatusCode.NotFound, await WriteAsync(admin, HttpMethod.Put, Assignment, "Trainer"));
         Assert.Equal(JsonValueKind.Null, (await ReadAsync(admin)).ValueKind);
     }
+
+    [Fact]
+    public async Task RosterTrainerFilter_ListsOnlySameGymAssignmentsAndMatchesTrainerCount()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var trainer = await app.LoginAsync(AccountRole.Trainer);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            // A foreign-gym assignment must never leak into gym 1, even when its trainer id is requested there.
+            db.Users.Add(new IdentityAccount { Id = "ForeignTrainer", Email = "foreign@example.invalid", NormalizedEmail = "FOREIGN@EXAMPLE.INVALID", EmailConfirmed = true });
+            db.GymMemberships.Add(new GymMembership { GymId = 2, AccountId = "ForeignTrainer", Role = AccountRole.Trainer, IsAccepted = true, IsEnabled = true });
+            await db.SaveChangesAsync();
+            db.Set<StudentTrainerAssignment>().Add(new StudentTrainerAssignment { GymId = 2, StudentId = 2, TrainerAccountId = "ForeignTrainer" });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(0, await TrainerRosterCountAsync(admin, "ForeignTrainer"));
+        Assert.Equal(0, await TrainerRosterCountAsync(admin, "Trainer"));
+        Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(admin, HttpMethod.Put, Assignment, "Trainer"));
+
+        var filtered = await admin.GetFromJsonAsync<JsonElement>("/api/students/roster?trainer=Trainer");
+        var item = Assert.Single(filtered.GetProperty("items").EnumerateArray());
+        Assert.Equal(1, item.GetProperty("id").GetInt32());
+        var trainers = await admin.GetFromJsonAsync<JsonElement>("/api/trainers");
+        var count = trainers.GetProperty("items").EnumerateArray().Single(row => row.GetProperty("accountId").GetString() == "Trainer")
+            .GetProperty("assignedStudentCount").GetInt32();
+        Assert.Equal(count, filtered.GetProperty("totalCount").GetInt32());
+        Assert.Equal(0, await TrainerRosterCountAsync(admin, "Unknown"));
+        Assert.True((await admin.GetFromJsonAsync<JsonElement>("/api/students/roster")).GetProperty("totalCount").GetInt32() >= count);
+
+        foreach (var invalid in new[] { "/api/students/roster?trainer=", "/api/students/roster?trainer=%20",
+            "/api/students/roster?trainer=a&trainer=b", "/api/students/roster?trainer=" + new string('x', 451) })
+        {
+            using var response = await admin.GetAsync(invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        using var forbidden = await trainer.GetAsync("/api/students/roster?trainer=Trainer");
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+    }
+
+    private static async Task<int> TrainerRosterCountAsync(HttpClient client, string trainerId) =>
+        (await client.GetFromJsonAsync<JsonElement>("/api/students/roster?trainer=" + Uri.EscapeDataString(trainerId))).GetProperty("totalCount").GetInt32();
 
     private static async Task<JsonElement> ReadAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<JsonElement>(Assignment)).GetProperty("trainerAccountId");

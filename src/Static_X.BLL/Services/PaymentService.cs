@@ -400,12 +400,11 @@ public sealed partial class PaymentService : IPaymentService
         return responses;
     }
 
-    /// <summary>Builds the registrar label from first and last name, falling back to display name and then email.</summary>
+    /// <summary>Builds the registrar label from first and last name, falling back to the email.</summary>
     public static string? RegistrarName(DAL.IdentityAccount person)
     {
         var fullName = $"{person.FirstName?.Trim()} {person.LastName?.Trim()}".Trim();
         if (fullName.Length > 0) return fullName;
-        if (!string.IsNullOrWhiteSpace(person.DisplayName)) return person.DisplayName.Trim();
         return string.IsNullOrWhiteSpace(person.Email) ? null : person.Email.Trim();
     }
 

@@ -107,6 +107,9 @@ public sealed partial class StudentsController : ControllerBase
         ValidateRosterStateFilter("registered");
         ValidateRosterStateFilter("sort");
         ValidateRosterStateFilter("descending");
+        ValidateRosterStateFilter("trainer");
+        if (request.Trainer is not null && string.IsNullOrWhiteSpace(request.Trainer))
+            ModelState.AddModelError("trainer", "El entrenador indicado no es válido.");
         if (!ModelState.IsValid)
             return ValidationProblem(title: "La solicitud contiene datos no válidos.");
 
@@ -114,7 +117,8 @@ public sealed partial class StudentsController : ControllerBase
             return Ok(await students.ListRosterAsync(gymId, AccountRole.GymAdmin, request, cancellationToken));
         if (User.IsInRole(nameof(AccountRole.Trainer)))
         {
-            if (!TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
+            // Filtering by another trainer's assignments is a GymAdmin-only view.
+            if (request.Trainer is not null || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
             return Ok(await students.ListRosterAsync(gymId, AccountRole.Trainer, request, cancellationToken, trainer, revision));
         }
         return Forbid();

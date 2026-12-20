@@ -408,7 +408,18 @@ public class ArchitectureTests
         string[] suggestionShape = ["AddColumnOperation:Alumnos.DeletedAt", "AddColumnOperation:AspNetUsers.FirstName", "AddColumnOperation:AspNetUsers.LastName", "AddColumnOperation:GymMemberships.BlockedAt", "CreateIndexOperation:Alumnos.IX_Alumnos_GimnasioId_Email", "CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_GymId_StudentId_CreatedAt",
             "CreateIndexOperation:RoutineAiSuggestions.IX_RoutineAiSuggestions_RequestedById_GymId", "CreateTableOperation:RoutineAiSuggestions",
             "DropColumnOperation", "DropForeignKeyOperation", "DropIndexOperation", "DropIndexOperation", "DropTableOperation", "DropTableOperation", "DropTableOperation", "DropTableOperation"];
-        Assert.Equal(suggestionShape, Shape(differ.GetDifferences(deliveryDraft.GetRelationalModel(), snapshot.GetRelationalModel())));
+        // Frozen identity history ends before the separately reviewed multiple-routines restructuring.
+        var softDeleteMigration = assembly.CreateMigration(assembly.Migrations["20261220145512_SoftDeleteStudentFichas"], context.Database.ProviderName!);
+        var softDeleteDraft = context.GetService<IModelRuntimeInitializer>().Initialize(softDeleteMigration.TargetModel, designTime: true);
+        Assert.Equal(suggestionShape, Shape(differ.GetDifferences(deliveryDraft.GetRelationalModel(), softDeleteDraft.GetRelationalModel())));
+        var routinesMigration = assembly.CreateMigration(assembly.Migrations["20261220165215_AddMultipleStudentRoutines"], context.Database.ProviderName!);
+        var routinesDraft = context.GetService<IModelRuntimeInitializer>().Initialize(routinesMigration.TargetModel, designTime: true);
+        var accountMigration = assembly.CreateMigration(assembly.Migrations["20261220181935_AccountProfileAndSessionDevice"], context.Database.ProviderName!);
+        var accountDraft = context.GetService<IModelRuntimeInitializer>().Initialize(accountMigration.TargetModel, designTime: true);
+        // Account simplification: the person display name is dropped and sessions gain a parsed device label.
+        Assert.Equal(["AddColumnOperation:AccountSessions.DeviceLabel", "DropColumnOperation"],
+            Shape(differ.GetDifferences(routinesDraft.GetRelationalModel(), accountDraft.GetRelationalModel())));
+        Assert.Empty(differ.GetDifferences(accountDraft.GetRelationalModel(), snapshot.GetRelationalModel()));
         Assert.Empty(differ.GetDifferences(snapshot.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
@@ -718,7 +729,7 @@ public class ArchitectureTests
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
         Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
-                "GymProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "StudentProfile" },
+                "GymProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "StudentProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });
         Assert.Equal((73, "DI name", "DI surname", "DI@EXAMPLE.COM"),
@@ -924,7 +935,8 @@ public class ArchitectureTests
             "20261213215825_AddProtectedFeeReminderRecipient", "20261214003514_AddFeeReminderAttempts", "20261214013245_AddStudentDniLookup",
             "20261215022151_AddFeeReminderDelivery", "20261216022642_AddRoutineAiSuggestions",
             "20261219160903_AddGymMembershipBlockedAt", "20261219170717_AddPersonNames",
-            "20261220042147_RemoveNotificationsAndVideos", "20261220145512_SoftDeleteStudentFichas"
+            "20261220042147_RemoveNotificationsAndVideos", "20261220145512_SoftDeleteStudentFichas",
+            "20261220165215_AddMultipleStudentRoutines", "20261220181935_AccountProfileAndSessionDevice"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

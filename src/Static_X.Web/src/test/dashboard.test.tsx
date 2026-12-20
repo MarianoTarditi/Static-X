@@ -174,7 +174,7 @@ describe('Trainer panel', () => {
     expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('href', '/dashboard');
     const review = screen.getByRole('heading', { name: 'Rutinas por revisar', level: 3 }).closest('.sx-card') as HTMLElement;
     expect(await within(review).findByRole('link', { name: 'Ver la ficha de Julieta Paz' })).toHaveAttribute('href', '/students/21');
-    expect(within(review).getByRole('link', { name: 'Editar la rutina de Julieta Paz' })).toHaveAttribute('href', '/students/21/rutina');
+    expect(within(review).getByRole('link', { name: 'Ver las rutinas de Julieta Paz' })).toHaveAttribute('href', '/students/21?tab=rutina');
     expect(within(review).getByRole('link', { name: 'Ver las 3' })).toBeInTheDocument();
     const noApp = screen.getByRole('heading', { name: 'Alumnos sin cuenta en la app' }).closest('.sx-card') as HTMLElement;
     expect(await within(noApp).findByText('Bruno Paz')).toBeInTheDocument();

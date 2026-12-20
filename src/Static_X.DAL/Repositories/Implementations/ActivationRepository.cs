@@ -24,6 +24,8 @@ public sealed partial class ActivationRepository : IActivationRepository
             u.PasswordHash != null && u.SecurityStamp == securityStamp, cancellationToken);
         if (user is null || !string.Equals(user.SecurityStamp, securityStamp, StringComparison.Ordinal) ||
             !await AdmissionGyms(invitation).AnyAsync(cancellationToken)) return null;
+        // Platform administrators never operate inside a gym, so they cannot accept tenant memberships.
+        if (user.IsPlatformAdministrator) throw new PlatformAccountMembershipException();
         var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == accountId && m.GymId == invitation.GymId &&
             m.Role == invitation.ExpectedRole && !m.IsAccepted && !m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended, cancellationToken);
         if (membership is null) return null;
@@ -284,6 +286,7 @@ public sealed partial class ActivationRepository : IActivationRepository
         }
         else
         {
+            if (account.IsPlatformAdministrator) throw new PlatformAccountMembershipException();
             if (!account.IsEnabled || student?.AccountId is string linked && linked != account.Id)
                 throw new ProvisioningConflictException();
             var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == account.Id && m.GymId == gymId, cancellationToken);
@@ -352,6 +355,8 @@ public sealed partial class ActivationRepository : IActivationRepository
                 throw new InvalidOperationException("Account creation failed.");
             }
         }
+        else if (accountToCreate.IsPlatformAdministrator)
+            throw new PlatformAccountMembershipException();
         else if (!accountToCreate.IsEnabled || !accountToCreate.EmailConfirmed || accountToCreate.PasswordHash is null)
             throw new ProvisioningConflictException();
         var id = accountToCreate.Id;

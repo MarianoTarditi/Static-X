@@ -6,7 +6,7 @@
 
 Documento de traspaso para la IA que implemente el CU-02 en otra sesión. Contiene el contexto, las decisiones ya tomadas, el diseño propuesto y el paso a paso. Redactado el 15/12/2026 sobre la rama `thesis/core-use-cases` (último commit `f21d171`).
 
-> **Regla de oro:** la IA solo **sugiere**. Únicamente un Profesor asignado al alumno revisa, edita y publica. Nunca se publica ni se modifica una rutina automáticamente a partir de la salida del modelo (`.opencode/skills/static-x-backend/SKILL.md`, línea 31; `Docs/Static-X_Resumen_Ejecutivo.md`).
+> **Regla de oro:** la IA solo **sugiere**. Únicamente el personal del gimnasio (un Profesor o el Administrador del gimnasio con membresía seleccionada y vigente) revisa, edita y publica (cambio aprobado por el usuario el 20/12/2026). Nunca se publica ni se modifica una rutina automáticamente a partir de la salida del modelo (`.opencode/skills/static-x-backend/SKILL.md`, línea 31; `Docs/Static-X_Resumen_Ejecutivo.md`).
 
 ---
 
@@ -45,7 +45,7 @@ Leé `AGENTS.md` completo antes de empezar. Resumen de lo que más impacta en el
    - Los códigos de error para máquinas van en inglés (`urn:static-x:...`).
 5. **Seguridad y tenancy:**
    - El gimnasio y el actor salen siempre de los claims, nunca del cuerpo del pedido.
-   - Solo un **Profesor asignado** al alumno puede operar: reutilizá `TrainerCoachingScope.AssignedStudents`. El GymAdmin no edita rutinas.
+   - Solo el **personal** (Profesor o GymAdmin) del gimnasio puede operar: reutilizá `TrainerCoachingScope.LiveStaffStudents`. Desde el 20/12/2026 el GymAdmin también edita y publica rutinas de su gimnasio.
    - Las escrituras usan CSRF (es global) y la transacción con `TenantAccountLock`.
 6. **Secretos:**
    - La API key del proveedor sale solo de configuración o de variables de entorno (por ejemplo `RoutineAi__ApiKey`, o `dotnet user-secrets` en desarrollo). Nunca en el código ni en el repositorio.

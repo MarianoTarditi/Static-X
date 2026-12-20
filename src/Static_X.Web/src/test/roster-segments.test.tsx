@@ -206,7 +206,7 @@ describe('EntrenadoresScreen', () => {
     expect(within(screen.getByRole('row', { name: /ana@gmail.com/ })).getByText('Suspendido')).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole('row', { name: /Sergio Díaz/ })).getByRole('button', { name: 'Más acciones para Sergio Díaz' }));
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual(['Reenviar invitación', 'Cancelar invitación']);
+      .toEqual(['Ver alumnos asignados', 'Reenviar invitación', 'Cancelar invitación']);
     expect(screen.queryByRole('menuitem', { name: 'Editar nombre' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Invitar usuario' })).toBeInTheDocument();
   });

@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { Avatar, Badge, Button, EmptyState, FeeBadge, FeeStatus, Icon, Skeleton } from '@/components/ui';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Avatar, Badge, Button, EmptyState, FeeBadge, FeeStatus, Icon, Select, Skeleton } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
 import { useCurrentGymName } from '@/features/memberships/api';
 import type { Coverage } from '@/features/payments/api';
 import { methodLabel } from '@/features/payments/fees';
-import { countLabel, dayTitle, useMyRoutine, useRoutineProgress, type Routine } from '@/features/routines/api';
+import { countLabel, useMyRoutine, useMyRoutines, useRoutineProgress, type Routine } from '@/features/routines/api';
 import { RoutineView } from '@/features/routines/components/RoutineView';
 import { daysBetween } from '@/lib/dates';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -66,9 +66,10 @@ export function StudentHomeScreen() {
   const account = useAccount();
   const profile = useMyProfile();
   const coverage = useMyCoverage();
-  const routine = useMyRoutine();
+  const routines = useMyRoutines();
   const firstName = profile.data?.nombre.trim() || '';
-  const firstDay = routine.data?.days[0];
+  const first = routines.data?.[0];
+  const others = (routines.data?.length ?? 0) - 1;
 
   return (
     <div className={styles.scr}>
@@ -77,17 +78,17 @@ export function StudentHomeScreen() {
         : coverage.isError ? <Retry title="No pudimos cargar tu cuota" error={coverage.error} onRetry={() => void coverage.refetch()} />
           : <Skeleton width="100%" height={164} />}
 
-      <div className={styles.sec}><h2>Tu rutina</h2>{routine.data ? <Link className="sx-link" to="/app/rutina">Ver rutina</Link> : null}</div>
-      {routine.isPending ? <Skeleton width="100%" height={132} />
-        : routine.isError ? (blockedByFee(routine.error)
+      <div className={styles.sec}><h2>{others > 0 ? 'Tus rutinas' : 'Tu rutina'}</h2>{first ? <Link className="sx-link" to="/app/rutina">{others > 0 ? 'Ver rutinas' : 'Ver rutina'}</Link> : null}</div>
+      {routines.isPending ? <Skeleton width="100%" height={132} />
+        : routines.isError ? (blockedByFee(routines.error)
           ? <div className={styles.panel}><p className={styles.note}>Tu rutina vuelve a estar disponible cuando registren el pago de tu cuota.</p></div>
-          : <Retry title="No pudimos cargar tu rutina" error={routine.error} onRetry={() => void routine.refetch()} />)
-          : firstDay && routine.data ? (
+          : <Retry title="No pudimos cargar tu rutina" error={routines.error} onRetry={() => void routines.refetch()} />)
+          : first ? (
             <div className={styles.today}>
-              <span className={styles.dl}>{routine.data.title?.trim() || `Día 1 de ${routine.data.days.length}`}</span>
-              <strong>{dayTitle(firstDay, 0)}</strong>
-              <span className="sx-meta">{countLabel(routine.data.days.length, 'día', 'días')}, {countLabel(firstDay.exercises.length, 'ejercicio', 'ejercicios')} el primero</span>
-              <Link className={`sx-btn sx-btn--primary ${styles.start}`} to="/app/rutina"><Icon name="play" />Empezar</Link>
+              <span className={styles.dl}>{others > 0 ? `1 de ${routines.data.length} rutinas` : 'Tu plan de entrenamiento'}</span>
+              <strong>{first.name}</strong>
+              <span className="sx-meta">{countLabel(first.dayCount, 'día', 'días')}, {countLabel(first.exerciseCount, 'ejercicio', 'ejercicios')}</span>
+              <Link className={`sx-btn sx-btn--primary ${styles.start}`} to={`/app/rutina?rutina=${first.id}`}><Icon name="play" />Empezar</Link>
             </div>
           ) : <div className={styles.panel}><p className={styles.note}>Tu entrenador todavía no te armó una rutina. Cuando la guarde, la vas a ver acá.</p></div>}
 
@@ -97,7 +98,7 @@ export function StudentHomeScreen() {
 
 /** Mi rutina: day selector, progress and exercises. */
 function StudentRoutineWithProgress({ routine, reload }: { routine: Routine; reload: () => void }) {
-  const { progress, setCompletion } = useRoutineProgress(routine.revision);
+  const { progress, setCompletion } = useRoutineProgress(routine.id, routine.revision);
   const stale = progress.error instanceof ApiError && progress.error.status === 409;
   return (
     <>
@@ -120,20 +121,32 @@ function StudentRoutineWithProgress({ routine, reload }: { routine: Routine; rel
 
 export function StudentRoutineScreen() {
   usePageTitle('Mi rutina');
-  const routine = useMyRoutine();
+  const [params, setParams] = useSearchParams();
+  const routines = useMyRoutines();
+  const list = routines.data ?? [];
+  const requested = Number(params.get('rutina'));
+  const selectedId = list.some((item) => item.id === requested) ? requested : list[0]?.id ?? null;
+  const routine = useMyRoutine(selectedId);
+  const failure = routines.isError ? routines : routine.isError ? routine : null;
+  const selected = list.find((item) => item.id === selectedId);
   return (
     <div className={styles.scr}>
-      <Header eyebrow={routine.data?.title?.trim() || 'Tu plan de entrenamiento'} title="Mi rutina" />
-      {routine.isPending ? <div className={styles.skel} aria-busy="true"><Skeleton width="100%" height={40} /><Skeleton width="100%" height={56} /><Skeleton width="100%" height={56} /><Skeleton width="100%" height={56} /></div>
-        : routine.isError ? (blockedByFee(routine.error)
+      <Header eyebrow={list.length > 1 ? countLabel(list.length, 'rutina', 'rutinas') : selected?.name ?? 'Tu plan de entrenamiento'} title="Mi rutina" />
+      {list.length > 1 ? (
+        <Select label="Rutina" value={String(selectedId)} options={list.map((item) => ({ value: String(item.id), label: item.name }))}
+          onChange={(event) => setParams({ rutina: event.target.value }, { replace: true })} />
+      ) : null}
+      {routines.isPending || (selectedId !== null && routine.isPending && !failure)
+        ? <div className={styles.skel} aria-busy="true"><Skeleton width="100%" height={40} /><Skeleton width="100%" height={56} /><Skeleton width="100%" height={56} /><Skeleton width="100%" height={56} /></div>
+        : failure ? (blockedByFee(failure.error)
           ? (
             <div className="sx-card">
               <EmptyState title="Tu rutina está en pausa" action={<Link className="sx-btn sx-btn--primary" to="/app/pagos"><Icon name="card" />Ver mis pagos</Link>}>
                 Vuelve a estar disponible cuando registren el pago de tu cuota en recepción.
               </EmptyState>
             </div>
-          ) : <Retry title="No pudimos cargar tu rutina" error={routine.error} onRetry={() => void routine.refetch()} />)
-          : routine.data ? <StudentRoutineWithProgress key={routine.data.revision} routine={routine.data} reload={() => void routine.refetch()} />
+          ) : <Retry title="No pudimos cargar tu rutina" error={failure.error} onRetry={() => void failure.refetch()} />)
+          : routine.data ? <StudentRoutineWithProgress key={`${routine.data.id}-${routine.data.revision}`} routine={routine.data} reload={() => void routine.refetch()} />
             : (
               <div className="sx-card">
                 <EmptyState title="Todavía no tenés rutina">Tu entrenador te la arma desde su panel. Cuando la publique, la vas a ver acá.</EmptyState>

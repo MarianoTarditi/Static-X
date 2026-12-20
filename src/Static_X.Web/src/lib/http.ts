@@ -1,5 +1,6 @@
 /** Allowlisted machine-readable problem codes; any other server problem type is ignored. */
 export type ApiErrorCode =
+  | 'routine-name-taken'
   | 'weekly-booking-limit'
   | 'payment-tariff-missing'
   | 'payment-student-inactive'
@@ -22,6 +23,7 @@ export class ApiError extends Error {
 
 /** Problem `type` URNs accepted per path prefix and status; the code is trusted only within that scope. */
 const PROBLEM_CODES: readonly { type: string; code: ApiErrorCode; prefix: string; status: number }[] = [
+  { type: 'urn:static-x:routine-name-taken', code: 'routine-name-taken', prefix: '/students/', status: 409 },
   { type: 'urn:static-x:weekly-booking-limit', code: 'weekly-booking-limit', prefix: '/student/me/classes/', status: 409 },
   { type: 'urn:static-x:payment-tariff-missing', code: 'payment-tariff-missing', prefix: '/payments/', status: 409 },
   { type: 'urn:static-x:payment-student-inactive', code: 'payment-student-inactive', prefix: '/payments/', status: 409 },

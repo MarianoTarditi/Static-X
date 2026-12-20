@@ -4,7 +4,7 @@ public sealed class StudentRoutineExercise
 {
     public StudentRoutineExercise() { }
 
-    public int StudentId { get; set; }
+    public int RoutineId { get; set; }
     public int DayPosition { get; set; }
     public int Position { get; set; }
     public string Name { get; set; } = string.Empty;

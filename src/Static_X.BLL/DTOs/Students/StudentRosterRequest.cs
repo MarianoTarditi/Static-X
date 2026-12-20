@@ -24,6 +24,10 @@ public sealed class StudentRosterRequest
     public bool RoutineReviewDue { get; init; }
     /// <summary>Optional segment: true lists registered students, false lists fichas without an accepted account.</summary>
     public bool? Registered { get; init; }
+    /// <summary>Optional GymAdmin-only filter: the opaque account identifier of the assigned trainer.</summary>
+    [MaxLength(450)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string? Trainer { get; init; }
     public StudentRosterSort Sort { get; init; } = StudentRosterSort.CoverageEnd;
     public bool Descending { get; init; }
 }

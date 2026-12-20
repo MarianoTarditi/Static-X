@@ -236,10 +236,6 @@ namespace DAL.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("DisplayName")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -463,6 +459,10 @@ namespace DAL.Migrations
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("datetime2");
@@ -1874,7 +1874,12 @@ namespace DAL.Migrations
                     b.Property<int>("ExercisePosition")
                         .HasColumnType("int");
 
+                    b.Property<int>("RoutineId")
+                        .HasColumnType("int");
+
                     b.HasKey("StudentId", "RoutineRevision", "BusinessDate", "DayPosition", "ExercisePosition");
+
+                    b.HasIndex("RoutineId");
 
                     b.ToTable("StudentExerciseCompletions", (string)null);
                 });
@@ -1934,12 +1939,20 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("Entity.StudentRoutine", b =>
                 {
-                    b.Property<int>("StudentId")
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Instructions")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<DateOnly?>("ReviewOn")
                         .HasColumnType("date");
@@ -1948,18 +1961,20 @@ namespace DAL.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Title")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
 
-                    b.HasKey("StudentId");
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "Name")
+                        .IsUnique();
 
                     b.ToTable("StudentRoutines");
                 });
 
             modelBuilder.Entity("Entity.StudentRoutineDay", b =>
                 {
-                    b.Property<int>("StudentId")
+                    b.Property<int>("RoutineId")
                         .HasColumnType("int");
 
                     b.Property<int>("Position")
@@ -1973,7 +1988,7 @@ namespace DAL.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
-                    b.HasKey("StudentId", "Position");
+                    b.HasKey("RoutineId", "Position");
 
                     b.ToTable("StudentRoutineDays", null, t =>
                         {
@@ -1983,7 +1998,7 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("Entity.StudentRoutineExercise", b =>
                 {
-                    b.Property<int>("StudentId")
+                    b.Property<int>("RoutineId")
                         .HasColumnType("int");
 
                     b.Property<int>("DayPosition")
@@ -2013,7 +2028,7 @@ namespace DAL.Migrations
                     b.Property<int>("Sets")
                         .HasColumnType("int");
 
-                    b.HasKey("StudentId", "DayPosition", "Position");
+                    b.HasKey("RoutineId", "DayPosition", "Position");
 
                     b.ToTable("StudentRoutineExercises", null, t =>
                         {
@@ -2644,6 +2659,12 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("Entity.StudentExerciseCompletion", b =>
                 {
+                    b.HasOne("Entity.StudentRoutine", null)
+                        .WithMany()
+                        .HasForeignKey("RoutineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Entity.Student", null)
                         .WithMany()
                         .HasForeignKey("StudentId")
@@ -2685,8 +2706,8 @@ namespace DAL.Migrations
             modelBuilder.Entity("Entity.StudentRoutine", b =>
                 {
                     b.HasOne("Entity.Student", null)
-                        .WithOne()
-                        .HasForeignKey("Entity.StudentRoutine", "StudentId")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -2695,7 +2716,7 @@ namespace DAL.Migrations
                 {
                     b.HasOne("Entity.StudentRoutine", null)
                         .WithMany("Days")
-                        .HasForeignKey("StudentId")
+                        .HasForeignKey("RoutineId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2704,7 +2725,7 @@ namespace DAL.Migrations
                 {
                     b.HasOne("Entity.StudentRoutineDay", null)
                         .WithMany("Exercises")
-                        .HasForeignKey("StudentId", "DayPosition")
+                        .HasForeignKey("RoutineId", "DayPosition")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

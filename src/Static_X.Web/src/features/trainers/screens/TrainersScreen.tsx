@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, DataTable, EmptyState, PageHeader, Person, SearchField, Segmented, useToast, type DataTableColumn } from '@/components/ui';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import type { MenuAction } from '@/components/ui/Menu';
@@ -17,7 +17,7 @@ type Status = 'active' | 'pending' | 'expired' | 'revoked' | 'disabled';
 type Filter = 'all' | 'active' | 'pending' | 'disabled';
 interface Row { trainer: Trainer; invitation?: Invitation; status: Status; date: string | null; dateMeaning: string }
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 6;
 const STATUS: Record<Status, { label: string; icon: IconName; tone: string }> = {
   active: { label: 'Activo', icon: 'success', tone: 'is-on' }, pending: { label: 'Invitación pendiente', icon: 'mail', tone: 'is-pending' },
   expired: { label: 'Invitación vencida', icon: 'clock', tone: 'is-warning' }, revoked: { label: 'Invitación revocada', icon: 'close', tone: '' },
@@ -56,6 +56,8 @@ export function TrainersScreen() {
   const invitations = useTrainerInvitations();
   const mutations = useTrainerMutations();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const assignedPath = (trainer: Trainer) => `/students?entrenador=${encodeURIComponent(trainer.accountId)}`;
   const filter: Filter = FILTER_FROM_PARAM[params.get('estado') ?? ''] ?? 'all';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [search, setSearch] = useState('');
@@ -116,7 +118,11 @@ export function TrainersScreen() {
       const status = STATUS[row.status];
       return <span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span>;
     } },
-    { key: 'assigned', header: 'Alumnos asignados', numeric: true, cell: (row) => row.trainer.assignedStudentCount ?? <span className={dt.muted}>No disponible</span> },
+    { key: 'assigned', header: 'Alumnos asignados', numeric: true, cell: (row) => row.trainer.assignedStudentCount === undefined || row.trainer.assignedStudentCount === null
+      ? <span className={dt.muted}>No disponible</span>
+      : <Link to={assignedPath(row.trainer)} className={dt.countLink} title="Ver alumnos asignados"
+          aria-label={`Ver ${row.trainer.assignedStudentCount} ${row.trainer.assignedStudentCount === 1 ? 'alumno asignado' : 'alumnos asignados'} a ${trainerName(row.trainer) || displayEmail(row.trainer.email)}`}>
+          {row.trainer.assignedStudentCount}</Link> },
     { key: 'registered', header: 'Fecha de registro', cell: (row) => accessState(row.trainer) === 'pending' ? <span className={dt.muted}>Pendiente</span>
       : row.trainer.activatedAt ? <span title="Fecha en que aceptó la invitación al gimnasio">{formatDate(row.trainer.activatedAt)}</span>
         : <span className={dt.muted}>—</span> },
@@ -127,6 +133,7 @@ export function TrainersScreen() {
   const rowActions = (row: Row): MenuAction[] => {
     const pending = row.invitation && row.status !== 'active' && row.status !== 'disabled' ? row.invitation : undefined;
     return [
+      { label: 'Ver alumnos asignados', icon: 'users' as const, onSelect: () => navigate(assignedPath(row.trainer)) },
       ...(pending && row.status !== 'revoked' ? [{ label: 'Reenviar invitación', icon: 'refresh' as const,
         disabled: Date.parse(pending.nextResendAt) > now || mutations.resend.isPending, onSelect: () => void resend(pending) }] : []),
       ...(pending && row.status === 'revoked' ? [{ label: 'Enviar invitación', icon: 'mail' as const,

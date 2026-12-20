@@ -208,6 +208,8 @@ public sealed class GymRegistrationController : ControllerBase
         catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de creación del gimnasio no es válida." }); }
         catch (BLL.Exceptions.ProvisioningConflictException)
         { return Conflict(new ProblemDetails { Status = 409, Title = "La clave de creación del gimnasio pertenece a otra solicitud." }); }
+        catch (BLL.Exceptions.PlatformTenantAccessException)
+        { return Conflict(new ProblemDetails { Status = 409, Title = "Ese correo pertenece a una cuenta de plataforma, que no puede administrar un gimnasio." }); }
         catch (InvalidOperationException)
         { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La creación de gimnasios no está disponible." }); }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)

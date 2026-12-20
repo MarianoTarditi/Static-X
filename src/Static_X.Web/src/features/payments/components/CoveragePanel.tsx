@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, DataTable, EmptyState, FeeBadge, FeeStatus, FilterMenu, Person, SearchField, type DataTableColumn } from '@/components/ui';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -13,13 +13,17 @@ const STATUS: Record<Exclude<FeeFilter, 'all'>, FeeStatus> = {
 };
 const PARAM: Record<string, FeeFilter> = { vencidas: 'expired', 'por-vencer': 'soon', 'al-dia': 'current', 'sin-pagos': 'none' };
 const TO_PARAM: Record<FeeFilter, string | null> = { all: null, expired: 'vencidas', soon: 'por-vencer', current: 'al-dia', none: 'sin-pagos' };
-const PAGE_SIZE = 20;
+/** Rows per page: a full page plus the card chrome fits the height of the Caja de hoy + Cierres anteriores column at desktop widths. */
+export const COVERAGE_PAGE_SIZE = 7;
+const PAGE_SIZE = COVERAGE_PAGE_SIZE;
+/** Table body height (header and rows) that makes the card end level with «Cierres anteriores» at desktop widths. */
+const BODY_MIN_HEIGHT = 593;
 
 export const feeFilterFromParam = (value: string | null): FeeFilter => PARAM[value ?? ''] ?? 'all';
 
 /** Staff coverage table (GET /api/payments): cuota state, covered-until date, last payment and tariff per ficha. */
-export function CoveragePanel({ fee, search, page, onChange, onRegister }: {
-  fee: FeeFilter; search: string; page: number; onChange: (changes: Record<string, string | null>) => void; onRegister: (student: PaymentStudent) => void;
+export function CoveragePanel({ fee, search, page, heading, onChange, onRegister }: {
+  fee: FeeFilter; search: string; page: number; heading?: ReactNode; onChange: (changes: Record<string, string | null>) => void; onRegister: (student: PaymentStudent) => void;
 }) {
   const [draft, setDraft] = useState(search);
   const [lastSearch, setLastSearch] = useState(search);
@@ -51,7 +55,7 @@ export function CoveragePanel({ fee, search, page, onChange, onRegister }: {
   ];
 
   return (
-    <DataTable label="Cuotas" columns={columns} rows={data?.items} rowKey={(item) => item.studentId} skeletonRows={6}
+    <DataTable label="Cuotas" columns={columns} rows={data?.items} rowKey={(item) => item.studentId} skeletonRows={6} heading={heading} bodyMinHeight={BODY_MIN_HEIGHT}
       rowActions={(item) => item.active ? [{ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister({ id: item.studentId, name: item.fullName }) }] : []}
       actionsLabel={(item) => `Más acciones para ${item.fullName}`}
       actionsWidth="96px"
@@ -82,7 +86,7 @@ export function CoveragePanel({ fee, search, page, onChange, onRegister }: {
       ) : (
         <EmptyState title="Todavía no hay alumnos">Cuando cargues fichas, vas a ver acá el estado de cada cuota.</EmptyState>
       )}
-      pagination={data && data.totalCount > PAGE_SIZE ? { page: data.page, pageSize: PAGE_SIZE, totalCount: data.totalCount,
+      pagination={data ? { page: data.page, pageSize: PAGE_SIZE, totalCount: data.totalCount,
         noun: data.totalCount === 1 ? 'alumno' : 'alumnos', onPageChange: (next) => onChange({ page: next > 1 ? String(next) : null }) } : null} />
   );
 }

@@ -14,13 +14,13 @@ namespace DAL.Repositories.Implementation;
 /// <summary>Persists accounts, authentication, recovery and trainer access with gym isolation.</summary>
 public sealed partial class AccountRepository : IAccountRepository
 {
-    /// <summary>Queries only accepted and enabled memberships of a confirmed person in operational gyms.</summary>
+    /// <summary>Queries only accepted and enabled memberships of a confirmed non-platform person in operational gyms.</summary>
     public async Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken)
     {
         return await (from m in context.GymMemberships.AsNoTracking()
                       join g in context.Gimnasios.AsNoTracking() on m.GymId equals g.Id
                       join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
-                      where u.Id == accountId && u.IsEnabled && u.EmailConfirmed && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && g.IsEnabled
+                      where u.Id == accountId && u.IsEnabled && u.EmailConfirmed && !u.IsPlatformAdministrator && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && g.IsEnabled
                       orderby g.Id
                       select new MembershipOption(g.Id, g.Name, m.Role)).ToArrayAsync(cancellationToken);
     }
@@ -185,6 +185,8 @@ public sealed partial class AccountRepository : IAccountRepository
         if (user is null) return null;
         if (gymId is null) return new Account(user.Id, null, user.Email!, user.IsPlatformAdministrator ? AccountRole.SuperAdmin : null)
         { IsPlatformAdministrator = user.IsPlatformAdministrator };
+        // Platform administrators never hold tenant authority; their persisted memberships are ignored.
+        if (user.IsPlatformAdministrator) return null;
         var membership = await context.GymMemberships.AsNoTracking().SingleOrDefaultAsync(m => m.AccountId == accountId && m.GymId == gymId &&
             m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && context.Gimnasios.Any(g => g.Id == m.GymId && g.IsEnabled), cancellationToken);
         return membership is null ? null : new Account(user.Id, membership.GymId, user.Email!, membership.Role)

@@ -5,5 +5,7 @@ public enum RoutineWriteOutcome
     Published,
     NotFound,
     Forbidden,
-    RevisionConflict
+    RevisionConflict,
+    DuplicateName,
+    Deleted
 }

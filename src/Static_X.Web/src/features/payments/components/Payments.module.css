@@ -77,3 +77,6 @@
 .tariffAmount { font-size: 22px; line-height: 28px; font-weight: 700; color: var(--text-strong); }
 .tariffSince { font-size: 12px; line-height: 16px; color: var(--text-muted); }
 .factsList { font-size: 14px; }
+/* Payment history: the pagination bar stays pinned to the bottom of the card, whatever the rows on the page. */
+.historyCard { display: flex; flex-direction: column; }
+.historyCard > .pagination { margin-top: auto; }

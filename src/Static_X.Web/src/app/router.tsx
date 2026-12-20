@@ -19,7 +19,7 @@ import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDe
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
 import { OpenReceptionWindowRoute } from '@/features/reception/floating/OpenReceptionWindowRoute';
 import { ReportsScreen } from '@/features/reports/screens/ReportsScreen';
-import { RoutineBuilderScreen } from '@/features/routines/screens/RoutineBuilderScreen';
+import { RoutineBuilderScreen, RoutineTabRedirect } from '@/features/routines/screens/RoutineBuilderScreen';
 import { StudentAppLayout } from '@/features/student-app/screens/StudentAppLayout';
 import { StudentHomeScreen, StudentPaymentsScreen, StudentRoutineScreen } from '@/features/student-app/screens/StudentAppScreens';
 import { InvitationsScreen } from '@/features/invitations/screens/InvitationsScreen';
@@ -65,9 +65,10 @@ const appRoutes: RouteObject[] = [
         ],
       },
       {
-        element: <RequireAccess allow={access.trainer} />,
+        element: <RequireAccess allow={access.staff} />,
         children: [
-          { path: '/students/:id/rutina', element: <RoutineBuilderScreen /> },
+          { path: '/students/:id/rutina', element: <RoutineTabRedirect /> },
+          { path: '/students/:id/rutina/:routineId', element: <RoutineBuilderScreen /> },
         ],
       },
       {

@@ -2,6 +2,8 @@
 
 > **Estado: diferido (17/12/2026).** La integración con IA se quitó de `thesis/core-use-cases` en el commit `fd7dcc4`; por ahora solo quedan las rutinas manuales. El código completo está en la rama `archive/routine-ai`, y la tabla `RoutineAiSuggestions` y su migración siguen en el esquema. Para restaurarla: `git revert fd7dcc4`.
 
+> **Actualización (20/12/2026, aprobada por el usuario).** La autoría y aprobación de rutinas pasa del Profesor al **personal del gimnasio**: un Administrador del gimnasio (GymAdmin) o un Profesor con membresía seleccionada, vigente y del mismo gimnasio. La regla «aprobada por el Profesor» pasa a ser «aprobada por el personal». Donde este documento dice «Profesor» como actor, léase «Profesor o Administrador del gimnasio». El alcance usa `TrainerCoachingScope.LiveStaffStudents`; los nombres heredados (`trainerId`) se conservan por compatibilidad y pueden contener el identificador de un Administrador. La autoridad de plataforma sola no otorga acceso.
+
 **Estado: especificación aprobada, implementación automatizada y migración aplicada a la base de desarrollo; verificación manual pendiente.** La publicación manual y el seguimiento del alumno se preservan.
 
 ## 1. Ficha

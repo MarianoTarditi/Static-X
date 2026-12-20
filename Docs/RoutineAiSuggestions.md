@@ -2,6 +2,8 @@
 
 > **Status: deferred (17/12/2026).** The AI integration was removed from `thesis/core-use-cases` in commit `fd7dcc4`; only manual routines ship. The full code lives in the `archive/routine-ai` branch. The `RoutineAiSuggestions` table and migration remain in the schema. Restore with `git revert fd7dcc4`.
 
+> **Staff authority (20/12/2026, user-approved).** Routine authoring and approval now belong to routine staff: a live selected same-gym GymAdmin **or** Trainer membership. `StudentRoutinesController` accepts both roles, `RoutineService` requires either one and `RoutineRepository` scopes through `TrainerCoachingScope.LiveStaffStudents`. References to "Trainer" below describe the original design; when the AI path is restored it must apply the same staff rule. Legacy names such as `trainerId` parameters (and the suggestion requester column, if restored) keep their names for compatibility and may hold a GymAdmin person ID. Platform authority alone still grants no access.
+
 ## Operating boundary
 
 The assigned Trainer requests a suggestion, reviews its content in the existing routine editor, and explicitly publishes it through the revision-protected `PUT`. Generating or discarding never changes the published routine or its progress. A publication with `aiSuggestionId` commits both the new routine revision and the transition to `Applied` under `TenantAccountLock`. Revisions are checked in the same transaction. A stale revision leaves the suggestion `Generated`.

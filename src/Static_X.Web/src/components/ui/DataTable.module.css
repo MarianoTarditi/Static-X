@@ -33,3 +33,7 @@
 .personLink { color: inherit; text-decoration: none; border-radius: var(--radius-md); display: inline-flex; max-width: 100%; }
 .personLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .table :global(tfoot td) { padding: 12px; font-weight: 600; border-top: 1px solid var(--border); background: var(--background); }
+.body { min-width: 0; }
+/* Numeric cell that links to a filtered list (Entrenadores → alumnos asignados). */
+.countLink { color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.countLink:hover { color: var(--primary-hover); }

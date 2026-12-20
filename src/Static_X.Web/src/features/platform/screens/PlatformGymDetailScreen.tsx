@@ -16,10 +16,13 @@ import {
 } from '../api';
 import { EnableChecklist, EnableModal, ResumeModal, RetryBanner, SuspendModal, SuspendedBanner } from '../components/Lifecycle';
 import { ACTION_LABEL, ENTRY, STATUS, adminState, gymInitials } from '../labels';
+import { usePageReserve } from '@/components/ui/usePageReserve';
 import styles from './Platform.module.css';
 
 type Confirm = 'enable' | 'suspend' | 'resume' | null;
 const DAY_MS = 86_400_000;
+/** Height (px) of one subscription history row: two text lines plus padding and border. */
+const LEDGER_ROW_HEIGHT = 71;
 // Calendar day before the next-charge boundary, as the design shows periods ("09/11 al 08/12").
 const lastDay = (exclusiveEnd: string) => new Date(Date.parse(exclusiveEnd) - DAY_MS);
 const when = (value: string) => `${formatDate(value, { short: true })} ${formatTime(value)}`;
@@ -42,6 +45,9 @@ export function PlatformGymDetailScreen() {
   const [page, setPage] = useState(1);
   const gyms = useGyms(1);
   const subscription = useSubscription(gymId, page);
+  // Several ledger pages keep the list at a full page's height so the pagination bar never moves on the last page.
+  const ledger = subscription.data;
+  const { attach: attachLedger, style: ledgerStyle } = usePageReserve({ enabled: !!ledger && ledger.totalCount > LEDGER_PAGE_SIZE, pageSize: LEDGER_PAGE_SIZE, rowCount: ledger?.items.length, rowHeight: LEDGER_ROW_HEIGHT });
   const admins = useAdministrators(gymId);
   const invitations = useAdministratorInvitations(gymId);
   const ops = useSubscriptionOperations(gymId);
@@ -257,7 +263,7 @@ export function PlatformGymDetailScreen() {
           <div className="sx-card-head"><div><h3>Historial de la suscripción</h3><p>Movimientos guardados, del más reciente al más antiguo</p></div></div>
           {!data ? <div className={styles.skel}><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /></div>
             : entries.length === 0 ? <p className={styles.empty}>{data.status === 'Pending' ? 'Todavía no hay movimientos. El primero es el cargo inicial al habilitarlo.' : 'No hay movimientos guardados.'}</p> : (
-              <ul className={styles.ledger}>{entries.map((entry) => <LedgerRow key={entry.id} entry={entry} mine={entry.actorId === account.id} />)}</ul>
+              <div ref={attachLedger} style={ledgerStyle}><ul className={styles.ledger}>{entries.map((entry) => <LedgerRow key={entry.id} entry={entry} mine={entry.actorId === account.id} />)}</ul></div>
             )}
           {data && data.totalCount > 0 ? (
             <Pagination className={styles.footer} page={page} pageSize={LEDGER_PAGE_SIZE} totalCount={data.totalCount}

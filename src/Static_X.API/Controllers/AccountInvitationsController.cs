@@ -148,6 +148,8 @@ public sealed class AccountInvitationsController : ControllerBase
                 title: "Ya existe una ficha con ese mail. Usá esa ficha para invitar al alumno.");
         }
         catch (BLL.Exceptions.ProvisioningConflictException) { return Problem(statusCode: 409, title: "La invitación entra en conflicto con el estado actual."); }
+        catch (BLL.Exceptions.PlatformTenantAccessException)
+        { return Problem(statusCode: 409, title: "Ese correo pertenece a una cuenta de plataforma, que no puede sumarse a un gimnasio."); }
         catch (BLL.Exceptions.InvitationCooldownException) { return Problem(statusCode: 409, title: "Puede reenviar la invitación una hora después de la última solicitud de envío."); }
         catch (InvalidOperationException) { return Problem(statusCode: 503, title: "El servicio de invitaciones no está disponible."); }
     }

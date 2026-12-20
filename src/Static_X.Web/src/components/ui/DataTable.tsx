@@ -4,6 +4,7 @@ import { ActionMenu, type MenuAction } from './Menu';
 import { ROW_IGNORED, useRowContextMenu } from './useRowContextMenu';
 import { Pagination, type PaginationProps } from './Pagination';
 import { SkeletonRows } from './Skeleton';
+import { usePageReserve } from './usePageReserve';
 import dt from './DataTable.module.css';
 
 /** Sortable header state: the column shows an arrow when active and toggles on click. */
@@ -72,17 +73,27 @@ export interface DataTableProps<T> {
   skeletonRows?: number;
   className?: string;
   tableClassName?: string;
+  /** Minimum height (px) of the table body, so the card lines up with a neighbouring column; the pagination stays fixed below it. */
+  bodyMinHeight?: number;
 }
 
 /** Minimum width (px) of a column without a fixed width, such as the person column. */
 const MIN_FLEX_COLUMN = 160;
+/** Rendered height (px) of a list row (56px cell plus its border) and of the header row. */
+const ROW_HEIGHT = 57;
+const HEADER_HEIGHT = 41;
 
 /** Shared list table: one structure for header, toolbar, states, rows, ⋮ actions and pagination across every screen. */
 export function DataTable<T>({
   label, columns, rows, rowKey, rowActions, actionsLabel, quickAction, actionsWidth, rowHref, rowClassName, selection, toolbar, bulkbar, error, empty,
-  pagination, footer, skeletonRows = 8, className, tableClassName, heading, regionLabel, children,
+  pagination, footer, skeletonRows = 8, className, tableClassName, heading, regionLabel, children, bodyMinHeight,
 }: DataTableProps<T>) {
   const navigate = useNavigate();
+  // Multi-page lists keep the body at a full page's height so the pagination bar never moves on the last page.
+  const { attach: attachReserve, style: reserveStyle } = usePageReserve({
+    enabled: !!pagination && pagination.totalCount > pagination.pageSize,
+    pageSize: pagination?.pageSize ?? 0, rowCount: rows?.length, rowHeight: ROW_HEIGHT, headerHeight: HEADER_HEIGHT,
+  });
   const contextMenu = useRowContextMenu();
   const ignored = (event: { target: EventTarget }) => (event.target as Element).closest(ROW_IGNORED) !== null;
   const selectedOnPage = rows && selection ? rows.filter(selection.isSelected).length : 0;
@@ -199,12 +210,13 @@ export function DataTable<T>({
   }
 
   const Wrapper = regionLabel ? 'section' : 'div';
+  const bodyStyle = bodyMinHeight ? { ...reserveStyle, minHeight: Math.max(bodyMinHeight, Number(reserveStyle?.minHeight ?? 0)) } : reserveStyle;
   return (
     <Wrapper className={className ? `sx-table-wrap ${className}` : 'sx-table-wrap'} aria-label={regionLabel}>
       {heading ? <div className="sx-card-head">{heading}</div> : null}
       {toolbar ? <div className={`sx-filterbar ${dt.toolbar}`}>{toolbar}</div> : null}
       {bulkbar}
-      {body}
+      <div ref={attachReserve} className={dt.body} style={bodyStyle}>{body}</div>
       {pagination && rows && !error && !(rows.length === 0 && empty) ? <Pagination className={dt.pagination} {...pagination} /> : null}
       {children}
     </Wrapper>

@@ -119,7 +119,7 @@ public sealed class MembershipSecurityTests
         db.Alumnos.Add(student);
         await db.SaveChangesAsync();
         var repository = scope.ServiceProvider.GetRequiredService<IRoutineRepository>();
-        var result = await repository.PublishAsync(gym, actor.Id, new StudentRoutine { StudentId = student.Id }, null, default);
+        var result = await repository.PublishAsync(gym, actor.Id, new StudentRoutine { StudentId = student.Id, Name = "Rutina" }, null, default);
         Assert.Equal(RoutineWriteOutcome.Forbidden, result.Outcome);
         Assert.Equal(0, await db.StudentRoutines.CountAsync());
         Assert.Equal(1, await db.Alumnos.CountAsync());

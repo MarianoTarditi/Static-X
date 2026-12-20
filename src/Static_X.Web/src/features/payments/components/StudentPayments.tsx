@@ -12,10 +12,13 @@ import { MethodLabel } from './MethodLabel';
 import { VoidPaymentModal, type VoidTarget } from './VoidPaymentModal';
 import styles from './Payments.module.css';
 import dt from '@/components/ui/DataTable.module.css';
+import { usePageReserve } from '@/components/ui/usePageReserve';
 
 const CYCLE_DAYS = 30;
 /** Rows per page of the ficha's payment history; the card never grows past it. */
 export const STUDENT_HISTORY_PAGE_SIZE = 6;
+/** Tallest history row (px): a voided payment with its reason under the badge. */
+const HISTORY_ROW_HEIGHT = 62;
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 /** "Hoy 10:15" / "19/12 10:15": the payment date with the time it was registered (when known). */
@@ -139,6 +142,8 @@ export function PaymentHistory({ studentId, studentName, coverage }: { studentId
   const totalPages = Math.max(1, Math.ceil(payments.length / STUDENT_HISTORY_PAGE_SIZE));
   const current = Math.min(page, totalPages);
   const visible = payments.slice((current - 1) * STUDENT_HISTORY_PAGE_SIZE, current * STUDENT_HISTORY_PAGE_SIZE);
+  // The card sits beside equal-height cards: keep a full page's height in every state so the pagination bar never moves.
+  const { attach: attachReserve, style: reserveStyle } = usePageReserve({ enabled: true, pageSize: STUDENT_HISTORY_PAGE_SIZE, rowCount: history.data ? visible.length : undefined, rowHeight: HISTORY_ROW_HEIGHT, headerHeight: 41 });
   const actionsFor = (payment: Payment): MenuAction[] => [
     { label: 'Ver recibo', icon: 'receipt', onSelect: () => navigate(`/payments/${payment.id}/recibo`) },
     { label: 'Imprimir', icon: 'print', onSelect: () => navigate(`/payments/${payment.id}/recibo?imprimir=1`) },
@@ -201,11 +206,11 @@ export function PaymentHistory({ studentId, studentName, coverage }: { studentId
   }
 
   return (
-    <div className="sx-table-wrap">
+    <div className={`sx-table-wrap ${styles.historyCard}`}>
       <div className="sx-card-head" style={{ background: 'var(--surface)' }}>
         <div><h2>Historial de pagos</h2></div>
       </div>
-      {body}
+      <div ref={attachReserve} style={reserveStyle}>{body}</div>
       {history.data && payments.length > 0 ? (
         <Pagination className={styles.pagination} page={current} pageSize={STUDENT_HISTORY_PAGE_SIZE}
           totalCount={payments.length} noun="pagos" onPageChange={setPage} />

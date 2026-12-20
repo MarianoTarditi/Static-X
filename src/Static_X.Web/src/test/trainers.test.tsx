@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -27,9 +27,18 @@ function renderTrainers() {
     'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 1 }]),
     'GET /api/trainers': () => json({ items: TRAINERS, page: 1, pageSize: 100, totalCount: TRAINERS.length }),
     'GET /api/accounts/invitations': () => json({ items: [INVITATION], totalCount: 1 }),
+    'GET /api/students/roster': (call) => {
+      const params = new URL(call.path, 'https://localhost').searchParams;
+      const items = params.get('trainer') === 'ana' && params.get('pageSize') !== '1' ? [ROSTER_ROW] : [];
+      return json({ items, page: 1, pageSize: 20, totalCount: params.get('trainer') === 'ana' ? 2 : 0, businessDate: '2026-12-03' });
+    },
   });
   render(<App session={createSession()} />);
 }
+const ROSTER_ROW = { id: 1, nombre: 'Julieta', apellido: 'Paz', email: 'julieta@example.com', activo: true, paymentStatus: 'NoPayments',
+  paidThrough: null, lastPaidOn: null, lastPaymentMethod: null, appAccessState: 'Active', registered: true };
+const rosterCalls = () => vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), 'https://localhost'))
+  .filter((url) => url.pathname === '/api/students/roster');
 const rowOf = async (name: string) => (await screen.findByText(name)).closest('tr')!;
 const menuItems = () => screen.getAllByRole('menuitem').map((item) => item.textContent);
 
@@ -59,20 +68,45 @@ describe('TrainersScreen', () => {
   it('offers only the actions that match each state, also on right click', async () => {
     renderTrainers();
     await userEvent.click(await screen.findByRole('button', { name: 'Más acciones para Ana Gómez' }));
-    expect(menuItems()).toEqual(['Desactivar acceso']);
+    expect(menuItems()).toEqual(['Ver alumnos asignados', 'Desactivar acceso']);
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Beto Gómez' }));
-    expect(menuItems()).toEqual(['Reactivar acceso']);
+    expect(menuItems()).toEqual(['Ver alumnos asignados', 'Reactivar acceso']);
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Caro Gómez' }));
-    expect(menuItems()).toEqual(['Reenviar invitación', 'Cancelar invitación']);
+    expect(menuItems()).toEqual(['Ver alumnos asignados', 'Reenviar invitación', 'Cancelar invitación']);
     await userEvent.keyboard('{Escape}');
 
     fireEvent.contextMenu(within(await rowOf('Caro Gómez')).getByText('caro@example.com'));
     expect(menuItems()).not.toContain('Desactivar acceso');
     expect(menuItems()).not.toContain('Reactivar acceso');
+    expect(menuItems()).toContain('Ver alumnos asignados');
+  });
+
+  it('opens the roster filtered by the trainer from the assigned count and removes the chip', async () => {
+    renderTrainers();
+    await userEvent.click(await screen.findByRole('link', { name: 'Ver 4 alumnos asignados a Ana Gómez' }));
+    expect(await screen.findByRole('heading', { name: 'Alumnos', level: 1 })).toBeInTheDocument();
+    expect(window.location.search).toBe('?entrenador=ana');
+    const chip = await screen.findByRole('button', { name: 'Quitar filtro Entrenador: Ana Gómez' });
+    expect(await screen.findByRole('link', { name: /Ver la ficha de Julieta Paz/ })).toBeInTheDocument();
+    expect(rosterCalls().filter((url) => url.searchParams.get('pageSize') !== '1').every((url) => url.searchParams.get('trainer') === 'ana')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Ver 2 en Fichas' })).toBeInTheDocument();
+
+    const before = rosterCalls().length;
+    await userEvent.click(chip);
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(screen.queryByRole('button', { name: /Quitar filtro Entrenador/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(rosterCalls().slice(before).some((url) => !url.searchParams.has('trainer'))).toBe(true));
+  });
+
+  it('opens the filtered roster from the row menu', async () => {
+    renderTrainers();
+    await userEvent.click(await screen.findByRole('button', { name: 'Más acciones para Beto Gómez' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Ver alumnos asignados' }));
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/students?entrenador=beto'));
   });
 });
 

@@ -4,16 +4,18 @@ import { accountKey } from '@/app/session';
 import { ApiError, errorMessage } from '@/lib/http';
 import { GUID } from '@/lib/keys';
 
-/* Personal account: display name (/api/account/profile), login sessions (/api/account/sessions) and verified
+/* Personal account: first and last name (/api/account/profile), login sessions (/api/account/sessions) and verified
    sign-in email changes (/api/account/login-email/*). None of them depends on the selected gym. */
 
 /** AccountSessionResponse: UTC instants; `isCurrent` marks the caller's own session. */
-export interface AccountSession { id: string; createdAt: string; expiresAt: string; isCurrent: boolean }
+export interface AccountSession { id: string; createdAt: string; expiresAt: string; isCurrent: boolean; deviceLabel: string | null }
 
 /** Sessions are listed 20 at a time, newest first (Docs/AccountSessions.md). */
 export const SESSION_PAGE_SIZE = 20;
-/** PersonalProfileRequest: up to 100 characters without control characters; empty clears it. */
-export const DISPLAY_NAME_MAX = 100;
+/** AccountSession.DeviceLabel column bound ("Chrome · Windows"); null when the browser was not recognized. */
+export const DEVICE_LABEL_MAX = 100;
+/** PersonNameRequest: each name up to 100 characters without control characters. */
+export const PERSON_NAME_MAX = 100;
 /** Same length bound the API applies to invitation and account addresses. */
 export const EMAIL_MAX = 256;
 
@@ -26,7 +28,9 @@ export function parseSession(value: unknown): AccountSession {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid session');
   const s = value as Record<string, unknown>;
   if (typeof s.id !== 'string' || !GUID.test(s.id) || typeof s.isCurrent !== 'boolean') throw new Error('Invalid session');
-  return { id: s.id.toLowerCase(), createdAt: instant(s.createdAt), expiresAt: instant(s.expiresAt), isCurrent: s.isCurrent };
+  const label = s.deviceLabel;
+  if (label !== null && label !== undefined && (typeof label !== 'string' || label.length > DEVICE_LABEL_MAX)) throw new Error('Invalid session');
+  return { id: s.id.toLowerCase(), createdAt: instant(s.createdAt), expiresAt: instant(s.expiresAt), isCurrent: s.isCurrent, deviceLabel: typeof label === 'string' ? label : null };
 }
 
 export function parseSessions(value: unknown): AccountSession[] {
@@ -34,17 +38,8 @@ export function parseSessions(value: unknown): AccountSession[] {
   return value.map(parseSession);
 }
 
-/** PersonalProfileResponse: `displayName` is null when the person has not set one. */
-export function parseDisplayName(value: unknown): string | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid profile');
-  const name = (value as Record<string, unknown>).displayName;
-  if (name === null || name === undefined) return null;
-  if (typeof name !== 'string' || name.length > DISPLAY_NAME_MAX) throw new Error('Invalid profile');
-  return name;
-}
-
-/** PersonalProfileResponse: display name plus the person's first and last name (empty when never set). */
-export interface PersonalProfile { displayName: string | null; firstName: string; lastName: string }
+/** PersonalProfileResponse: the person's first and last name (empty when never set). */
+export interface PersonalProfile { firstName: string; lastName: string }
 
 /** PersonNameResponse / name fields: each at most 100 characters; missing fields read as empty. */
 export function parsePersonName(value: unknown): { firstName: string; lastName: string } {
@@ -52,14 +47,14 @@ export function parsePersonName(value: unknown): { firstName: string; lastName: 
   const v = value as Record<string, unknown>;
   const read = (field: unknown) => {
     if (field === null || field === undefined) return '';
-    if (typeof field !== 'string' || field.length > DISPLAY_NAME_MAX) throw new Error('Invalid name');
+    if (typeof field !== 'string' || field.length > PERSON_NAME_MAX) throw new Error('Invalid name');
     return field;
   };
   return { firstName: read(v.firstName), lastName: read(v.lastName) };
 }
 
 export function parsePersonalProfile(value: unknown): PersonalProfile {
-  return { displayName: parseDisplayName(value), ...parsePersonName(value) };
+  return parsePersonName(value);
 }
 
 /** Control characters are rejected by the API; checked here so the form can explain it. */
@@ -71,25 +66,13 @@ function useIdentityKey() {
   return state.status === 'authenticated' ? accountKey(state.account) : [];
 }
 
-/** The person's display name (independent of the selected gym). */
+/** The person's first and last name (independent of the selected gym). */
 export function usePersonalProfile() {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
     queryKey: ['account', 'profile', ...identity],
     queryFn: async ({ signal }) => parsePersonalProfile(await session.privateGet('/account/profile', signal)),
-  });
-}
-
-/** Saves the display name (CSRF PUT; `null` clears it) and stores the persisted value the API returns. */
-export function useSavePersonalProfile() {
-  const { session } = useSession();
-  const queryClient = useQueryClient();
-  const identity = useIdentityKey();
-  return useMutation({
-    mutationFn: async (displayName: string | null) => parseDisplayName(await session.privatePut('/account/profile', { displayName })),
-    onSuccess: (saved) => queryClient.setQueryData<PersonalProfile>(['account', 'profile', ...identity],
-      (current) => ({ firstName: current?.firstName ?? '', lastName: current?.lastName ?? '', displayName: saved })),
   });
 }
 
@@ -101,7 +84,7 @@ export function useSavePersonalName() {
   return useMutation({
     mutationFn: async (input: { firstName: string; lastName: string }) => parsePersonName(await session.privatePut('/account/profile/name', input)),
     onSuccess: (saved) => queryClient.setQueryData<PersonalProfile>(['account', 'profile', ...identity],
-      (current) => ({ displayName: current?.displayName ?? null, ...saved })),
+      () => saved),
   });
 }
 
@@ -151,12 +134,17 @@ export function confirmEmailError(error: unknown): string {
   return 'No sabemos si el cambio se confirmó. Si al seguir te pide ingresar, usá tu correo nuevo.';
 }
 
-export function profileError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 400) return `Ingresá un nombre de hasta ${DISPLAY_NAME_MAX} caracteres, sin símbolos especiales.`;
+export function personNameError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 400) return `Ingresá nombre y apellido de hasta ${PERSON_NAME_MAX} caracteres, sin símbolos especiales.`;
   return errorMessage(error);
 }
 
-export function personNameError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 400) return `Ingresá nombre y apellido de hasta ${DISPLAY_NAME_MAX} caracteres, sin símbolos especiales.`;
-  return errorMessage(error);
+/** Closes every other session of the person, keeping this one (CSRF POST /api/account/sessions/revoke-others). */
+export function useRevokeOtherSessions() {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => { await session.privatePost('/account/sessions/revoke-others', {}); },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['account', 'sessions'] }),
+  });
 }

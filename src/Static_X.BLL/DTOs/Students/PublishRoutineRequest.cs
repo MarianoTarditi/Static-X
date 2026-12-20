@@ -1,21 +1,20 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json.Serialization;
 
 namespace BLL.DTOs.Students;
 
-/// <summary>Replaces the full routine using the revision observed when editing began.</summary>
+/// <summary>Creates a named routine or replaces one using the revision observed when editing began.</summary>
 public sealed class PublishRoutineRequest
 {
-    internal const int TitleMaxLength = 200;
+    internal const int NameMaxLength = 100;
     internal const int InstructionsMaxLength = 2000;
 
     public PublishRoutineRequest() { }
 
-    [JsonRequired]
+    /// <summary>Required when replacing an existing routine; ignored when creating one.</summary>
     public Guid? ExpectedRevision { get; init; }
 
-    [MaxLength(TitleMaxLength)]
-    public string? Title { get; init; }
+    [Required, MaxLength(NameMaxLength)]
+    public string? Name { get; init; }
 
     [MaxLength(InstructionsMaxLength)]
     public string? Instructions { get; init; }

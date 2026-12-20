@@ -84,8 +84,8 @@ export function TrainerDashboardScreen() {
                               </Link>
                             </td>
                             <td className={dt.act}>
-                              <Link className="sx-btn sx-btn--secondary sx-btn--sm" to={`/students/${student.id}/rutina`} aria-label={`Editar la rutina de ${name}`}>
-                                <Icon name="dumbbell" /><span className={styles.actionText}>Editar rutina</span>
+                              <Link className="sx-btn sx-btn--secondary sx-btn--sm" to={`/students/${student.id}?tab=rutina`} aria-label={`Ver las rutinas de ${name}`}>
+                                <Icon name="dumbbell" /><span className={styles.actionText}>Ver rutinas</span>
                               </Link>
                             </td>
                           </tr>

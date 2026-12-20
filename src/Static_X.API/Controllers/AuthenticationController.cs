@@ -49,6 +49,8 @@ public sealed partial class AuthenticationController : ControllerBase
             var session = await accounts.SelectMembershipAsync(id, request.GymId, stamp, cancellationToken);
             return session is null ? NotFound(new ProblemDetails { Status = 404, Title = "La membresía no está disponible." }) : Ok(session);
         }
+        catch (BLL.Exceptions.PlatformTenantAccessException)
+        { return StatusCode(403, new ProblemDetails { Status = 403, Title = "Las cuentas de plataforma no pueden entrar a un gimnasio." }); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La selección de membresía no está disponible temporalmente." }); }
     }

@@ -253,12 +253,12 @@ public sealed class PaymentServiceTests
     }
 
     [Theory]
-    [InlineData("Ana", "Pérez", "Display", "a@example.invalid", "Ana Pérez")]
-    [InlineData("", " ", "Display", "a@example.invalid", "Display")]
-    [InlineData("", "", null, "a@example.invalid", "a@example.invalid")]
-    [InlineData("", "", " ", null, null)]
-    public void RegistrarName_FallsBackFromFullNameToDisplayToEmail(string first, string last, string? display, string? email, string? expected) =>
-        Assert.Equal(expected, PaymentService.RegistrarName(new IdentityAccount { FirstName = first, LastName = last, DisplayName = display, Email = email }));
+    [InlineData("Ana", "Pérez", "a@example.invalid", "Ana Pérez")]
+    [InlineData("", " ", "a@example.invalid", "a@example.invalid")]
+    [InlineData("Ana", "", "a@example.invalid", "Ana")]
+    [InlineData("", "", null, null)]
+    public void RegistrarName_FallsBackFromFullNameToEmail(string first, string last, string? email, string? expected) =>
+        Assert.Equal(expected, PaymentService.RegistrarName(new IdentityAccount { FirstName = first, LastName = last, Email = email }));
 
     [Fact]
     public async Task InactiveFicha_AllowsHistoryAndAdminVoidWithoutReactivation()

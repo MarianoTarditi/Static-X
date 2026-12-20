@@ -151,6 +151,8 @@ public sealed partial class StudentService : IStudentService
             throw new ArgumentOutOfRangeException(nameof(request.AppAccessState));
         if (!Enum.IsDefined(request.Sort))
             throw new ArgumentOutOfRangeException(nameof(request.Sort));
+        if (request.Trainer is not null && (string.IsNullOrWhiteSpace(request.Trainer) || request.Trainer.Length > 450))
+            throw new ArgumentException("Trainer must be a nonblank account identifier.", nameof(request.Trainer));
 
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var now = time.GetUtcNow();
@@ -161,6 +163,8 @@ public sealed partial class StudentService : IStudentService
         {
             RoutineReviewDue = role == AccountRole.Trainer && request.RoutineReviewDue,
             Registered = request.Registered,
+            // The assigned-trainer filter is a GymAdmin view; a Trainer is always limited to its own coaching scope.
+            AssignedTrainerId = role == AccountRole.GymAdmin ? request.Trainer : null,
             DniLookup = dniLookup is { IsConfigured: true } ? dniLookup.Compute(gymId, search) : null
         };
         var result = await repository.ListRosterAsync(gymId, query, cancellationToken, ResolveTrainerScope(trainerId, revision, role == AccountRole.Trainer));

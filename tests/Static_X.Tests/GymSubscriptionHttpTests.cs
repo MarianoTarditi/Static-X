@@ -72,7 +72,7 @@ public sealed class GymSubscriptionHttpTests
         using var applied = await app.PostAsync(client, $"/api/gyms/{gym}/subscription/operations", price);
         Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
         Assert.True(applied.Headers.CacheControl!.NoStore);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/student/me/routine")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/student/me/routines")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/trainers")).StatusCode);
         using var ordinary = app.Client();
         await app.CreateAccountAsync(gym, "ordinary@example.invalid", "CorrectPassword1!", true, AccountRole.GymAdmin);

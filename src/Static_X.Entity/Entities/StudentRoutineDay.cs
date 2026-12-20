@@ -4,7 +4,7 @@ public sealed class StudentRoutineDay
 {
     public StudentRoutineDay() { }
 
-    public int StudentId { get; set; }
+    public int RoutineId { get; set; }
     public int Position { get; set; }
     public string? Name { get; set; }
     public string? Instructions { get; set; }

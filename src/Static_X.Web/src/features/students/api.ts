@@ -50,7 +50,7 @@ export interface RosterPage { items: RosterStudent[]; page: number; pageSize: nu
 export interface StudentProfile {
   student: RosterStudent; businessDate: string; trainerAccountId: string | null; registeredOn: string | null;
 }
-export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean; sort?: RosterSort; descending?: boolean; /** true: ever-registered students (Alumnos); false: fichas without an accepted account (Fichas). */ registered?: boolean }
+export interface RosterFilters { page: number; pageSize?: number; search?: string; filter: StudentFilter; paymentStatus?: FeeStatus | null; appAccess?: AppAccessState | null; routineReviewDue?: boolean; sort?: RosterSort; descending?: boolean; /** true: ever-registered students (Alumnos); false: fichas without an accepted account (Fichas). */ registered?: boolean; /** GymAdmin only: the assigned trainer's account id. */ trainer?: string | null }
 
 export const STUDENT_PAGE_SIZE = 20;
 /** Maximum fichas per Excel export (Docs/StudentRosterExport.md). */
@@ -141,6 +141,7 @@ export function rosterPath(options: RosterFilters) {
   if (options.appAccess) params.set('appAccessState', options.appAccess);
   if (options.routineReviewDue) params.set('routineReviewDue', 'true');
   if (options.registered !== undefined) params.set('registered', String(options.registered));
+  if (options.trainer) params.set('trainer', options.trainer);
   if (options.sort && options.sort !== 'CoverageEnd') params.set('sort', options.sort);
   if (options.descending) params.set('descending', 'true');
   return `/students/roster?${params.toString()}`;
@@ -156,7 +157,7 @@ export function useRoster(options: RosterFilters, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false, options.registered ?? null],
+    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false, options.registered ?? null, options.trainer ?? null],
     queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath(options), signal)),
     placeholderData: keepPreviousData,
     enabled,
@@ -164,12 +165,12 @@ export function useRoster(options: RosterFilters, enabled = true) {
 }
 
 /** Total count for a ficha state and optional system state (pageSize=1), used by the segmented control. */
-export function useRosterCount(filter: StudentFilter, registered?: boolean, appAccess?: AppAccessState) {
+export function useRosterCount(filter: StudentFilter, registered?: boolean, appAccess?: AppAccessState, trainer?: string | null) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['students', 'count', ...identity, filter, registered ?? null, appAccess ?? null],
-    queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath({ page: 1, pageSize: 1, filter, registered, appAccess }), signal)).totalCount,
+    queryKey: ['students', 'count', ...identity, filter, registered ?? null, appAccess ?? null, trainer ?? null],
+    queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath({ page: 1, pageSize: 1, filter, registered, appAccess, trainer }), signal)).totalCount,
   });
 }
 

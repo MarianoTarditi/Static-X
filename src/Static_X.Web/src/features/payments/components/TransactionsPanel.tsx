@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, DataTable, EmptyState, FilterMenu, Person, SearchField, Segmented, type DataTableColumn } from '@/components/ui';
 import { formatCount, formatDate, formatMoney, formatTime } from '@/lib/format';
@@ -18,7 +18,11 @@ const METHOD_VALUE: Record<Exclude<MethodFilter, 'all'>, PaymentMethod> = { cash
 export interface SortState { key: TransactionSort; descending: boolean }
 const SORT_PARAM: Record<TransactionSort, string> = { registered: 'fecha', receipt: 'recibo', student: 'alumno', method: 'medio', amount: 'monto' };
 export const DEFAULT_SORT: SortState = { key: 'registered', descending: true };
-const PAGE_SIZE = 20;
+/** Rows per page: a full page plus the card chrome fits the height of the Caja de hoy + Cierres anteriores column at desktop widths. */
+export const TRANSACTIONS_PAGE_SIZE = 6;
+const PAGE_SIZE = TRANSACTIONS_PAGE_SIZE;
+/** Table body height (header, rows and totals) that makes the card end level with «Cierres anteriores» at desktop widths. */
+const BODY_MIN_HEIGHT = 593;
 
 export interface TransactionsPanelProps {
   today: string;
@@ -32,11 +36,13 @@ export interface TransactionsPanelProps {
   /** Report drill-down range; required when period is 'range'. */
   range?: PaidOnRange | null;
   sort?: SortState;
+  /** Card heading rendered inside the table card (the Pagos/Cuotas tabs). */
+  heading?: ReactNode;
   onChange: (changes: Record<string, string | null>) => void;
 }
 
 /** Selected-GymAdmin payment table (GET /api/payments/transactions) with period, search, method and void. */
-export function TransactionsPanel({ today, monthFrom, period, method, search, page, todayCollections, monthCollections, range = null, sort = DEFAULT_SORT, onChange }: TransactionsPanelProps) {
+export function TransactionsPanel({ today, monthFrom, period, method, search, page, todayCollections, monthCollections, range = null, sort = DEFAULT_SORT, heading, onChange }: TransactionsPanelProps) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState(search);
   const [lastSearch, setLastSearch] = useState(search);
@@ -93,7 +99,7 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
   ];
 
   return (
-    <DataTable label="Pagos" columns={columns} rows={data?.items} rowKey={(item) => item.id} skeletonRows={6}
+    <DataTable label="Pagos" columns={columns} rows={data?.items} rowKey={(item) => item.id} skeletonRows={6} heading={heading} bodyMinHeight={BODY_MIN_HEIGHT}
       rowHref={(item) => `/students/${item.studentId}?tab=pagos`}
       rowClassName={(item) => (item.isVoid ? styles.isVoid : undefined)}
       rowActions={(item) => [
@@ -140,7 +146,7 @@ export function TransactionsPanel({ today, monthFrom, period, method, search, pa
           <td colSpan={columns.length + 1} data-testid="payments-summary">{summaryText(data.totals, period === 'voided')}</td>
         </tr>
       ) : null}
-      pagination={data && data.totalCount > PAGE_SIZE ? { page: data.page, pageSize: PAGE_SIZE, totalCount: data.totalCount,
+      pagination={data ? { page: data.page, pageSize: PAGE_SIZE, totalCount: data.totalCount,
         noun: data.totalCount === 1 ? 'pago' : 'pagos', onPageChange: (next) => onChange({ page: next > 1 ? String(next) : null }) } : null} />
   );
 }

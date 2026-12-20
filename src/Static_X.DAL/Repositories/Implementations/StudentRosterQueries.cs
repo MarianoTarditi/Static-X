@@ -22,6 +22,9 @@ internal static class StudentRosterQueries
                 routine.ReviewOn != null && routine.ReviewOn <= criteria.BusinessDate));
         if (criteria.Active is bool active)
             students = students.Where(s => s.IsActive == active);
+        if (criteria.AssignedTrainerId is string assignedTrainerId)
+            students = students.Where(s => context.Set<StudentTrainerAssignment>().Any(a => a.GymId == gymId && a.StudentId == s.Id &&
+                a.TrainerAccountId == assignedTrainerId));
         if (criteria.Registered is bool registered)
             students = WhereRegistered(context, students, gymId, registered);
         if (criteria.Name is string name)

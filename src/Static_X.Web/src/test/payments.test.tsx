@@ -90,6 +90,27 @@ describe('PaymentsScreen', () => {
     for (const name of ['Recibo', 'Alumno', 'Medio']) expect(within(main).getByRole('button', { name: new RegExp(`^${name}\\. Ordenar`) })).toBeInTheDocument();
   });
 
+  it('always shows the pagination bar on the Pagos and Cuotas tables, even with a single page, and requests the aligned page sizes', async () => {
+    const { calls } = paymentsApi();
+    render(<App session={createSession()} />);
+    const main = await screen.findByRole('main');
+    await within(main).findByText('Camila Sosa');
+    const panel = within(main).getByRole('tabpanel', { name: 'Pagos' });
+    // The Pagos/Cuotas tabs live inside the table card heading.
+    expect(panel.querySelector('.sx-table-wrap .sx-card-head [role="tablist"]')).not.toBeNull();
+    expect(within(panel).getByText('Mostrando 1–3 de 3 pagos')).toBeInTheDocument();
+    const pages = within(panel).getByRole('navigation', { name: 'Paginación' });
+    expect(within(pages).getByRole('button', { name: 'Página anterior' })).toBeDisabled();
+    expect(within(pages).getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
+    expect(calls.some((call) => call.path.includes('/api/payments/transactions') && call.path.includes('pageSize=6'))).toBe(true);
+
+    await userEvent.click(within(main).getByRole('tab', { name: /Cuotas/ }));
+    const coverage = await within(main).findByRole('tabpanel', { name: 'Cuotas' });
+    expect(await within(coverage).findByText('Mostrando 1–1 de 1 alumno')).toBeInTheDocument();
+    expect(within(within(coverage).getByRole('navigation', { name: 'Paginación' })).getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
+    expect(calls.some((call) => /\/api\/payments\?.*pageSize=7/.test(call.path))).toBe(true);
+  });
+
   it('opens the student record from anywhere on the row, with the keyboard too', async () => {
     paymentsApi({ 'GET /api/students/1': () => new Response(null, { status: 404 }) });
     render(<App session={createSession()} />);

@@ -26,7 +26,7 @@ public sealed class MappingTests
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(22, maps.Count);
+        Assert.Equal(23, maps.Count);
         Assert.Contains(maps, map => map.SourceType == typeof(GymTrialRequest) && map.DestinationType == typeof(GymTrialRequestResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(GymLogo) && map.DestinationType == typeof(GymLogoResponse) &&

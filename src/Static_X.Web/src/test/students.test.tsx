@@ -100,9 +100,9 @@ describe('StudentsScreen', () => {
     const row = await screen.findByRole('row', { name: /Julieta Paz/ });
     await userEvent.click(within(row).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
     const menu = screen.getByRole('menu', { name: 'Más acciones para Julieta Paz' });
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Registrar pago', 'Editar rutina']);
-    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Editar rutina' }));
-    await waitFor(() => expect(window.location.pathname).toBe('/students/1/rutina'));
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Registrar pago', 'Nueva rutina']);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Nueva rutina' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/students/1/rutina/nueva'));
   });
 
   it('shows Todos first by default and switches between active and unenrolled students', async () => {
@@ -274,7 +274,7 @@ describe('StudentsScreen', () => {
     await userEvent.click(within(row).getByRole('button', { name: 'Más acciones para Julieta Paz' }));
     expect(screen.getByRole('menu', { name: 'Más acciones para Julieta Paz' })).toBeInTheDocument();
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual(['Registrar pago', 'Ver rutina', 'Editar ficha']);
+      .toEqual(['Registrar pago', 'Ver rutina', 'Nueva rutina', 'Editar ficha']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Registrar pago' }));
     expect(await screen.findByRole('dialog', { name: 'Registrar pago' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/students');
@@ -336,7 +336,7 @@ describe('StudentsScreen', () => {
     expect(screen.queryByText('Ficha inactiva')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Más acciones para Julieta Paz' }));
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual(['Registrar pago', 'Ver rutina', 'Editar ficha', 'Dar de baja']);
+      .toEqual(['Registrar pago', 'Ver rutina', 'Nueva rutina', 'Editar ficha', 'Dar de baja']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Dar de baja' }));
     const dialog = await screen.findByRole('dialog', { name: '¿Dar de baja a Julieta Paz?' });
     expect(within(dialog).getByText('Se conserva todo su historial: pagos, asistencias, rutinas y observaciones.')).toBeInTheDocument();

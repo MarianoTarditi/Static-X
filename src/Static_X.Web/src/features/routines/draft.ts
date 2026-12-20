@@ -3,7 +3,7 @@ import { LIMITS, secondsLabel, type PublishRoutine, type RoutineContent } from '
 /** Editable text state of one exercise row; parsed into the API contract only on save. */
 export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string }
 export interface DraftDay { key: string; name: string; instructions: string; exercises: DraftExercise[] }
-export interface Draft { title: string; instructions: string; days: DraftDay[]; reviewOn?: string }
+export interface Draft { name: string; instructions: string; days: DraftDay[]; reviewOn?: string }
 
 let sequence = 0;
 const nextKey = () => `k${++sequence}`;
@@ -13,9 +13,9 @@ export const emptyDay = (): DraftDay => ({ key: nextKey(), name: '', instruction
 
 /** Converts a published routine into editable text. A missing routine starts with one day and one row. */
 export function toDraft(routine: RoutineContent | null): Draft {
-  if (!routine) return { title: '', instructions: '', days: [emptyDay()] };
+  if (!routine) return { name: '', instructions: '', days: [emptyDay()] };
   return {
-    title: routine.title ?? '',
+    name: routine.name,
     instructions: routine.instructions ?? '',
     reviewOn: routine.reviewOn,
     days: routine.days.map((day) => ({
@@ -31,7 +31,7 @@ export function toDraft(routine: RoutineContent | null): Draft {
 
 /** Comparable form of a draft (row keys excluded) to detect unsaved changes. */
 export const fingerprint = (draft: Draft) => JSON.stringify({
-  t: draft.title.trim(), i: draft.instructions.trim(), reviewOn: draft.reviewOn || null,
+  t: draft.name.trim(), i: draft.instructions.trim(), reviewOn: draft.reviewOn || null,
   d: draft.days.map((day) => [day.name.trim(), day.instructions.trim(), day.exercises.map((e) => [e.name.trim(), e.sets.trim(), e.target.trim().toLowerCase(), e.rest.trim().toLowerCase(), e.notes.trim()])]),
 });
 
@@ -62,12 +62,14 @@ export function parseTarget(text: string): { repetitions: number | null; duratio
 }
 
 export type FieldName = 'name' | 'sets' | 'target' | 'rest' | 'notes';
-export interface DraftIssue { day: number; row: number | null; field: FieldName | 'day' | 'title' | 'instructions'; message: string }
+export interface DraftIssue { day: number; row: number | null; field: FieldName | 'day' | 'routineName' | 'instructions'; message: string }
 
 /** Validates the draft against the API rules and builds the PUT body; returns the first issues otherwise. */
 export function toPublish(draft: Draft, expectedRevision: string | null): { body: PublishRoutine } | { issues: DraftIssue[] } {
   const issues: DraftIssue[] = [];
-  if (draft.title.trim().length > LIMITS.title) issues.push({ day: -1, row: null, field: 'title', message: `El título puede tener hasta ${LIMITS.title} caracteres.` });
+  const routineName = draft.name.trim();
+  if (!routineName) issues.push({ day: -1, row: null, field: 'routineName', message: 'Escribí el nombre de la rutina. Por ejemplo: Fuerza – Día A.' });
+  else if (routineName.length > LIMITS.routineName) issues.push({ day: -1, row: null, field: 'routineName', message: `El nombre de la rutina puede tener hasta ${LIMITS.routineName} caracteres.` });
   if (draft.instructions.trim().length > LIMITS.instructions) issues.push({ day: -1, row: null, field: 'instructions', message: `Las indicaciones pueden tener hasta ${LIMITS.instructions} caracteres.` });
   if (draft.days.length < 1 || draft.days.length > LIMITS.days) issues.push({ day: -1, row: null, field: 'day', message: `La rutina tiene que tener entre 1 y ${LIMITS.days} días.` });
   const days = draft.days.map((day, dayIndex) => {
@@ -97,6 +99,6 @@ export function toPublish(draft: Draft, expectedRevision: string | null): { body
     return { name: day.name.trim() || null, instructions: day.instructions.trim() || null, exercises };
   });
   if (issues.length > 0) return { issues };
-  return { body: { expectedRevision, title: draft.title.trim() || null, instructions: draft.instructions.trim() || null, days,
+  return { body: { expectedRevision, name: routineName, instructions: draft.instructions.trim() || null, days,
     ...(draft.reviewOn ? { reviewOn: draft.reviewOn } : {}) } };
 }

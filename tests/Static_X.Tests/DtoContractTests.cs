@@ -29,7 +29,7 @@ public sealed class DtoContractTests
     private static readonly Type[] Contracts =
     [
         typeof(LoginRequest), typeof(AccountResponse), typeof(CsrfResponse), typeof(ChangePasswordRequest),
-        typeof(PersonalProfileRequest), typeof(PersonalProfileResponse), typeof(PersonNameRequest), typeof(PersonNameResponse), typeof(StudentEmailLookupResponse),
+        typeof(PersonalProfileResponse), typeof(PersonNameRequest), typeof(PersonNameResponse), typeof(StudentEmailLookupResponse),
         typeof(AccountSessionResponse),
         typeof(RequestLoginEmailChange), typeof(ConfirmLoginEmailChange),
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
@@ -75,7 +75,7 @@ public sealed class DtoContractTests
         typeof(ReceptionReportRequest), typeof(ReceptionReportResponse), typeof(ReceptionReportDayResponse), typeof(ReceptionReportHourResponse),
         typeof(ReceptionReportWeekdayHourResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
-        typeof(RoutineEnvelopeResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
+        typeof(RoutineListResponse), typeof(RoutineSummaryResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(RoutineCompletionRequest), typeof(RoutineProgressResponse)
     ];
 
@@ -208,7 +208,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(117, actions.Length);
+        Assert.Equal(121, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);
@@ -284,12 +284,12 @@ public sealed class DtoContractTests
             recentAction.Parameters.Select(parameter => parameter.ParameterType));
         Assert.Equal(BindingSource.Query, recentAction.Parameters[0].BindingInfo?.BindingSource);
         var trainerRoutineActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(StudentRoutinesController)).ToArray();
-        Assert.Equal(new[] { nameof(StudentRoutinesController.Publish), nameof(StudentRoutinesController.Read) },
+        Assert.Equal(new[] { nameof(StudentRoutinesController.Create), nameof(StudentRoutinesController.Delete), nameof(StudentRoutinesController.List), nameof(StudentRoutinesController.Read), nameof(StudentRoutinesController.Replace) },
             trainerRoutineActions.Select(action => action.ActionName).Order());
-        Assert.Contains(trainerRoutineActions.Single(action => action.ActionName == nameof(StudentRoutinesController.Publish)).Parameters,
+        Assert.Contains(trainerRoutineActions.Single(action => action.ActionName == nameof(StudentRoutinesController.Replace)).Parameters,
             parameter => parameter.ParameterType == typeof(PublishRoutineRequest));
         var selfRoutineActions = actions.Where(action => action.ControllerTypeInfo.AsType() == typeof(MyRoutineController)).ToArray();
-        Assert.Equal(new[] { nameof(MyRoutineController.Read), nameof(MyRoutineController.ReadProgress), nameof(MyRoutineController.SetCompletion) },
+        Assert.Equal(new[] { nameof(MyRoutineController.List), nameof(MyRoutineController.Read), nameof(MyRoutineController.ReadProgress), nameof(MyRoutineController.SetCompletion) },
             selfRoutineActions.Select(action => action.ActionName).Order());
         var provider = factory.Services.GetRequiredService<IModelMetadataProvider>();
         var transactionMetadata = provider.GetMetadataForType(typeof(PaymentTransactionRequest));
@@ -358,13 +358,12 @@ public sealed class DtoContractTests
             ["ForgotPasswordResponse"] = ["message"],
             ["ResetPasswordRequest"] = ["newPassword", "token"],
             ["AccountResponse"] = ["email", "gymId", "id", "isPlatformAdministrator", "membershipRevision", "role"],
-            ["PersonalProfileRequest"] = ["displayName"],
             ["RequestLoginEmailChange"] = ["currentPassword", "newEmail"],
             ["ConfirmLoginEmailChange"] = ["code"],
-            ["PersonalProfileResponse"] = ["displayName", "firstName", "lastName"],
+            ["PersonalProfileResponse"] = ["firstName", "lastName"],
             ["PersonNameRequest"] = ["firstName", "lastName"],
             ["PersonNameResponse"] = ["firstName", "lastName"],
-            ["AccountSessionResponse"] = ["createdAt", "expiresAt", "id", "isCurrent"],
+            ["AccountSessionResponse"] = ["createdAt", "deviceLabel", "expiresAt", "id", "isCurrent"],
             ["ActivateAccountRequest"] = ["password", "token"],
             ["InviteAccountRequest"] = ["email", "firstName", "key", "lastName", "role", "studentId"],
             ["AccountInvitationResponse"] = ["accountId"],
@@ -519,7 +518,7 @@ public sealed class DtoContractTests
         foreach (var (path, responseType, parameters) in new[]
         {
             ("/api/gyms", "GymListResponse", new[] { "Direction", "Page", "PageSize", "Sort" }),
-            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "Registered", "RoutineReviewDue", "Search", "Sort" }),
+            ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "Registered", "RoutineReviewDue", "Search", "Sort", "Trainer" }),
             ("/api/gyms/{gymId}/administrators/pending", "PendingAdministratorListResponse", new[] { "Page", "PageSize", "gymId" })
         })
         {

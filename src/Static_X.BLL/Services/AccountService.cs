@@ -17,10 +17,13 @@ public sealed partial class AccountService : IAccountService
         return mapper.Map<MembershipResponse[]>(await repository.ListMembershipsAsync(accountId, cancellationToken));
     }
 
-    /// <summary>Selects an eligible owned membership without accepting client roles or credentials.</summary>
+    /// <summary>Selects an eligible owned membership without accepting client roles or credentials; platform administrators are refused.</summary>
     public async Task<AccountResponse?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken = default)
     {
         if (gymId <= 0 || string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || string.IsNullOrWhiteSpace(securityStamp)) return null;
+        // Platform administrators only oversee gyms and their subscriptions; they never enter a tenant context.
+        if ((await repository.FindByIdAsync(null, accountId, cancellationToken))?.IsPlatformAdministrator == true)
+            throw new BLL.Exceptions.PlatformTenantAccessException();
         return mapper.Map<AccountResponse?>(await repository.SelectMembershipAsync(accountId, gymId, securityStamp, cancellationToken));
     }
     private readonly IAccountRepository repository;

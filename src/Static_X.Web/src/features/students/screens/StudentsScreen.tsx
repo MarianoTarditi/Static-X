@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
@@ -8,7 +8,8 @@ import { Button, EmptyState, FeeStatus, FilterMenu, PageHeader, SearchField, Seg
 import { RegisterPaymentModal } from '@/features/payments/components/RegisterPaymentModal';
 import type { PaymentStudent } from '@/features/payments/components/RegisterPaymentModal';
 import { useCurrentGymName } from '@/features/memberships/api';
-import { useAllTrainers } from '@/features/trainers/api';
+import { trainerName as fullTrainerName, useAllTrainers } from '@/features/trainers/api';
+import { Icon } from '@/components/ui/Icon';
 import { saveBlob } from '@/lib/download';
 import { formatCount } from '@/lib/format';
 import { ApiError, isAbort } from '@/lib/http';
@@ -106,17 +107,25 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const routineReviewDue = isTrainer && params.get('rutinas') === 'por-revisar';
   const search = params.get('search') ?? '';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
+  // «Entrenador: …» chip (GymAdmin): keeps only the fichas assigned to that trainer, linked from /entrenadores.
+  const trainerFilter = isAdmin ? params.get('entrenador') || null : null;
+  const navigate = useNavigate();
   const [draft, setDraft] = useState(search);
   const gymName = useCurrentGymName();
-  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending, registered });
+  const list = useRoster({ page, search, filter, paymentStatus: fee === 'all' ? null : FEE_STATUS[fee], appAccess: app === 'all' ? null : app, routineReviewDue, sort, descending, registered, trainer: trainerFilter });
   // Fichas count by ficha state; Alumnos by system state (active or unenrolled).
-  const active = useRosterCount(fichas ? 'active' : 'all', registered, fichas ? undefined : 'Active');
-  const inactive = useRosterCount(fichas ? 'inactive' : 'all', registered, fichas ? undefined : 'AccessSuspended');
+  const active = useRosterCount(fichas ? 'active' : 'all', registered, fichas ? undefined : 'Active', trainerFilter);
+  const inactive = useRosterCount(fichas ? 'inactive' : 'all', registered, fichas ? undefined : 'AccessSuspended', trainerFilter);
+  // The other segment's total for the same trainer, so Alumnos + Fichas add up to the trainer's «Alumnos asignados».
+  const otherSegment = useRosterCount('all', !registered, undefined, trainerFilter);
   const actions = useStudentActions();
   const selection = useExportSelection([...accountKey(account), segment].join('|'));
   const exporter = useStudentExport();
   // Fichas show the assigned trainer: GymAdmin resolves names from the trainer list; a trainer only sees its own fichas.
-  const trainers = useAllTrainers(fichas && isAdmin);
+  const trainers = useAllTrainers((fichas || Boolean(trainerFilter)) && isAdmin);
+  const filteredTrainer = trainerFilter ? trainers.data?.find((trainer) => trainer.accountId === trainerFilter) : undefined;
+  const filteredTrainerLabel = filteredTrainer ? fullTrainerName(filteredTrainer) || filteredTrainer.email.toLocaleLowerCase('es-AR')
+    : trainers.isLoading ? 'Cargando…' : 'Entrenador no encontrado';
   const trainerName = (accountId: string) => accountId === account.id ? 'Vos'
     : trainers.data?.find((trainer) => trainer.accountId === accountId)?.email.toLocaleLowerCase('es-AR');
   const [registering, setRegistering] = useState<PaymentStudent | null>(null);
@@ -168,7 +177,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const noun = fichas ? 'ficha' : 'alumno';
   const nouns = fichas ? 'fichas' : 'alumnos';
 
-  const filtered = Boolean(search) || fee !== 'all' || app !== 'all' || routineReviewDue;
+  const filtered = Boolean(search) || fee !== 'all' || app !== 'all' || routineReviewDue || Boolean(trainerFilter);
   const data = list.data;
   let error;
   if (list.isError && !data) {
@@ -186,7 +195,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   }
   const empty = filtered ? (
     <EmptyState title="Sin resultados" art="search"
-      action={<Button onClick={() => { setDraft(''); update({ search: null, cuota: null, app: null, rutinas: null, page: null }); }}>Limpiar filtros</Button>}>
+      action={<Button onClick={() => { setDraft(''); update({ search: null, cuota: null, app: null, rutinas: null, entrenador: null, page: null }); }}>Limpiar filtros</Button>}>
       {search ? `No encontramos ${nouns} con “${search}” y esos filtros. La búsqueda usa el nombre, el apellido y el DNI.` : `No encontramos ${nouns} con esos filtros.`}
     </EmptyState>
   ) : fichas ? (
@@ -227,6 +236,14 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
         { value: 'all', label: 'Todas' },
         ...SEGMENT_APP_FILTERS[segment].map((value) => ({ value, label: APP_ACCESS_LABEL[value] })),
       ]} /> : null}
+    {trainerFilter ? <button type="button" className="sx-filter-chip is-active" aria-label={`Quitar filtro Entrenador: ${filteredTrainerLabel}`}
+      title="Quitar filtro" onClick={() => update({ entrenador: null, page: null })}>
+      Entrenador: <b>{filteredTrainerLabel}</b><Icon name="close" />
+    </button> : null}
+    {trainerFilter && otherSegment.data ? <Button size="sm" variant="ghost"
+      onClick={() => navigate(`/${fichas ? 'students' : 'fichas'}?entrenador=${encodeURIComponent(trainerFilter)}`)}>
+      {fichas ? `Ver ${formatCount(otherSegment.data)} en Alumnos` : `Ver ${formatCount(otherSegment.data)} en Fichas`}
+    </Button> : null}
     {isTrainer ? <Button className={styles.reviewAction} size="sm" aria-pressed={routineReviewDue}
       onClick={() => update({ rutinas: routineReviewDue ? null : 'por-revisar', page: null })}>Rutinas por revisar</Button> : null}
   </>;

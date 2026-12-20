@@ -58,6 +58,10 @@ export function PaymentsScreen() {
     : s ? `${plural(s.activeStudents, 'alumno activo', 'alumnos activos')}: ${formatCount(s.expired)} con la cuota vencida y ${formatCount(s.dueSoon)} por vencer.` : 'Cargando cuotas…';
 
   const showExpired = () => update({ vista: isAdmin ? 'cuotas' : null, cuota: 'vencidas', buscar: null, page: null });
+  const tabs = isAdmin ? (
+    <Tabs label="Vista de cobros" active={view} onChange={(next) => update({ vista: next === 'coverage' ? 'cuotas' : null, buscar: null, desde: null, hasta: null, page: null, orden: null, dir: null })}
+      items={[{ id: 'payments', label: 'Pagos' }, { id: 'coverage', label: 'Cuotas', count: s?.expired }]} />
+  ) : undefined;
   const metric = (value: number | undefined, format: (value: number) => string = formatCount) => (value === undefined ? <Skeleton width={120} height={28} /> : format(value));
 
   return (
@@ -91,21 +95,16 @@ export function PaymentsScreen() {
 
       <div className={styles.cols}>
         <div className={styles.main}>
-          {isAdmin ? (
-            <div className={styles.tabs}>
-              <Tabs label="Vista de cobros" active={view} onChange={(next) => update({ vista: next === 'coverage' ? 'cuotas' : null, buscar: null, desde: null, hasta: null, page: null, orden: null, dir: null })}
-                items={[{ id: 'payments', label: 'Pagos' }, { id: 'coverage', label: 'Cuotas', count: s?.expired }]} />
-            </div>
-          ) : null}
-          <div role="tabpanel" aria-label={view === 'payments' ? 'Pagos' : 'Cuotas'} style={{ minWidth: 0 }}>
+          {/* The tabs live inside the table card so its top edge lines up with the aside (Caja de hoy / Tarifa). */}
+          <div role={isAdmin ? 'tabpanel' : undefined} aria-label={isAdmin ? (view === 'payments' ? 'Pagos' : 'Cuotas') : undefined} className={styles.panel}>
             {view === 'payments' ? (
-              <TransactionsPanel today={today} monthFrom={monthFrom} period={range ? 'range' : periodFromParam(params.get('periodo'))} range={range}
+              <TransactionsPanel heading={tabs} today={today} monthFrom={monthFrom} period={range ? 'range' : periodFromParam(params.get('periodo'))} range={range}
                 method={(METHODS as string[]).includes(params.get('medio') ?? '') ? params.get('medio') as MethodFilter : 'all'}
                 search={params.get('buscar') ?? ''} page={Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1)}
                 sort={sortFromParams(params.get('orden'), params.get('dir'))}
                 todayCollections={todays} monthCollections={month} onChange={update} />
             ) : (
-              <CoveragePanel fee={feeFilterFromParam(params.get('cuota'))} search={params.get('buscar') ?? ''}
+              <CoveragePanel heading={tabs} fee={feeFilterFromParam(params.get('cuota'))} search={params.get('buscar') ?? ''}
                 page={Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1)} onChange={update}
                 onRegister={(student) => setRegistering({ student })} />
             )}

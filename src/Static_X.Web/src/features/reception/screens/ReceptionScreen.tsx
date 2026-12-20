@@ -13,6 +13,7 @@ import { DeviceChip, HoursCard, OccupantsCard, RulesCard } from '../components/R
 import { useReceptionWindow } from '../floating/ReceptionWindowProvider';
 import styles from './Reception.module.css';
 import dt from '@/components/ui/DataTable.module.css';
+import { usePageReserve } from '@/components/ui/usePageReserve';
 
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
 
@@ -46,6 +47,8 @@ function HistoryTable() {
   const data = history.data;
   const navigate = useNavigate();
   const contextMenu = useRowContextMenu();
+  // Several pages keep the table at a full page's height so the pagination bar never moves on the last page.
+  const { attach: attachReserve, style: reserveStyle } = usePageReserve({ enabled: !!data && data.totalCount > HISTORY_PAGE_SIZE, pageSize: HISTORY_PAGE_SIZE, rowCount: data?.items.length, rowHeight: 57, headerHeight: 41 });
   return (
     <div className="sx-table-wrap">
       <div className="sx-card-head">
@@ -60,27 +63,29 @@ function HistoryTable() {
         <EmptyState title="Todavía no hubo ingresos hoy">Cada intento que registre la tablet o el ingreso manual aparece acá.</EmptyState>
       ) : (
         <>
-          <div className="sx-table-scroll">
-            <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 720 }}>
-              <colgroup><col style={{ width: 96 }} /><col style={{ width: 260 }} /><col style={{ width: 168 }} /><col /><col className={dt.colActions} /></colgroup>
-              <thead><tr><th scope="col">Hora</th><th scope="col">Alumno</th><th scope="col">Resultado</th><th scope="col">Detalle</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
-              <tbody aria-busy={!data || undefined}>
-                {data ? data.items.map((item) => {
-                  const badge = resultBadge(item);
-                  return (
-                    <tr key={item.id} {...contextMenu.rowProps(item.id)}>
-                      <td className={`sx-num ${styles.muted}`}>{formatTime(item.occurredAt)}</td>
-                      <td className={dt.account}><Link to={`/students/${item.studentId}`} className={dt.personLink} aria-label={`Ver la ficha de ${item.studentName}`}><Person name={item.studentName} /></Link></td>
-                      <td><Badge tone={badge.tone}>{badge.label}</Badge></td>
-                      <td className={styles.det}>{resultDetail(item)}</td>
-                      <td className={dt.act}>
-                        <ActionMenu portal openAt={contextMenu.openAt(item.id)} label={`Más acciones para ${item.studentName}`} actions={[{ label: 'Ver ficha', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}`) }]} />
-                      </td>
-                    </tr>
-                  );
-                }) : <SkeletonRows rows={5} columns={5} />}
-              </tbody>
-            </table>
+          <div ref={attachReserve} style={reserveStyle}>
+            <div className="sx-table-scroll">
+              <table className={`sx-table ${styles.table} ${dt.table} ${dt.fixed}`} style={{ minWidth: 720 }}>
+                <colgroup><col style={{ width: 96 }} /><col style={{ width: 260 }} /><col style={{ width: 168 }} /><col /><col className={dt.colActions} /></colgroup>
+                <thead><tr><th scope="col">Hora</th><th scope="col">Alumno</th><th scope="col">Resultado</th><th scope="col">Detalle</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
+                <tbody aria-busy={!data || undefined}>
+                  {data ? data.items.map((item) => {
+                    const badge = resultBadge(item);
+                    return (
+                      <tr key={item.id} {...contextMenu.rowProps(item.id)}>
+                        <td className={`sx-num ${styles.muted}`}>{formatTime(item.occurredAt)}</td>
+                        <td className={dt.account}><Link to={`/students/${item.studentId}`} className={dt.personLink} aria-label={`Ver la ficha de ${item.studentName}`}><Person name={item.studentName} /></Link></td>
+                        <td><Badge tone={badge.tone}>{badge.label}</Badge></td>
+                        <td className={styles.det}>{resultDetail(item)}</td>
+                        <td className={dt.act}>
+                          <ActionMenu portal openAt={contextMenu.openAt(item.id)} label={`Más acciones para ${item.studentName}`} actions={[{ label: 'Ver ficha', icon: 'user', onSelect: () => navigate(`/students/${item.studentId}`) }]} />
+                        </td>
+                      </tr>
+                    );
+                  }) : <SkeletonRows rows={5} columns={5} />}
+                </tbody>
+              </table>
+            </div>
           </div>
           {data && data.totalCount > HISTORY_PAGE_SIZE ? (
             <Pagination className={styles.pagination} page={data.page} pageSize={HISTORY_PAGE_SIZE} totalCount={data.totalCount} noun="intentos"

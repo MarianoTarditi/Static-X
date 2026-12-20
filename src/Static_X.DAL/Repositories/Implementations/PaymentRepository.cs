@@ -312,7 +312,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
         if (personIds.Count == 0) return Array.Empty<IdentityAccount>();
         return await context.Users.AsNoTracking().Where(person => personIds.Contains(person.Id))
             .Select(person => new IdentityAccount { Id = person.Id, FirstName = person.FirstName, LastName = person.LastName,
-                DisplayName = person.DisplayName, Email = person.Email })
+                Email = person.Email })
             .ToArrayAsync(cancellationToken);
     }
 

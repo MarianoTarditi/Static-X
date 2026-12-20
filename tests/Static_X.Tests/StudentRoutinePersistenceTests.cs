@@ -33,11 +33,12 @@ public sealed class StudentRoutinePersistenceTests
         try
         {
             Guid? revision = null;
+            var routineId = 0;
             await using (var setup = new StaticXDbContext(options))
             {
                 await SeedAsync(setup);
                 if (replace)
-                    revision = (await PublishAsync(setup, null, "Original", "Old exercise", "Third old exercise")).Routine!.Revision;
+                    { var original = (await PublishAsync(setup, null, 0, "Original", "Old exercise", "Third old exercise")).Routine!; revision = original.Revision; routineId = original.Id; }
             }
 
             using var start = new Barrier(2);
@@ -45,22 +46,22 @@ public sealed class StudentRoutinePersistenceTests
             {
                 await using var db = new StaticXDbContext(options);
                 Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(10)));
-                return await PublishAsync(db, revision, name, name + " variation");
+                return await PublishAsync(db, revision, routineId, name, name + " variation");
             }));
             var results = await Task.WhenAll(attempts);
             var winner = Assert.Single(results, r => r.Outcome == RoutineWriteOutcome.Published).Routine!;
-            Assert.Single(results, r => r.Outcome == RoutineWriteOutcome.RevisionConflict);
+            Assert.Single(results, r => r.Outcome == (replace ? RoutineWriteOutcome.RevisionConflict : RoutineWriteOutcome.DuplicateName));
 
             await using var verification = new StaticXDbContext(options);
-            var current = (await new RoutineRepository(verification).FindForTrainerAsync(1, "trainer", 1, default))!.Routine!;
+            var current = (await new RoutineRepository(verification).FindForTrainerAsync(1, "trainer", 1, winner.Id, default))!;
             Assert.Equal(winner.Revision, current.Revision);
             Assert.Equal(Names(winner), Names(current));
             Assert.Equal(2, await verification.Set<StudentRoutineExercise>().CountAsync());
             Assert.Single(await verification.Set<StudentRoutineDay>().ToArrayAsync());
 
-            verification.StudentRoutines.Add(new StudentRoutine { StudentId = 1, Revision = Guid.NewGuid() });
+            verification.StudentRoutines.Add(new StudentRoutine { StudentId = 1, Name = winner.Name, Revision = Guid.NewGuid() });
             var duplicate = await Assert.ThrowsAsync<DbUpdateException>(() => verification.SaveChangesAsync());
-            Assert.Equal(1555, Assert.IsType<SqliteException>(duplicate.InnerException).SqliteExtendedErrorCode);
+            Assert.Equal(2067, Assert.IsType<SqliteException>(duplicate.InnerException).SqliteExtendedErrorCode);
         }
         finally
         {
@@ -76,16 +77,17 @@ public sealed class StudentRoutinePersistenceTests
         var fault = new RoutineInsertFault();
         var options = new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connection).AddInterceptors(fault).Options;
         Guid revision;
+        int routineId;
         await using (var setup = new StaticXDbContext(options))
         {
             await SeedAsync(setup);
-            revision = (await PublishAsync(setup, null, "Original first", "Original second")).Routine!.Revision;
+            { var original = (await PublishAsync(setup, null, 0, "Original first", "Original second")).Routine!; revision = original.Revision; routineId = original.Id; }
         }
 
         fault.Enabled = true;
         await using (var attempt = new StaticXDbContext(options))
         {
-            var error = await Assert.ThrowsAsync<DbUpdateException>(() => PublishAsync(attempt, revision, "New first", "New second"));
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => PublishAsync(attempt, revision, routineId, "New first", "New second"));
             Assert.IsType<IOException>(error.InnerException);
         }
         Assert.Equal(2, fault.Attempts);
@@ -93,12 +95,89 @@ public sealed class StudentRoutinePersistenceTests
 
         await using (var verification = new StaticXDbContext(options))
         {
-            var current = (await new RoutineRepository(verification).FindForTrainerAsync(1, "trainer", 1, default))!.Routine!;
+            var current = (await new RoutineRepository(verification).FindForTrainerAsync(1, "trainer", 1, routineId, default))!;
             Assert.Equal(revision, current.Revision);
             Assert.Equal(new[] { "Original first", "Original second" }, Names(current));
-            Assert.Equal(RoutineWriteOutcome.Published, (await PublishAsync(verification, revision, "Retry")).Outcome);
+            Assert.Equal(RoutineWriteOutcome.Published, (await PublishAsync(verification, revision, routineId, "Retry")).Outcome);
         }
     }
+
+    [Fact]
+    public void MultipleRoutinesMigration_RelinksExistingContentWithoutDroppingDataAndGuardsRollbackOffline()
+    {
+        using var context = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
+        var migrations = context.GetService<IMigrationsAssembly>();
+        const string previous = "20261220145512_SoftDeleteStudentFichas";
+        const string current = "20261220165215_AddMultipleStudentRoutines";
+        Assert.Equal(previous, migrations.Migrations.Keys.TakeWhile(id => id != current).Last());
+        var migration = migrations.CreateMigration(migrations.Migrations[current], context.Database.ProviderName!);
+        var up = migration.UpOperations;
+
+        // The title is renamed, never dropped, and becomes required only after the default name backfill.
+        var rename = Assert.Single(up.OfType<RenameColumnOperation>());
+        Assert.Equal(("StudentRoutines", "Title", "Name"), (rename.Table, rename.Name, rename.NewName));
+        Assert.DoesNotContain(up.OfType<DropColumnOperation>(), op => op.Table == "StudentRoutines");
+        Assert.Equal(new[] { "StudentRoutineExercises.StudentId", "StudentRoutineDays.StudentId" },
+            up.OfType<DropColumnOperation>().Select(op => $"{op.Table}.{op.Name}"));
+        var backfill = Assert.Single(up.OfType<SqlOperation>());
+        Assert.Contains("SET [Name] = N'Rutina' WHERE [Name] IS NULL", backfill.Sql);
+        foreach (var table in new[] { "StudentRoutineDays", "StudentRoutineExercises", "StudentExerciseCompletions" })
+            Assert.Contains($"FROM [{table}]", backfill.Sql);
+        var required = Assert.Single(up.OfType<AlterColumnOperation>());
+        Assert.False(required.IsNullable);
+        Assert.True(up.ToList().IndexOf(backfill) < up.ToList().IndexOf(required));
+        Assert.True(up.ToList().IndexOf(backfill) < up.ToList().IndexOf(up.OfType<DropColumnOperation>().First()));
+        Assert.Contains(up.OfType<CreateIndexOperation>(), op => op.Name == "IX_StudentRoutines_StudentId_Name" && op.IsUnique);
+
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("HAVING COUNT(*) > 1", guard.Sql);
+        Assert.Contains("THROW 51001", guard.Sql);
+        Assert.Contains(migration.DownOperations.OfType<RenameColumnOperation>(), op => op.Name == "Name" && op.NewName == "Title");
+
+        var script = context.GetService<IMigrator>().GenerateScript(previous, current);
+        Assert.DoesNotContain("DROP TABLE", script);
+        Assert.DoesNotContain("DELETE FROM", script);
+        Assert.Contains("ALTER TABLE [StudentRoutines] ADD [Id] int NOT NULL IDENTITY", script);
+        Assert.Equal(System.Data.ConnectionState.Closed, context.Database.GetDbConnection().State);
+    }
+
+    [Fact]
+    public async Task Repository_KeepsSeveralRoutinesPerStudentAndDeletesOnlyTheSelectedOne()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+        await connection.OpenAsync();
+        await using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connection).Options);
+        await SeedAsync(db);
+        var repository = new RoutineRepository(db);
+        var a = (await repository.PublishAsync(1, "trainer", Routine("Día A", "Squat"), null, default)).Routine!;
+        var b = (await repository.PublishAsync(1, "trainer", Routine("Día B", "Row"), null, default)).Routine!;
+        Assert.Equal(RoutineWriteOutcome.DuplicateName, (await repository.PublishAsync(1, "trainer", Routine("DÍA a", "Press"), null, default)).Outcome);
+        Assert.Equal(RoutineWriteOutcome.NotFound, (await repository.PublishAsync(1, "trainer", Routine("Día C", "Press", 999), Guid.NewGuid(), default)).Outcome);
+
+        db.ChangeTracker.Clear();
+        var listed = (await repository.ListForTrainerAsync(1, "trainer", 1, default))!;
+        Assert.Equal(new[] { "Día A", "Día B" }, listed.Select(r => r.Name));
+        Assert.Equal("Row", Names(listed[1]).Single());
+        Assert.Null(await repository.ListForTrainerAsync(1, "trainer", 2, default));
+        Assert.Null(await repository.FindForTrainerAsync(1, "other", 1, a.Id, default));
+
+        db.Add(new StudentExerciseCompletion { StudentId = 1, RoutineId = a.Id, RoutineRevision = a.Revision, BusinessDate = new DateOnly(2026, 11, 15) });
+        db.Add(new StudentExerciseCompletion { StudentId = 1, RoutineId = b.Id, RoutineRevision = b.Revision, BusinessDate = new DateOnly(2026, 11, 15) });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(RoutineWriteOutcome.NotFound, await repository.DeleteAsync(1, "trainer", 2, a.Id, default));
+        Assert.Equal(RoutineWriteOutcome.Deleted, await repository.DeleteAsync(1, "trainer", 1, a.Id, default));
+        Assert.Equal(b.Id, (await db.StudentRoutines.AsNoTracking().SingleAsync()).Id);
+        Assert.Equal(b.Id, (await db.Set<StudentExerciseCompletion>().AsNoTracking().SingleAsync()).RoutineId);
+        Assert.Equal("Row", (await db.Set<StudentRoutineExercise>().AsNoTracking().SingleAsync()).Name);
+    }
+
+    private static StudentRoutine Routine(string name, string exercise, int id = 0) => new()
+    {
+        Id = id, StudentId = 1, Name = name,
+        Days = [new StudentRoutineDay { RoutineId = id, Exercises = [new StudentRoutineExercise { RoutineId = id, Name = exercise, Sets = 1, Repetitions = 2 }] }]
+    };
 
     [Fact]
     public void SqlServerMigration_AddsOnlyRoutineTablesAndMatchesModelOffline()
@@ -260,7 +339,7 @@ public sealed class StudentRoutinePersistenceTests
         await connection.OpenAsync();
         await using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>().UseSqlite(connection).Options);
         await SeedAsync(db);
-        Assert.Equal(RoutineWriteOutcome.Published, (await PublishAsync(db, null, "Original")).Outcome);
+        Assert.Equal(RoutineWriteOutcome.Published, (await PublishAsync(db, null, 0, "Original")).Outcome);
         var write = () => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE StudentRoutineExercises SET Repetitions = {repetitions}, DurationSeconds = {durationSeconds}");
         if (accepted)
         {
@@ -310,16 +389,18 @@ public sealed class StudentRoutinePersistenceTests
         await db.SaveChangesAsync();
     }
 
-    private static Task<RoutineWriteResult> PublishAsync(StaticXDbContext db, Guid? revision, params string[] names) =>
+    private static Task<RoutineWriteResult> PublishAsync(StaticXDbContext db, Guid? revision, int routineId, params string[] names) =>
         new RoutineRepository(db).PublishAsync(1, "trainer", new StudentRoutine
         {
+            Id = routineId,
             StudentId = 1,
+            Name = "Rutina",
             Days = [new StudentRoutineDay
             {
-                StudentId = 1,
+                RoutineId = routineId,
                 Exercises = names.Select((name, index) => new StudentRoutineExercise
                 {
-                    StudentId = 1, Position = index, Name = name, Sets = 1, Repetitions = 2
+                    RoutineId = routineId, Position = index, Name = name, Sets = 1, Repetitions = 2
                 }).ToList()
             }]
         }, revision, default);

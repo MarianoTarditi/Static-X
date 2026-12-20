@@ -32,33 +32,24 @@ public sealed partial class AccountHttpTests
         using var login = await app.LoginAsync(client, null, "profile@example.invalid", password);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Equal(JsonValueKind.Null, (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("gymId").ValueKind);
-        Assert.Equal(JsonValueKind.Null, (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("displayName").ValueKind);
-        using var missingCsrf = await client.PutAsJsonAsync(path, new { displayName = "Not saved" });
-        Assert.Equal(HttpStatusCode.BadRequest, missingCsrf.StatusCode);
+        var profile = await client.GetFromJsonAsync<JsonElement>(path);
+        Assert.False(profile.TryGetProperty("displayName", out _));
+        using var removed = await client.PutAsJsonAsync(path, new { displayName = "Not saved" });
+        Assert.False(removed.IsSuccessStatusCode);
 
-        async Task<HttpResponseMessage> UpdateAsync(object body)
-        {
-            var csrf = await client.GetFromJsonAsync<JsonElement>("/api/account/csrf");
-            using var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(body) };
-            request.Headers.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
-            return await client.SendAsync(request);
-        }
-
-        using var saved = await UpdateAsync(new { displayName = "  Julia Pérez  " });
+        var csrf = await client.GetFromJsonAsync<JsonElement>("/api/account/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"{path}/name") { Content = JsonContent.Create(new { firstName = " Julia ", lastName = "Pérez" }) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
+        using var saved = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        Assert.True(saved.Headers.CacheControl?.NoStore);
-        Assert.Equal("Julia Pérez", (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("displayName").GetString());
-        using var invalid = await UpdateAsync(new { displayName = new string('A', 101) });
-        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
 
         using var selection = await app.PostAsync(client, "/api/account/memberships/select", new { gymId = otherGym });
         Assert.Equal(HttpStatusCode.OK, selection.StatusCode);
-        Assert.Equal("Julia Pérez", (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("displayName").GetString());
+        var persisted = await client.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal("Julia", persisted.GetProperty("firstName").GetString());
+        Assert.Equal("Pérez", persisted.GetProperty("lastName").GetString());
         using var otherLogin = await app.LoginAsync(other, null, "other@example.invalid", password);
         Assert.Equal(HttpStatusCode.OK, otherLogin.StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await other.GetFromJsonAsync<JsonElement>(path)).GetProperty("displayName").ValueKind);
-        using var cleared = await UpdateAsync(new { displayName = (string?)null });
-        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("displayName").ValueKind);
+        Assert.NotEqual("Julia", (await other.GetFromJsonAsync<JsonElement>(path)).GetProperty("firstName").GetString());
     }
 }

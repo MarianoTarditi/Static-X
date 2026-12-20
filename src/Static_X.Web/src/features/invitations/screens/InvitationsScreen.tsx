@@ -20,7 +20,7 @@ import styles from './Invitations.module.css';
 
 type Filter = 'all' | 'students' | 'trainers';
 type Entry = { key: string; name: string; email: string; role: 'student' | 'trainer'; status: 'noAccount' | 'active' | 'pending' | 'expired' | 'revoked' | 'disabled' | 'inactive' | 'suspended'; date: string | null; dateMeaning?: string; student?: RosterStudent; trainer?: Trainer; invitation?: Invitation };
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 6;
 /** Same icon + colored text treatment as the Students roster «Estado en sistema» (sx-access). */
 const STATUS: Record<Entry['status'], { label: string; icon: IconName; tone: string }> = {
   noAccount: { label: 'Sin cuenta', icon: 'user', tone: '' }, active: { label: 'Activa', icon: 'success', tone: 'is-on' },

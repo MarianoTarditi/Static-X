@@ -1,40 +1,48 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useBlocker, useParams } from 'react-router-dom';
+import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { Breadcrumbs, Button, ConfirmDialog, EmptyState, Icon, Modal, Skeleton, useToast } from '@/components/ui';
 import { useTabNavigation } from '@/components/ui/Tabs';
 import { fullName, useStudent } from '@/features/students/api';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { LIMITS, countLabel, dayTitle, usePublishRoutine, useStudentRoutine, type Routine } from '../api';
+import { LIMITS, countLabel, dayTitle, routineEditorPath, useSaveRoutine, useStudentRoutine, type Routine } from '../api';
 import { RoutineView } from '../components/RoutineView';
 import { emptyDay, emptyExercise, fingerprint, toDraft, toPublish, type Draft, type DraftExercise, type DraftIssue, type FieldName } from '../draft';
 import styles from './RoutineBuilder.module.css';
 
-/** Trainer routine builder for one student (/students/:id/rutina): GET/PUT /api/students/{id}/routine. */
+
+/**
+ * Staff routine builder for one routine of a student: /students/:id/rutina/nueva creates (POST),
+ * /students/:id/rutina/:routineId edits (GET/PUT /api/students/{id}/routines/{routineId}).
+ */
 export function RoutineBuilderScreen() {
-  const { id } = useParams();
+  const { id, routineId: routineParam } = useParams();
   const studentId = /^\d{1,10}$/.test(id ?? '') ? Number(id) : NaN;
+  const creating = routineParam === 'nueva';
+  const routineId = !creating && /^\d{1,10}$/.test(routineParam ?? '') ? Number(routineParam) : null;
   const student = useStudent(studentId);
-  const routine = useStudentRoutine(studentId);
+  const routine = useStudentRoutine(studentId, routineId);
   const [generation, setGeneration] = useState(0);
   const name = student.data ? fullName(student.data) : '';
   usePageTitle(name ? `Rutina de ${name}` : 'Rutina');
 
-  const crumbs = [{ label: 'Alumnos', to: '/students' }, { label: name || 'Alumno', to: `/students/${studentId}?tab=rutina` }, { label: 'Rutina' }];
-  const notFound = !Number.isSafeInteger(studentId) || studentId <= 0 || (routine.error instanceof ApiError && routine.error.status === 404);
+  const crumbs = [{ label: 'Alumnos', to: '/students' }, { label: name || 'Alumno', to: `/students/${studentId}?tab=rutina` },
+    { label: creating ? 'Nueva rutina' : routine.data?.name ?? 'Rutina' }];
+  const notFound = !Number.isSafeInteger(studentId) || studentId <= 0 || (!creating && routineId === null) ||
+    (routine.error instanceof ApiError && routine.error.status === 404);
   if (notFound) {
     return (
       <>
         <Breadcrumbs items={[{ label: 'Alumnos', to: '/students' }, { label: 'Rutina no encontrada' }]} />
         <div className="sx-card">
-          <EmptyState title="No encontramos a este alumno" art="search" action={<Link className="sx-btn sx-btn--primary" to="/students">Volver a Alumnos</Link>}>
-            Puede que el enlace esté mal o que la ficha sea de otro gimnasio.
+          <EmptyState title="No encontramos esta rutina" art="search" action={<Link className="sx-btn sx-btn--primary" to="/students">Volver a Alumnos</Link>}>
+            Puede que el enlace esté mal, que la hayan eliminado o que la ficha sea de otro gimnasio.
           </EmptyState>
         </div>
       </>
     );
   }
-  if (routine.isError) {
+  if (!creating && routine.isError) {
     return (
       <>
         <Breadcrumbs items={crumbs} />
@@ -47,7 +55,7 @@ export function RoutineBuilderScreen() {
       </>
     );
   }
-  if (routine.data === undefined) {
+  if (!creating && routine.data === undefined) {
     return (
       <>
         <Breadcrumbs items={crumbs} />
@@ -58,8 +66,9 @@ export function RoutineBuilderScreen() {
       </>
     );
   }
+  const data = creating ? null : routine.data ?? null;
   return (
-    <RoutineEditor key={`${routine.data?.revision ?? 'new'}-${generation}`} studentId={studentId} studentName={name} crumbs={crumbs} routine={routine.data}
+    <RoutineEditor key={`${data?.id ?? 'new'}-${data?.revision ?? 'new'}-${generation}`} studentId={studentId} studentName={name} crumbs={crumbs} routine={data}
       onReload={async () => { await routine.refetch(); setGeneration((value) => value + 1); }} />
   );
 }
@@ -70,11 +79,14 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
   studentId: number; studentName: string; crumbs: Array<{ label: string; to?: string }>; routine: Routine | null; onReload: () => Promise<void>;
 }) {
   const toast = useToast();
-  const publish = usePublishRoutine(studentId);
+  const navigate = useNavigate();
+  const publish = useSaveRoutine(studentId, routine?.id ?? null);
+  const [createdId, setCreatedId] = useState<number | null>(null);
+  const [nameTaken, setNameTaken] = useState(false);
   const [revision, setRevision] = useState<string | null>(routine?.revision ?? null);
   const [draft, setDraft] = useState<Draft>(() => toDraft(routine));
   const [baseline, setBaseline] = useState(() => fingerprint(toDraft(routine)));
-  const [started, setStarted] = useState(routine !== null);
+
   const [activeDay, setActiveDay] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [issues, setIssues] = useState<DraftIssue[]>([]);
@@ -87,7 +99,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
   const gripRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const { setTabRef, onTabKeyDown } = useTabNavigation();
 
-  const dirty = started && fingerprint(draft) !== baseline;
+  const dirty = fingerprint(draft) !== baseline;
   const day = draft.days[Math.min(activeDay, draft.days.length - 1)]!;
   const dayIndex = draft.days.indexOf(day);
   const exerciseCount = draft.days.reduce((sum, item) => sum + item.exercises.length, 0);
@@ -100,7 +112,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
-  const update = (change: (current: Draft) => Draft) => { setDraft(change); setIssues([]); setSaveError(null); };
+  const update = (change: (current: Draft) => Draft) => { setDraft(change); setIssues([]); setSaveError(null); setNameTaken(false); };
   const updateDay = (index: number, change: (current: Draft['days'][number]) => Draft['days'][number]) =>
     update((current) => ({ ...current, days: current.days.map((item, i) => (i === index ? change(item) : item)) }));
   const updateRow = (rowKey: string, field: FieldName, value: string) =>
@@ -148,11 +160,13 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       setRevision(saved.revision);
       setBaseline(fingerprint(draft));
       setConflict(false);
+      if (!routine) setCreatedId(saved.id);
       toast({ tone: 'success', title: 'Rutina publicada', description: `${studentName || 'El alumno'} ya ve esta versión en su app.` });
       return true;
     } catch (error) {
       if (isAbort(error)) return false;
-      if (error instanceof ApiError && error.status === 409) setConflict(true);
+      if (error instanceof ApiError && error.code === 'routine-name-taken') setNameTaken(true);
+      else if (error instanceof ApiError && error.status === 409) setConflict(true);
       else setSaveError(error instanceof ApiError && error.status === 400 ? 'No pudimos guardar la rutina. Revisá los datos de los ejercicios.' : errorMessage(error));
       return false;
     }
@@ -166,19 +180,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     requestAnimationFrame(() => gripRefs.current.get(key)?.focus());
   };
 
-  if (!started) {
-    return (
-      <>
-        <Breadcrumbs items={crumbs} />
-        <div className="sx-page-head"><div><h1>Rutina</h1><p>{studentName ? `${studentName} todavía no tiene una rutina.` : 'Este alumno todavía no tiene una rutina.'}</p></div></div>
-        <div className="sx-card">
-          <EmptyState title="Todavía no tiene rutina" action={<Button variant="primary" icon="plus" onClick={() => setStarted(true)}>Armar rutina</Button>}>
-            Armá los días con sus ejercicios. El alumno la ve en su app cuando la publiques.
-          </EmptyState>
-        </div>
-      </>
-    );
-  }
+  // After the first publication, continue on the created routine's own address once the saved state settled.
+  useEffect(() => {
+    if (createdId !== null && !dirty) navigate(routineEditorPath(studentId, createdId), { replace: true });
+  }, [createdId, dirty, navigate, studentId]);
 
   const issueText = (issue: DraftIssue) => {
     if (issue.day < 0) return issue.message;
@@ -191,7 +196,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       <Breadcrumbs items={crumbs} />
       <div className="sx-page-head">
         <div>
-          <h1>{draft.title.trim() || 'Rutina sin título'}</h1>
+          <h1>{draft.name.trim() || (routine ? 'Rutina sin nombre' : 'Nueva rutina')}</h1>
           <p>{countLabel(draft.days.length, 'día', 'días')}, {countLabel(exerciseCount, 'ejercicio', 'ejercicios')}{studentName ? `, para ${studentName}` : ''}</p>
         </div>
         <div className="sx-actions">
@@ -302,9 +307,11 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           </div>
           <div className={styles.instr}>
             <div>
-              <label className="sx-label" htmlFor="routine-title">Título de la rutina</label>
-              <input id="routine-title" className="sx-input" value={draft.title} maxLength={LIMITS.title} placeholder="Por ejemplo: Hipertrofia, bloque 2"
-                aria-invalid={issues.some((issue) => issue.field === 'title') || undefined} onChange={(event) => update((current) => ({ ...current, title: event.target.value }))} />
+              <label className="sx-label" htmlFor="routine-name">Nombre de la rutina</label>
+              <input id="routine-name" className="sx-input" value={draft.name} maxLength={LIMITS.routineName} placeholder="Por ejemplo: Fuerza – Día A" required
+                aria-invalid={nameTaken || issues.some((issue) => issue.field === 'routineName') || undefined} aria-describedby={nameTaken ? 'routine-name-taken' : undefined}
+                onChange={(event) => update((current) => ({ ...current, name: event.target.value }))} />
+              {nameTaken ? <p className="sx-error-text" id="routine-name-taken">Este alumno ya tiene otra rutina con ese nombre. Elegí uno distinto.</p> : null}
             </div>
             <div>
               <label className="sx-label" htmlFor="routine-review-on">Fecha de revisión (opcional)</label>
@@ -328,7 +335,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           <RoutineView routine={{ instructions: draft.instructions.trim() || null, days: draft.days.map((item) => ({
             name: item.name.trim() || null, instructions: item.instructions.trim() || null,
             exercises: item.exercises.filter((row) => row.name.trim()).map((row) => {
-              const preview = toPublish({ title: '', instructions: '', days: [{ ...item, exercises: [row] }] }, null);
+              const preview = toPublish({ name: 'Vista previa', instructions: '', days: [{ ...item, exercises: [row] }] }, null);
               const exercise = 'body' in preview ? preview.body.days[0]!.exercises[0]! : null;
               return exercise ?? { name: row.name.trim(), sets: Number(row.sets) || 0, repetitions: null, durationSeconds: null, restSeconds: null, notes: row.notes.trim() || null };
             }),
@@ -346,4 +353,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           'Si descartás, el alumno sigue viendo la última versión publicada.']} />
     </>
   );
+}
+
+/** Legacy /students/:id/rutina address: the routines now live in the ficha's Rutina tab. */
+export function RoutineTabRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/students/${id ?? ''}?tab=rutina`} replace />;
 }

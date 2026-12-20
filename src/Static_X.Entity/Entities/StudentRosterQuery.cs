@@ -35,4 +35,6 @@ public sealed class StudentRosterQuery
     public string? DniLookup { get; init; }
     /// <summary>True keeps fichas whose linked account accepted a Student membership at least once; false keeps the rest.</summary>
     public bool? Registered { get; init; }
+    /// <summary>Optional assigned-trainer account identifier; keeps only fichas assigned to that trainer in the same gym.</summary>
+    public string? AssignedTrainerId { get; init; }
 }

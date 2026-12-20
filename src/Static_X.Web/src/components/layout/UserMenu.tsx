@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { Avatar, Icon } from '@/components/ui';
 import { useMenu } from '@/components/ui/useMenu';
 import { useSession } from '@/app/SessionProvider';
+import { access } from '@/app/access';
 import { roleLabel } from '@/app/roles';
 import type { Account } from '@/app/session';
 import { useMemberships } from '@/features/memberships/api';
@@ -36,7 +37,7 @@ export function UserMenu({ account }: { account: Account }) {
           </div>
           <hr className="sx-usermenu-sep" />
           <button type="button" className="sx-usermenu-item" role="menuitem" onClick={() => go('/account')}><Icon name="user" />Mi cuenta</button>
-          {(memberships.data?.length ?? 0) > 1 ? (
+          {!access.platformOnly(account) && (memberships.data?.length ?? 0) > 1 ? (
             <button type="button" className="sx-usermenu-item" role="menuitem" onClick={() => go('/memberships')}><Icon name="switch" />Cambiar de gimnasio</button>
           ) : null}
           <hr className="sx-usermenu-sep" />

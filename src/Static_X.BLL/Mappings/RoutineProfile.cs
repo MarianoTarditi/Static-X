@@ -4,17 +4,25 @@ using Entity;
 
 namespace BLL.Mappings;
 
-/// <summary>Defines mappings from published content to routine responses.</summary>
+/// <summary>Defines mappings from published content to routine responses and summaries.</summary>
 public sealed class RoutineProfile : Profile
 {
-    /// <summary>Configures constructor parameters and day and exercise ordering.</summary>
+    /// <summary>Configures constructor parameters, summary counts and day and exercise ordering.</summary>
     public RoutineProfile()
     {
         CreateMap<StudentRoutine, RoutineResponse>()
+            .ForCtorParam("id", value => value.MapFrom(r => r.Id))
+            .ForCtorParam("name", value => value.MapFrom(r => r.Name))
             .ForCtorParam("revision", value => value.MapFrom(r => r.Revision))
-            .ForCtorParam("title", value => value.MapFrom(r => r.Title))
             .ForCtorParam("instructions", value => value.MapFrom(r => r.Instructions))
             .ForCtorParam("days", value => value.MapFrom(r => r.Days.OrderBy(d => d.Position)))
+            .ForCtorParam("reviewOn", value => value.MapFrom(r => r.ReviewOn));
+        CreateMap<StudentRoutine, RoutineSummaryResponse>()
+            .ForCtorParam("id", value => value.MapFrom(r => r.Id))
+            .ForCtorParam("name", value => value.MapFrom(r => r.Name))
+            .ForCtorParam("revision", value => value.MapFrom(r => r.Revision))
+            .ForCtorParam("dayCount", value => value.MapFrom(r => r.Days.Count))
+            .ForCtorParam("exerciseCount", value => value.MapFrom(r => r.Days.Sum(d => d.Exercises.Count)))
             .ForCtorParam("reviewOn", value => value.MapFrom(r => r.ReviewOn));
         CreateMap<StudentRoutineDay, RoutineDayResponse>()
             .ForCtorParam("name", value => value.MapFrom(d => d.Name))

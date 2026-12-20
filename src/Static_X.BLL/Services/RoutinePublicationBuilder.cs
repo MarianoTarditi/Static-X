@@ -7,7 +7,7 @@ namespace BLL;
 internal static class RoutinePublicationBuilder
 {
     /// <summary>Builds ordered routine entities from a request using the publication business rules.</summary>
-    internal static StudentRoutine Build(int studentId, PublishRoutineRequest request)
+    internal static StudentRoutine Build(int studentId, int routineId, PublishRoutineRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Days is not { Length: >= 1 and <= 31 })
@@ -17,7 +17,8 @@ internal static class RoutinePublicationBuilder
         {
             StudentId = studentId,
             ReviewOn = request.ReviewOn,
-            Title = NormalizeMetadata(request.Title, PublishRoutineRequest.TitleMaxLength, "Routine title"),
+            Id = routineId,
+            Name = NormalizeName(request.Name),
             Instructions = NormalizeMetadata(request.Instructions, PublishRoutineRequest.InstructionsMaxLength, "Routine instructions")
         };
         foreach (var day in request.Days)
@@ -27,7 +28,7 @@ internal static class RoutinePublicationBuilder
 
             var targetDay = new StudentRoutineDay
             {
-                StudentId = studentId,
+                RoutineId = routineId,
                 Position = routine.Days.Count,
                 Name = NormalizeMetadata(day.Name, RoutineDayRequest.NameMaxLength, "Day name"),
                 Instructions = NormalizeMetadata(day.Instructions, RoutineDayRequest.InstructionsMaxLength, "Day instructions")
@@ -43,7 +44,7 @@ internal static class RoutinePublicationBuilder
 
                 targetDay.Exercises.Add(new StudentRoutineExercise
                 {
-                    StudentId = studentId,
+                    RoutineId = routineId,
                     DayPosition = targetDay.Position,
                     Position = targetDay.Exercises.Count,
                     Name = exercise.Name.Trim(),
@@ -57,6 +58,15 @@ internal static class RoutinePublicationBuilder
             routine.Days.Add(targetDay);
         }
         return routine;
+    }
+
+    /// <summary>Requires a trimmed, non-empty routine name within the allowed length.</summary>
+    private static string NormalizeName(string? value)
+    {
+        var name = value?.Trim();
+        if (string.IsNullOrEmpty(name) || name.Length > PublishRoutineRequest.NameMaxLength)
+            throw new ArgumentException($"The routine name is required and must be at most {PublishRoutineRequest.NameMaxLength} characters.", "request");
+        return name;
     }
 
     /// <summary>Checks optional metadata length before normalizing empty values.</summary>

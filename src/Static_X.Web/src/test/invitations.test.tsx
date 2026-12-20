@@ -71,9 +71,24 @@ describe('InvitationsScreen trainer management', () => {
     });
     render(<App session={createSession()} />);
     const main = await screen.findByRole('main');
-    await within(main).findByText('carla@gmail.com');
+    await within(main).findByRole('button', { name: 'Página siguiente' });
     expect(within(main).getByRole('columnheader', { name: 'Fecha' })).toBeInTheDocument();
-    const dateOf = (text: string) => within(within(main).getByText(text).closest('tr')!).getByTitle(/:/).getAttribute('title');
+    // Six rows per page: collect each row's date and status across every page before asserting.
+    const EMAILS = ['carla@gmail.com', 'sergio@gmail.com', 'rev@gmail.com', 'lucia@example.com', 'mora@example.com', 'nico@example.com', 'ines@example.com', 'teo@example.com', 'vera@example.com'];
+    const dates = new Map<string, string | null>();
+    const statuses = new Map<string, string | null>();
+    for (;;) {
+      for (const row of within(main).getAllByRole('row').slice(1)) {
+        const email = EMAILS.find((candidate) => row.textContent?.includes(candidate));
+        if (!email) continue;
+        dates.set(email, row.querySelector('[title*=":"]')?.getAttribute('title') ?? null);
+        statuses.set(email, row.querySelector('.sx-access')?.textContent ?? null);
+      }
+      const next = within(main).getByRole('button', { name: 'Página siguiente' });
+      if ((next as HTMLButtonElement).disabled) break;
+      await userEvent.click(next);
+    }
+    const dateOf = (text: string) => dates.get(text);
     expect(dateOf('carla@gmail.com')).toBe('Activada: 20/11/2026');
     expect(dateOf('sergio@gmail.com')).toBe('Último envío: 01/12/2026');
     expect(dateOf('rev@gmail.com')).toBe('Revocada: 05/11/2026');
@@ -83,7 +98,7 @@ describe('InvitationsScreen trainer management', () => {
     expect(dateOf('ines@example.com')).toBe('Último envío: 12/11/2026');
     expect(dateOf('teo@example.com')).toBe('Activada: 15/10/2026');
     expect(dateOf('vera@example.com')).toBe('Alta de la ficha: 06/10/2026');
-    const statusOf = (text: string) => within(main).getByText(text).closest('tr')!.querySelector('.sx-access')!.textContent;
+    const statusOf = (text: string) => statuses.get(text);
     expect(statusOf('ines@example.com')).toBe('Vencida');
     expect(statusOf('teo@example.com')).toBe('Dado de baja');
     expect(statusOf('vera@example.com')).toBe('Ficha inactiva');

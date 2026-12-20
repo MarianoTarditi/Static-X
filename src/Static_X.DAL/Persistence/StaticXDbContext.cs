@@ -90,6 +90,7 @@ namespace DAL
                 session.HasKey(row => row.Id);
                 session.Property(row => row.AccountId).HasMaxLength(450);
                 session.Property(row => row.StampBinding).HasMaxLength(64).IsUnicode(false);
+                session.Property(row => row.DeviceLabel).HasMaxLength(100);
                 session.HasIndex(row => new { row.AccountId, row.CreatedAtUtc });
                 session.HasOne<IdentityAccount>().WithMany().HasForeignKey(row => row.AccountId).OnDelete(DeleteBehavior.Restrict);
             });
@@ -139,7 +140,6 @@ namespace DAL
             modelBuilder.Entity<IdentityAccount>(account =>
             {
                 account.Property(a => a.Email).IsRequired();
-                account.Property(a => a.DisplayName).HasMaxLength(100);
                 account.Property(a => a.FirstName).HasMaxLength(100).IsRequired().HasDefaultValue(string.Empty);
                 account.Property(a => a.LastName).HasMaxLength(100).IsRequired().HasDefaultValue(string.Empty);
                 account.Property(a => a.NormalizedEmail).IsRequired();

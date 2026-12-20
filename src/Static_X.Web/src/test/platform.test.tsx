@@ -74,7 +74,18 @@ it('shows only Gimnasios and Mi cuenta to a platform-only session, without summa
   expect(screen.queryByText('Ordenado como los devuelve el servidor')).not.toBeInTheDocument();
 });
 
-it.each(['/dashboard', '/gyms/trial-requests', '/ruta-inexistente'])('redirects a platform-only session from %s to /gyms', async (path) => {
+it('never offers a gym switch or the gym list to a platform administrator, even with stale memberships', async () => {
+  window.history.pushState({}, '', '/account');
+  platformApi({ 'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Bulldog Box', role: 2 }, { gymId: 8, gymName: 'Arena', role: 1 }]) });
+  render(<App session={createSession()} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Menú de mariano@example.com' }));
+  expect(await screen.findByRole('menuitem', { name: 'Mi cuenta' })).toBeVisible();
+  expect(screen.queryByRole('menuitem', { name: 'Cambiar de gimnasio' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Tus gimnasios' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /Cambiar de gimnasio/ })).not.toBeInTheDocument();
+});
+
+it.each(['/dashboard', '/memberships', '/gyms/trial-requests', '/ruta-inexistente'])('redirects a platform-only session from %s to /gyms', async (path) => {
   window.history.pushState({}, '', path);
   platformApi();
   render(<App session={createSession()} />);

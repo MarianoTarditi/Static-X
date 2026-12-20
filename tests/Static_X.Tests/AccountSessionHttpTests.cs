@@ -62,4 +62,74 @@ public sealed partial class AccountHttpTests
         using var unaffected = await outsider.GetAsync("/api/account/me");
         Assert.Equal(HttpStatusCode.OK, unaffected.StatusCode);
     }
+
+    [Fact]
+    public async Task AccountSessions_ListOnlyLiveSessionsAndReplaceTheBrowserSessionOnRelogin()
+    {
+        await using var app = await TestApp.CreateAsync();
+        var gym = await app.CreateGymAsync();
+        const string password = "CorrectPassword1!";
+        const string owner = "relogin@example.invalid";
+        await app.CreateAccountAsync(gym, owner, password, true, AccountRole.Trainer);
+        using var browser = app.Client();
+        using var other = app.Client();
+        foreach (var client in new[] { browser, browser, other })
+        {
+            using var login = await app.LoginAsync(client, gym, owner, password);
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        }
+
+        const string path = "/api/account/sessions";
+        var rows = (await browser.GetFromJsonAsync<AccountSessionResponse[]>(path))!;
+        Assert.Equal(2, rows.Length);
+        Assert.Single(rows, row => row.IsCurrent);
+        Assert.All(rows, row => Assert.True(row.ExpiresAt > DateTimeOffset.UtcNow));
+
+        var csrf = await browser.GetFromJsonAsync<JsonElement>("/api/account/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{path}/{Assert.Single(rows, row => !row.IsCurrent).Id}");
+        request.Headers.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
+        using var revoked = await browser.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+        Assert.True(Assert.Single((await browser.GetFromJsonAsync<AccountSessionResponse[]>(path))!).IsCurrent);
+    }
+
+    [Fact]
+    public async Task AccountSessions_RevokeOthersKeepsOnlyTheCallerAndRequiresCsrf()
+    {
+        await using var app = await TestApp.CreateAsync();
+        var gym = await app.CreateGymAsync();
+        const string password = "CorrectPassword1!";
+        const string owner = "revoke-others@example.invalid";
+        await app.CreateAccountAsync(gym, owner, password, true, AccountRole.Trainer);
+        using var current = app.Client();
+        using var second = app.Client();
+        using var third = app.Client();
+        foreach (var client in new[] { current, second, third })
+        {
+            using var login = await app.LoginAsync(client, gym, owner, password);
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        }
+
+        const string path = "/api/account/sessions/revoke-others";
+        using var missingCsrf = await current.PostAsync(path, null);
+        Assert.Equal(HttpStatusCode.BadRequest, missingCsrf.StatusCode);
+        using var revoked = await app.PostAsync(current, path, new { });
+        Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+        Assert.True(Assert.Single((await current.GetFromJsonAsync<AccountSessionResponse[]>("/api/account/sessions"))!).IsCurrent);
+        foreach (var client in new[] { second, third })
+        {
+            using var denied = await client.GetAsync("/api/account/me");
+            Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        }
+    }
+
+    [Theory]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "Chrome · Windows")]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0", "Edge · Windows")]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1", "Safari · iPhone")]
+    [InlineData("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", "Firefox · Linux")]
+    [InlineData("curl/8.4.0", null)]
+    [InlineData(null, null)]
+    public void DeviceLabel_ParsesBrowserAndSystem(string? userAgent, string? expected) =>
+        Assert.Equal(expected, global::DAL.Repositories.Implementation.DeviceLabelParser.Parse(userAgent));
 }

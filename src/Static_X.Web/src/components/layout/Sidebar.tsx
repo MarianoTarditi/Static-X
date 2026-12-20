@@ -12,7 +12,8 @@ import styles from './Layout.module.css';
 export function Sidebar({ account }: { account: Account }) {
   const memberships = useMemberships();
   const gym = memberships.data?.find((membership) => membership.gymId === account.gymId);
-  const canSwitch = (memberships.data?.length ?? 0) > 1;
+  // Platform administrators never enter a gym, so they never get a gym switcher.
+  const canSwitch = !access.platformOnly(account) && (memberships.data?.length ?? 0) > 1;
   // One aggregate read (GET /api/payments/summary) feeds the overdue counter on Cobros.
   const summary = usePaymentSummary(access.staff(account));
   const overdue = summary.data?.expired ?? 0;

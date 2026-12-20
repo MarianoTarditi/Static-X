@@ -261,7 +261,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/students") ||
-    context.Request.Path.StartsWithSegments("/api/student/me/routine") ||
+    context.Request.Path.StartsWithSegments("/api/student/me/routines") ||
     context.Request.Path.StartsWithSegments("/api/student/me/reception") ||
     context.Request.Path.StartsWithSegments("/api/reception") ||
     context.Request.Path.StartsWithSegments("/api/classes"), branch =>

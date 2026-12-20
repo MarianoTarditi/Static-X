@@ -16,7 +16,9 @@ public sealed partial class ActivationService : IActivationService
     {
         if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || string.IsNullOrWhiteSpace(securityStamp) || request is null ||
             string.IsNullOrWhiteSpace(request.Token) || request.Token.Length != 64 || !request.Token.All(Uri.IsHexDigit)) return null;
-        var account = await repository.AcceptMembershipAsync(accountId, securityStamp, Hash(request.Token.ToUpperInvariant()), clock.GetUtcNow(), cancellationToken);
+        Entity.Account? account;
+        try { account = await repository.AcceptMembershipAsync(accountId, securityStamp, Hash(request.Token.ToUpperInvariant()), clock.GetUtcNow(), cancellationToken); }
+        catch (DAL.Repositories.Exceptions.PlatformAccountMembershipException) { throw new BLL.Exceptions.PlatformTenantAccessException(); }
         return account?.GymId is int gym ? new ActivationResponse(gym) : null;
     }
 
@@ -133,6 +135,7 @@ public sealed partial class ActivationService : IActivationService
                     Hash(token), id, protectedToken, now, now.AddHours(24), ct);
             return account is null ? null : new AccountInvitationResponse(account.Id);
         }
+        catch (DAL.Repositories.Exceptions.PlatformAccountMembershipException) { throw new BLL.Exceptions.PlatformTenantAccessException(); }
         catch (DAL.Repositories.Exceptions.ProvisioningConflictException)
         {
             throw new BLL.Exceptions.ProvisioningConflictException();
@@ -166,6 +169,7 @@ public sealed partial class ActivationService : IActivationService
             return await repository.ProvisionAsync(key, gymName.Trim(), email.Trim(), hash, id,
                 protectedToken, now, now.AddHours(24), ct);
         }
+        catch (DAL.Repositories.Exceptions.PlatformAccountMembershipException) { throw new BLL.Exceptions.PlatformTenantAccessException(); }
         catch (DAL.Repositories.Exceptions.ProvisioningConflictException)
         {
             throw new BLL.Exceptions.ProvisioningConflictException();

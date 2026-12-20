@@ -13,22 +13,19 @@ public sealed partial class AuthenticationController
     [Authorize]
     [AllowWithoutPayment]
     [AdministrativeQueryResponse]
-    [EndpointSummary("Consultar el nombre visible de la cuenta personal")]
+    [EndpointSummary("Consultar el nombre y apellido de la cuenta personal")]
     [ProducesResponseType<PersonalProfileResponse>(StatusCodes.Status200OK)]
-    public Task<ActionResult<PersonalProfileResponse>> ReadPersonalProfile(CancellationToken ct) =>
-        ExecutePersonalProfileAsync((id, stamp) => accounts.ReadPersonalProfileAsync(id, stamp, ct));
-
-    [HttpPut("profile")]
-    [Authorize]
-    [AllowWithoutPayment]
-    [AdministrativeQueryResponse]
-    [RequestSizeLimit(8192)]
-    [EndpointSummary("Actualizar el nombre visible de la cuenta personal")]
-    [ProducesResponseType<PersonalProfileResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public Task<ActionResult<PersonalProfileResponse>> UpdatePersonalProfile([FromBody] PersonalProfileRequest request, CancellationToken ct) =>
-        ExecutePersonalProfileAsync((id, stamp) => accounts.UpdatePersonalProfileAsync(id, stamp, request, ct));
-
+    public async Task<ActionResult<PersonalProfileResponse>> ReadPersonalProfile(CancellationToken ct)
+    {
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } id ||
+            User.FindFirstValue("AspNet.Identity.SecurityStamp") is not { } stamp) return Forbid();
+        try
+        {
+            var profile = await accounts.ReadPersonalProfileAsync(id, stamp, ct);
+            return profile is null ? Forbid() : Ok(profile);
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+    }
 
     [HttpPut("profile/name")]
     [Authorize]
@@ -49,17 +46,5 @@ public sealed partial class AuthenticationController
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (ArgumentException) { return Problem(statusCode: 400, title: "Ingresá nombre y apellido válidos de hasta 100 caracteres."); }
-    }
-    private async Task<ActionResult<PersonalProfileResponse>> ExecutePersonalProfileAsync(Func<string, string, Task<PersonalProfileResponse?>> action)
-    {
-        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } id ||
-            User.FindFirstValue("AspNet.Identity.SecurityStamp") is not { } stamp) return Forbid();
-        try
-        {
-            var profile = await action(id, stamp);
-            return profile is null ? Forbid() : Ok(profile);
-        }
-        catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException) { return Problem(statusCode: 400, title: "Ingrese un nombre visible válido de hasta 100 caracteres."); }
     }
 }

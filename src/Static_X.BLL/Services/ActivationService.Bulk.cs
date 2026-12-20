@@ -68,7 +68,8 @@ public sealed partial class ActivationService
                     Hash(token), id, payload, now, now.AddHours(24), ct);
                 results.Add(new BulkStudentInvitationResult(studentId, account is null ? "Unavailable" : "Queued"));
             }
-            catch (DAL.Repositories.Exceptions.ProvisioningConflictException)
+            catch (Exception exception) when (exception is DAL.Repositories.Exceptions.ProvisioningConflictException
+                or DAL.Repositories.Exceptions.PlatformAccountMembershipException)
             {
                 results.Add(new BulkStudentInvitationResult(studentId, "Conflict"));
             }

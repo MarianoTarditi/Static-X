@@ -7,12 +7,15 @@ import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { newRequestKey } from '@/lib/keys';
 import { useCashClosings, useCashPreview, useCloseCash, type CashClosing, type CashPreview, type CollectionMethod } from '../api';
 import { methodLabel, PAYMENT_METHODS } from '../fees';
+import { usePageReserve } from '@/components/ui/usePageReserve';
 import styles from './CashDesk.module.css';
 
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
 const validCount = (methods: CollectionMethod[]) => methods.reduce((sum, item) => sum + item.validCount, 0);
 const MAX_EXPLANATION = 500;
 const HISTORY_PAGE_SIZE = 10;
+/** Height (px) of one detailed closing row in the history list. */
+const CLOSING_ROW_HEIGHT = 64;
 
 /** "faltan $ 2.000" / "sobran $ 2.000" for a signed difference (counted − expected). */
 const differenceText = (cents: number, past = false) =>
@@ -52,6 +55,8 @@ function ClosingHistoryModal({ open, onClose }: { open: boolean; onClose: () => 
   const account = useAccount();
   const [page, setPage] = useState(1);
   const list = useCashClosings(page, HISTORY_PAGE_SIZE, open);
+  // Several pages keep the list at a full page's height so the pagination bar never moves on the last page.
+  const { attach: attachReserve, style: reserveStyle } = usePageReserve({ enabled: !!list.data && list.data.totalCount > HISTORY_PAGE_SIZE, pageSize: HISTORY_PAGE_SIZE, rowCount: list.data?.items.length, rowHeight: CLOSING_ROW_HEIGHT });
   const data = list.data;
   return (
     <Modal open={open} onClose={onClose} title="Cierres de caja" className={styles.historyModal}
@@ -62,9 +67,11 @@ function ClosingHistoryModal({ open, onClose }: { open: boolean; onClose: () => 
       ) : !data ? <div className={styles.skel} aria-hidden="true"><Skeleton width="100%" height={44} /><Skeleton width="100%" height={44} /></div>
         : data.totalCount === 0 ? <p className="sx-hint">Todavía no se cerró ninguna caja.</p> : (
           <>
-            <ul className={`sx-rows ${styles.hist}`} aria-busy={list.isFetching || undefined}>
-              {data.items.map((closing) => <ClosingRow key={closing.businessDate} closing={closing} ownId={account.id} detailed />)}
-            </ul>
+            <div ref={attachReserve} style={reserveStyle}>
+              <ul className={`sx-rows ${styles.hist}`} aria-busy={list.isFetching || undefined}>
+                {data.items.map((closing) => <ClosingRow key={closing.businessDate} closing={closing} ownId={account.id} detailed />)}
+              </ul>
+            </div>
             {data.totalCount > HISTORY_PAGE_SIZE ? (
               <Pagination page={data.page} pageSize={HISTORY_PAGE_SIZE} totalCount={data.totalCount}
                 noun={data.totalCount === 1 ? 'cierre' : 'cierres'} onPageChange={setPage} />

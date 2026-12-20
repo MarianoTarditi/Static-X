@@ -4,6 +4,7 @@ import { Badge, DataTable, FeeBadge, FeeStatus, Person, type DataTableColumn, ty
 import { MethodLabel } from '@/features/payments/components/MethodLabel';
 import { formatDate } from '@/lib/format';
 import { canDeleteFicha, canReactivateStudent, canUnenroll, displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
+import { routineEditorPath } from '@/features/routines/api';
 import { AppAccess } from './AppAccess';
 import styles from './Students.module.css';
 import dt from '@/components/ui/DataTable.module.css';
@@ -110,9 +111,8 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
       actions.push({ label: student.appAccessState === 'InvitationExpired' ? 'Reenviar invitación' : 'Ver invitación', icon: 'mail',
         onSelect: () => navigate('/invitaciones') });
     if (onRegister && student.activo) actions.push({ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister(student) });
-    actions.push(manage
-      ? { label: 'Ver rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}?tab=rutina`) }
-      : { label: 'Editar rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}/rutina`) });
+    if (manage) actions.push({ label: 'Ver rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}?tab=rutina`) });
+    actions.push({ label: 'Nueva rutina', icon: 'plus', onSelect: () => navigate(routineEditorPath(student.id, 'nueva')) });
     if (manage) {
       actions.push({ label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) });
       // A registered student's ficha is never deactivated: only the student is unenrolled or reactivated.

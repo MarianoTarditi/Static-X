@@ -8,6 +8,6 @@ export const access = {
   trainer: (a: Account) => a.gymId !== null && a.role === Role.Trainer,
   student: (a: Account) => a.gymId !== null && a.role === Role.Student,
   platform: (a: Account) => a.isPlatformAdministrator,
-  /** Platform authority without a selected gym: only /gyms and /account are reachable. */
-  platformOnly: (a: Account) => a.isPlatformAdministrator && a.gymId === null,
+  /** Platform administrators never operate inside a gym: only /gyms and /account are reachable. */
+  platformOnly: (a: Account) => a.isPlatformAdministrator,
 };
