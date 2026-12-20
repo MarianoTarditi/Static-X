@@ -45,7 +45,7 @@ public sealed class DtoContractTests
         typeof(StudentRetentionReportResponse), typeof(StudentRetentionPeriodResponse),
         typeof(StudentRosterRequest), typeof(StudentRosterResponse), typeof(StudentRosterRowResponse), typeof(StudentProfileResponse),
         typeof(DashboardResponse), typeof(DashboardStudentsResponse),
-        typeof(GymListRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
+        typeof(GymListRequest), typeof(GymDirectoryRequest), typeof(GymListResponse), typeof(PendingAdministratorResponse), typeof(PendingAdministratorListResponse),
         typeof(GymAdministratorListResponse), typeof(GymAdministratorResponse), typeof(GymSubscriptionRequest),
         typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
         typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse), typeof(GymLogoUpload), typeof(GymLogoResponse),
@@ -518,7 +518,7 @@ public sealed class DtoContractTests
         var listOperation = document.RootElement.GetProperty("paths").GetProperty("/api/students").GetProperty("get");
         foreach (var (path, responseType, parameters) in new[]
         {
-            ("/api/gyms", "GymListResponse", new[] { "Page", "PageSize" }),
+            ("/api/gyms", "GymListResponse", new[] { "Direction", "Page", "PageSize", "Sort" }),
             ("/api/students/roster", "StudentRosterResponse", new[] { "Activo", "AppAccessState", "Descending", "Page", "PageSize", "PaymentStatus", "Registered", "RoutineReviewDue", "Search", "Sort" }),
             ("/api/gyms/{gymId}/administrators/pending", "PendingAdministratorListResponse", new[] { "Page", "PageSize", "gymId" })
         })

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Badge, Breadcrumbs, Button, EmptyState, Icon, Skeleton, useToast } from '@/components/ui';
+import { Badge, Breadcrumbs, Button, EmptyState, Icon, Pagination, Skeleton, useToast } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
 import { displayEmail } from '@/features/students/api';
 import type { Invitation } from '@/features/trainers/api';
@@ -198,7 +198,7 @@ export function PlatformGymDetailScreen() {
 
       <section className={styles.cols}>
         <div className={styles.left}>
-           {data?.status === 'Pending' ? <EnableChecklist subscription={data} disabled={disabled} onEnable={() => { void subscription.refetch(); setConfirm('enable'); }} /> : null}
+          {data?.status === 'Pending' ? <EnableChecklist subscription={data} disabled={disabled} onEnable={() => { void subscription.refetch(); setConfirm('enable'); }} /> : null}
           {data && data.status !== 'Pending' ? <PaymentCard key={`pay-${data.debtCents}`} subscription={data} disabled={disabled}
             onSubmit={(operation) => run(operation, { title: 'Pago registrado', description: `Se registró un pago de ${formatMoney(operation.amountCents)}. No cambia el acceso de los alumnos.` })} /> : null}
           {data ? <PriceCard key={`price-${data.monthlyPriceCents}`} subscription={data} disabled={disabled}
@@ -253,23 +253,15 @@ export function PlatformGymDetailScreen() {
           </div>
         </div>
 
-        <div className="sx-card">
+        <div className={`sx-card ${styles.history}`}>
           <div className="sx-card-head"><div><h3>Historial de la suscripción</h3><p>Movimientos guardados, del más reciente al más antiguo</p></div></div>
           {!data ? <div className={styles.skel}><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /></div>
             : entries.length === 0 ? <p className={styles.empty}>{data.status === 'Pending' ? 'Todavía no hay movimientos. El primero es el cargo inicial al habilitarlo.' : 'No hay movimientos guardados.'}</p> : (
               <ul className={styles.ledger}>{entries.map((entry) => <LedgerRow key={entry.id} entry={entry} mine={entry.actorId === account.id} />)}</ul>
             )}
           {data && data.totalCount > 0 ? (
-            <div className={`sx-pagination ${styles.footer}`}>
-              <p>{formatCount(data.items.length)} de {formatCount(data.totalCount)} {data.totalCount === 1 ? 'movimiento' : 'movimientos'}</p>
-              {data.totalCount > LEDGER_PAGE_SIZE ? (
-                <nav className="sx-pages" aria-label="Paginación del historial">
-                  <button type="button" className="sx-page is-edge" disabled={page <= 1} aria-label="Página anterior" onClick={() => setPage(page - 1)}><Icon name="chevronLeft" /></button>
-                  <span className="sx-meta">Página {page}</span>
-                  <button type="button" className="sx-page is-edge" disabled={page * LEDGER_PAGE_SIZE >= data.totalCount} aria-label="Página siguiente" onClick={() => setPage(page + 1)}><Icon name="chevronRight" /></button>
-                </nav>
-              ) : null}
-            </div>
+            <Pagination className={styles.footer} page={page} pageSize={LEDGER_PAGE_SIZE} totalCount={data.totalCount}
+              noun={data.totalCount === 1 ? 'movimiento' : 'movimientos'} onPageChange={setPage} />
           ) : null}
         </div>
       </section>

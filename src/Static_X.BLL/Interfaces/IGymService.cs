@@ -23,6 +23,6 @@ public interface IGymService
     Task<GymSubscriptionEntryResponse?> ExecuteSubscriptionAsync(int gymId, string actorId, bool isPlatformAdministrator,
         GymSubscriptionRequest request, CancellationToken cancellationToken = default);
     Task<GymResponse> AddAsync(CreateGymRequest request, CancellationToken cancellationToken = default);
-    Task<GymListResponse> ListAsync(GymListRequest request, CancellationToken cancellationToken = default);
+    Task<GymListResponse> ListAsync(GymDirectoryRequest request, CancellationToken cancellationToken = default);
     Task<PendingAdministratorListResponse?> ListPendingAdministratorsAsync(int gymId, GymListRequest request, CancellationToken cancellationToken = default);
 }

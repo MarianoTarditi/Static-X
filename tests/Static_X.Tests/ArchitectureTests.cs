@@ -528,9 +528,10 @@ public class ArchitectureTests
         AssertSignature<IAccountRepository>("EnqueueAsync", typeof(Task), typeof(string), typeof(DateTimeOffset), typeof(CancellationToken));
         Assert.Equal(new[] { "CurrentPassword", "NewPassword" }, typeof(ChangePasswordRequest).GetProperties().Select(property => property.Name).Order());
         AssertSignature<IGymService>("AddAsync", typeof(Task<GymResponse>), typeof(CreateGymRequest), typeof(CancellationToken));
-        AssertSignature<IGymService>("ListAsync", typeof(Task<GymListResponse>), typeof(GymListRequest), typeof(CancellationToken));
+        AssertSignature<IGymService>("ListAsync", typeof(Task<GymListResponse>), typeof(GymDirectoryRequest), typeof(CancellationToken));
         AssertSignature<IGymService>("ListPendingAdministratorsAsync", typeof(Task<PendingAdministratorListResponse>), typeof(int), typeof(GymListRequest), typeof(CancellationToken));
         Assert.Equal(new[] { "Page", "PageSize" }, typeof(GymListRequest).GetProperties().Select(property => property.Name).Order());
+        Assert.Equal(new[] { "Direction", "Page", "PageSize", "Sort" }, typeof(GymDirectoryRequest).GetProperties().Select(property => property.Name).Order());
         AssertSignature<IActivationService>("ProvisionAsync", typeof(Task<int>), typeof(ProvisionGymRequest), typeof(CancellationToken));
         AssertSignature<IActivationService>("ActivateAsync", typeof(Task<ActivationResponse>), typeof(ActivateAccountRequest), typeof(CancellationToken));
         AssertSignature<IActivationService>("ReissueAsync", typeof(Task<bool>), typeof(int), typeof(string), typeof(CancellationToken));

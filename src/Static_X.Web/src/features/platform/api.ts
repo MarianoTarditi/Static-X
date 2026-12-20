@@ -27,7 +27,8 @@ export type OperationAction = 'Price' | 'Enable' | 'Suspend' | 'Resume' | 'Payme
 export interface SubscriptionOperation { action: OperationAction; key: string; amountCents: number; receivedAt?: string }
 
 export const GYM_PAGE_SIZE = 100;
-export const LEDGER_PAGE_SIZE = 20;
+/** History page size chosen so the history card ends level with the Administradores card at 1440px. */
+export const LEDGER_PAGE_SIZE = 7;
 export const MAX_CENTS = 1_000_000_000_000;
 
 function record(value: unknown): Record<string, unknown> {
@@ -102,27 +103,17 @@ const administratorsQuery = (session: SessionApi, identity: unknown[], gymId: nu
   queryFn: async ({ signal }: { signal: AbortSignal }) => parsePage(await session.privateGet(`/gyms/${gymId}/administrators?page=1&pageSize=20`, signal), parseAdministrator),
 });
 
-export function useGyms(page: number) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: ['platform', 'gyms', ...identity, page],
-    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms?page=${page}&pageSize=${GYM_PAGE_SIZE}`, signal), parseGym),
-    placeholderData: keepPreviousData,
-  });
-}
+/** Server-side gym list sort keys (whitelisted by GET /api/gyms). */
+export type GymSort = 'name' | 'status' | 'price';
 
-export function useTrialRequests(page: number) {
+export function useGyms(page: number, sort?: { key: GymSort; descending: boolean } | null) {
   const { session } = useSession();
   const identity = useIdentityKey();
+  const order = sort ? `&sort=${sort.key}&direction=${sort.descending ? 'desc' : 'asc'}` : '';
   return useQuery({
-    queryKey: ['platform', 'trial-requests', ...identity, page],
-    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/trial-requests?page=${page}&pageSize=20`, signal), (value) => {
-      const item = record(value);
-      const whatsApp = text(item.whatsApp);
-      if (!/^\+[1-9]\d{7,14}$/.test(whatsApp)) throw new Error('Invalid contact number');
-      return { id: text(item.id), gymName: text(item.gymName), whatsApp, createdAt: instant(item.createdAt) };
-    }),
+    queryKey: ['platform', 'gyms', ...identity, page, order],
+    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms?page=${page}&pageSize=${GYM_PAGE_SIZE}${order}`, signal), parseGym),
+    placeholderData: keepPreviousData,
   });
 }
 

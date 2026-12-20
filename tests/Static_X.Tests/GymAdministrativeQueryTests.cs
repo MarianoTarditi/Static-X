@@ -41,6 +41,34 @@ public sealed class GymAdministrativeQueryTests
         Assert.Equal(3, await db.Context.Gimnasios.CountAsync());
     }
 
+    [Fact]
+    public async Task Repository_GymPages_SortByWhitelistedKeysWithIdTiebreaker()
+    {
+        await using var db = await QueryDatabase.CreateAsync();
+        db.Context.Gimnasios.AddRange(new Gym { Id = 1, Name = "Delta" }, new Gym { Id = 2, Name = "Alfa" },
+            new Gym { Id = 3, Name = "Charlie" }, new Gym { Id = 4, Name = "Bravo" });
+        db.Context.Set<GymSubscription>().AddRange(
+            new GymSubscription { GymId = 1, MonthlyPriceCents = 500, StartedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
+            new GymSubscription { GymId = 2, MonthlyPriceCents = 900, StartedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                SuspendedAtUtc = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc) },
+            new GymSubscription { GymId = 3, MonthlyPriceCents = 100 });
+        await db.Context.SaveChangesAsync();
+        db.BeginReadOnly();
+        var repository = new GymRepository(db.Context);
+        async Task<int[]> Ids(GymListSort sort, bool descending, int offset = 0, int take = 10) =>
+            (await repository.ListSortedAsync(offset, take, sort, descending, default)).Items.Select(gym => gym.Id).ToArray();
+        Assert.Equal(new[] { 2, 4, 3, 1 }, await Ids(GymListSort.Name, false));
+        Assert.Equal(new[] { 1, 3, 4, 2 }, await Ids(GymListSort.Name, true));
+        Assert.Equal(new[] { 1, 3, 4, 2 }, await Ids(GymListSort.Status, false));
+        Assert.Equal(new[] { 2, 3, 4, 1 }, await Ids(GymListSort.Status, true));
+        Assert.Equal(new[] { 4, 3, 1, 2 }, await Ids(GymListSort.Price, false));
+        Assert.Equal(new[] { 2, 1, 3, 4 }, await Ids(GymListSort.Price, true));
+        Assert.Equal(new[] { 4, 3, 2, 1 }, await Ids(GymListSort.Id, true));
+        Assert.Equal(new[] { 3, 1 }, await Ids(GymListSort.Price, false, 1, 2));
+        Assert.Equal(4, (await repository.ListSortedAsync(0, 1, GymListSort.Price, true, default)).TotalCount);
+        Assert.Equal(0, db.Guard.SaveAttempts);
+    }
+
     [Theory]
     [InlineData("pending", true)]
     [InlineData("missing-invitation", true)]
@@ -180,9 +208,44 @@ public sealed class GymAdministrativeQueryTests
         var repository = new QueryRepository();
         var service = new GymService(repository, TestMapper.Instance);
         var request = new GymListRequest { Page = page, PageSize = pageSize };
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListAsync(request));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListAsync(new GymDirectoryRequest { Page = page, PageSize = pageSize }));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListPendingAdministratorsAsync(7, request));
         Assert.Equal(0, repository.Calls);
+    }
+
+    [Theory]
+    [InlineData("Name", null)]
+    [InlineData("debt", null)]
+    [InlineData("id", null)]
+    [InlineData(" name", null)]
+    [InlineData("name", "up")]
+    [InlineData(null, "DESC")]
+    public async Task Service_InvalidSortOrDirection_IsRejectedBeforeStorage(string? sort, string? direction)
+    {
+        var repository = new QueryRepository();
+        var service = new GymService(repository, TestMapper.Instance);
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListAsync(new GymDirectoryRequest { Sort = sort, Direction = direction }));
+        Assert.Equal(0, repository.Calls);
+        var controller = new Static_X.API.Controllers.GymRegistrationController(null!,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Static_X.API.Controllers.GymRegistrationController>.Instance, service);
+        var result = await controller.ListGyms(new GymDirectoryRequest { Sort = sort, Direction = direction }, default);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(result.Result);
+    }
+
+    [Theory]
+    [InlineData(null, null, GymListSort.Id, false)]
+    [InlineData("", "asc", GymListSort.Id, false)]
+    [InlineData(null, "desc", GymListSort.Id, true)]
+    [InlineData("name", null, GymListSort.Name, false)]
+    [InlineData("status", "desc", GymListSort.Status, true)]
+    [InlineData("price", "asc", GymListSort.Price, false)]
+    public async Task Service_WhitelistedSort_IsForwardedToRepository(string? sort, string? direction, GymListSort expected, bool descending)
+    {
+        var repository = new QueryRepository();
+        var service = new GymService(repository, TestMapper.Instance);
+        var page = await service.ListAsync(new GymDirectoryRequest { Sort = sort, Direction = direction });
+        Assert.Single(page.Items);
+        Assert.Equal((expected, descending), (repository.Sort, repository.Descending));
     }
 
     [Fact]
@@ -211,7 +274,7 @@ public sealed class GymAdministrativeQueryTests
         var service = new GymService(repository, TestMapper.Instance);
         using var cancellation = new CancellationTokenSource();
         var request = new GymListRequest { Page = page, PageSize = pageSize };
-        var gyms = await service.ListAsync(request, cancellation.Token);
+        var gyms = await service.ListAsync(new GymDirectoryRequest { Page = page, PageSize = pageSize }, cancellation.Token);
         Assert.Equal(29, Assert.Single(gyms.Items).Id);
         Assert.Equal("Persisted gym", gyms.Items[0].Nombre);
         Assert.Equal((page, pageSize, 42), (gyms.Page, gyms.PageSize, gyms.TotalCount));
@@ -236,12 +299,12 @@ public sealed class GymAdministrativeQueryTests
         Assert.NotNull(page);
         Assert.Empty(page.Items);
         Assert.Equal((4, 20, 43), (page.Page, page.PageSize, page.TotalCount));
-        var gyms = await service.ListAsync(new GymListRequest { Page = 4 });
+        var gyms = await service.ListAsync(new GymDirectoryRequest { Page = 4 });
         Assert.Empty(gyms.Items);
         Assert.Equal((4, 20, 42), (gyms.Page, gyms.PageSize, gyms.TotalCount));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ListAsync(new GymListRequest(), cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ListAsync(new GymDirectoryRequest(), cancellation.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ListPendingAdministratorsAsync(7, new GymListRequest(), cancellation.Token));
     }
 
@@ -256,7 +319,7 @@ public sealed class GymAdministrativeQueryTests
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Static_X.API.Controllers.GymRegistrationController>.Instance, service);
         using var cancellation = new CancellationTokenSource();
         if (canceled) cancellation.Cancel();
-        var first = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.ListGyms(new GymListRequest(), cancellation.Token));
+        var first = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.ListGyms(new GymDirectoryRequest(), cancellation.Token));
         Assert.Equal(cancellation.Token, first.CancellationToken);
         var second = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.ListPendingAdministrators(7, new GymListRequest(), cancellation.Token));
         Assert.Equal(cancellation.Token, second.CancellationToken);
@@ -289,6 +352,16 @@ public sealed class GymAdministrativeQueryTests
         {
             Record(0, offset, pageSize, cancellationToken);
             return Task.FromResult(new GymPage(Empty ? [] : [new Gym { Id = 29, Name = "Persisted gym" }], 42));
+        }
+
+        public GymListSort Sort { get; private set; }
+        public bool Descending { get; private set; }
+
+        public Task<GymPage> ListSortedAsync(int offset, int pageSize, GymListSort sort, bool descending, CancellationToken cancellationToken)
+        {
+            Sort = sort;
+            Descending = descending;
+            return ListAsync(offset, pageSize, cancellationToken);
         }
 
         public Task<PendingAdministratorPage?> ListPendingAdministratorsAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken)

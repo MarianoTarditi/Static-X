@@ -58,27 +58,53 @@ it('accepts a public trial request through the protected form', async () => {
   expect(submission?.headers.get(CSRF_HEADER)).toBe('csrf-platform');
 });
 
-it('opens private trial requests from the gym list and loads the next page', async () => {
+it('shows only Gimnasios and Mi cuenta to a platform-only session, without summary helper labels', async () => {
   window.history.pushState({}, '', '/gyms');
-  const { calls } = platformApi({
-    'GET /api/trial-requests': (call) => {
-      const next = call.path.includes('page=2');
-      return json({ page: next ? 2 : 1, pageSize: 20, totalCount: 21, items: [{ id: next ? 'second' : 'first',
-        gymName: next ? 'Arena Sur' : 'Arena Norte', whatsApp: '+5491155550100', createdAt: '2026-12-04T12:00:00Z' }] });
-    },
-  });
+  platformApi();
   render(<App session={createSession()} />);
-  await userEvent.click(await screen.findByRole('link', { name: 'Solicitudes de prueba' }));
-  expect(await screen.findByText('Arena Norte')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
-  expect(await screen.findByText('Arena Sur')).toBeVisible();
-  expect(calls.some((call) => call.path === '/api/trial-requests?page=2&pageSize=20')).toBe(true);
+  const nav = await screen.findByRole('navigation', { name: 'Navegación principal' });
+  await within(nav).findByRole('link', { name: 'Gimnasios' });
+  const labels = within(nav).getAllByRole('link').map((link) => link.textContent?.trim()).filter((text) => text && !text.startsWith('Static-X'));
+  expect(labels).toEqual(['Gimnasios', 'Mi cuenta']);
+  expect(await screen.findByText('Bulldog Box')).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Solicitudes de prueba' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/dados de alta/)).not.toBeInTheDocument();
+  expect(screen.queryByText('suma de precios de los operativos')).not.toBeInTheDocument();
+  expect(screen.queryByText(/^en \d+ gimnasios?$/)).not.toBeInTheDocument();
+  expect(screen.queryByText('Ordenado como los devuelve el servidor')).not.toBeInTheDocument();
+});
+
+it.each(['/dashboard', '/gyms/trial-requests', '/ruta-inexistente'])('redirects a platform-only session from %s to /gyms', async (path) => {
+  window.history.pushState({}, '', path);
+  platformApi();
+  render(<App session={createSession()} />);
+  expect(await screen.findByRole('heading', { name: 'Gimnasios', level: 1 })).toBeVisible();
+  expect(window.location.pathname).toBe('/gyms');
 });
 
 beforeEach(() => { window.history.pushState({}, '', '/gyms/7'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Platform gym subscription operations', () => {
+  it('paginates the subscription history on the server with the shared pagination', async () => {
+    const entries = Array.from({ length: 9 }, (_, index) => ENTRY('Payment', 1_000_000 * (index + 1), 0, `2026-10-${String(index + 10)}T14:00:00Z`, { receivedAt: `2026-10-${String(index + 10)}T03:00:00Z` }));
+    const { calls } = platformApi({
+      'GET /api/gyms/7/subscription': (call) => {
+        const query = new URLSearchParams(call.path.split('?')[1]);
+        const page = Number(query.get('page'));
+        const size = Number(query.get('pageSize'));
+        return json({ ...SUBSCRIPTION, items: entries.slice((page - 1) * size, page * size), totalCount: entries.length, page, pageSize: size });
+      },
+    });
+    render(<App session={createSession()} />);
+    expect(await screen.findByText('Mostrando 1–7 de 9 movimientos')).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/gyms/7/subscription?page=1&pageSize=7')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Página 2' }));
+    expect(await screen.findByText('Mostrando 8–9 de 9 movimientos')).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/gyms/7/subscription?page=2&pageSize=7')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Página 2' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('refreshes the server enablement preview and starts billing only after confirmation', async () => {
     let reads = 0;
     const { calls } = platformApi({
@@ -183,6 +209,41 @@ describe('Platform gym subscription operations', () => {
 });
 
 describe('PlatformGymsScreen', () => {
+  it('sorts every column from its header: name, status and price on the server, the rest within the page', async () => {
+    window.history.pushState({}, '', '/gyms');
+    const gym = (id: number, nombre: string) => ({ id, nombre, isEnabled: true });
+    const { calls } = platformApi({
+      'GET /api/gyms': () => json({ items: [gym(7, 'Bulldog Box'), gym(8, 'Atlas Gym')], page: 1, pageSize: 100, totalCount: 2 }),
+      'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, debtCents: 0, monthlyPriceCents: 9_000_000 }),
+      'GET /api/gyms/8/administrators': () => json({ items: [], totalCount: 0, page: 1, pageSize: 20 }),
+      'GET /api/gyms/8/administrators/invitations': () => json({ items: [], totalCount: 0 }),
+    });
+    render(<App session={createSession()} />);
+    const table = await screen.findByRole('table');
+    await within(table).findAllByText('Operativo');
+    const headers = ['Gimnasio', 'Estado', 'Precio mensual', 'Deuda', 'Fin del período', 'Administrador'];
+    for (const header of headers) expect(within(table).getByRole('button', { name: `${header}. Ordenar ascendente` })).toBeInTheDocument();
+    expect(table.querySelector('th[aria-sort]')).toBeNull();
+
+    await userEvent.click(within(table).getByRole('button', { name: 'Precio mensual. Ordenar ascendente' }));
+    expect(within(table).getByRole('columnheader', { name: /Precio mensual/ })).toHaveAttribute('aria-sort', 'ascending');
+    expect(window.location.search).toBe('?orden=precio&dir=asc');
+    await vi.waitFor(() => expect(calls.some((call) => call.path === '/api/gyms?page=1&pageSize=100&sort=price&direction=asc')).toBe(true));
+
+    await userEvent.click(within(table).getByRole('button', { name: 'Precio mensual. Ordenar descendente' }));
+    expect(within(table).getByRole('columnheader', { name: /Precio mensual/ })).toHaveAttribute('aria-sort', 'descending');
+    await vi.waitFor(() => expect(calls.some((call) => call.path.endsWith('sort=price&direction=desc'))).toBe(true));
+
+    await userEvent.click(within(table).getByRole('button', { name: 'Deuda. Ordenar ascendente' }));
+    expect(window.location.search).toBe('?orden=deuda&dir=asc');
+    expect(within(table).getByRole('columnheader', { name: /Deuda/ })).toHaveAttribute('aria-sort', 'ascending');
+    const names = () => within(table).getAllByRole('row').slice(1).map((row) => within(row).getByRole('link').textContent);
+    await vi.waitFor(() => expect(names()[0]).toContain('Atlas Gym'));
+    await userEvent.click(within(table).getByRole('button', { name: 'Deuda. Ordenar descendente' }));
+    await vi.waitFor(() => expect(names()[0]).toContain('Bulldog Box'));
+    expect(calls.filter((call) => call.path.startsWith('/api/gyms?')).every((call) => !call.path.includes('sort=debt'))).toBe(true);
+  });
+
   it('lists gyms with their subscription and provisions a new gym with one request key', async () => {
     window.history.pushState({}, '', '/gyms');
     const { calls } = platformApi({ 'POST /api/gyms/provision': () => json(8) , 'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, status: 'Pending', debtCents: 0, monthlyPriceCents: 0, items: [], totalCount: 0 }) });

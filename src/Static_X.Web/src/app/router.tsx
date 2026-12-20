@@ -14,7 +14,6 @@ import { PaymentsScreen } from '@/features/payments/screens/PaymentsScreen';
 import { ReceiptScreen } from '@/features/payments/screens/ReceiptScreen';
 import { PlatformGymDetailScreen } from '@/features/platform/screens/PlatformGymDetailScreen';
 import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScreen';
-import { PlatformTrialRequestsScreen } from '@/features/platform/screens/PlatformTrialRequestsScreen';
 import { TrialRequestScreen } from '@/features/platform/screens/TrialRequestScreen';
 import { ReceptionDevicesScreen } from '@/features/reception/screens/ReceptionDevicesScreen';
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
@@ -28,7 +27,7 @@ import { StudentProfileScreen } from '@/features/students/screens/StudentProfile
 import { StudentsScreen } from '@/features/students/screens/StudentsScreen';
 import { TrainersScreen } from '@/features/trainers/screens/TrainersScreen';
 import { access } from './access';
-import { HomeRedirect, RequireAccess, RequireAnonymous, RequireSession } from './guards';
+import { HomeRedirect, RequireAccess, RequireAnonymous, RequireSession, RestrictPlatformOnly } from './guards';
 
 const appRoutes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
@@ -38,7 +37,7 @@ const appRoutes: RouteObject[] = [
   { path: '/reset-password', element: <ResetPasswordScreen /> },
   { path: '/activate', element: <ActivationScreen /> },
   {
-    element: <RequireSession><AppShell /></RequireSession>,
+    element: <RequireSession><RestrictPlatformOnly><AppShell /></RestrictPlatformOnly></RequireSession>,
     children: [
       { path: '/account', element: <AccountScreen /> },
       { path: '/memberships', element: <MembershipSelectionScreen /> },
@@ -75,7 +74,7 @@ const appRoutes: RouteObject[] = [
         element: <RequireAccess allow={access.platform} />,
         children: [
           { path: '/gyms', element: <PlatformGymsScreen /> },
-          { path: '/gyms/trial-requests', element: <PlatformTrialRequestsScreen /> },
+          { path: '/gyms/trial-requests', element: <Navigate to="/gyms" replace /> },
           { path: '/gyms/:id', element: <PlatformGymDetailScreen /> },
         ],
       },
@@ -100,7 +99,7 @@ const appRoutes: RouteObject[] = [
       { path: 'pase', element: <Navigate to="/app" replace /> },
     ],
   },
-  { path: '*', element: <NotFoundScreen /> },
+  { path: '*', element: <RestrictPlatformOnly><NotFoundScreen /></RestrictPlatformOnly> },
 ];
 
 /** Every route shares one Spanish error boundary for unexpected render failures. */

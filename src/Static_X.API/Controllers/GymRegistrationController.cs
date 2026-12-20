@@ -158,7 +158,7 @@ public sealed class GymRegistrationController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<GymListResponse>> ListGyms([FromQuery] GymListRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<GymListResponse>> ListGyms([FromQuery] GymDirectoryRequest request, CancellationToken cancellationToken)
     {
         try { return Ok(await gyms.ListAsync(request, cancellationToken)); }
         catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de página no es válida." }); }

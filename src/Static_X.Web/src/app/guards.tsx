@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from './SessionProvider';
 import type { Account } from './session';
 import { homePath } from './routing';
+import { access } from './access';
 import { SessionPendingScreen, SessionErrorScreen } from '@/features/auth/screens/SessionStatusScreens';
 
 /** Shows private routes only for a confirmed identity; anonymous visitors go to /login. */
@@ -41,4 +42,19 @@ export function HomeRedirect() {
   if (state.status === 'anonymous') return <Navigate to="/login" replace />;
   if (state.status === 'error') return <SessionErrorScreen message={state.message} />;
   return <SessionPendingScreen />;
+}
+
+/** Paths a platform-only session (platform authority, no selected gym) may open; the rest redirect to /gyms. */
+export function isPlatformOnlyPath(pathname: string): boolean {
+  return pathname === '/gyms' || pathname.startsWith('/gyms/') || pathname === '/account' || pathname === '/memberships';
+}
+
+/** Sends a platform-only session to /gyms when it opens any path outside its allowed sections. */
+export function RestrictPlatformOnly({ children }: { children?: ReactNode }) {
+  const { state } = useSession();
+  const location = useLocation();
+  if (state.status === 'authenticated' && access.platformOnly(state.account) && !isPlatformOnlyPath(location.pathname)) {
+    return <Navigate to="/gyms" replace />;
+  }
+  return children ?? <Outlet />;
 }

@@ -20,5 +20,7 @@ public interface IGymRepository
         Func<GymSubscriptionSnapshot, GymSubscriptionCommit> calculate, CancellationToken cancellationToken);
     Task<Gym> AddAsync(Gym gym, CancellationToken cancellationToken);
     Task<GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken);
+    Task<GymPage> ListSortedAsync(int offset, int pageSize, GymListSort sort, bool descending, CancellationToken cancellationToken) =>
+        sort == GymListSort.Id && !descending ? ListAsync(offset, pageSize, cancellationToken) : throw new NotSupportedException();
     Task<PendingAdministratorPage?> ListPendingAdministratorsAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken);
 }

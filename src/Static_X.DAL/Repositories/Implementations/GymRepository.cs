@@ -215,11 +215,33 @@ public sealed partial class GymRepository : IGymRepository
     }
 
     /// <summary>Counts all gyms and retrieves an untracked page ordered by identifier.</summary>
-    public async Task<GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken)
+    public Task<GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken) =>
+        ListSortedAsync(offset, pageSize, GymListSort.Id, false, cancellationToken);
+
+    /// <summary>Queries one gym page ordered by a whitelisted key joined to its optional subscription state, with Id as tiebreaker.</summary>
+    public async Task<GymPage> ListSortedAsync(int offset, int pageSize, GymListSort sort, bool descending, CancellationToken cancellationToken)
     {
         var gyms = context.Gimnasios.AsNoTracking();
         var count = await gyms.CountAsync(cancellationToken);
-        var items = await gyms.OrderBy(g => g.Id).Skip(offset).Take(pageSize).ToArrayAsync(cancellationToken);
+        var rows = from gym in gyms
+                   join state in context.Set<GymSubscription>().AsNoTracking() on gym.Id equals state.GymId into states
+                   from state in states.DefaultIfEmpty()
+                   select new
+                   {
+                       Gym = gym,
+                       Status = state == null || state.StartedAtUtc == null ? 1 : state.SuspendedAtUtc != null ? 2 : 0,
+                       Price = state == null ? 0L : state.MonthlyPriceCents,
+                   };
+        var ordered = sort switch
+        {
+            GymListSort.Name => descending ? rows.OrderByDescending(r => r.Gym.Name) : rows.OrderBy(r => r.Gym.Name),
+            GymListSort.Status => descending ? rows.OrderByDescending(r => r.Status) : rows.OrderBy(r => r.Status),
+            GymListSort.Price => descending ? rows.OrderByDescending(r => r.Price) : rows.OrderBy(r => r.Price),
+            GymListSort.Id => descending ? rows.OrderByDescending(r => r.Gym.Id) : rows.OrderBy(r => r.Gym.Id),
+            _ => throw new ArgumentOutOfRangeException(nameof(sort)),
+        };
+        if (sort != GymListSort.Id) ordered = ordered.ThenBy(r => r.Gym.Id);
+        var items = await ordered.Skip(offset).Take(pageSize).Select(r => r.Gym).ToArrayAsync(cancellationToken);
         return new GymPage(items, count);
     }
 
