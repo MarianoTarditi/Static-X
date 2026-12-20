@@ -25,3 +25,8 @@
 .tip { display: flex; gap: 8px; margin: 0; font-size: 12px; color: var(--text-muted); }
 .tip :global(.sx-icon) { color: var(--primary); width: 14px; height: 14px; flex: none; margin-top: 1px; }
 @media (max-width: 720px) { .dtabs button { min-height: 44px; } }
+.item { display: flex; align-items: center; flex-wrap: wrap; }
+.item > .row { flex: 1 1 240px; width: auto; }
+.timer { display: flex; align-items: center; gap: 6px; padding: 8px 14px; }
+.clock { font: 600 14px var(--font-sans); font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; color: var(--text-strong); }
+.dayDone { display: flex; justify-content: flex-end; }

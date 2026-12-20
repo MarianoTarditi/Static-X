@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon } from '@/components/ui';
 import { useTabNavigation } from '@/components/ui/Tabs';
 import { dayTitle, exerciseSummary, type Routine } from '../api';
+import { RestTimer } from './RestTimer';
 import styles from './RoutineView.module.css';
 
 /**
@@ -10,15 +11,30 @@ import styles from './RoutineView.module.css';
  */
 export function RoutineView({ routine, initialDay = 0, progress }: {
   routine: Pick<Routine, 'days' | 'instructions'>; initialDay?: number;
-  progress?: { marks?: ReadonlySet<string>; disabled: boolean; onSet: (day: number, exercise: number, completed: boolean) => void };
+  progress?: {
+    marks?: ReadonlySet<string>; disabled: boolean; onSet: (day: number, exercise: number, completed: boolean) => void;
+    /** Marks or clears the listed exercises of a day; resolves once every change was confirmed. */
+    onSetDay?: (day: number, exercises: number[], completed: boolean) => Promise<void>;
+  };
 }) {
   const [active, setActive] = useState(Math.min(initialDay, Math.max(0, routine.days.length - 1)));
   const [done, setDone] = useState<Record<string, boolean>>({});
+  const [bulkBusy, setBulkBusy] = useState(false);
   const { setTabRef, onTabKeyDown } = useTabNavigation();
   const day = routine.days[active];
   if (!day) return null;
   const isCompleted = (key: string) => progress ? progress.marks?.has(key) ?? false : Boolean(done[key]);
   const doneCount = day.exercises.filter((_, index) => isCompleted(`${active}-${index}`)).length;
+  const allDone = day.exercises.length > 0 && doneCount === day.exercises.length;
+  /** Marks every pending exercise of the day (or clears all when the day is complete). */
+  const setWholeDay = async () => {
+    const completed = !allDone;
+    const targets = day.exercises.map((_, index) => index).filter((index) => isCompleted(`${active}-${index}`) !== completed);
+    if (!progress) { setDone((current) => ({ ...current, ...Object.fromEntries(targets.map((index) => [`${active}-${index}`, completed])) })); return; }
+    if (!progress.onSetDay) return;
+    setBulkBusy(true);
+    try { await progress.onSetDay(active, targets, completed); } catch { /* The owner reports the failure. */ } finally { setBulkBusy(false); }
+  };
   const percent = day.exercises.length ? Math.round((doneCount / day.exercises.length) * 100) : 0;
   return (
     <div className={styles.view}>
@@ -44,8 +60,8 @@ export function RoutineView({ routine, initialDay = 0, progress }: {
           const key = `${active}-${index}`;
           const isDone = isCompleted(key);
           return (
-            <li key={key} className={isDone ? styles.done : undefined}>
-              <button type="button" className={styles.row} aria-pressed={isDone} disabled={progress?.disabled} onClick={() => {
+            <li key={key} className={`${styles.item}${isDone ? ` ${styles.done}` : ''}`}>
+              <button type="button" className={styles.row} aria-pressed={isDone} disabled={progress?.disabled || bulkBusy} onClick={() => {
                 if (progress) progress.onSet(active, index, !isDone);
                 else setDone((current) => ({ ...current, [key]: !isDone }));
               }}>
@@ -56,10 +72,19 @@ export function RoutineView({ routine, initialDay = 0, progress }: {
                   {exercise.notes ? <small className={styles.note}>{exercise.notes}</small> : null}
                 </span>
               </button>
+              {exercise.restSeconds ? <RestTimer seconds={exercise.restSeconds} position={index + 1} /> : null}
             </li>
           );
         })}
       </ul>
+      {day.exercises.length > 0 && (!progress || progress.onSetDay) ? (
+        <div className={styles.dayDone}>
+          <button type="button" className={`sx-btn sx-btn--sm ${allDone ? 'sx-btn--ghost' : 'sx-btn--primary'}`} disabled={progress?.disabled || bulkBusy}
+            onClick={() => void setWholeDay()}>
+            <Icon name={allDone ? 'rotate' : 'checkBold'} />{bulkBusy ? 'Guardando…' : allDone ? 'Desmarcar día' : 'Marcar día completo'}
+          </button>
+        </div>
+      ) : null}
       {day.instructions ? <p className={styles.tip}><Icon name="infoCircle" /><span>{day.instructions}</span></p> : null}
       {routine.instructions ? <p className={styles.tip}><Icon name="infoCircle" /><span>{routine.instructions}</span></p> : null}
     </div>

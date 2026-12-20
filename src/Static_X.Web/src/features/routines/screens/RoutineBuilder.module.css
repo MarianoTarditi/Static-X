@@ -64,3 +64,7 @@
   .dayBar > div { max-width: none; flex-basis: 100%; }
   .instr { padding: 16px; }
 }
+.back { align-self: flex-start; margin-bottom: 12px; padding: 6px 10px 6px 4px; gap: 4px; color: var(--primary); font-weight: 600; text-decoration: none; }
+.back :global(.sx-icon) { color: var(--primary); }
+.back:hover { color: var(--primary); background: var(--selected); }
+.dayBar > .dayActions { display: flex; gap: 4px; flex: none; max-width: none; flex-wrap: wrap; margin-left: auto; }

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom';
-import { Breadcrumbs, Button, ConfirmDialog, EmptyState, Icon, Modal, Skeleton, useToast } from '@/components/ui';
+import { Button, ConfirmDialog, EmptyState, Icon, Modal, Skeleton, useToast } from '@/components/ui';
 import { useTabNavigation } from '@/components/ui/Tabs';
 import { fullName, useStudent } from '@/features/students/api';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { LIMITS, countLabel, dayTitle, routineEditorPath, useSaveRoutine, useStudentRoutine, type Routine } from '../api';
+import { LIMITS, countLabel, dayTitle, routineEditorPath, useExerciseNameOptions, useSaveRoutine, useStudentRoutine, type Routine } from '../api';
+import { ExerciseNameField } from '../components/ExerciseNameField';
 import { RoutineView } from '../components/RoutineView';
-import { emptyDay, emptyExercise, fingerprint, toDraft, toPublish, type Draft, type DraftExercise, type DraftIssue, type FieldName } from '../draft';
+import { cloneDay, cloneExercise, emptyDay, emptyExercise, fingerprint, rowDefaults, type DefaultField, toDraft, toPublish, type Draft, type DraftExercise, type DraftIssue, type FieldName } from '../draft';
 import styles from './RoutineBuilder.module.css';
 
 
@@ -26,14 +27,12 @@ export function RoutineBuilderScreen() {
   const name = student.data ? fullName(student.data) : '';
   usePageTitle(name ? `Rutina de ${name}` : 'Rutina');
 
-  const crumbs = [{ label: 'Alumnos', to: '/students' }, { label: name || 'Alumno', to: `/students/${studentId}?tab=rutina` },
-    { label: creating ? 'Nueva rutina' : routine.data?.name ?? 'Rutina' }];
   const notFound = !Number.isSafeInteger(studentId) || studentId <= 0 || (!creating && routineId === null) ||
     (routine.error instanceof ApiError && routine.error.status === 404);
   if (notFound) {
     return (
       <>
-        <Breadcrumbs items={[{ label: 'Alumnos', to: '/students' }, { label: 'Rutina no encontrada' }]} />
+        <BackToStudent studentId={studentId} />
         <div className="sx-card">
           <EmptyState title="No encontramos esta rutina" art="search" action={<Link className="sx-btn sx-btn--primary" to="/students">Volver a Alumnos</Link>}>
             Puede que el enlace esté mal, que la hayan eliminado o que la ficha sea de otro gimnasio.
@@ -45,7 +44,7 @@ export function RoutineBuilderScreen() {
   if (!creating && routine.isError) {
     return (
       <>
-        <Breadcrumbs items={crumbs} />
+        <BackToStudent studentId={studentId} />
         <div className="sx-card">
           <EmptyState title="No pudimos cargar la rutina" art="error" role="alert"
             action={<Button icon="refresh" onClick={() => void routine.refetch()}>Probar de nuevo</Button>}>
@@ -58,7 +57,7 @@ export function RoutineBuilderScreen() {
   if (!creating && routine.data === undefined) {
     return (
       <>
-        <Breadcrumbs items={crumbs} />
+        <BackToStudent studentId={studentId} />
         <div className="sx-page-head"><div><Skeleton width={320} height={32} /><Skeleton width={220} height={12} style={{ marginTop: 12 }} /></div></div>
         <div className="sx-card" aria-busy="true"><div className={styles.skelStack}>
           <Skeleton width="100%" height={56} /><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} />
@@ -68,15 +67,15 @@ export function RoutineBuilderScreen() {
   }
   const data = creating ? null : routine.data ?? null;
   return (
-    <RoutineEditor key={`${data?.id ?? 'new'}-${data?.revision ?? 'new'}-${generation}`} studentId={studentId} studentName={name} crumbs={crumbs} routine={data}
+    <RoutineEditor key={`${data?.id ?? 'new'}-${data?.revision ?? 'new'}-${generation}`} studentId={studentId} studentName={name} routine={data}
       onReload={async () => { await routine.refetch(); setGeneration((value) => value + 1); }} />
   );
 }
 
 const FIELD_LABEL: Record<FieldName, string> = { name: 'Ejercicio', sets: 'Series', target: 'Reps o tiempo', rest: 'Descanso', notes: 'Notas' };
 
-function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
-  studentId: number; studentName: string; crumbs: Array<{ label: string; to?: string }>; routine: Routine | null; onReload: () => Promise<void>;
+function RoutineEditor({ studentId, studentName, routine, onReload }: {
+  studentId: number; studentName: string; routine: Routine | null; onReload: () => Promise<void>;
 }) {
   const toast = useToast();
   const navigate = useNavigate();
@@ -97,6 +96,9 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
   const gripRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const nameRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const moveRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const nameOptions = useExerciseNameOptions(studentId);
   const { setTabRef, onTabKeyDown } = useTabNavigation();
 
   const dirty = fingerprint(draft) !== baseline;
@@ -126,16 +128,42 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       return { ...current, exercises };
     });
   };
-  const addExercise = () => {
+  /** Inserts a row after `afterIndex` (end by default) and moves focus to its name. */
+  const insertRow = (row: DraftExercise, afterIndex = day.exercises.length - 1) => {
     if (day.exercises.length >= LIMITS.exercises) { toast({ tone: 'warning', title: `Cada día admite hasta ${LIMITS.exercises} ejercicios` }); return; }
-    const row = emptyExercise();
-    updateDay(dayIndex, (current) => ({ ...current, exercises: [...current.exercises, row] }));
+    updateDay(dayIndex, (current) => {
+      const exercises = [...current.exercises];
+      exercises.splice(afterIndex + 1, 0, row);
+      return { ...current, exercises };
+    });
     setSelected(row.key);
+    requestAnimationFrame(() => nameRefs.current.get(row.key)?.focus());
+  };
+  const addExercise = () => insertRow(emptyExercise());
+  const duplicateExercise = (index: number) => insertRow(cloneExercise(day.exercises[index]!), index);
+  /** Enter in an exercise name jumps to the next row's name, adding a row after the last one. */
+  const onNameKey = (event: KeyboardEvent<HTMLInputElement>, index: number) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    const next = day.exercises[index + 1];
+    if (next) nameRefs.current.get(next.key)?.focus();
+    else if (day.exercises[index]!.name.trim()) addExercise();
+  };
+  /** Tab forward out of an empty sets/target/rest cell fills in the suggested value shown as placeholder. */
+  const onDefaultKey = (event: KeyboardEvent<HTMLInputElement>, row: DraftExercise, field: DefaultField, suggestion: string) => {
+    if (event.key === 'Tab' && !event.shiftKey && !row[field].trim()) updateRow(row.key, field, suggestion);
   };
   const addDay = () => {
     if (draft.days.length >= LIMITS.days) return;
     update((current) => ({ ...current, days: [...current.days, emptyDay()] }));
     setActiveDay(draft.days.length);
+  };
+  const duplicateDay = () => {
+    if (draft.days.length >= LIMITS.days) return;
+    const copy = cloneDay(day);
+    update((current) => ({ ...current, days: [...current.days.slice(0, dayIndex + 1), copy, ...current.days.slice(dayIndex + 1)] }));
+    setActiveDay(dayIndex + 1);
+    toast({ tone: 'success', title: `Duplicamos el Día ${dayIndex + 1}`, description: `La copia es el Día ${dayIndex + 2}.` });
   };
   const removeDay = () => {
     if (draft.days.length <= 1) return;
@@ -172,6 +200,16 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     }
   };
 
+  /** Moves a row one step with the visible arrow buttons; focus stays on the moved row's button (or its sibling at an edge). */
+  const moveWithButton = (index: number, direction: 'up' | 'down', key: string) => {
+    const to = direction === 'up' ? index - 1 : index + 1;
+    moveRow(index, to);
+    const atEdge = direction === 'up' ? to === 0 : to === day.exercises.length - 1;
+    const target = atEdge ? (direction === 'up' ? 'down' : 'up') : direction;
+    requestAnimationFrame(() => moveRefs.current.get(`${target}:${key}`)?.focus());
+  };
+  const moveRef = (id: string) => (node: HTMLButtonElement | null) => { if (node) moveRefs.current.set(id, node); else moveRefs.current.delete(id); };
+
   const onGripKey = (event: KeyboardEvent, index: number, key: string) => {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
@@ -193,7 +231,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
 
   return (
     <>
-      <Breadcrumbs items={crumbs} />
+      <BackToStudent studentId={studentId} />
       <div className="sx-page-head">
         <div>
           <h1>{draft.name.trim() || (routine ? 'Rutina sin nombre' : 'Nueva rutina')}</h1>
@@ -253,7 +291,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
               <input id={`day-name-${day.key}`} className="sx-input" value={day.name} maxLength={LIMITS.name} placeholder="Por ejemplo: Pecho y tríceps"
                 onChange={(event) => updateDay(dayIndex, (current) => ({ ...current, name: event.target.value }))} />
             </div>
-            {draft.days.length > 1 ? <Button size="sm" variant="ghost" icon="trash" onClick={removeDay}>Quitar Día {dayIndex + 1}</Button> : null}
+            <div className={styles.dayActions}>
+              {draft.days.length < LIMITS.days ? <Button size="sm" variant="ghost" icon="copy" onClick={duplicateDay}>Duplicar Día {dayIndex + 1}</Button> : null}
+              {draft.days.length > 1 ? <Button size="sm" variant="ghost" icon="trash" onClick={removeDay}>Quitar Día {dayIndex + 1}</Button> : null}
+            </div>
           </div>
 
           <div className="sx-table-scroll">
@@ -265,9 +306,11 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
               </tr></thead>
               <tbody>
                 {day.exercises.map((row: DraftExercise, index) => {
+                  const suggested = rowDefaults(day.exercises, index);
                   const cell = (field: FieldName, className: string | undefined, label: string, placeholder?: string) => (
                     <input className={`${styles.cell} ${className}`} value={row[field]} aria-label={label} placeholder={placeholder}
                       aria-invalid={issueFor(index, field) ? true : undefined} maxLength={field === 'notes' ? LIMITS.notes : field === 'name' ? LIMITS.name : 24}
+                      onKeyDown={field === 'sets' || field === 'target' || field === 'rest' ? (event) => onDefaultKey(event, row, field, suggested[field]) : undefined}
                       onChange={(event) => updateRow(row.key, field, event.target.value)} />
                   );
                   const classes = [selected === row.key ? styles.selected : '', dragging === index ? styles.dragging : '', dropAt === index && dragging !== index ? styles.dropTarget : ''].filter(Boolean).join(' ');
@@ -286,12 +329,23 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
                         </button>
                       </td>
                       <td className={styles.num0}>{index + 1}</td>
-                      <td>{cell('name', styles.cellStrong, `Ejercicio ${index + 1}`, 'Nombre del ejercicio')}</td>
-                      <td>{cell('sets', `${styles.cellC}`, `Series del ejercicio ${index + 1}`, '3')}</td>
-                      <td>{cell('target', `${styles.cellC}`, `Repeticiones o tiempo del ejercicio ${index + 1}`, '10 reps')}</td>
-                      <td>{cell('rest', `${styles.cellC}`, `Descanso del ejercicio ${index + 1}`, '60 s')}</td>
+                      <td>
+                        <ExerciseNameField value={row.name} options={nameOptions} label={`Ejercicio ${index + 1}`} className={`${styles.cell} ${styles.cellStrong}`}
+                          invalid={Boolean(issueFor(index, 'name'))} maxLength={LIMITS.name} onChange={(value) => updateRow(row.key, 'name', value)}
+                          onEnter={(event) => onNameKey(event, index)}
+                          inputRef={(node) => { if (node) nameRefs.current.set(row.key, node); else nameRefs.current.delete(row.key); }} />
+                      </td>
+                      <td>{cell('sets', `${styles.cellC}`, `Series del ejercicio ${index + 1}`, suggested.sets)}</td>
+                      <td>{cell('target', `${styles.cellC}`, `Repeticiones o tiempo del ejercicio ${index + 1}`, suggested.target)}</td>
+                      <td>{cell('rest', `${styles.cellC}`, `Descanso del ejercicio ${index + 1}`, suggested.rest)}</td>
                       <td>{cell('notes', styles.cellNote, `Notas del ejercicio ${index + 1}`, 'Agregar nota')}</td>
                       <td className={styles.act}>
+                        <Button variant="ghost" iconOnly icon="arrowUp" aria-label={`Subir ejercicio ${index + 1}`} title="Subir" disabled={index === 0}
+                          ref={moveRef(`up:${row.key}`)} onClick={() => moveWithButton(index, 'up', row.key)} />
+                        <Button variant="ghost" iconOnly icon="arrowDown" aria-label={`Bajar ejercicio ${index + 1}`} title="Bajar" disabled={index === day.exercises.length - 1}
+                          ref={moveRef(`down:${row.key}`)} onClick={() => moveWithButton(index, 'down', row.key)} />
+                        <Button variant="ghost" iconOnly icon="copy" aria-label={`Duplicar ejercicio ${index + 1}`} title="Duplicar" disabled={day.exercises.length >= LIMITS.exercises}
+                          onClick={() => duplicateExercise(index)} />
                         <Button variant="ghost" iconOnly icon="trash" aria-label={`Quitar ejercicio ${index + 1}`} disabled={day.exercises.length <= 1}
                           onClick={() => updateDay(dayIndex, (current) => ({ ...current, exercises: current.exercises.filter((item) => item.key !== row.key) }))} />
                       </td>
@@ -303,7 +357,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           </div>
           <div className={`sx-card-foot ${styles.addrow}`}>
             <Button size="sm" icon="plus" onClick={() => addExercise()} disabled={day.exercises.length >= LIMITS.exercises}>Agregar ejercicio</Button>
-            <span className="sx-meta">Arrastrá desde <Icon name="grip" /> para reordenar</span>
+            <span className="sx-meta">Arrastrá desde <Icon name="grip" /> o usá las flechas para reordenar. Con Tab completás series, reps y descanso sugeridos; con Enter pasás al siguiente ejercicio.</span>
           </div>
           <div className={styles.instr}>
             <div>
@@ -359,4 +413,13 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
 export function RoutineTabRedirect() {
   const { id } = useParams();
   return <Navigate to={`/students/${id ?? ''}?tab=rutina`} replace />;
+}
+
+/** «Regresar» link back to the student's Rutina tab, styled like the student record's back button. */
+function BackToStudent({ studentId }: { studentId: number }) {
+  return (
+    <Link to={`/students/${studentId}?tab=rutina`} className={`sx-btn sx-btn--ghost sx-btn--sm ${styles.back}`}>
+      <Icon name="chevronLeft" />Regresar
+    </Link>
+  );
 }

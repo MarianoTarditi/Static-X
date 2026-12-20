@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 import { GUID } from '@/lib/keys';
@@ -219,3 +219,33 @@ export const totalExercises = (routine: Pick<Routine, 'days'>) => routine.days.r
 
 /** Builder path: `nueva` opens the editor in create mode; a routine ID edits that routine. */
 export const routineEditorPath = (studentId: number, routineId: number | 'nueva') => `/students/${studentId}/rutina/${routineId}`;
+
+/**
+ * Exercise names used before, for the builder's autocomplete: the student's other routines (at most 10 fetched)
+ * plus any routine of this account already in the query cache, which is scoped to the selected gym identity.
+ */
+export function useExerciseNameOptions(studentId: number): string[] {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  const queryClient = useQueryClient();
+  const list = useStudentRoutines(studentId);
+  const routines = useQueries({
+    queries: (list.data ?? []).slice(0, 10).map((summary) => ({
+      queryKey: ['routines', 'student', ...identity, studentId, summary.id],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => parseRoutine(await session.privateGet(`/students/${studentId}/routines/${summary.id}`, signal)),
+      staleTime: 60_000,
+    })),
+  });
+  const names = new Map<string, string>();
+  const add = (routine: unknown) => {
+    const days = (routine as Partial<Routine> | undefined)?.days;
+    if (!Array.isArray(days)) return;
+    for (const day of days) for (const exercise of day.exercises ?? []) {
+      const name = exercise.name?.trim();
+      if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+    }
+  };
+  routines.forEach((query) => add(query.data));
+  queryClient.getQueriesData({ queryKey: ['routines', 'student', ...identity] }).forEach(([, data]) => add(data));
+  return [...names.values()].sort((a, b) => a.localeCompare(b, 'es'));
+}

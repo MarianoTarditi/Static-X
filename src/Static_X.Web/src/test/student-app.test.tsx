@@ -86,6 +86,45 @@ describe('StudentAppScreen', () => {
     expect(calls.some((call) => call.method === 'PUT' && call.path.startsWith(PROGRESS_PATH))).toBe(false);
   });
 
+  it('marks the whole day complete with one confirmed change per pending exercise and can undo it', async () => {
+    window.history.replaceState({}, '', '/app/rutina');
+    const marks = new Set<number>([1]);
+    const two = { ...ROUTINE, days: [{ ...ROUTINE.days[0]!, exercises: [...ROUTINE.days[0]!.exercises,
+      { name: 'Estocadas', sets: 3, repetitions: 10, durationSeconds: null, restSeconds: null, notes: null },
+      { name: 'Peso muerto', sets: 3, repetitions: 6, durationSeconds: null, restSeconds: 90, notes: null }] }] };
+    const put = (position: number) => (call: RecordedCall) => {
+      if ((call.body as { completed: boolean }).completed) marks.add(position); else marks.delete(position);
+      return empty();
+    };
+    const { calls } = studentApi({
+      'GET /api/student/me/routines/4': () => json(two),
+      [`GET ${PROGRESS_PATH}`]: () => json({ businessDate: '2026-12-03', completedByDay: { 0: [...marks] } }),
+      [`PUT ${PROGRESS_PATH}/0/0`]: put(0), [`PUT ${PROGRESS_PATH}/0/1`]: put(1), [`PUT ${PROGRESS_PATH}/0/2`]: put(2),
+    });
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('button', { name: /Estocadas/, pressed: true })).toBeInTheDocument();
+    const markDay = await screen.findByRole('button', { name: 'Marcar día completo' });
+    await waitFor(() => expect(markDay).toBeEnabled());
+    await userEvent.click(markDay);
+    const undo = await screen.findByRole('button', { name: 'Desmarcar día' });
+    const puts = calls.filter((call) => call.method === 'PUT');
+    expect(puts.map((call) => call.path)).toEqual([`${PROGRESS_PATH}/0/0`, `${PROGRESS_PATH}/0/2`]);
+    expect(puts.every((call) => (call.body as { completed: boolean; businessDate: string }).completed && (call.body as { businessDate: string }).businessDate === '2026-12-03')).toBe(true);
+    expect(screen.getByRole('progressbar', { name: 'Ejercicios hechos' })).toHaveAttribute('aria-valuenow', '100');
+    await waitFor(() => expect(undo).toBeEnabled());
+    await userEvent.click(undo);
+    expect(await screen.findByRole('button', { name: 'Marcar día completo' })).toBeInTheDocument();
+    await waitFor(() => expect(marks.size).toBe(0));
+  });
+
+  it('shows a rest timer for exercises that have rest', async () => {
+    window.history.replaceState({}, '', '/app/rutina');
+    studentApi();
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('timer')).toHaveTextContent('2:00');
+    expect(screen.getByRole('button', { name: 'Iniciar descanso del ejercicio 1' })).toBeInTheDocument();
+  });
+
   it('lands a Student on /app with profile, coverage and routine', async () => {
     const { calls } = studentApi();
     window.history.pushState({}, '', '/');

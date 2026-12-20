@@ -8,7 +8,29 @@ export interface Draft { name: string; instructions: string; days: DraftDay[]; r
 let sequence = 0;
 const nextKey = () => `k${++sequence}`;
 
-export const emptyExercise = (name = ''): DraftExercise => ({ key: nextKey(), name, sets: '3', target: '', rest: '', notes: '' });
+export const emptyExercise = (name = ''): DraftExercise => ({ key: nextKey(), name, sets: '', target: '', rest: '', notes: '' });
+
+/** Fields that Tab auto-fills with a suggested value when left empty. */
+export type DefaultField = 'sets' | 'target' | 'rest';
+/** Base suggestions for a day's first exercise. */
+export const BASE_DEFAULTS: Record<DefaultField, string> = { sets: '3', target: '10 reps', rest: '60 s' };
+
+/** Suggested values for a row: the closest previous row's typed value in the same day, else the base default. */
+export function rowDefaults(exercises: DraftExercise[], rowIndex: number): Record<DefaultField, string> {
+  const result = { ...BASE_DEFAULTS };
+  for (const field of Object.keys(result) as DefaultField[]) {
+    for (let i = rowIndex - 1; i >= 0; i--) {
+      const value = exercises[i]![field].trim();
+      if (value) { result[field] = value; break; }
+    }
+  }
+  return result;
+}
+
+/** Copy of an exercise with a new row key. */
+export const cloneExercise = (row: DraftExercise): DraftExercise => ({ ...row, key: nextKey() });
+/** Copy of a day and its exercises with new row keys. */
+export const cloneDay = (day: DraftDay): DraftDay => ({ ...day, key: nextKey(), exercises: day.exercises.map(cloneExercise) });
 export const emptyDay = (): DraftDay => ({ key: nextKey(), name: '', instructions: '', exercises: [emptyExercise()] });
 
 /** Converts a published routine into editable text. A missing routine starts with one day and one row. */

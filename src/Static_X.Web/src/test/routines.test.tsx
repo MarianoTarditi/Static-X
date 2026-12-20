@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
-import { parseSeconds, parseTarget, toDraft, toPublish } from '@/features/routines/draft';
+import { emptyExercise, parseSeconds, parseTarget, rowDefaults, toDraft, toPublish } from '@/features/routines/draft';
 import { CSRF_HEADER } from '@/lib/http';
 import { ADMIN, json, mockApi, type RecordedCall } from './api-mock';
 
@@ -32,6 +32,12 @@ function routineApi(extra: Record<string, (call: RecordedCall) => Response> = {}
     'GET /api/students/roster': () => json({ items: [], page: 1, pageSize: 20, totalCount: 0, businessDate: '2026-12-03' }),
     ...extra,
   });
+}
+
+/** Focuses a cell with the mouse and leaves it with Tab, as a trainer does when accepting the suggestion. */
+async function tabOut(name: string) {
+  await userEvent.click(screen.getByRole('textbox', { name }));
+  await userEvent.tab();
 }
 
 beforeEach(() => { window.history.pushState({}, '', '/students/31/rutina/5'); });
@@ -111,14 +117,15 @@ describe('RoutineBuilderScreen', () => {
       'PUT /api/students/31/routines/5': (call) => json({ ...(call.body as object), id: 5, revision: NEXT_REVISION }),
     });
     render(<App session={createSession()} />);
-    const name = await screen.findByRole('textbox', { name: 'Ejercicio 1' });
+    const name = await screen.findByRole('combobox', { name: 'Ejercicio 1' });
     expect(name).toHaveValue('Press de banca plano');
     expect(screen.getByRole('heading', { level: 1, name: 'Hipertrofia, bloque 2' })).toBeInTheDocument();
     await userEvent.clear(screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 1' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 1' }), '8 reps');
     expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Agregar ejercicio' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Ejercicio 3' }), 'Fondos en paralelas');
+    await userEvent.type(screen.getByRole('combobox', { name: 'Ejercicio 3' }), 'Fondos en paralelas');
+    await tabOut('Series del ejercicio 3');
     await userEvent.type(screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 3' }), '12');
     await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
     expect(await screen.findByText('Rutina publicada')).toBeInTheDocument();
@@ -159,12 +166,12 @@ describe('RoutineBuilderScreen', () => {
     const { calls } = routineApi();
     render(<App session={createSession()} />);
     await userEvent.type(await screen.findByRole('textbox', { name: 'Notas del ejercicio 2' }), 'Codos pegados');
-    await userEvent.click(within(screen.getByRole('navigation', { name: 'Ubicación' })).getByRole('link', { name: 'Alumnos' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Regresar' }));
     const dialog = await screen.findByRole('dialog', { name: '¿Salir sin publicar la rutina?' });
     expect(window.location.pathname).toBe('/students/31/rutina/5');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Descartar cambios' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Alumnos' })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/students');
+    await waitFor(() => expect(window.location.pathname).toBe('/students/31'));
+    expect(window.location.search).toBe('?tab=rutina');
     expect(calls.some((call) => call.method === 'PUT')).toBe(false);
   });
 
@@ -174,10 +181,10 @@ describe('RoutineBuilderScreen', () => {
     });
     render(<App session={createSession()} />);
     await userEvent.type(await screen.findByRole('textbox', { name: 'Notas del ejercicio 2' }), 'Codos pegados');
-    await userEvent.click(within(screen.getByRole('navigation', { name: 'Ubicación' })).getByRole('link', { name: 'Alumnos' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Regresar' }));
     const dialog = await screen.findByRole('dialog', { name: '¿Salir sin publicar la rutina?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Publicar y salir' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Alumnos' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/students/31'));
     const put = calls.find((call) => call.method === 'PUT')!;
     expect((put.body as { days: Array<{ exercises: Array<{ notes: string | null }> }> }).days[0]!.exercises[1]!.notes).toBe('Codos pegados');
   });
@@ -190,7 +197,7 @@ describe('RoutineBuilderScreen', () => {
       'PUT /api/students/31/routines/5': (call) => json({ ...(call.body as object), id: 5, revision: NEXT_REVISION }),
     });
     render(<App session={createSession()} />);
-    expect(await screen.findByRole('textbox', { name: 'Ejercicio 1' })).toHaveValue('Press de banca plano');
+    expect(await screen.findByRole('combobox', { name: 'Ejercicio 1' })).toHaveValue('Press de banca plano');
     await userEvent.clear(screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 1' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 1' }), '6 reps');
     await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
@@ -232,11 +239,12 @@ describe('Ficha Rutina tab', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Armar rutina' }));
     expect(window.location.pathname).toBe('/students/31/rutina/nueva');
     // The editor opens directly: no second «Armar rutina» step.
-    const exercise = await screen.findByRole('textbox', { name: 'Ejercicio 1' });
+    const exercise = await screen.findByRole('combobox', { name: 'Ejercicio 1' });
     expect(screen.queryByRole('button', { name: 'Armar rutina' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Nueva rutina' })).toBeInTheDocument();
 
     await userEvent.type(exercise, 'Sentadilla');
+    await tabOut('Series del ejercicio 1');
     await userEvent.type(screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 1' }), '10');
     await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
     expect(await screen.findByText(/Escribí el nombre de la rutina/)).toBeInTheDocument();
@@ -255,7 +263,8 @@ describe('Ficha Rutina tab', () => {
     routineApi({ 'POST /api/students/31/routines': () => new Response(JSON.stringify({ type: 'urn:static-x:routine-name-taken', status: 409 }),
       { status: 409, headers: { 'Content-Type': 'application/problem+json' } }) });
     render(<App session={createSession()} />);
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Ejercicio 1' }), 'Remo');
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Ejercicio 1' }), 'Remo');
+    await tabOut('Series del ejercicio 1');
     await userEvent.type(screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 1' }), '8');
     await userEvent.type(screen.getByRole('textbox', { name: 'Nombre de la rutina' }), 'Hipertrofia, bloque 2');
     await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
@@ -286,5 +295,123 @@ describe('Ficha Rutina tab', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Eliminar rutina' }));
     await waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.path === '/api/students/31/routines/6')).toBe(true));
     expect(calls.find((call) => call.method === 'DELETE')!.headers.get(CSRF_HEADER)).toBe('csrf-trainer');
+  });
+});
+
+describe('Routine builder shortcuts', () => {
+  it('suggests the previous row values, falling back to the base defaults', () => {
+    const first = { ...emptyExercise('A'), sets: '4', target: '45 s', rest: '' };
+    expect(rowDefaults([first], 0)).toEqual({ sets: '3', target: '10 reps', rest: '60 s' });
+    expect(rowDefaults([first, emptyExercise()], 1)).toEqual({ sets: '4', target: '45 s', rest: '60 s' });
+  });
+
+  it('fills empty sets, reps and rest on Tab without overwriting typed values or filling on mouse blur or Shift+Tab', async () => {
+    routineApi();
+    render(<App session={createSession()} />);
+    await screen.findByRole('combobox', { name: 'Ejercicio 1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar ejercicio' }));
+    const sets = screen.getByRole('textbox', { name: 'Series del ejercicio 3' });
+    const target = screen.getByRole('textbox', { name: 'Repeticiones o tiempo del ejercicio 3' });
+    const rest = screen.getByRole('textbox', { name: 'Descanso del ejercicio 3' });
+    // Row 2 (Plancha frontal: 3 x 45 s, 30 s rest) is the suggestion source.
+    expect(sets).toHaveAttribute('placeholder', '3');
+    expect(target).toHaveAttribute('placeholder', '45 s');
+    await userEvent.click(sets);
+    await userEvent.tab();
+    expect(sets).toHaveValue('3');
+    expect(target).toHaveFocus();
+    await userEvent.type(target, '12');
+    await userEvent.tab();
+    expect(target).toHaveValue('12');
+    await userEvent.tab({ shift: true });
+    await userEvent.tab({ shift: true });
+    expect(rest).toHaveValue('');
+    await userEvent.click(rest);
+    await userEvent.click(screen.getByRole('textbox', { name: 'Notas del ejercicio 3' }));
+    expect(rest).toHaveValue('');
+    await userEvent.click(rest);
+    await userEvent.tab();
+    expect(rest).toHaveValue('30 s');
+    expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument();
+  });
+
+  it('duplicates an exercise right below the original', async () => {
+    routineApi();
+    render(<App session={createSession()} />);
+    await screen.findByRole('combobox', { name: 'Ejercicio 1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicar ejercicio 1' }));
+    expect(screen.getByRole('combobox', { name: 'Ejercicio 2' })).toHaveValue('Press de banca plano');
+    expect(screen.getByRole('textbox', { name: 'Notas del ejercicio 2' })).toHaveValue('Bajar en 3 segundos');
+    expect(screen.getByRole('combobox', { name: 'Ejercicio 3' })).toHaveValue('Plancha frontal');
+  });
+
+  it('moves to the next exercise with Enter and adds one after the last named row', async () => {
+    routineApi();
+    render(<App session={createSession()} />);
+    const first = await screen.findByRole('combobox', { name: 'Ejercicio 1' });
+    await userEvent.type(first, '{Enter}');
+    expect(screen.getByRole('combobox', { name: 'Ejercicio 2' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    const third = await screen.findByRole('combobox', { name: 'Ejercicio 3' });
+    await waitFor(() => expect(third).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('combobox', { name: 'Ejercicio 4' })).not.toBeInTheDocument();
+  });
+
+  it('duplicates the current day after it and publishes both', async () => {
+    const { calls } = routineApi({
+      'PUT /api/students/31/routines/5': (call) => json({ ...(call.body as object), id: 5, revision: NEXT_REVISION }),
+    });
+    render(<App session={createSession()} />);
+    await screen.findByRole('combobox', { name: 'Ejercicio 1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicar Día 1' }));
+    expect(screen.getByRole('tab', { name: /Día 2/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('combobox', { name: 'Ejercicio 1' })).toHaveValue('Press de banca plano');
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar rutina' }));
+    expect(await screen.findByText('Rutina publicada')).toBeInTheDocument();
+    const body = calls.find((call) => call.method === 'PUT')!.body as { days: Array<{ name: string; exercises: unknown[] }> };
+    expect(body.days).toHaveLength(2);
+    expect(body.days[1]).toEqual(body.days[0]);
+  });
+});
+
+describe('Routine builder name suggestions and reorder buttons', () => {
+  it('suggests names used before, picks with the keyboard and keeps Enter-to-next-row without a highlight', async () => {
+    routineApi();
+    render(<App session={createSession()} />);
+    await screen.findByRole('combobox', { name: 'Ejercicio 1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar ejercicio' }));
+    const name = screen.getByRole('combobox', { name: 'Ejercicio 3' });
+    await userEvent.type(name, 'pla');
+    const list = screen.getByRole('listbox', { name: 'Ejercicios usados antes para Ejercicio 3' });
+    expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual(['Plancha frontal', 'Press de banca plano']);
+    expect(name).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(list).getByRole('option', { name: 'Plancha frontal' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.keyboard('{Enter}');
+    expect(name).toHaveValue('Plancha frontal');
+    expect(name).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('combobox', { name: 'Ejercicio 4' })).not.toBeInTheDocument();
+
+    await userEvent.clear(name);
+    await userEvent.type(name, 'pre');
+    expect(name).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{Escape}');
+    expect(name).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Ejercicio 4' })).toHaveFocus());
+  });
+
+  it('moves rows with the visible up and down buttons and keeps focus on the moved row', async () => {
+    routineApi();
+    render(<App session={createSession()} />);
+    await screen.findByRole('combobox', { name: 'Ejercicio 1' });
+    expect(screen.getByRole('button', { name: 'Subir ejercicio 1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Bajar ejercicio 2' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Bajar ejercicio 1' }));
+    expect(screen.getByRole('combobox', { name: 'Ejercicio 1' })).toHaveValue('Plancha frontal');
+    expect(screen.getByRole('combobox', { name: 'Ejercicio 2' })).toHaveValue('Press de banca plano');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Subir ejercicio 2' })).toHaveFocus());
+    expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument();
   });
 });

@@ -114,6 +114,12 @@ function StudentRoutineWithProgress({ routine, reload }: { routine: Routine; rel
         onSet: (day, exercise, completed) => {
           if (progress.data) setCompletion.mutate({ day, exercise, completed, businessDate: progress.data.businessDate });
         },
+        // One PUT per exercise, in order; stops at the first failure and the error callout above reports it.
+        onSetDay: async (day, exercises, completed) => {
+          const businessDate = progress.data?.businessDate;
+          if (!businessDate) return;
+          for (const exercise of exercises) await setCompletion.mutateAsync({ day, exercise, completed, businessDate });
+        },
       }} />
     </>
   );
