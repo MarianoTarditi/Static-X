@@ -146,9 +146,11 @@ export function PlatformGymsScreen() {
           noun: gyms.data.totalCount === 1 ? 'gimnasio' : 'gimnasios', onPageChange: setPage } : null} />
 
       {provisioning ? (
-        <ProvisionGymModal onClose={() => setProvisioning(false)} onDone={(gymId, email) => {
+        <ProvisionGymModal onClose={() => setProvisioning(false)} onDone={(gymId, email, assigned) => {
           setProvisioning(false);
-          toast({ tone: 'success', title: 'Gimnasio dado de alta', description: `Le enviamos la invitación a ${displayEmail(email)}. El gimnasio queda pendiente y sin cobros.` });
+          toast(assigned
+            ? { tone: 'success', title: 'Gimnasio dado de alta', description: `Gimnasio creado y asignado a ${displayEmail(email)}. No hace falta invitación.` }
+            : { tone: 'success', title: 'Gimnasio dado de alta', description: `Le enviamos la invitación a ${displayEmail(email)}. El gimnasio queda pendiente y sin cobros.` });
           navigate(`/gyms/${gymId}`);
         }} />
       ) : null}
@@ -157,7 +159,7 @@ export function PlatformGymsScreen() {
 }
 
 /** Creates a disabled, nonbillable gym and its pending first GymAdmin. One request key per attempt keeps retries idempotent. */
-function ProvisionGymModal({ onClose, onDone }: { onClose: () => void; onDone: (gymId: number, email: string) => void }) {
+function ProvisionGymModal({ onClose, onDone }: { onClose: () => void; onDone: (gymId: number, email: string, assigned: boolean) => void }) {
   const { provision } = useGymAdminMutations();
   const [key, setKey] = useState(newRequestKey);
   const [gymName, setGymName] = useState('');
@@ -177,8 +179,8 @@ function ProvisionGymModal({ onClose, onDone }: { onClose: () => void; onDone: (
     if (next.gymName || next.email) return;
     setFormError(null);
     try {
-      const gymId = await provision.mutateAsync({ key, gymName: name, email: mail });
-      onDone(gymId, mail);
+      const { gymId, administratorAssigned } = await provision.mutateAsync({ key, gymName: name, email: mail });
+      onDone(gymId, mail, administratorAssigned);
     } catch (error) {
       if (isAbort(error)) return;
       if (error instanceof ApiError && error.code === 'email-registered') {
@@ -194,7 +196,7 @@ function ProvisionGymModal({ onClose, onDone }: { onClose: () => void; onDone: (
 
   return (
     <Modal open onClose={onClose} busy={busy} title="Alta de gimnasio"
-      description="El gimnasio queda pendiente, sin acceso y sin cobros. Su administrador recibe un email para activar la cuenta."
+      description="El gimnasio queda pendiente, sin acceso y sin cobros. Si el administrador es nuevo, recibe un email para activar la cuenta."
       footer={<>
         <Button variant="secondary" onClick={onClose} disabled={busy}>Cancelar</Button>
         <Button variant="primary" icon="plus" loading={busy} onClick={() => void submit()}>{busy ? 'Dando de alta…' : 'Dar de alta'}</Button>
@@ -203,7 +205,8 @@ function ProvisionGymModal({ onClose, onDone }: { onClose: () => void; onDone: (
         <Field label="Nombre del gimnasio" value={gymName} maxLength={200} error={errors.gymName}
           onChange={(event) => { setGymName(event.target.value); setErrors((c) => ({ ...c, gymName: undefined })); }} />
         <Field label="Email del administrador" type="email" autoComplete="off" value={email} maxLength={256} error={errors.email}
-          hint="Con este email va a ingresar a Static-X." onChange={(event) => { setEmail(event.target.value); setErrors((c) => ({ ...c, email: undefined })); }} />
+          hint="Con este email va a ingresar a Static-X. Si el cliente ya administra otro gimnasio, usá el mismo correo: se le asigna directamente."
+          onChange={(event) => { setEmail(event.target.value); setErrors((c) => ({ ...c, email: undefined })); }} />
         {formError ? <p className={styles.err} role="alert">{formError}</p> : null}
       </form>
     </Modal>

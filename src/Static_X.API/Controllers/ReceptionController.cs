@@ -163,7 +163,7 @@ public sealed partial class ReceptionController : ControllerBase
         if (studentId <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
         try
         {
-            var receipt = await reception.RecordAsync(gymId.Value, role.Value, actorId, revision, studentId, cancellationToken);
+            var receipt = await reception.RecordAsync(gymId.Value, role, actorId, revision, studentId, cancellationToken);
             return receipt is null ? Problem(statusCode: 404, title: "No se encontró al alumno.") : Ok(receipt);
         }
         catch (UnauthorizedAccessException)

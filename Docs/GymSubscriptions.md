@@ -5,7 +5,7 @@ Persisted platform administrators can inspect gyms/administrators, enable a gym 
 ## First operational enablement
 
 1. Provision through the existing protected action. The new gym is disabled/nonbillable, with pending subscription state and no charge.
-2. Deliver its first GymAdmin invitation through the existing outbox. Only the exact provisioning-bound first administrator can activate/accept while pending. Existing people authenticate and accept their bound token without password replacement.
+2. Deliver its first GymAdmin invitation through the existing outbox. Only the exact provisioning-bound first administrator can activate/accept while pending. Existing people authenticate and accept their bound token without password replacement. A platform administrator may also provision a gym for an existing client who already administers another gym (assigned directly as an accepted membership, with no invitation or email), and a GymAdmin may create its own gyms through `POST /api/account/gyms` with an accepted membership; both start disabled and nonbillable and still require platform first enablement and price. See [ActivationOperations.md](ActivationOperations.md).
 3. Configure a positive monthly price, then explicitly submit `Enable`. An admitted, enabled, unblocked GymAdmin with confirmed credentials is also required. Billing starts **at the operation's captured UTC instant**, with the first charge and gym enablement committed together.
 4. The administrator can now select the membership. Admission alone never enables the gym or starts billing.
 

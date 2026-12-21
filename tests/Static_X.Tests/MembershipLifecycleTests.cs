@@ -255,11 +255,12 @@ public sealed class MembershipLifecycleTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task TrustedCredentialCreation_PersistsExplicitMembershipWithUnchangedRole(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task TrustedCredentialCreation_PersistsExplicitMembershipWithUnchangedRole(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         var account = await app.CreateAccountAsync(gym, "created@example.invalid", "CorrectPassword1!", true, role);
@@ -347,10 +348,11 @@ public sealed class MembershipLifecycleTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task TenantInvitationAndActivation_PersistOnlyExplicitTargetMembership(AccountRole role)
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task TenantInvitationAndActivation_PersistOnlyExplicitTargetMembership(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
         var otherGym = await app.CreateGymAsync();

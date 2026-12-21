@@ -3,7 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { Icon } from '@/components/ui';
 import type { Account } from '@/app/session';
 import { access } from '@/app/access';
-import { useMemberships } from '@/features/memberships/api';
+import { useMemberships, useWorkspaceOptions } from '@/features/memberships/api';
 import { usePaymentSummary } from '@/features/payments/api';
 import { visibleSections } from './nav';
 import styles from './Layout.module.css';
@@ -13,7 +13,7 @@ export function Sidebar({ account }: { account: Account }) {
   const memberships = useMemberships();
   const gym = memberships.data?.find((membership) => membership.gymId === account.gymId);
   // Platform administrators never enter a gym, so they never get a gym switcher.
-  const canSwitch = !access.platformOnly(account) && (memberships.data?.length ?? 0) > 1;
+  const { canSwitch } = useWorkspaceOptions();
   // One aggregate read (GET /api/payments/summary) feeds the overdue counter on Cobros.
   const summary = usePaymentSummary(access.staff(account));
   const overdue = summary.data?.expired ?? 0;
@@ -32,7 +32,7 @@ export function Sidebar({ account }: { account: Account }) {
         <Fragment key={section.label}>
           <span className="sx-sidebar-section">{section.label}</span>
           {section.items.map((item) => (
-            <NavLink key={`${section.label}-${item.to}`} to={item.to} title={item.label}
+            <NavLink key={`${section.label}-${item.to}`} to={item.to} end={item.to === '/app'} title={item.label}
               className={({ isActive }) => (isActive ? 'sx-nav-item is-active' : 'sx-nav-item')}>
               <Icon name={item.icon} />{item.label}
               {item.to === '/payments' && overdue > 0 ? (

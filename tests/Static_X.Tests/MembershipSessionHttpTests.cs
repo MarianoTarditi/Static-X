@@ -208,11 +208,12 @@ public sealed class MembershipSessionHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task SuspendedGym_AuthenticatesPersonWithoutGrantingTenantAuthority(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task SuspendedGym_AuthenticatesPersonWithoutGrantingTenantAuthority(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         var account = await app.CreateAccountAsync(gym, "blocked@example.invalid", "CorrectPassword1!", true, role);
@@ -229,11 +230,12 @@ public sealed class MembershipSessionHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task SuspendedGym_RejectsPreviouslyIssuedCookieOnNextRequest(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task SuspendedGym_RejectsPreviouslyIssuedCookieOnNextRequest(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         await app.CreateAccountAsync(gym, "session@example.invalid", "CorrectPassword1!", true, role);

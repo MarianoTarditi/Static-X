@@ -15,6 +15,11 @@ public sealed class AccountProfile : Profile
             .ForCtorParam("gymId", options => options.MapFrom(source => source.GymId))
             .ForCtorParam("gymName", options => options.MapFrom(source => source.GymName))
             .ForCtorParam("role", options => options.MapFrom(source => source.Role));
+        CreateMap<UnavailableMembershipOption, UnavailableMembershipResponse>()
+            .ForCtorParam("gymId", options => options.MapFrom(source => source.GymId))
+            .ForCtorParam("gymName", options => options.MapFrom(source => source.GymName))
+            .ForCtorParam("role", options => options.MapFrom(source => source.Role))
+            .ForCtorParam("status", options => options.MapFrom(source => source.Status.ToString()));
         CreateMap<Account, AccountResponse>()
             .ForCtorParam("Id", options => options.MapFrom(source => source.Id))
             .ForCtorParam("GymId", options => options.MapFrom(source => source.GymId))

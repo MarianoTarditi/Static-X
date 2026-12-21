@@ -234,10 +234,10 @@ public sealed partial class GymRepository : IGymRepository
                    };
         var ordered = sort switch
         {
-            GymListSort.Name => descending ? rows.OrderByDescending(r => r.Gym.Name) : rows.OrderBy(r => r.Gym.Name),
-            GymListSort.Status => descending ? rows.OrderByDescending(r => r.Status) : rows.OrderBy(r => r.Status),
-            GymListSort.Price => descending ? rows.OrderByDescending(r => r.Price) : rows.OrderBy(r => r.Price),
-            GymListSort.Id => descending ? rows.OrderByDescending(r => r.Gym.Id) : rows.OrderBy(r => r.Gym.Id),
+            var item when item == GymListSort.Name => descending ? rows.OrderByDescending(r => r.Gym.Name) : rows.OrderBy(r => r.Gym.Name),
+            var item when item == GymListSort.Status => descending ? rows.OrderByDescending(r => r.Status) : rows.OrderBy(r => r.Status),
+            var item when item == GymListSort.Price => descending ? rows.OrderByDescending(r => r.Price) : rows.OrderBy(r => r.Price),
+            var item when item == GymListSort.Id => descending ? rows.OrderByDescending(r => r.Gym.Id) : rows.OrderBy(r => r.Gym.Id),
             _ => throw new ArgumentOutOfRangeException(nameof(sort)),
         };
         if (sort != GymListSort.Id) ordered = ordered.ThenBy(r => r.Gym.Id);

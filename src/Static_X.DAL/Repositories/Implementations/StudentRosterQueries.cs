@@ -153,14 +153,15 @@ internal static class StudentRosterQueries
 
     /// <summary>Orders the requested roster field with stable ID ties before paging.</summary>
     internal static IQueryable<StudentRosterRow> Page(IQueryable<StudentRosterRow> rows, int offset, int pageSize,
-        StudentRosterSort sort = StudentRosterSort.CoverageEnd, bool descending = false)
+        StudentRosterSort? sort = null, bool descending = false)
     {
+        sort ??= StudentRosterSort.CoverageEnd;
         var ordered = sort switch
         {
-            StudentRosterSort.Student => descending
+            var item when item == StudentRosterSort.Student => descending
                 ? rows.OrderByDescending(row => row.FirstName).ThenByDescending(row => row.LastName).ThenByDescending(row => row.Id)
                 : rows.OrderBy(row => row.FirstName).ThenBy(row => row.LastName).ThenBy(row => row.Id),
-            StudentRosterSort.LastPayment => descending
+            var item when item == StudentRosterSort.LastPayment => descending
                 ? rows.OrderBy(row => row.LastPaidOn == null).ThenByDescending(row => row.LastPaidOn).ThenByDescending(row => row.Id)
                 : rows.OrderBy(row => row.LastPaidOn == null).ThenBy(row => row.LastPaidOn).ThenBy(row => row.Id),
             _ => descending

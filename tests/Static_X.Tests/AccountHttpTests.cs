@@ -34,12 +34,13 @@ namespace Static_X.Tests;
 public sealed partial class AccountHttpTests
 {
     [Theory]
-    [InlineData(AccountRole.SuperAdmin)]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task Logout_AuthenticatedRole_ExpiresOnlyCurrentCookieWithoutChangingAccount(AccountRole role)
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task Logout_AuthenticatedRole_ExpiresOnlyCurrentCookieWithoutChangingAccount(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         int? gym = role == AccountRole.SuperAdmin ? null : await app.CreateGymAsync();
         var accountId = gym is null
@@ -525,7 +526,7 @@ public sealed partial class AccountHttpTests
         if (role != "anonymous")
         {
             var gym = await app.CreateGymAsync();
-            await app.CreateAccountAsync(gym, "tenant@example.com", "TenantPassword1!", true, Enum.Parse<AccountRole>(role));
+            await app.CreateAccountAsync(gym, "tenant@example.com", "TenantPassword1!", true, AccountRole.Parse(role, null));
             Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, gym, "tenant@example.com", "TenantPassword1!")).StatusCode);
         }
         var expected = role == "anonymous" ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
@@ -554,6 +555,17 @@ public sealed partial class AccountHttpTests
         using var retry = await app.PostAsync(client, "/api/gyms/provision", body);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         Assert.Equal(gym, await retry.Content.ReadFromJsonAsync<int>());
+        var outcomeCsrf = await client.GetFromJsonAsync<CsrfToken>("/api/account/csrf");
+        using (var outcomeRequest = new HttpRequestMessage(HttpMethod.Post, "/api/gyms/provision") { Content = JsonContent.Create(body) })
+        {
+            outcomeRequest.Headers.Add("X-CSRF-TOKEN", outcomeCsrf!.Token);
+            outcomeRequest.Headers.Add("X-Provision-Outcome", "1");
+            using var outcome = await client.SendAsync(outcomeRequest);
+            Assert.Equal(HttpStatusCode.OK, outcome.StatusCode);
+            var json = await outcome.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            Assert.Equal(gym, json.GetProperty("gymId").GetInt32());
+            Assert.False(json.GetProperty("administratorAssigned").GetBoolean());
+        }
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(client, "/api/gyms/provision", new ProvisionGymRequest("http-1", "Other", "admin@example.com"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(client, "/api/gyms/provision", new ProvisionGymRequest("bad", "North", "not-email"))).StatusCode);
         using var scope = app.Factory.Services.CreateScope();
@@ -642,11 +654,12 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task GymQueries_TenantRoles_CannotSelectTargetsOrSpoofGlobalRole(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task GymQueries_TenantRoles_CannotSelectTargetsOrSpoofGlobalRole(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         await app.CreateAccountAsync(gym, "tenant-query@example.invalid", "CorrectPassword1!", true, role);
@@ -881,8 +894,9 @@ public sealed partial class AccountHttpTests
         }
 
         public async Task<AccountResponse> CreateAccountAsync(int gym, string email, string password,
-            bool confirmed, AccountRole role = AccountRole.Student)
+            bool confirmed, AccountRole? role = null)
         {
+            role ??= AccountRole.Student;
             using var scope = Factory.Services.CreateScope();
             var account = await scope.ServiceProvider.GetRequiredService<IAccountService>()
                 .CreateAsync(gym, new CreateAccountRequest(email, password), role);

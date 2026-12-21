@@ -171,7 +171,11 @@ export function useGymAdminMutations() {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['platform'] });
   const provision = useMutation({
-    mutationFn: async (input: { key: string; gymName: string; email: string }) => integer(await session.privatePost('/gyms/provision', input), 1),
+    // The opt-in outcome header returns { gymId, administratorAssigned } instead of the bare gym id.
+    mutationFn: async (input: { key: string; gymName: string; email: string }) => {
+      const outcome = record(await session.privateWriteWithHeaders('/gyms/provision', 'POST', input, { 'X-Provision-Outcome': '1' }));
+      return { gymId: integer(outcome.gymId, 1), administratorAssigned: bool(outcome.administratorAssigned) };
+    },
     onSuccess: refresh,
   });
   const reissue = useMutation({

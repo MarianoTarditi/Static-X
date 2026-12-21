@@ -23,12 +23,14 @@ public sealed partial class AccountHttpTests
     public static IEnumerable<object[]> InvitationMatrix() =>
         from actor in new[] { AccountRole.GymAdmin, AccountRole.Trainer, AccountRole.Student, AccountRole.SuperAdmin }
         from grant in new[] { AccountRole.GymAdmin, AccountRole.Trainer, AccountRole.Student, AccountRole.SuperAdmin }
-        select new object[] { actor, grant };
+        select new object[] { actor.Value, grant.Value };
 
     [Theory]
     [MemberData(nameof(InvitationMatrix))]
-    public async Task TenantInvite_ActorGrantMatrix_IsEnforcedWithoutTenantOrRoleSpoofing(AccountRole actor, AccountRole grant)
+    public async Task TenantInvite_ActorGrantMatrix_IsEnforcedWithoutTenantOrRoleSpoofing(int actorValue, int grantValue)
     {
+        var actor = (AccountRole)actorValue;
+        var grant = (AccountRole)grantValue;
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
         var other = await app.CreateGymAsync();
@@ -45,7 +47,7 @@ public sealed partial class AccountHttpTests
         using var response = await app.PostAsync(client, InvitationsRoute, new
         { key = "matrix", email = "recipient@example.invalid", role = grant, studentId = grant == AccountRole.Student ? (int?)studentId : null,
             firstName = grant == AccountRole.Trainer ? "Ana" : null, lastName = grant == AccountRole.Trainer ? "Pérez" : null, gymId = other, actorRole = 1 });
-        var allowed = actor == AccountRole.GymAdmin && grant is AccountRole.Trainer or AccountRole.Student ||
+        var allowed = actor == AccountRole.GymAdmin && (grant == AccountRole.Trainer || grant == AccountRole.Student) ||
             actor == AccountRole.Trainer && grant == AccountRole.Student;
         Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -132,10 +134,11 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task TenantInvite_KeyRetryReissueAndActivation_PreserveSnapshotsAndSingleUse(AccountRole role)
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task TenantInvite_KeyRetryReissueAndActivation_PreserveSnapshotsAndSingleUse(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         var clock = new InvitationClock();
         await using var app = await TestApp.CreateAsync(activation: true, clock: clock);
         var gym = await app.CreateGymAsync();

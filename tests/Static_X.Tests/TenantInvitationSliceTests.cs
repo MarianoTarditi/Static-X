@@ -54,13 +54,15 @@ public sealed class TenantInvitationSliceTests
 
     [Theory]
     [MemberData(nameof(AccountHttpTests.InvitationMatrix), MemberType = typeof(AccountHttpTests))]
-    public async Task InvitationService_IndependentlyEnforcesActorGrantMatrixBeforeRepositoryAccess(AccountRole actor, AccountRole grant)
+    public async Task InvitationService_IndependentlyEnforcesActorGrantMatrixBeforeRepositoryAccess(int actorValue, int grantValue)
     {
+        var actor = (AccountRole)actorValue;
+        var grant = (AccountRole)grantValue;
         var repository = new InvitationRepositorySpy();
         var service = new ActivationService(repository, new EphemeralDataProtectionProvider(), new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Activation:KeyRingPath"] = Path.GetTempPath() }).Build(), TimeProvider.System);
         var request = TestInvites.Request("matrix", " recipient@example.invalid ", grant, grant == AccountRole.Student ? 23 : null);
-        var allowed = actor == AccountRole.GymAdmin && grant is AccountRole.Trainer or AccountRole.Student || actor == AccountRole.Trainer && grant == AccountRole.Student;
+        var allowed = actor == AccountRole.GymAdmin && (grant == AccountRole.Trainer || grant == AccountRole.Student) || actor == AccountRole.Trainer && grant == AccountRole.Student;
         if (!allowed)
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.InviteAsync(7, actor, request));
@@ -96,7 +98,7 @@ public sealed class TenantInvitationSliceTests
         var service = new ActivationService(repository, new EphemeralDataProtectionProvider(), new ConfigurationBuilder().Build(), TimeProvider.System);
         var request = TestInvites.Request(scenario == "key" ? new string('k', 129) : scenario == "key-blank" ? " " : "valid",
             scenario == "email" ? "Name <recipient@example.invalid>" : scenario == "email-long" ? new string('a', 257) + "@example.invalid" : scenario == "email-blank" ? " " : "recipient@example.invalid",
-            scenario == "trainer" ? AccountRole.Trainer : scenario == "enum" ? (AccountRole)99 : AccountRole.Student,
+            scenario == "trainer" ? AccountRole.Trainer : scenario == "enum" ? null! : AccountRole.Student,
             scenario == "student" ? null : scenario == "negative-student" ? -1 : 23);
         await Assert.ThrowsAnyAsync<ArgumentException>(() => service.InviteAsync(scenario == "gym" ? 0 : 7, AccountRole.GymAdmin, scenario == "null" ? null! : request));
         Assert.Equal(0, repository.Calls);

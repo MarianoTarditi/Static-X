@@ -156,6 +156,7 @@ public sealed class GymRegistrationController : ControllerBase
     }
 
     private const string EmailAlreadyRegisteredTitle = "Ese correo ya tiene una cuenta en Static-X. Usá otro.";
+    private const string ProvisionOutcomeHeader = "X-Provision-Outcome";
 
     private async Task<IActionResult> SubscriptionActionAsync(Func<Task<IActionResult>> action, CancellationToken cancellationToken)
     {
@@ -244,10 +245,17 @@ public sealed class GymRegistrationController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<ActionResult<int>> RegisterGym(ProvisionGymRequest request, CancellationToken cancellationToken)
+    /// <summary>Provisions a gym; with the X-Provision-Outcome header the body also says whether the administrator was assigned directly.</summary>
+    public async Task<IActionResult> RegisterGym(ProvisionGymRequest request, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
-        try { return Ok(await activation.ProvisionAsync(request, cancellationToken)); }
+        try
+        {
+            var gymId = await activation.ProvisionAsync(request, cancellationToken);
+            // The bare id stays the default contract; the opt-in header returns the outcome object instead.
+            if (!Request.Headers.ContainsKey(ProvisionOutcomeHeader)) return Ok(gymId);
+            return Ok(new ProvisionGymResponse(gymId, await activation.IsAdministratorAssignedDirectlyAsync(gymId, cancellationToken)));
+        }
         catch (ArgumentException) { return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de creación del gimnasio no es válida." }); }
         catch (BLL.Exceptions.EmailAlreadyRegisteredException)
         { return Conflict(new ProblemDetails { Status = 409, Title = EmailAlreadyRegisteredTitle, Type = "urn:static-x:email-registered" }); }

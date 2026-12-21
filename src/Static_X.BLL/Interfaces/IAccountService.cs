@@ -14,6 +14,7 @@ public interface IAccountService
     Task<LoginEmailChangeStatus> ConfirmLoginEmailChangeAsync(string id, string stamp, ConfirmLoginEmailChange request, CancellationToken ct);
     Task<PersonalProfileResponse?> ReadPersonalProfileAsync(string accountId, string stamp, CancellationToken ct);
     Task<IReadOnlyList<MembershipResponse>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<UnavailableMembershipResponse>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken = default);
     Task<AccountResponse?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken = default);
     Task<TrainerListResponse> ListTrainersAsync(int gymId, AccountRole actorRole, TrainerListRequest request,
         CancellationToken cancellationToken = default);

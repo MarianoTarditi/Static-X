@@ -68,7 +68,7 @@ public sealed partial class AccountHttpTests
         if (role != "anonymous")
         {
             if (role == "SuperAdmin") await app.CreateGlobalAsync("actor@example.invalid", "CorrectPassword1!");
-            else await app.CreateAccountAsync(gym, "actor@example.invalid", "CorrectPassword1!", true, Enum.Parse<AccountRole>(role));
+            else await app.CreateAccountAsync(gym, "actor@example.invalid", "CorrectPassword1!", true, AccountRole.Parse(role, null));
             Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, role == "SuperAdmin" ? null : gym, "actor@example.invalid", "CorrectPassword1!")).StatusCode);
         }
         var before = await app.LogoutStateAsync();

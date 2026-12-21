@@ -129,7 +129,7 @@ public sealed class CashPreviewHttpTests
         Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
         var emptyPreview = (await empty.Content.ReadFromJsonAsync<CashPreviewResponse>())!;
         Assert.Equal(0, emptyPreview.TotalCollectedCents);
-        Assert.Equal(Enum.GetValues<PaymentMethod>(), emptyPreview.Methods.Select(row => row.Method));
+        Assert.Equal(PaymentMethod.All, emptyPreview.Methods.Select(row => row.Method));
 
         await RegisterAsync(app, admin, PaymentMethod.Cash);
         var transfer = await RegisterAsync(app, admin, PaymentMethod.Transfer);

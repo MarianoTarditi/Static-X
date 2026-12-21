@@ -153,7 +153,7 @@ public sealed class ServiceDtoTests
             scenario == "email-null" ? null! : scenario == "email-blank" ? " " : "a@example.com",
             scenario == "password-null" ? null! : scenario == "password-blank" ? " " : "password");
         var exception = await Record.ExceptionAsync(() => service.CreateAsync(scenario == "gym" ? 0 : 7, request!,
-            scenario == "role" ? (AccountRole)99 : AccountRole.Student));
+            scenario == "role" ? null! : AccountRole.Student));
         if (scenario == "null") Assert.IsType<ArgumentNullException>(exception);
         else if (scenario is "gym" or "role") Assert.IsType<ArgumentOutOfRangeException>(exception);
         else Assert.IsType<ArgumentException>(exception);
@@ -248,6 +248,7 @@ public sealed class ServiceDtoTests
         public Task<(Entity.LoginEmailChangeStatus Status, string? Token)> PrepareLoginEmailChangeAsync(string id, string stamp, string email, string password, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<Entity.LoginEmailChangeStatus> ConfirmLoginEmailChangeAsync(string id, string stamp, string email, string token, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UnavailableMembershipOption>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -277,7 +278,7 @@ public sealed class ServiceDtoTests
         public string? Email { get; private set; }
         public string? Password { get; private set; }
         public string? AccountId { get; private set; }
-        public AccountRole Role { get; private set; }
+        public AccountRole Role { get; private set; } = null!;
         public CancellationToken Token { get; private set; }
         public int Calls { get; private set; }
 

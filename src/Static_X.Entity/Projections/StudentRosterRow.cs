@@ -10,11 +10,11 @@ public sealed class StudentRosterRow
     public string LastName { get; init; } = string.Empty;
     public string Email { get; init; } = string.Empty;
     public bool IsActive { get; init; }
-    public PaymentStatus PaymentStatus { get; init; }
+    public PaymentStatus PaymentStatus { get; init; } = null!;
     public DateOnly? CoverageEndExclusive { get; init; }
     public DateOnly? LastPaidOn { get; init; }
     public PaymentMethod? LastPaymentMethod { get; init; }
-    public StudentRosterAppAccessState AppAccessState { get; init; }
+    public StudentRosterAppAccessState AppAccessState { get; init; } = null!;
     /// <summary>True when the only access cause is the gym-owned Student membership suspension, restorable by ficha reactivation.</summary>
     public bool AccessRestorable { get; init; }
     public bool Registered { get; init; }

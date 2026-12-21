@@ -6,7 +6,7 @@ public sealed class StudentMovement
     public int GymId { get; set; }
     public int StudentId { get; set; }
     public Student Student { get; set; } = null!;
-    public StudentMovementKind Kind { get; set; }
+    public StudentMovementKind Kind { get; set; } = null!;
     public DateTimeOffset OccurredAt { get; set; }
     public DateOnly BusinessDate { get; set; }
 }

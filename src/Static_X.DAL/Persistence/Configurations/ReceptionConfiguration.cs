@@ -15,7 +15,7 @@ internal static class ReceptionConfiguration
         modelBuilder.Entity<ReceptionAttempt>(attempt =>
         {
             attempt.Property(a => a.ActorId).HasMaxLength(450).IsRequired();
-            attempt.Property(a => a.Reason).HasConversion<string>().HasMaxLength(24).IsRequired();
+            attempt.Property(a => a.Reason).HasMaxLength(24).IsRequired();
             attempt.HasOne<Student>().WithMany().HasForeignKey(a => new { a.GymId, a.StudentId })
                 .HasPrincipalKey(s => new { s.GymId, s.Id }).OnDelete(DeleteBehavior.Restrict);
             attempt.ToTable("ReceptionAttempts", table => table.HasCheckConstraint("CK_ReceptionAttempts_Reason",

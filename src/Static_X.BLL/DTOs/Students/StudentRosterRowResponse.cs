@@ -39,13 +39,13 @@ public sealed class StudentRosterRowResponse
     public string Apellido { get; }
     public string Email { get; }
     public bool Activo { get; }
-    [JsonConverter(typeof(JsonStringEnumConverter<PaymentStatus>))]
+    [JsonConverter(typeof(SmartEnumNameJsonConverter<PaymentStatus>))]
     public PaymentStatus PaymentStatus { get; }
     public DateOnly? PaidThrough { get; }
     public DateOnly? LastPaidOn { get; }
-    [JsonConverter(typeof(JsonStringEnumConverter<PaymentMethod>))]
+    [JsonConverter(typeof(SmartEnumNameJsonConverter<PaymentMethod>))]
     public PaymentMethod? LastPaymentMethod { get; }
-    [JsonConverter(typeof(JsonStringEnumConverter<StudentRosterAppAccessState>))]
+    [JsonConverter(typeof(SmartEnumNameJsonConverter<StudentRosterAppAccessState>))]
     public StudentRosterAppAccessState AppAccessState { get; }
     public DateTimeOffset? AccessActivatedAt { get; }
     public DateTimeOffset? LastInvitedAt { get; }

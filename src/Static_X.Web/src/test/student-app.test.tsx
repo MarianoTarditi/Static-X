@@ -130,7 +130,7 @@ describe('StudentAppScreen', () => {
     const { calls } = studentApi();
     window.history.pushState({}, '', '/');
     render(<App session={createSession()} />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Martina' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hola, Martina' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/app');
     const coverage = await screen.findByRole('region', { name: 'Estado de la cuota' });
     expect(within(coverage).getByText('Cuota al día')).toBeInTheDocument();
@@ -138,7 +138,12 @@ describe('StudentAppScreen', () => {
     expect(within(coverage).getByText(/Cubierta hasta el/)).toBeInTheDocument();
     expect(await screen.findByText('Fuerza base')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Empezar' })).toHaveAttribute('href', '/app/rutina?rutina=4');
-    expect(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: /Pagos/ })).toHaveAttribute('href', '/app/pagos');
+    // Same shell as staff: the sidebar lists only the student's own screens.
+    const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+    expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/app', '/app/rutina', '/app/pagos', '/account']);
+    expect(within(nav).getByRole('link', { name: 'Inicio' })).toHaveClass('is-active');
+    expect(within(nav).queryByRole('link', { name: /Alumnos|Cobros|Fichas|Check-in/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('search')).not.toBeInTheDocument();
     expect(calls.every((call) => call.method === 'GET')).toBe(true);
   });
 

@@ -25,6 +25,25 @@ public sealed partial class AccountRepository : IAccountRepository
                       select new MembershipOption(g.Id, g.Name, m.Role)).ToArrayAsync(cancellationToken);
     }
 
+    /// <summary>Queries accepted usable memberships of a confirmed non-platform person whose non-deleted gym is disabled, classified by subscription start.</summary>
+    public async Task<IReadOnlyList<UnavailableMembershipOption>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken)
+    {
+        var rows = await (from m in context.GymMemberships.AsNoTracking()
+                          join g in context.Gimnasios.AsNoTracking() on m.GymId equals g.Id
+                          join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
+                          where u.Id == accountId && u.IsEnabled && u.EmailConfirmed && !u.IsPlatformAdministrator && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && !g.IsEnabled && g.DeletedAt == null
+                          orderby g.Id
+                          select new
+                          {
+                              g.Id,
+                              g.Name,
+                              m.Role,
+                              Started = context.Set<GymSubscription>().Any(s => s.GymId == g.Id && s.StartedAtUtc != null),
+                          }).ToArrayAsync(cancellationToken);
+        return rows.Select(r => new UnavailableMembershipOption(r.Id, r.Name, r.Role,
+            r.Started ? GymAvailabilityStatus.Suspended : GymAvailabilityStatus.PendingActivation)).ToArray();
+    }
+
     /// <summary>Revalidates the person, original stamp and membership under the mutex before issuing the selected context.</summary>
     public async Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken)
     {
@@ -140,7 +159,7 @@ public sealed partial class AccountRepository : IAccountRepository
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (gymId <= 0 || !Enum.IsDefined(role) || role == AccountRole.SuperAdmin)
+        if (gymId <= 0 || role is null || role == AccountRole.SuperAdmin)
             throw new ArgumentOutOfRangeException(nameof(role));
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1)

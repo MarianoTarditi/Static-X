@@ -31,7 +31,9 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: 'Mi entrenamiento',
     items: [
-      { to: '/app', label: 'Mi rutina y cuota', icon: 'dumbbell', visible: access.student },
+      { to: '/app', label: 'Inicio', icon: 'home', visible: access.student },
+      { to: '/app/rutina', label: 'Mi rutina', icon: 'dumbbell', visible: access.student },
+      { to: '/app/pagos', label: 'Mis pagos', icon: 'card', visible: access.student },
     ],
   },
   {

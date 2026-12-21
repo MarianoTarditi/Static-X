@@ -7,6 +7,10 @@ namespace BLL;
 /// <summary>Validates a replacement email for a pending initial gym administrator.</summary>
 public sealed partial class ActivationService
 {
+    /// <summary>Tells whether the provisioned gym's initial administrator was assigned directly, without an invitation.</summary>
+    public Task<bool> IsAdministratorAssignedDirectlyAsync(int gymId, CancellationToken ct = default) =>
+        gymId <= 0 ? Task.FromResult(false) : repository.IsAdministratorAssignedDirectlyAsync(gymId, ct);
+
     /// <summary>Validates the new email and asks persistence to replace it and queue a fresh protected invitation.</summary>
     public async Task<bool> ChangeAdministratorEmailAsync(int gymId, string accountId, ChangeAdministratorEmailRequest request, CancellationToken ct = default)
     {

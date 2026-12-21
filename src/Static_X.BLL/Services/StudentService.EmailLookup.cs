@@ -11,7 +11,7 @@ public sealed partial class StudentService
         CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
-        if (role is not (AccountRole.GymAdmin or AccountRole.Trainer))
+        if (!(role == AccountRole.GymAdmin || role == AccountRole.Trainer))
             throw new ArgumentException("The email lookup requires a tenant staff role.", nameof(role));
         var normalized = NormalizeEmail(email?.Trim() ?? string.Empty);
         var now = time.GetUtcNow();

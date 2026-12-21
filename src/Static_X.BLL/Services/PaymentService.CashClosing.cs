@@ -51,7 +51,7 @@ public sealed partial class PaymentService
                     throw new InvalidOperationException("The cash preview is stale.");
 
                 requested.ClosedAt = now;
-                foreach (var method in Enum.GetValues<PaymentMethod>())
+                foreach (var method in PaymentMethod.All)
                 {
                     var row = byMethod.GetValueOrDefault(method);
                     requested.Methods.Add(new CashClosingMethod

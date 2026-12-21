@@ -106,7 +106,7 @@ public sealed partial class StudentService : IStudentService
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(studentId);
-        if (role is not (AccountRole.GymAdmin or AccountRole.Trainer))
+        if (!(role == AccountRole.GymAdmin || role == AccountRole.Trainer))
             throw new ArgumentException("The student profile requires a tenant staff role.", nameof(role));
 
         var now = time.GetUtcNow();
@@ -122,7 +122,7 @@ public sealed partial class StudentService : IStudentService
         CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
-        if (role is not (AccountRole.GymAdmin or AccountRole.Trainer))
+        if (!(role == AccountRole.GymAdmin || role == AccountRole.Trainer))
             throw new ArgumentException("The roster requires a tenant staff role.", nameof(role));
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.Page);
@@ -133,11 +133,7 @@ public sealed partial class StudentService : IStudentService
             throw new ArgumentOutOfRangeException(nameof(request.Page));
         if (request.Search?.Length > 320)
             throw new ArgumentException("Search must contain at most 320 characters.", nameof(request.Search));
-        if (request.PaymentStatus is PaymentStatus paymentStatus && !Enum.IsDefined(paymentStatus))
-            throw new ArgumentOutOfRangeException(nameof(request.PaymentStatus));
-        if (request.AppAccessState is StudentRosterAppAccessState appAccessState && !Enum.IsDefined(appAccessState))
-            throw new ArgumentOutOfRangeException(nameof(request.AppAccessState));
-        if (!Enum.IsDefined(request.Sort))
+        if (request.Sort is null)
             throw new ArgumentOutOfRangeException(nameof(request.Sort));
         if (request.Trainer is not null && (string.IsNullOrWhiteSpace(request.Trainer) || request.Trainer.Length > 450))
             throw new ArgumentException("Trainer must be a nonblank account identifier.", nameof(request.Trainer));

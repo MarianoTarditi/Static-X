@@ -88,9 +88,9 @@ public sealed partial class RoutineService : IRoutineService
         RequireStaff(gymId, role, trainerId);
         return await repository.DeleteAsync(gymId, trainerId, studentId, routineId, cancellationToken, membershipRevision) switch
         {
-            RoutineWriteOutcome.Deleted => true,
-            RoutineWriteOutcome.NotFound => false,
-            RoutineWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
+            var item when item == RoutineWriteOutcome.Deleted => true,
+            var item when item == RoutineWriteOutcome.NotFound => false,
+            var item when item == RoutineWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
             _ => throw new InvalidOperationException("Unknown routine deletion outcome.")
         };
     }
@@ -102,11 +102,11 @@ public sealed partial class RoutineService : IRoutineService
         var result = await repository.PublishAsync(gymId, trainerId, publication, expectedRevision, cancellationToken, membershipRevision);
         return result.Outcome switch
         {
-            RoutineWriteOutcome.Published => mapper.Map<RoutineResponse>(result.Routine),
-            RoutineWriteOutcome.NotFound => null,
-            RoutineWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
-            RoutineWriteOutcome.RevisionConflict => throw new RoutineRevisionConflictException(),
-            RoutineWriteOutcome.DuplicateName => throw new RoutineNameConflictException(),
+            var item when item == RoutineWriteOutcome.Published => mapper.Map<RoutineResponse>(result.Routine),
+            var item when item == RoutineWriteOutcome.NotFound => null,
+            var item when item == RoutineWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
+            var item when item == RoutineWriteOutcome.RevisionConflict => throw new RoutineRevisionConflictException(),
+            var item when item == RoutineWriteOutcome.DuplicateName => throw new RoutineNameConflictException(),
             _ => throw new InvalidOperationException("Unknown routine publication outcome.")
         };
     }
@@ -124,7 +124,7 @@ public sealed partial class RoutineService : IRoutineService
     /// <summary>Checks that the selected tenant role is routine staff (GymAdmin or Trainer) within a gym scope with an actor.</summary>
     private static void RequireStaff(int gymId, AccountRole role, string trainerId)
     {
-        if (gymId <= 0 || role is not (AccountRole.GymAdmin or AccountRole.Trainer) || string.IsNullOrWhiteSpace(trainerId))
+        if (gymId <= 0 || !(role == AccountRole.GymAdmin || role == AccountRole.Trainer) || string.IsNullOrWhiteSpace(trainerId))
             throw new UnauthorizedAccessException();
     }
 }

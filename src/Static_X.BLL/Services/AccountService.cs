@@ -17,6 +17,13 @@ public sealed partial class AccountService : IAccountService
         return mapper.Map<MembershipResponse[]>(await repository.ListMembershipsAsync(accountId, cancellationToken));
     }
 
+    /// <summary>Lists the authenticated person's accepted memberships in gyms pending activation or suspended; never selectable.</summary>
+    public async Task<IReadOnlyList<UnavailableMembershipResponse>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450) throw new ArgumentException("Invalid person.");
+        return mapper.Map<UnavailableMembershipResponse[]>(await repository.ListUnavailableMembershipsAsync(accountId, cancellationToken));
+    }
+
     /// <summary>Selects an eligible owned membership without accepting client roles or credentials; platform administrators are refused.</summary>
     public async Task<AccountResponse?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken = default)
     {
@@ -50,7 +57,7 @@ public sealed partial class AccountService : IAccountService
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         ArgumentNullException.ThrowIfNull(request);
-        if (!Enum.IsDefined(role) || role == AccountRole.SuperAdmin)
+        if (role is null || role == AccountRole.SuperAdmin)
             throw new ArgumentOutOfRangeException(nameof(role));
         if (string.IsNullOrWhiteSpace(request.Password))
             throw new ArgumentException("A password is required.", "password");

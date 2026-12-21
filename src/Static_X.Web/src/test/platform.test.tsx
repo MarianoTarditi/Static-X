@@ -265,7 +265,7 @@ describe('PlatformGymsScreen', () => {
 
   it('lists gyms with their subscription and provisions a new gym with one request key', async () => {
     window.history.pushState({}, '', '/gyms');
-    const { calls } = platformApi({ 'POST /api/gyms/provision': () => json(8) , 'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, status: 'Pending', debtCents: 0, monthlyPriceCents: 0, items: [], totalCount: 0 }) });
+    const { calls } = platformApi({ 'POST /api/gyms/provision': () => json({ gymId: 8, administratorAssigned: false }), 'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, status: 'Pending', debtCents: 0, monthlyPriceCents: 0, items: [], totalCount: 0 }) });
     render(<App session={createSession()} />);
     const table = await screen.findByRole('table');
     expect(await within(table).findByText('Operativo')).toBeInTheDocument();
@@ -273,6 +273,7 @@ describe('PlatformGymsScreen', () => {
     expect(screen.getByText('Facturación mensual').closest('.sx-metric')).toHaveTextContent('$ 120.000');
     await userEvent.click(screen.getByRole('button', { name: 'Alta de gimnasio' }));
     const dialog = await screen.findByRole('dialog', { name: 'Alta de gimnasio' });
+    expect(within(dialog).getByText(/Si el cliente ya administra otro gimnasio, usá el mismo correo: se le asigna directamente./)).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText('Nombre del gimnasio'), 'Atlas Training');
     await userEvent.type(within(dialog).getByLabelText('Email del administrador'), 'pablo@atlas.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta' }));
@@ -280,6 +281,20 @@ describe('PlatformGymsScreen', () => {
     const post = calls.find((call) => call.path === '/api/gyms/provision')!;
     expect(post.body).toMatchObject({ gymName: 'Atlas Training', email: 'pablo@atlas.com' });
     expect(window.location.pathname).toBe('/gyms/8');
+  });
+
+  it('tells the operator when an existing administrator was assigned directly', async () => {
+    window.history.pushState({}, '', '/gyms');
+    const { calls } = platformApi({ 'POST /api/gyms/provision': () => json({ gymId: 8, administratorAssigned: true }), 'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, status: 'Pending', debtCents: 0, monthlyPriceCents: 0, items: [], totalCount: 0 }) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Alta de gimnasio' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Alta de gimnasio' });
+    await userEvent.type(within(dialog).getByLabelText('Nombre del gimnasio'), 'Atlas Sede Norte');
+    await userEvent.type(within(dialog).getByLabelText('Email del administrador'), 'leandro@bulldog.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta' }));
+    expect(await screen.findByText('Gimnasio creado y asignado a leandro@bulldog.com. No hace falta invitación.')).toBeInTheDocument();
+    const post = calls.find((call) => call.path === '/api/gyms/provision')!;
+    expect(post.headers.get('X-Provision-Outcome')).toBe('1');
   });
 });
 
@@ -295,6 +310,7 @@ describe('Platform gym administration changes', () => {
     render(<App session={createSession()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Alta de gimnasio' }));
     const dialog = await screen.findByRole('dialog', { name: 'Alta de gimnasio' });
+    expect(within(dialog).getByText(/Si el cliente ya administra otro gimnasio, usá el mismo correo: se le asigna directamente./)).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText('Nombre del gimnasio'), 'Atlas Training');
     await userEvent.type(within(dialog).getByLabelText('Email del administrador'), 'usado@atlas.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta' }));

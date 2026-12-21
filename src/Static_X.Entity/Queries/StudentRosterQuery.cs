@@ -5,7 +5,7 @@ public sealed class StudentRosterQuery
 {
     public StudentRosterQuery(bool? active, string? name, PaymentStatus? paymentStatus, StudentRosterAppAccessState? appAccessState,
         DateTime utcNow, DateOnly businessDate, DateOnly expiringBefore, int offset, int pageSize,
-        StudentRosterSort sort = StudentRosterSort.CoverageEnd, bool descending = false)
+        StudentRosterSort? sort = null, bool descending = false)
     {
         Active = active;
         Name = name;
@@ -16,7 +16,7 @@ public sealed class StudentRosterQuery
         ExpiringBefore = expiringBefore;
         Offset = offset;
         PageSize = pageSize;
-        Sort = sort;
+        Sort = sort ?? StudentRosterSort.CoverageEnd;
         Descending = descending;
     }
 

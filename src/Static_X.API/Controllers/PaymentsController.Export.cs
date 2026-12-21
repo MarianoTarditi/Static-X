@@ -46,9 +46,9 @@ public sealed partial class PaymentsController
             sheet.Cell(row, 3).Value = month.To.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             sheet.Cell(row, 4).Value = method.Method switch
             {
-                PaymentMethod.Cash => "Efectivo",
-                PaymentMethod.Transfer => "Transferencia",
-                PaymentMethod.Card => "Tarjeta (histórico)",
+                var item when item == PaymentMethod.Cash => "Efectivo",
+                var item when item == PaymentMethod.Transfer => "Transferencia",
+                var item when item == PaymentMethod.Card => "Tarjeta (histórico)",
                 _ => throw new InvalidOperationException("Unknown payment method.")
             };
             sheet.Cell(row, 5).Value = method.ValidCount;

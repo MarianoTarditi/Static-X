@@ -89,14 +89,15 @@ public sealed class GymAdministrativeQueryTests
     }
 
     [Theory]
-    [InlineData(null, null, GymListSort.Id, false)]
-    [InlineData("", "asc", GymListSort.Id, false)]
-    [InlineData(null, "desc", GymListSort.Id, true)]
-    [InlineData("name", null, GymListSort.Name, false)]
-    [InlineData("status", "desc", GymListSort.Status, true)]
-    [InlineData("price", "asc", GymListSort.Price, false)]
-    public async Task Service_WhitelistedSort_IsForwardedToRepository(string? sort, string? direction, GymListSort expected, bool descending)
+    [InlineData(null, null, 0 /* GymListSort.Id */, false)]
+    [InlineData("", "asc", 0 /* GymListSort.Id */, false)]
+    [InlineData(null, "desc", 0 /* GymListSort.Id */, true)]
+    [InlineData("name", null, 1 /* GymListSort.Name */, false)]
+    [InlineData("status", "desc", 2 /* GymListSort.Status */, true)]
+    [InlineData("price", "asc", 3 /* GymListSort.Price */, false)]
+    public async Task Service_WhitelistedSort_IsForwardedToRepository(string? sort, string? direction, int expectedValue, bool descending)
     {
+        var expected = (GymListSort)expectedValue;
         var repository = new QueryRepository();
         var service = new GymService(repository, TestMapper.Instance);
         var page = await service.ListAsync(new GymDirectoryRequest { Sort = sort, Direction = direction });
@@ -130,7 +131,7 @@ public sealed class GymAdministrativeQueryTests
             return Task.FromResult(new GymPage(Empty ? [] : [new Gym { Id = 29, Name = "Persisted gym" }], 42));
         }
 
-        public GymListSort Sort { get; private set; }
+        public GymListSort Sort { get; private set; } = GymListSort.Id;
         public bool Descending { get; private set; }
 
         public Task<GymPage> ListSortedAsync(int offset, int pageSize, GymListSort sort, bool descending, CancellationToken cancellationToken)

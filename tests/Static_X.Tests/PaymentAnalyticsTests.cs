@@ -31,11 +31,12 @@ public sealed class PaymentAnalyticsTests
     }
 
     [Theory]
-    [InlineData(PaymentMethod.Cash)]
-    [InlineData(PaymentMethod.Transfer)]
-    [InlineData(PaymentMethod.Card)]
-    public async Task Collections_EachMethodVoidRemainsSeparateFromValidRevenue(PaymentMethod method)
+    [InlineData(1 /* PaymentMethod.Cash */)]
+    [InlineData(2 /* PaymentMethod.Transfer */)]
+    [InlineData(3 /* PaymentMethod.Card */)]
+    public async Task Collections_EachMethodVoidRemainsSeparateFromValidRevenue(int methodValue)
     {
+        var method = (PaymentMethod)methodValue;
         await using var f = await PaymentFixture.CreateAsync();
         await AddPayment(f, 1, Today.AddDays(30), 1, isVoid: true, method: method, amount: 9876543210L);
         var result = await f.Service.CollectionsAsync(1, AccountRole.GymAdmin, new PaymentCollectionRequest { From = Today, To = Today }, default);
@@ -168,18 +169,18 @@ public sealed class PaymentAnalyticsTests
         var service = new PaymentService(f.Repository, clock, TestMapper.Instance, f.Protection);
         var result = await service.CollectionsAsync(1, AccountRole.GymAdmin, new PaymentCollectionRequest { From = Today, To = Today.AddDays(365) }, default);
         Assert.Equal((0, 0L, 0, 0L), (result.ValidCount, result.ValidCents, result.VoidCount, result.VoidCents));
-        Assert.Equal(Enum.GetValues<PaymentMethod>(), result.Methods.Select(m => m.Method));
+        Assert.Equal(PaymentMethod.All, result.Methods.Select(m => m.Method));
         Assert.All(result.Methods, m => Assert.Equal((0, 0L, 0, 0L), (m.ValidCount, m.ValidCents, m.VoidCount, m.VoidCents)));
         Assert.Equal(new DateOnly(2026, 11, 30), result.BusinessDate);
         Assert.Equal(1, clock.Reads);
     }
 
     [Theory]
-    [InlineData(AccountRole.Student)]
-    [InlineData(AccountRole.SuperAdmin)]
-    [InlineData((AccountRole)99)]
-    public async Task Bll_RejectsUnauthorizedAnalyticsRolesIndependently(AccountRole role)
+    [InlineData(3 /* AccountRole.Student */)]
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    public async Task Bll_RejectsUnauthorizedAnalyticsRolesIndependently(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var f = await PaymentFixture.CreateAsync();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => f.Service.SummaryAsync(1, role, default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => f.Service.CollectionsAsync(1, role, new PaymentCollectionRequest(), default));
@@ -249,8 +250,9 @@ public sealed class PaymentAnalyticsTests
         await f.Db.SaveChangesAsync();
     }
 
-    private static async Task AddPayment(PaymentFixture f, int student, DateOnly end, long sequence, bool isVoid = false, int gym = 1, PaymentMethod method = PaymentMethod.Cash, long amount = 100099)
+    private static async Task AddPayment(PaymentFixture f, int student, DateOnly end, long sequence, bool isVoid = false, int gym = 1, PaymentMethod? method = null, long amount = 100099)
     {
+        method ??= PaymentMethod.Cash;
         var price = await f.Db.GymPassPrices.FirstOrDefaultAsync(p => p.GymId == gym);
         if (price is null)
         {

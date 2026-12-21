@@ -12,7 +12,8 @@ public sealed class IdentityAccount : IdentityUser
     public bool IsPlatformAdministrator { get; set; }
     // Historical metadata only. Tenant authority comes exclusively from explicit memberships.
     public int? GymId { get; set; }
-    public AccountRole Role { get; set; }
+    // Defaults to the least-privileged catalog value because catalog classes cannot hold an undefined zero.
+    public AccountRole Role { get; set; } = AccountRole.Student;
     public bool IsEnabled { get; set; } = true;
     public bool StudentAccessSuspended { get; set; }
 }

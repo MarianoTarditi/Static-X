@@ -10,7 +10,7 @@ public sealed class PaymentReceiptProjection
     public string StudentName { get; init; } = string.Empty;
     public DateOnly PaidOn { get; init; }
     public DateTimeOffset RegisteredAt { get; init; }
-    public PaymentMethod Method { get; init; }
+    public PaymentMethod Method { get; init; } = null!;
     public long AmountCents { get; init; }
     public long EnrollmentFeeCents { get; init; }
     public long CashDiscountCents { get; init; }

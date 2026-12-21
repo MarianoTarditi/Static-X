@@ -20,7 +20,7 @@ public sealed partial class PaymentsController : ControllerBase
     public PaymentsController(IPaymentService payments) { this.payments = payments; }
 
     private int Gym => int.Parse(User.FindFirstValue("gym_id")!, CultureInfo.InvariantCulture);
-    private AccountRole Role => Enum.Parse<AccountRole>(User.FindFirstValue(ClaimTypes.Role)!);
+    private AccountRole Role => AccountRole.Parse(User.FindFirstValue(ClaimTypes.Role)!, null);
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
     [HttpGet("{paymentId:long}/receipt")]

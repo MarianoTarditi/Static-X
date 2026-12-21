@@ -11,9 +11,10 @@ namespace Static_X.Tests;
 public sealed partial class StudentHttpTests
 {
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task StudentProfile_ReturnsExactInactiveFichaWithTheRosterProjection(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task StudentProfile_ReturnsExactInactiveFichaWithTheRosterProjection(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         var clock = new RosterClock(RosterNow);
         await using var app = await TestApp.CreateAsync(rosterClock: clock);
         var gym = await app.GymAsync();

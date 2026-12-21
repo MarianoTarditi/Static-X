@@ -123,12 +123,12 @@ public sealed partial class ReceptionService : IReceptionService
     /// <summary>Maps a persisted reception reason to the Spanish message shown at the desk.</summary>
     private static string DniMessage(ReceptionReason reason) => reason switch
     {
-        ReceptionReason.InactiveStudent => "Ficha inactiva",
-        ReceptionReason.NoPayment => "Sin pagos registrados",
-        ReceptionReason.CoverageExpired => "Cuota vencida",
-        ReceptionReason.CoverageNotStarted => "La cuota todavía no empezó",
-        ReceptionReason.CoverageExpiringSoon => "Cuota por vencer",
-        ReceptionReason.PaidCoverage => "Ingreso registrado",
+        var item when item == ReceptionReason.InactiveStudent => "Ficha inactiva",
+        var item when item == ReceptionReason.NoPayment => "Sin pagos registrados",
+        var item when item == ReceptionReason.CoverageExpired => "Cuota vencida",
+        var item when item == ReceptionReason.CoverageNotStarted => "La cuota todavía no empezó",
+        var item when item == ReceptionReason.CoverageExpiringSoon => "Cuota por vencer",
+        var item when item == ReceptionReason.PaidCoverage => "Ingreso registrado",
         _ => IsAdmitted(reason) ? "Ingreso registrado" : "Consultá en recepción"
     };
 
@@ -157,7 +157,7 @@ public sealed partial class ReceptionService : IReceptionService
     /// <summary>Rejects missing or untrusted selected staff authority.</summary>
     private static void ValidateStaff(int gymId, AccountRole role, string actorId, Guid membershipRevision)
     {
-        if (!ValidScope(gymId, actorId, membershipRevision) || role is not (AccountRole.GymAdmin or AccountRole.Trainer))
+        if (!ValidScope(gymId, actorId, membershipRevision) || !(role == AccountRole.GymAdmin || role == AccountRole.Trainer))
             throw new UnauthorizedAccessException();
     }
 
@@ -175,7 +175,7 @@ public sealed partial class ReceptionService : IReceptionService
     }
 
     /// <summary>Identifies all persisted admission outcomes.</summary>
-    private static bool IsAdmitted(ReceptionReason reason) => reason is ReceptionReason.PaidCoverage or ReceptionReason.CoverageExpiringSoon;
+    private static bool IsAdmitted(ReceptionReason reason) => (reason == ReceptionReason.PaidCoverage || reason == ReceptionReason.CoverageExpiringSoon);
 
     /// <summary>Reads the expiry warning window for the selected administrator's gym.</summary>
     public async Task<ReceptionWarningSettingsResponse> ReadWarningDaysAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)

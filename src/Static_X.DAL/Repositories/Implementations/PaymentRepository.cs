@@ -154,8 +154,8 @@ public sealed partial class PaymentRepository : IPaymentRepository
             }).ToArrayAsync(cancellationToken);
         if (rows.Length == 0) throw new UnauthorizedAccessException();
 
-        return rows.Where(row => row.PaidOn.HasValue && row.Method.HasValue)
-            .Select(row => new PaymentCollectionDay(row.PaidOn!.Value, row.Method!.Value, row.ValidCount ?? 0,
+        return rows.Where(row => row.PaidOn.HasValue && row.Method != null)
+            .Select(row => new PaymentCollectionDay(row.PaidOn!.Value, row.Method!, row.ValidCount ?? 0,
                 row.ValidCents ?? 0, row.VoidCount ?? 0, row.VoidCents ?? 0)).ToArray();
     }
 
@@ -184,11 +184,11 @@ public sealed partial class PaymentRepository : IPaymentRepository
 
         var ordered = sort switch
         {
-            PaymentTransactionSort.Student => descending ? rows.OrderByDescending(r => r.StudentName) : rows.OrderBy(r => r.StudentName),
-            PaymentTransactionSort.Method => descending ? rows.OrderByDescending(r => r.Payment.Method) : rows.OrderBy(r => r.Payment.Method),
-            PaymentTransactionSort.Amount => descending ? rows.OrderByDescending(r => r.Payment.AmountCents) : rows.OrderBy(r => r.Payment.AmountCents),
+            var item when item == PaymentTransactionSort.Student => descending ? rows.OrderByDescending(r => r.StudentName) : rows.OrderBy(r => r.StudentName),
+            var item when item == PaymentTransactionSort.Method => descending ? rows.OrderByDescending(r => r.Payment.Method) : rows.OrderBy(r => r.Payment.Method),
+            var item when item == PaymentTransactionSort.Amount => descending ? rows.OrderByDescending(r => r.Payment.AmountCents) : rows.OrderBy(r => r.Payment.AmountCents),
             // Identity order is registration order and avoids provider-specific DateTimeOffset ordering.
-            PaymentTransactionSort.RegisteredAt or PaymentTransactionSort.Receipt =>
+            var item when item == PaymentTransactionSort.RegisteredAt || item == PaymentTransactionSort.Receipt =>
                 descending ? rows.OrderByDescending(r => r.Payment.Id) : rows.OrderBy(r => r.Payment.Id),
             _ => descending ? rows.OrderByDescending(r => r.Payment.PaidOn) : rows.OrderBy(r => r.Payment.PaidOn),
         };
@@ -262,7 +262,7 @@ public sealed partial class PaymentRepository : IPaymentRepository
              payment.EnrollmentFeeCents != 0 || payment.CashDiscountCents != 0 ||
             snapshot.LastPayment?.Id != payment.PreviousPaymentId || payment.PaidOn > today ||
             (snapshot.LastPayment is not null && payment.PaidOn < snapshot.LastPayment.PaidOn) ||
-            !Enum.IsDefined(payment.Method) || payment.Sequence != revision + 1 ||
+            payment.Method is null || payment.Sequence != revision + 1 ||
             payment.CoverageEndExclusive != payment.ExtensionStart.AddDays(30) ||
             payment.ExtensionStart != (snapshot.LastPayment is not null && snapshot.LastPayment.CoverageEndExclusive > payment.PaidOn ? snapshot.LastPayment.CoverageEndExclusive : payment.PaidOn) ||
             payment.CoverageStart != (snapshot.LastPayment is not null && snapshot.LastPayment.CoverageEndExclusive >= payment.PaidOn ? snapshot.LastPayment.CoverageStart : payment.PaidOn) ||

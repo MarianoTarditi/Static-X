@@ -11,8 +11,8 @@ public sealed partial class GymService
         ValidateOperator(gymId, actorId, isPlatformAdministrator);
         return await repository.DeleteAsync(gymId, actorId, clock.GetUtcNow(), cancellationToken) switch
         {
-            GymDeletionOutcome.Deleted => true,
-            GymDeletionOutcome.NotSuspended => throw new InvalidOperationException("Only suspended gyms can be deleted."),
+            var item when item == GymDeletionOutcome.Deleted => true,
+            var item when item == GymDeletionOutcome.NotSuspended => throw new InvalidOperationException("Only suspended gyms can be deleted."),
             _ => false,
         };
     }

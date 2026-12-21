@@ -9,5 +9,5 @@ public sealed class ReceptionAttempt
     public string ActorId { get; init; } = string.Empty;
     public DateTimeOffset OccurredAt { get; init; }
     public DateOnly BusinessDate { get; init; }
-    public ReceptionReason Reason { get; init; }
+    public ReceptionReason Reason { get; init; } = null!;
 }

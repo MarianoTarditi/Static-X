@@ -31,6 +31,22 @@ public sealed partial class AuthenticationController : ControllerBase
         catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Las membresías no están disponibles temporalmente." }); }
     }
 
+    [HttpGet("memberships/unavailable")]
+    [Static_X.API.Filters.AdministrativeQueryResponse]
+    [AllowWithoutPayment]
+    [Authorize]
+    [ProducesResponseType<UnavailableMembershipResponse[]>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> UnavailableMemberships(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (id is null) return Forbid();
+        try { return Ok(await accounts.ListUnavailableMembershipsAsync(id, cancellationToken)); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Las membresías no están disponibles temporalmente." }); }
+    }
+
     [HttpPost("memberships/select")]
     [Static_X.API.Filters.AdministrativeQueryResponse]
     [AllowWithoutPayment]

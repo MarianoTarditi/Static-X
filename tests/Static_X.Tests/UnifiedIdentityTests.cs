@@ -75,11 +75,10 @@ public sealed class UnifiedIdentityTests
     }
 
     [Theory]
-    [InlineData(AccountRole.SuperAdmin)]
-    [InlineData((AccountRole)0)]
-    [InlineData((AccountRole)5)]
-    public async Task Memberships_RejectPlatformAndUnknownRoles(AccountRole role)
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    public async Task Memberships_RejectPlatformAndUnknownRoles(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var fixture = await MembershipDatabase.CreateAsync();
         await using var db = fixture.Context();
         db.Add(new GymMembership { AccountId = "person", GymId = 1, Role = role });
@@ -88,11 +87,12 @@ public sealed class UnifiedIdentityTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task Memberships_AcceptEachTenantRoleWithoutEnablingAccess(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task Memberships_AcceptEachTenantRoleWithoutEnablingAccess(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var fixture = await MembershipDatabase.CreateAsync();
         await using (var db = fixture.Context())
         {
@@ -138,11 +138,12 @@ public sealed class UnifiedIdentityTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Trainer, false)]
-    [InlineData(AccountRole.GymAdmin, false)]
-    [InlineData(AccountRole.Student, true)]
-    public async Task Memberships_RejectInvalidStudentSuspension(AccountRole role, bool enabled)
+    [InlineData(2 /* AccountRole.Trainer */, false)]
+    [InlineData(1 /* AccountRole.GymAdmin */, false)]
+    [InlineData(3 /* AccountRole.Student */, true)]
+    public async Task Memberships_RejectInvalidStudentSuspension(int roleValue, bool enabled)
     {
+        var role = (AccountRole)roleValue;
         await using var fixture = await MembershipDatabase.CreateAsync();
         await using var db = fixture.Context();
         db.Add(new GymMembership

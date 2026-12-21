@@ -65,7 +65,7 @@ public sealed partial class PaymentService : IPaymentService
         var rows = await repository.CashPreviewAsync(gymId, actorId, membershipRevision, PaymentCoveragePolicy.BusinessDayStartUtc(today),
             PaymentCoveragePolicy.BusinessDayStartUtc(today.AddDays(1)), cancellationToken);
         var byMethod = rows.ToDictionary(row => row.Method);
-        var methods = Enum.GetValues<PaymentMethod>().Select(method =>
+        var methods = PaymentMethod.All.Select(method =>
         {
             var row = byMethod.GetValueOrDefault(method);
             return new PaymentCollectionMethodResponse(method, row?.ValidCount ?? 0, row?.ValidCents ?? 0, row?.VoidCount ?? 0, row?.VoidCents ?? 0);
@@ -95,7 +95,7 @@ public sealed partial class PaymentService : IPaymentService
             throw new ArgumentException("Provide an inclusive paid-on range of 1..366 days.");
         var today = Today();
         var rows = await repository.CollectionsAsync(gymId, request.From.Value, request.To.Value, cancellationToken);
-        var methods = Enum.GetValues<PaymentMethod>().Select(method =>
+        var methods = PaymentMethod.All.Select(method =>
         {
             var row = rows.SingleOrDefault(r => r.Method == method);
             return new PaymentCollectionMethodResponse(method, row?.ValidCount ?? 0, row?.ValidCents ?? 0, row?.VoidCount ?? 0, row?.VoidCents ?? 0);
@@ -140,7 +140,7 @@ public sealed partial class PaymentService : IPaymentService
     private static PaymentCollectionMethodResponse[] CollectionMethods(IEnumerable<PaymentCollectionDay> days)
     {
         var byMethod = days.ToLookup(day => day.Method);
-        return Enum.GetValues<PaymentMethod>().Select(method =>
+        return PaymentMethod.All.Select(method =>
         {
             var rows = byMethod[method];
             return new PaymentCollectionMethodResponse(method, rows.Sum(row => row.ValidCount), rows.Sum(row => row.ValidCents),
@@ -159,8 +159,7 @@ public sealed partial class PaymentService : IPaymentService
             throw new ArgumentException("Provide an inclusive paid-on range of 1..366 days.", nameof(request));
 
         if (request.Page < 1 || request.PageSize is < 1 or > 100 || (long)(request.Page - 1) * request.PageSize > int.MaxValue ||
-            request.StudentName?.Length > 320 || request.PaymentId is <= 0 ||
-            (request.Method is { } method && !Enum.IsDefined(method)))
+            request.StudentName?.Length > 320 || request.PaymentId is <= 0)
             throw new ArgumentException("Invalid payment transaction query.", nameof(request));
 
         var sort = request.Sort switch
@@ -201,7 +200,7 @@ public sealed partial class PaymentService : IPaymentService
     /// <summary>Requires staff authority and a valid trusted gym.</summary>
     private static void Staff(int gymId, AccountRole role)
     {
-        if (gymId <= 0 || role is not (AccountRole.GymAdmin or AccountRole.Trainer)) throw new UnauthorizedAccessException();
+        if (gymId <= 0 || !(role == AccountRole.GymAdmin || role == AccountRole.Trainer)) throw new UnauthorizedAccessException();
     }
 
     /// <summary>Validates opaque operator and account identifiers.</summary>
@@ -215,14 +214,14 @@ public sealed partial class PaymentService : IPaymentService
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Page < 1 || request.PageSize is < 1 or > 100 || (long)(request.Page - 1) * request.PageSize > int.MaxValue ||
-            request.Search?.Length > 320 || (request.Status.HasValue && !Enum.IsDefined(request.Status.Value))) throw new ArgumentException("Invalid payment query.");
+            request.Search?.Length > 320) throw new ArgumentException("Invalid payment query.");
         return (request.Page - 1) * request.PageSize;
     }
 
     /// <summary>Validates the payment date and method and requires an active record with a historical price.</summary>
     private async Task<PaymentSnapshot> ValidateAsync(int gymId, int studentId, DateOnly paidOn, PaymentMethod method, CancellationToken cancellationToken)
     {
-        if (studentId <= 0 || paidOn == default || !Enum.IsDefined(method)) throw new ArgumentException("Invalid payment date or method.");
+        if (studentId <= 0 || paidOn == default || method is null) throw new ArgumentException("Invalid payment date or method.");
         if (!AcceptedMethods.Contains(method))
             throw new PaymentRejectedException(PaymentRejectionReason.MethodNotAccepted, "Only cash and transfer are accepted for new payments.");
         if (paidOn > Today()) throw new PaymentRejectedException(PaymentRejectionReason.PaidOnOutOfRange, "Payment date is in the future.");
@@ -383,7 +382,7 @@ public sealed partial class PaymentService : IPaymentService
     public async Task<IReadOnlyList<PaymentResponse>> HistoryAsync(int gymId, AccountRole role, string actorId, int? studentId, PaymentListRequest request, CancellationToken cancellationToken)
     {
         Actor(actorId); var skip = Offset(request);
-        if (request.Search is not null || request.Status.HasValue)
+        if (request.Search is not null || request.Status is not null)
             throw new ArgumentException("Payment history supports pagination only.", nameof(request));
         if (role == AccountRole.Student)
         {

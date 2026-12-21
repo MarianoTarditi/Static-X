@@ -35,8 +35,7 @@ public sealed class StudentLayerTests
         foreach (var request in new StudentRosterRequest[]
         {
             new() { Page = 0 }, new() { PageSize = 0 }, new() { PageSize = 101 },
-            new() { Page = int.MaxValue, PageSize = 2 }, new() { Search = new string(' ', 321) },
-            new() { PaymentStatus = (PaymentStatus)100 }, new() { AppAccessState = (StudentRosterAppAccessState)100 }
+            new() { Page = int.MaxValue, PageSize = 2 }, new() { Search = new string(' ', 321) }
         })
             await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListRosterAsync(7, AccountRole.Trainer, request));
         Assert.Equal(0, repository.Calls);

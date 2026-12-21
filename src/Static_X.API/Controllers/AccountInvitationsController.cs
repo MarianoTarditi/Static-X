@@ -32,7 +32,7 @@ public sealed class AccountInvitationsController : ControllerBase
     public async Task<ActionResult<InvitationListResponse>> List([FromQuery] AccountRole role,
         [FromQuery] InvitationListRequest request, CancellationToken cancellationToken)
     {
-        if (!TryGym(out var gymId) || !Enum.TryParse<AccountRole>(User.FindFirstValue(ClaimTypes.Role), out var actor)) return Forbid();
+        if (!TryGym(out var gymId) || !AccountRole.TryParse(User.FindFirstValue(ClaimTypes.Role), null, out var actor)) return Forbid();
         return Ok(await activations.ListInvitationsAsync(gymId, actor, role, request, cancellationToken));
     }
 
@@ -48,7 +48,7 @@ public sealed class AccountInvitationsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Resend(string accountId, [FromQuery] AccountRole role, CancellationToken cancellationToken)
     {
-        if (!TryGym(out var gymId) || !Enum.TryParse<AccountRole>(User.FindFirstValue(ClaimTypes.Role), out var actor)) return Forbid();
+        if (!TryGym(out var gymId) || !AccountRole.TryParse(User.FindFirstValue(ClaimTypes.Role), null, out var actor)) return Forbid();
         return await activations.ResendInvitationAsync(gymId, actor, role, accountId, cancellationToken)
             ? NoContent() : NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el destinatario de la invitación." });
     }
@@ -64,7 +64,7 @@ public sealed class AccountInvitationsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> Cancel(string accountId, [FromQuery] AccountRole role, CancellationToken cancellationToken)
     {
-        if (!TryGym(out var gymId) || !Enum.TryParse<AccountRole>(User.FindFirstValue(ClaimTypes.Role), out var actor)) return Forbid();
+        if (!TryGym(out var gymId) || !AccountRole.TryParse(User.FindFirstValue(ClaimTypes.Role), null, out var actor)) return Forbid();
         return await activations.CancelInvitationAsync(gymId, actor, role, accountId, cancellationToken)
             ? NoContent() : NotFound(new ProblemDetails { Status = 404, Title = "No se encontró el destinatario de la invitación." });
     }
@@ -122,7 +122,7 @@ public sealed class AccountInvitationsController : ControllerBase
     public async Task<ActionResult<AccountInvitationResponse>> Invite(InviteAccountRequest request, CancellationToken cancellationToken)
     {
         if (!int.TryParse(User.FindFirstValue("gym_id"), NumberStyles.None, CultureInfo.InvariantCulture, out var gymId) || gymId <= 0 ||
-            !Enum.TryParse<AccountRole>(User.FindFirstValue(ClaimTypes.Role), out var actorRole)) return Forbid();
+            !AccountRole.TryParse(User.FindFirstValue(ClaimTypes.Role), null, out var actorRole)) return Forbid();
         try
         {
             // Trainers carry their trusted membership revision; any same-gym ficha is eligible.

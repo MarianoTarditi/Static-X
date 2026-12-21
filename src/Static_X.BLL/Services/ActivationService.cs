@@ -76,7 +76,7 @@ public sealed partial class ActivationService : IActivationService
     private static void ValidateInvitationAuthority(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole, string? accountId = null)
     {
         if (!(actorRole == Entity.AccountRole.SuperAdmin && targetRole == Entity.AccountRole.GymAdmin ||
-            actorRole == Entity.AccountRole.GymAdmin && targetRole is Entity.AccountRole.Trainer or Entity.AccountRole.Student ||
+            actorRole == Entity.AccountRole.GymAdmin && (targetRole == Entity.AccountRole.Trainer || targetRole == Entity.AccountRole.Student) ||
             actorRole == Entity.AccountRole.Trainer && targetRole == Entity.AccountRole.Student)) throw new UnauthorizedAccessException();
         if (gymId <= 0 || accountId != null && (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450))
             throw new ArgumentException("Invalid invitation target.");
@@ -98,10 +98,10 @@ public sealed partial class ActivationService : IActivationService
         string? trainerId = null, Guid? revision = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (actorRole is Entity.AccountRole.GymAdmin or Entity.AccountRole.Trainer && !Enum.IsDefined(request.Role))
+        if ((actorRole == Entity.AccountRole.GymAdmin || actorRole == Entity.AccountRole.Trainer) && request.Role is null)
             throw new ArgumentException("Invalid invitation role.");
-        if (actorRole is not (Entity.AccountRole.GymAdmin or Entity.AccountRole.Trainer) ||
-            request.Role is not (Entity.AccountRole.Trainer or Entity.AccountRole.Student) ||
+        if (!(actorRole == Entity.AccountRole.GymAdmin || actorRole == Entity.AccountRole.Trainer) ||
+            !(request.Role == Entity.AccountRole.Trainer || request.Role == Entity.AccountRole.Student) ||
             actorRole == Entity.AccountRole.Trainer && request.Role != Entity.AccountRole.Student)
             throw new UnauthorizedAccessException();
         if (gymId <= 0 || string.IsNullOrWhiteSpace(request.Key) || request.Key.Length > 128 ||

@@ -56,7 +56,7 @@ public class ArchitectureTests
         Assert.All(new[] { "LeaseOwner", "Email", "JobId" }, name => Assert.Null(typeof(ActivationDelivery).GetProperty(name)));
         Assert.Equal(new[] { "OutboxEntryId", "InvitationId", "LeaseId", "RecipientEmail", "ProtectedToken", "RecipientName", "GymName" },
             typeof(ActivationDelivery).GetConstructors().Single().GetParameters().Select(parameter => parameter.Name));
-        Assert.Equal(new[] { 1, 2, 3, 4 }, Enum.GetValues<AccountRole>().Select(role => (int)role));
+        Assert.Equal(new[] { 1, 2, 3, 4 }, AccountRole.All.Select(role => (int)role));
     }
 
     [Fact]
@@ -581,7 +581,7 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void EntityBoundaryCheck_TraversesNestedResults_AndAllowsDomainEnums()
+    public void EntityBoundaryCheck_TraversesNestedResults_AndAllowsDomainCatalogs()
     {
         Assert.True(ExposesEntity(typeof(Task<IReadOnlyList<Account>>), new HashSet<Type>()));
         Assert.True(ExposesEntity(typeof(Dictionary<string, List<Student[]>>), new HashSet<Type>()));
@@ -591,9 +591,16 @@ public class ArchitectureTests
         Assert.False(ExposesEntity(typeof(AccountRole), new HashSet<Type>()));
     }
 
+    private static bool IsCatalog(Type type)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+            if (current.IsGenericType && current.GetGenericTypeDefinition() == typeof(SmartEnum<>)) return true;
+        return false;
+    }
+
     private static bool ExposesEntity(Type type, HashSet<Type> visited)
     {
-        if (!visited.Add(type) || type.IsEnum) return false;
+        if (!visited.Add(type) || IsCatalog(type)) return false;
         if (type.Assembly == typeof(Account).Assembly) return true;
         if (type.HasElementType && ExposesEntity(type.GetElementType()!, visited)) return true;
         if (type.IsGenericType && type.GetGenericArguments().Any(argument => ExposesEntity(argument, visited))) return true;
@@ -744,7 +751,7 @@ public class ArchitectureTests
         Assert.Same(configuration, second.ServiceProvider.GetRequiredService<IMapper>().ConfigurationProvider);
         configuration.AssertConfigurationIsValid();
         Assert.Equal("", factory.Services.GetRequiredService<IOptions<MapperConfigurationExpression>>().Value.LicenseKey);
-        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
+        Assert.Equal(new[] { "AccountProfile", "AccountProfile", "AccountProfile", "AccountProfile", "DashboardProfile", "GymProfile", "GymProfile", "GymProfile", "GymProfile",
                 "GymProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "PaymentProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "RoutineProfile", "StudentProfile", "StudentProfile", "StudentProfile" },
             configuration.Internal().GetAllTypeMaps().Select(map => map.Profile.Name.Split('.').Last()).Order());
         var result = mapper.Map<StudentResponse>(new Student { Id = 73, FirstName = "DI name", LastName = "DI surname", Email = "DI@EXAMPLE.COM" });

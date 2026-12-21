@@ -9,7 +9,7 @@ public sealed class PasswordRecoveryOutbox
     public string AccountId { get; set; } = string.Empty;
     // Historical issuance metadata, not tenant authority or credential selection for person-wide recovery.
     public int? GymId { get; set; }
-    public AccountRole Role { get; set; }
+    public AccountRole Role { get; set; } = null!;
     public string StampBinding { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }

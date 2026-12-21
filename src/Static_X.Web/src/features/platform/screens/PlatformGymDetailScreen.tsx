@@ -153,7 +153,7 @@ export function PlatformGymDetailScreen() {
     if (!editing) return;
     await changeEmail.mutateAsync({ gymId, accountId: editing.accountId, email });
     setEditing(null);
-    toast({ tone: 'success', title: 'Correo actualizado', description: `Le enviamos una invitación nueva a ${displayEmail(email)}. El link anterior deja de funcionar.` });
+    toast({ tone: 'success', title: 'Correo actualizado', description: `Si ${displayEmail(email)} ya administra otro gimnasio, quedó asignado directamente. Si no, le enviamos una invitación nueva y el link anterior deja de funcionar.` });
   };
   const confirmDelete = async () => {
     try {

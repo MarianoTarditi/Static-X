@@ -41,9 +41,10 @@ public sealed class PaymentServiceTests
 
     [Theory]
     [InlineData("Ana", null)]
-    [InlineData(null, PaymentStatus.Current)]
-    public async Task History_RejectsTableOnlyFilters(string? search, PaymentStatus? status)
+    [InlineData(null, 1 /* PaymentStatus.Current */)]
+    public async Task History_RejectsTableOnlyFilters(string? search, int? statusValue)
     {
+        var status = statusValue is int statusNumber ? (PaymentStatus)statusNumber : null;
         await using var fixture = await PaymentFixture.CreateAsync();
         var request = new PaymentListRequest { Search = search, Status = status };
 
@@ -80,12 +81,13 @@ public sealed class PaymentServiceTests
     }
 
     [Theory]
-    [InlineData(6, PaymentStatus.Current)]
-    [InlineData(7, PaymentStatus.ExpiringSoon)]
-    [InlineData(14, PaymentStatus.ExpiringSoon)]
-    [InlineData(15, PaymentStatus.Expired)]
-    public async Task Status_EightSevenZeroAndExpiredDayBoundaries_UseInclusivePaidThrough(int decemberDay, PaymentStatus expected)
+    [InlineData(6, 1 /* PaymentStatus.Current */)]
+    [InlineData(7, 2 /* PaymentStatus.ExpiringSoon */)]
+    [InlineData(14, 2 /* PaymentStatus.ExpiringSoon */)]
+    [InlineData(15, 3 /* PaymentStatus.Expired */)]
+    public async Task Status_EightSevenZeroAndExpiredDayBoundaries_UseInclusivePaidThrough(int decemberDay, int expectedValue)
     {
+        var expected = (PaymentStatus)expectedValue;
         await using var fixture = await PaymentFixture.CreateAsync();
         await fixture.PayAsync(new DateOnly(2026, 11, 15));
         fixture.Clock.Now = new DateTimeOffset(2026, 12, decemberDay, 12, 0, 0, TimeSpan.Zero);
@@ -182,7 +184,7 @@ public sealed class PaymentServiceTests
         if (scenario == "before-last") date = date.AddDays(-1);
         var before = await fixture.Db.Payments.CountAsync();
         var error = await Record.ExceptionAsync(() => fixture.Service.PreviewAsync(1, AccountRole.Trainer, "trainer", scenario == "foreign" ? 2 : scenario == "missing" ? 99 : 1,
-            new PaymentPreviewRequest { PaidOn = date, Method = scenario == "method" ? (PaymentMethod)99 : PaymentMethod.Transfer }, default));
+            new PaymentPreviewRequest { PaidOn = date, Method = scenario == "method" ? null! : PaymentMethod.Transfer }, default));
         if (scenario is "foreign" or "missing") Assert.IsType<KeyNotFoundException>(error);
         else if (scenario == "method") Assert.IsType<ArgumentException>(error);
         else Assert.Equal(scenario switch
@@ -206,10 +208,11 @@ public sealed class PaymentServiceTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Student)]
-    [InlineData(AccountRole.SuperAdmin)]
-    public async Task TenantAuthority_RejectsStudentAndGlobalInBll(AccountRole role)
+    [InlineData(3 /* AccountRole.Student */)]
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    public async Task TenantAuthority_RejectsStudentAndGlobalInBll(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var fixture = await PaymentFixture.CreateAsync();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fixture.Service.PreviewAsync(1, role, "actor", 1, new PaymentPreviewRequest(), default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fixture.Service.ListAsync(1, role, new PaymentListRequest(), default));
@@ -338,24 +341,22 @@ public sealed class PaymentServiceTests
     [InlineData("page-zero")]
     [InlineData("size-large")]
     [InlineData("overflow")]
-    [InlineData("status")]
     [InlineData("search-long")]
-    public async Task Query_InvalidBoundsStatusAndSearchRejectIndependentlyOfMvc(string scenario)
+    public async Task Query_InvalidBoundsAndSearchRejectIndependentlyOfMvc(string scenario)
     {
         await using var fixture = await PaymentFixture.CreateAsync();
         var request = new PaymentListRequest
         {
             Page = scenario == "page-zero" ? 0 : scenario == "overflow" ? int.MaxValue : 1,
             PageSize = scenario == "size-large" ? 101 : 20,
-            Status = scenario == "status" ? (PaymentStatus)99 : null,
             Search = scenario == "search-long" ? new string('a', 321) : null
         };
         await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.ListAsync(1, AccountRole.Trainer, request, default));
     }
 
     [Theory]
-    [InlineData(PaymentMethod.Cash)]
-    [InlineData(PaymentMethod.Transfer)]
+    [InlineData(1 /* PaymentMethod.Cash */)]
+    [InlineData(2 /* PaymentMethod.Transfer */)]
     public async Task ManualMethods_RecordFullExactTariffAndMethod(PaymentMethod method) => await RecordAsync(method);
 
     [Fact]

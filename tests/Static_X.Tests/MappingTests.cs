@@ -26,7 +26,7 @@ public sealed class MappingTests
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(21, maps.Count);
+        Assert.Equal(22, maps.Count);
         Assert.Contains(maps, map => map.SourceType == typeof(GymLogo) && map.DestinationType == typeof(GymLogoResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(Gym) && map.DestinationType == typeof(GymProfileSettingsResponse) &&
@@ -35,6 +35,7 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(GymAdministratorProjection) && map.DestinationType == typeof(GymAdministratorResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(GymSubscriptionEntry) && map.DestinationType == typeof(GymSubscriptionEntryResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(MembershipOption) && map.DestinationType == typeof(MembershipResponse));
+        Assert.Contains(maps, map => map.SourceType == typeof(UnavailableMembershipOption) && map.DestinationType == typeof(UnavailableMembershipResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(DashboardStudentCounts) && map.DestinationType == typeof(DashboardStudentsResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Payment) && map.DestinationType == typeof(PaymentResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(RecentPaymentProjection) && map.DestinationType == typeof(RecentPaymentResponse));

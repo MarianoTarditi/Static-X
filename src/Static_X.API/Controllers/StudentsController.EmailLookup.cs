@@ -23,7 +23,7 @@ public sealed partial class StudentsController
         if (role is null || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
         try
         {
-            var match = await students.FindByEmailAsync(gymId, role.Value, email, cancellationToken, trainer, revision);
+            var match = await students.FindByEmailAsync(gymId, role, email, cancellationToken, trainer, revision);
             return match is null ? NotFound(new ProblemDetails { Status = 404, Title = "No hay una ficha con ese mail." }) : Ok(match);
         }
         catch (ArgumentException) { return Problem(statusCode: 400, title: "Ingresá un mail válido."); }

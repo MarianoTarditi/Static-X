@@ -160,7 +160,7 @@ public sealed partial class StudentsController : ControllerBase
         if (role is null || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
         if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
 
-        var profile = await students.FindProfileAsync(gymId, role.Value, id, cancellationToken, trainer, revision);
+        var profile = await students.FindProfileAsync(gymId, role, id, cancellationToken, trainer, revision);
         return profile is null
             ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
             : Ok(profile);

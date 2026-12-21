@@ -142,11 +142,12 @@ public sealed class TenantAccountTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task FindByEmail_RoleIsScopedToOwningGym(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task FindByEmail_RoleIsScopedToOwningGym(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var db = await AccountDatabase.CreateAsync();
         var first = await db.Gyms.AddAsync(new CreateGymRequest("First"));
         var second = await db.Gyms.AddAsync(new CreateGymRequest("Second"));
@@ -194,7 +195,7 @@ public sealed class TenantAccountTests
         var gym = await db.Gyms.AddAsync(new CreateGymRequest("First"));
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            db.Accounts.CreateAsync(gym.Id, new CreateAccountRequest("ana@example.com", "FirstPassword1!"), (AccountRole)99));
+            db.Accounts.CreateAsync(gym.Id, new CreateAccountRequest("ana@example.com", "FirstPassword1!"), null!));
         Assert.Equal(0, await db.Context.Users.CountAsync());
     }
 
@@ -203,7 +204,6 @@ public sealed class TenantAccountTests
     [InlineData("trainer-without-gym")]
     [InlineData("student-without-gym")]
     [InlineData("global-with-gym")]
-    [InlineData("unknown-role")]
     [InlineData("missing-gym")]
     public async Task AccountSchema_LegacyMetadataCannotCreateMembershipOrPlatformAuthority(string scenario)
     {
@@ -215,13 +215,12 @@ public sealed class TenantAccountTests
             UserName = "invalid",
             Email = "invalid@example.com",
             NormalizedEmail = "INVALID@EXAMPLE.COM",
-            GymId = scenario is "global-with-gym" or "unknown-role" ? gym.Id : scenario == "missing-gym" ? gym.Id + 1 : null,
+            GymId = scenario == "global-with-gym" ? gym.Id : scenario == "missing-gym" ? gym.Id + 1 : null,
             Role = scenario switch
             {
                 "admin-without-gym" => AccountRole.GymAdmin,
                 "trainer-without-gym" => AccountRole.Trainer,
                 "student-without-gym" or "missing-gym" => AccountRole.Student,
-                "unknown-role" => (AccountRole)99,
                 _ => AccountRole.SuperAdmin
             }
         };

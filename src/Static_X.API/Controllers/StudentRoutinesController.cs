@@ -127,7 +127,7 @@ public sealed class StudentRoutinesController : ControllerBase
     private AccountRole? TenantStaffRole()
     {
         var tenant = User.FindAll(ClaimTypes.Role).Where(c => c.Value != nameof(AccountRole.SuperAdmin)).ToArray();
-        if (tenant.Length != 1 || !Enum.TryParse<AccountRole>(tenant[0].Value, out var role)) return null;
-        return role is AccountRole.GymAdmin or AccountRole.Trainer ? role : null;
+        if (tenant.Length != 1 || !AccountRole.TryParse(tenant[0].Value, null, out var role)) return null;
+        return (role == AccountRole.GymAdmin || role == AccountRole.Trainer) ? role : null;
     }
 }

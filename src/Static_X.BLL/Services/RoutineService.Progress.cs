@@ -34,10 +34,10 @@ public sealed partial class RoutineService
             day, exercise, completed, cancellationToken);
         return outcome switch
         {
-            RoutineProgressWriteOutcome.Saved => true,
-            RoutineProgressWriteOutcome.ExerciseNotFound => false,
-            RoutineProgressWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
-            RoutineProgressWriteOutcome.StaleRoutine => throw new RoutineRevisionConflictException(),
+            var item when item == RoutineProgressWriteOutcome.Saved => true,
+            var item when item == RoutineProgressWriteOutcome.ExerciseNotFound => false,
+            var item when item == RoutineProgressWriteOutcome.Forbidden => throw new UnauthorizedAccessException(),
+            var item when item == RoutineProgressWriteOutcome.StaleRoutine => throw new RoutineRevisionConflictException(),
             _ => throw new InvalidOperationException("Unknown exercise completion outcome.")
         };
     }

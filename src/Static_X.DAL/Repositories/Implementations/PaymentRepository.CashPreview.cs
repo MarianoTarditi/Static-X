@@ -34,9 +34,9 @@ public sealed partial class PaymentRepository
                               ValidCents = (long?)totals.ValidCents, VoidCount = (int?)totals.VoidCount, VoidCents = (long?)totals.VoidCents })
             .ToArrayAsync(cancellationToken);
         if (rows.Length == 0) throw new UnauthorizedAccessException();
-        return rows.Where(row => row.Method.HasValue).Select(row => new PaymentCollection
+        return rows.Where(row => row.Method != null).Select(row => new PaymentCollection
         {
-            Method = row.Method.GetValueOrDefault(), ValidCount = row.ValidCount.GetValueOrDefault(),
+            Method = row.Method!, ValidCount = row.ValidCount.GetValueOrDefault(),
             ValidCents = row.ValidCents.GetValueOrDefault(), VoidCount = row.VoidCount.GetValueOrDefault(),
             VoidCents = row.VoidCents.GetValueOrDefault()
         }).ToArray();

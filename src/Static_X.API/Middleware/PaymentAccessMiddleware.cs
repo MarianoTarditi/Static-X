@@ -59,17 +59,17 @@ public sealed class PaymentAccessMiddleware
     /// <summary>Maps a payment rejection reason to its HTTP status, machine-readable problem type and safe Spanish title.</summary>
     private static Task Rejection(HttpContext context, PaymentRejectionReason reason) => reason switch
     {
-        PaymentRejectionReason.TariffMissing => Error(context, 409,
+        var item when item == PaymentRejectionReason.TariffMissing => Error(context, 409,
             "No hay un precio vigente para ese período. Configurá la tarifa general o, si el alumno tiene un plan, el precio del plan.", "urn:static-x:payment-tariff-missing"),
-        PaymentRejectionReason.StudentInactive => Error(context, 409,
+        var item when item == PaymentRejectionReason.StudentInactive => Error(context, 409,
             "La ficha del alumno está inactiva. Reactivala para poder registrar el pago.", "urn:static-x:payment-student-inactive"),
-        PaymentRejectionReason.PaidOnOutOfRange => Error(context, 400,
+        var item when item == PaymentRejectionReason.PaidOnOutOfRange => Error(context, 400,
             "La fecha de pago no puede ser futura ni anterior al último pago válido del alumno.", "urn:static-x:payment-date-out-of-range"),
-        PaymentRejectionReason.StalePreview => Error(context, 409,
+        var item when item == PaymentRejectionReason.StalePreview => Error(context, 409,
             "El cálculo cambió mientras lo revisabas. Pedí una nueva vista previa.", "urn:static-x:payment-preview-stale"),
-        PaymentRejectionReason.IdempotencyConflict => Error(context, 409,
+        var item when item == PaymentRejectionReason.IdempotencyConflict => Error(context, 409,
             "Esta confirmación ya se había usado con otros datos. Pedí una nueva vista previa.", "urn:static-x:payment-idempotency-conflict"),
-        PaymentRejectionReason.MethodNotAccepted => Error(context, 400,
+        var item when item == PaymentRejectionReason.MethodNotAccepted => Error(context, 400,
             "Ese medio de pago ya no se acepta. Elegí efectivo o transferencia.", "urn:static-x:payment-method-not-accepted"),
         _ => Error(context, 409, "El estado de pagos cambió. Pedí una nueva vista previa.")
     };

@@ -45,7 +45,7 @@ internal static class PaymentCoveragePolicy
         endExclusive.Value.DayNumber - today.DayNumber <= 8 ? PaymentStatus.ExpiringSoon : PaymentStatus.Current;
 
     /// <summary>Checks whether the coverage is current or expiring soon.</summary>
-    internal static bool IsCurrent(PaymentStatus status) => status is PaymentStatus.Current or PaymentStatus.ExpiringSoon;
+    internal static bool IsCurrent(PaymentStatus status) => (status == PaymentStatus.Current || status == PaymentStatus.ExpiringSoon);
 
     /// <summary>Checks whether paid coverage has already begun.</summary>
     internal static bool HasStarted(DateOnly start, DateOnly today) => start <= today;

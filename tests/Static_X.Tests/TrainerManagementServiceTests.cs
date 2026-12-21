@@ -12,13 +12,12 @@ namespace Static_X.Tests;
 public sealed class TrainerManagementServiceTests
 {
     [Theory]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    [InlineData(AccountRole.SuperAdmin)]
-    [InlineData((AccountRole)0)]
-    [InlineData((AccountRole)99)]
-    public async Task TrainerService_RejectsEveryNonAdminBeforeRepositoryAccess(AccountRole role)
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    public async Task TrainerService_RejectsEveryNonAdminBeforeRepositoryAccess(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         var repository = new TrainerRepositorySpy();
         var service = Create(repository);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ListTrainersAsync(7, role, new TrainerListRequest()));
@@ -125,6 +124,7 @@ public sealed class TrainerManagementServiceTests
         public Task<(Entity.LoginEmailChangeStatus Status, string? Token)> PrepareLoginEmailChangeAsync(string id, string stamp, string email, string password, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<Entity.LoginEmailChangeStatus> ConfirmLoginEmailChangeAsync(string id, string stamp, string email, string token, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UnavailableMembershipOption>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken) => throw new NotSupportedException();
         public int Calls { get; private set; }
         public bool Exists { get; init; }

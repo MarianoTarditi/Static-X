@@ -10,7 +10,7 @@ public sealed partial class PaymentService
     public async Task<PaymentReceiptResponse?> ReadReceiptAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         long paymentId, CancellationToken cancellationToken)
     {
-        if (gymId <= 0 || role is not (AccountRole.GymAdmin or AccountRole.Trainer or AccountRole.Student) ||
+        if (gymId <= 0 || !(role == AccountRole.GymAdmin || role == AccountRole.Trainer || role == AccountRole.Student) ||
             string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450 || membershipRevision == Guid.Empty)
             throw new UnauthorizedAccessException();
         if (paymentId <= 0) throw new ArgumentOutOfRangeException(nameof(paymentId));

@@ -5,7 +5,7 @@ public sealed class GymMembership
 {
     public string AccountId { get; set; } = string.Empty;
     public int GymId { get; set; }
-    public AccountRole Role { get; set; }
+    public AccountRole Role { get; set; } = null!;
     public bool IsEnabled { get; set; }
     public bool IsAccepted { get; set; }
     public bool IsBlocked { get; set; }

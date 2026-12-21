@@ -68,10 +68,11 @@ public sealed class PersonSessionCutoverTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task PlatformPerson_WithTenantMembershipNeverEntersTheGym(AccountRole role)
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task PlatformPerson_WithTenantMembershipNeverEntersTheGym(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         var personId = await app.CreateGlobalAsync("platform-member@example.invalid", "CorrectPassword1!");

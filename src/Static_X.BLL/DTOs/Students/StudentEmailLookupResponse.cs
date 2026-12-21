@@ -23,6 +23,6 @@ public sealed class StudentEmailLookupResponse
 
     public bool IsActive { get; }
 
-    [JsonConverter(typeof(JsonStringEnumConverter<StudentRosterAppAccessState>))]
+    [JsonConverter(typeof(SmartEnumNameJsonConverter<StudentRosterAppAccessState>))]
     public StudentRosterAppAccessState AppAccessState { get; }
 }

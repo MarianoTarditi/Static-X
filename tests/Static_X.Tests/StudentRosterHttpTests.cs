@@ -17,9 +17,10 @@ public sealed partial class StudentHttpTests
     private static readonly DateOnly RosterToday = new(2026, 11, 15);
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task StudentRoster_NameOnlyPagingAndStateFiltersAreTenantScoped(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task StudentRoster_NameOnlyPagingAndStateFiltersAreTenantScoped(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync(rosterClock: new RosterClock(RosterNow));
         var gym = await app.GymAsync();
         var other = await app.GymAsync();

@@ -220,6 +220,14 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
+    options.AddPolicy("own-gym-creation", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromHours(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
     options.AddPolicy("password-recovery", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         {
@@ -238,6 +246,7 @@ builder.Services.AddRateLimiter(options =>
         var title = path.Value?.Contains("/routine/ai-suggestions", StringComparison.OrdinalIgnoreCase) == true
             ? "Alcanzaste el límite de borradores por hora. Intentá de nuevo más tarde."
             : path.StartsWithSegments("/api/account/login-email") ? "Se recibieron demasiadas solicitudes de cambio de correo."
+            : path.StartsWithSegments("/api/account/gyms") ? "Se recibieron demasiadas solicitudes de creación de gimnasios. Intentá de nuevo más tarde."
             : "Se recibieron demasiadas solicitudes de recuperación.";
         await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = title }, cancellationToken);
     };

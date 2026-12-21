@@ -33,12 +33,12 @@ public sealed class DtoContractTests
         typeof(AccountSessionResponse),
         typeof(RequestLoginEmailChange), typeof(ConfirmLoginEmailChange),
         typeof(ForgotPasswordRequest), typeof(ForgotPasswordResponse), typeof(ResetPasswordRequest),
-        typeof(MembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
+        typeof(MembershipResponse), typeof(UnavailableMembershipResponse), typeof(SelectMembershipRequest), typeof(AcceptMembershipRequest),
         typeof(ActivateAccountRequest), typeof(CreateStudentRequest), typeof(UpdateStudentRequest), typeof(StudentDniRequest), typeof(StudentResponse),
         typeof(AssignTrainerRequest), typeof(StudentTrainerResponse),
         typeof(ExportStudentsRequest),
         typeof(CreateAccountRequest), typeof(ProvisionGymRequest), typeof(CreateGymRequest), typeof(GymResponse),
-        typeof(ActivationResponse),
+        typeof(ActivationResponse), typeof(ProvisionGymResponse),
         typeof(StudentMovementReportRequest), typeof(StudentMovementReportResponse), typeof(StudentMovementMonthResponse),
         typeof(StudentMovementDetailRequest), typeof(StudentMovementDetailResponse), typeof(StudentMovementDetailPageResponse),
         typeof(StudentRetentionReportResponse), typeof(StudentRetentionPeriodResponse),
@@ -49,7 +49,7 @@ public sealed class DtoContractTests
         typeof(GymSubscriptionResponse), typeof(GymSubscriptionEntryResponse),
         typeof(GymProfileSettingsRequest), typeof(GymProfileSettingsResponse), typeof(GymLogoUpload), typeof(GymLogoResponse),
         typeof(InviteAccountRequest), typeof(AccountInvitationResponse),
-        typeof(BulkStudentInvitationRequest), typeof(BulkStudentInvitationResult), typeof(ChangeAdministratorEmailRequest),
+        typeof(BulkStudentInvitationRequest), typeof(BulkStudentInvitationResult), typeof(ChangeAdministratorEmailRequest), typeof(CreateOwnGymRequest),
         typeof(StudentInvitationPreviewRow), typeof(StudentInvitationPreviewResponse),
         typeof(InvitationListRequest), typeof(InvitationListResponse), typeof(InvitationLifecycleResponse),
         typeof(TrainerListRequest), typeof(TrainerListResponse), typeof(TrainerResponse),
@@ -197,7 +197,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(102, actions.Length);
+        Assert.Equal(104, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);

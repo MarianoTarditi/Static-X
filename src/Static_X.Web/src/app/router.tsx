@@ -18,7 +18,6 @@ import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
 import { OpenReceptionWindowRoute } from '@/features/reception/floating/OpenReceptionWindowRoute';
 import { ReportsScreen } from '@/features/reports/screens/ReportsScreen';
 import { RoutineBuilderScreen, RoutineTabRedirect } from '@/features/routines/screens/RoutineBuilderScreen';
-import { StudentAppLayout } from '@/features/student-app/screens/StudentAppLayout';
 import { StudentHomeScreen, StudentPaymentsScreen, StudentRoutineScreen } from '@/features/student-app/screens/StudentAppScreens';
 import { InvitationsScreen } from '@/features/invitations/screens/InvitationsScreen';
 import { StudentProfileScreen } from '@/features/students/screens/StudentProfileScreen';
@@ -68,6 +67,15 @@ const appRoutes: RouteObject[] = [
         ],
       },
       {
+        // Students share the staff shell; the sidebar lists only their own screens.
+        element: <RequireAccess allow={access.student} />,
+        children: [
+          { path: '/app', element: <StudentHomeScreen /> },
+          { path: '/app/rutina', element: <StudentRoutineScreen /> },
+          { path: '/app/pagos', element: <StudentPaymentsScreen /> },
+        ],
+      },
+      {
         element: <RequireAccess allow={access.platform} />,
         children: [
           { path: '/gyms', element: <PlatformGymsScreen /> },
@@ -85,15 +93,6 @@ const appRoutes: RouteObject[] = [
   {
     path: '/app/pagos/:paymentId/recibo',
     element: <RequireSession><RequireAccess allow={access.student}><ReceiptScreen scope="student" /></RequireAccess></RequireSession>,
-  },
-  {
-    path: '/app',
-    element: <RequireSession><RequireAccess allow={access.student}><StudentAppLayout /></RequireAccess></RequireSession>,
-    children: [
-      { index: true, element: <StudentHomeScreen /> },
-      { path: 'rutina', element: <StudentRoutineScreen /> },
-      { path: 'pagos', element: <StudentPaymentsScreen /> },
-    ],
   },
   { path: '*', element: <RestrictPlatformOnly><NotFoundScreen /></RestrictPlatformOnly> },
 ];

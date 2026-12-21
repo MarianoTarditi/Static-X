@@ -105,12 +105,13 @@ public sealed class PaymentHttpTests
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
-    [InlineData(AccountRole.GymAdmin, HttpStatusCode.OK)]
-    [InlineData(AccountRole.Trainer, HttpStatusCode.Forbidden)]
-    [InlineData(AccountRole.Student, HttpStatusCode.Forbidden)]
-    [InlineData(AccountRole.SuperAdmin, HttpStatusCode.Forbidden)]
-    public async Task Transactions_RequireSelectedGymAdmin(AccountRole? role, HttpStatusCode expected)
+    [InlineData(1 /* AccountRole.GymAdmin */, HttpStatusCode.OK)]
+    [InlineData(2 /* AccountRole.Trainer */, HttpStatusCode.Forbidden)]
+    [InlineData(3 /* AccountRole.Student */, HttpStatusCode.Forbidden)]
+    [InlineData(4 /* AccountRole.SuperAdmin */, HttpStatusCode.Forbidden)]
+    public async Task Transactions_RequireSelectedGymAdmin(int? roleValue, HttpStatusCode expected)
     {
+        var role = roleValue is int roleNumber ? (AccountRole)roleNumber : null;
         await using var app = await PaymentHttpApp.CreateAsync();
         using var client = role is { } value ? await app.LoginAsync(value) :
             app.Factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
@@ -299,7 +300,7 @@ public sealed class PaymentHttpTests
     }
 
     [Fact]
-    public async Task Transactions_ServiceIndependentlyRejectsUntrustedScopeAndInvalidEnum()
+    public async Task Transactions_ServiceIndependentlyRejectsUntrustedScope()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
         using var scope = app.Factory.Services.CreateScope();
@@ -309,8 +310,6 @@ public sealed class PaymentHttpTests
         foreach (var role in new[] { AccountRole.Trainer, AccountRole.Student, AccountRole.SuperAdmin })
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.TransactionsAsync(1, role, request, default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.TransactionsAsync(0, AccountRole.GymAdmin, request, default));
-        request.Method = (PaymentMethod)0;
-        await Assert.ThrowsAsync<ArgumentException>(() => service.TransactionsAsync(1, AccountRole.GymAdmin, request, default));
         Assert.Empty(app.Fault.Commands);
     }
 
@@ -349,12 +348,13 @@ public sealed class PaymentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin, HttpStatusCode.OK, HttpStatusCode.OK)]
-    [InlineData(AccountRole.Trainer, HttpStatusCode.OK, HttpStatusCode.Forbidden)]
-    [InlineData(AccountRole.Student, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
-    [InlineData(AccountRole.SuperAdmin, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
-    public async Task Analytics_RoleMatrixUsesAuthenticatedGym(AccountRole role, HttpStatusCode summary, HttpStatusCode collections)
+    [InlineData(1 /* AccountRole.GymAdmin */, HttpStatusCode.OK, HttpStatusCode.OK)]
+    [InlineData(2 /* AccountRole.Trainer */, HttpStatusCode.OK, HttpStatusCode.Forbidden)]
+    [InlineData(3 /* AccountRole.Student */, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
+    [InlineData(4 /* AccountRole.SuperAdmin */, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
+    public async Task Analytics_RoleMatrixUsesAuthenticatedGym(int roleValue, HttpStatusCode summary, HttpStatusCode collections)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await PaymentHttpApp.CreateAsync();
         using var client = await app.LoginAsync(role);
         var response = await client.GetAsync("/api/payments/summary?gymId=2");
@@ -483,10 +483,11 @@ public sealed class PaymentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    public async Task Staff_RegisterHistoryAndTableAreTenantScopedAndCsrfProtected(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    public async Task Staff_RegisterHistoryAndTableAreTenantScopedAndCsrfProtected(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await PaymentHttpApp.CreateAsync();
         using var staff = await app.LoginAsync(role);
         Assert.Equal(HttpStatusCode.BadRequest, (await staff.PostAsJsonAsync("/api/payments/students/1/preview", new { paidOn = "2026-11-15", method = 1 })).StatusCode);
@@ -602,10 +603,11 @@ public sealed class PaymentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Student)]
-    [InlineData(AccountRole.SuperAdmin)]
-    public async Task StudentAndGlobal_HaveNoStaffPaymentAuthority(AccountRole role)
+    [InlineData(3 /* AccountRole.Student */)]
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    public async Task StudentAndGlobal_HaveNoStaffPaymentAuthority(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await PaymentHttpApp.CreateAsync();
         using var client = await app.LoginAsync(role);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/payments")).StatusCode);

@@ -205,9 +205,10 @@ public sealed partial class StudentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task Update_AllowedRoles_NormalizesPersistsAndDoesNotProvision(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task Update_AllowedRoles_NormalizesPersistsAndDoesNotProvision(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
         var otherGym = await app.GymAsync();
@@ -380,9 +381,10 @@ public sealed partial class StudentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task State_AllowedRoles_IdempotentTransitionsPreserveFichaAndInactiveEdits(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task State_AllowedRoles_IdempotentTransitionsPreserveFichaAndInactiveEdits(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
         using var client = await app.LoginAsync(gym, role);
@@ -472,10 +474,11 @@ public sealed partial class StudentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin, "deactivate")]
-    [InlineData(AccountRole.GymAdmin, "reactivate")]
-    public async Task State_MissingCrossGymAndInvalidIds_DoNotMutateOrRevealForeignFicha(AccountRole role, string action)
+    [InlineData(1 /* AccountRole.GymAdmin */, "deactivate")]
+    [InlineData(1 /* AccountRole.GymAdmin */, "reactivate")]
+    public async Task State_MissingCrossGymAndInvalidIds_DoNotMutateOrRevealForeignFicha(int roleValue, string action)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         using var client = await app.LoginAsync(await app.GymAsync(), role);
         var otherGym = await app.GymAsync();

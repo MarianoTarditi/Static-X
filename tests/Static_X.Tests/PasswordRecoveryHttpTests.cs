@@ -171,12 +171,13 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.SuperAdmin)]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task ResetPassword_AllRoles_RevokesSessionsAtSameClockWithoutAutoLoginAndPreservesOtherAccount(AccountRole role)
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task ResetPassword_AllRoles_RevokesSessionsAtSameClockWithoutAutoLoginAndPreservesOtherAccount(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         var clock = new RecoveryClock();
         await using var app = await TestApp.CreateAsync(activation: true, clock: clock);
         int? gym = role == AccountRole.SuperAdmin ? null : await app.CreateGymAsync();

@@ -148,6 +148,6 @@ Student self resolution uses only persisted `(gym, AccountId)`, never contact em
 
 ## Ownership and verification limits
 
-Entity owns `Payment`, `GymPassPrice`, payment enums and `Student.PaymentRevision`. BLL owns `DTOs/Payments`, `IPaymentService`/`PaymentService`, date arithmetic, validation, protected previews and `PaymentProfile`. DAL owns entity-based `IPaymentRepository`/`PaymentRepository`, transactional integrity, projections and migration metadata. API owns controllers, concrete-action gate metadata, transport errors and middleware. No new layer or package is introduced.
+Entity owns `Payment`, `GymPassPrice`, payment catalog classes and `Student.PaymentRevision`. BLL owns `DTOs/Payments`, `IPaymentService`/`PaymentService`, date arithmetic, validation, protected previews and `PaymentProfile`. DAL owns entity-based `IPaymentRepository`/`PaymentRepository`, transactional integrity, projections and migration metadata. API owns controllers, concrete-action gate metadata, transport errors and middleware. No new layer or package is introduced.
 
 The current snapshot delegates to **frozen migration target metadata**, not the live runtime configuration, so subsequent model changes are still detected offline. Existing migration IDs and bodies remain intact. SQLite tests and SQL Server offline model/script checks do not establish deployed SQL Server concurrency behavior or database rollout readiness. No deployed database migration, production data writes, gateway call or email delivery is part of this change.

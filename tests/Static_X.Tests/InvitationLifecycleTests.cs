@@ -117,13 +117,15 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Student, AccountRole.Student)]
-    [InlineData(AccountRole.SuperAdmin, AccountRole.Student)]
-    [InlineData(AccountRole.GymAdmin, AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer, AccountRole.Trainer)]
-    [InlineData(AccountRole.SuperAdmin, AccountRole.SuperAdmin)]
-    public async Task InvitationLifecycle_ServiceIndependentlyRejectsUnauthorizedRolePairs(AccountRole actor, AccountRole target)
+    [InlineData(3 /* AccountRole.Student */, 3 /* AccountRole.Student */)]
+    [InlineData(4 /* AccountRole.SuperAdmin */, 3 /* AccountRole.Student */)]
+    [InlineData(1 /* AccountRole.GymAdmin */, 1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */, 2 /* AccountRole.Trainer */)]
+    [InlineData(4 /* AccountRole.SuperAdmin */, 4 /* AccountRole.SuperAdmin */)]
+    public async Task InvitationLifecycle_ServiceIndependentlyRejectsUnauthorizedRolePairs(int actorValue, int targetValue)
     {
+        var actor = (AccountRole)actorValue;
+        var target = (AccountRole)targetValue;
         await using var app = await TestApp.CreateAsync(activation: true);
         using var scope = app.Factory.Services.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IActivationService>();
@@ -168,12 +170,13 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Trainer, false)]
-    [InlineData(AccountRole.Trainer, true)]
-    [InlineData(AccountRole.Student, false)]
-    [InlineData(AccountRole.Student, true)]
-    public async Task InvitationDelivery_LeasesRecipientAndGymNamesFromPersistedData(AccountRole role, bool named)
+    [InlineData(2 /* AccountRole.Trainer */, false)]
+    [InlineData(2 /* AccountRole.Trainer */, true)]
+    [InlineData(3 /* AccountRole.Student */, false)]
+    [InlineData(3 /* AccountRole.Student */, true)]
+    public async Task InvitationDelivery_LeasesRecipientAndGymNamesFromPersistedData(int roleValue, bool named)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
         int? student = role == AccountRole.Student ? await InvitationStudentAsync(app, gym) : null;
@@ -209,11 +212,12 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task InvitationLifecycle_ThreeRoles_CancelFreshIssueExpireResendAndActivatePreserveOwnership(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task InvitationLifecycle_ThreeRoles_CancelFreshIssueExpireResendAndActivatePreserveOwnership(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         var clock = new InvitationClock();
         var start = clock.Now;
         await using var app = await TestApp.CreateAsync(activation: true, clock: clock);
@@ -371,14 +375,16 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin, AccountRole.Trainer, true)]
-    [InlineData(AccountRole.GymAdmin, AccountRole.Student, true)]
-    [InlineData(AccountRole.Trainer, AccountRole.Student, true)]
-    [InlineData(AccountRole.Trainer, AccountRole.Trainer, false)]
-    [InlineData(AccountRole.Student, AccountRole.Student, false)]
-    [InlineData(AccountRole.SuperAdmin, AccountRole.Student, false)]
-    public async Task InvitationLifecycle_TenantActions_EnforceRoleMatrixAndForeignTargets(AccountRole actorRole, AccountRole role, bool allowed)
+    [InlineData(1 /* AccountRole.GymAdmin */, 2 /* AccountRole.Trainer */, true)]
+    [InlineData(1 /* AccountRole.GymAdmin */, 3 /* AccountRole.Student */, true)]
+    [InlineData(2 /* AccountRole.Trainer */, 3 /* AccountRole.Student */, true)]
+    [InlineData(2 /* AccountRole.Trainer */, 2 /* AccountRole.Trainer */, false)]
+    [InlineData(3 /* AccountRole.Student */, 3 /* AccountRole.Student */, false)]
+    [InlineData(4 /* AccountRole.SuperAdmin */, 3 /* AccountRole.Student */, false)]
+    public async Task InvitationLifecycle_TenantActions_EnforceRoleMatrixAndForeignTargets(int actorRoleValue, int roleValue, bool allowed)
     {
+        var actorRole = (AccountRole)actorRoleValue;
+        var role = (AccountRole)roleValue;
         var clock = new InvitationClock();
         await using var app = await TestApp.CreateAsync(activation: true, clock: clock);
         var gym = await app.CreateGymAsync();

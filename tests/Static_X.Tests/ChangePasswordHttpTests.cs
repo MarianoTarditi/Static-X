@@ -16,12 +16,13 @@ namespace Static_X.Tests;
 public sealed partial class AccountHttpTests
 {
     [Theory]
-    [InlineData(AccountRole.SuperAdmin)]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task ChangePassword_AllRoles_RevokesCurrentSecondAndCopiedCookiesAtSameClockAndRequiresNewLogin(AccountRole role)
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task ChangePassword_AllRoles_RevokesCurrentSecondAndCopiedCookiesAtSameClockAndRequiresNewLogin(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         var clock = new PasswordClock();
         await using var app = await TestApp.CreateAsync(clock: clock);
         int? gym = role == AccountRole.SuperAdmin ? null : await app.CreateGymAsync();

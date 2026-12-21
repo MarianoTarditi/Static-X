@@ -14,3 +14,7 @@
 .card { max-width: 720px; }
 /* Responsive */
 @media (max-width: 720px) { .option { padding: 12px var(--space-2); } .skeletonRow { padding: 14px var(--space-2); } }
+.option.unavailable, .option.unavailable:hover { cursor: default; background: none; }
+.cardActions { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.unavailable :global(.sx-ws-mark) { opacity: .55; }
+.unavailableCards > * + * { border-top: 1px solid var(--border); }
