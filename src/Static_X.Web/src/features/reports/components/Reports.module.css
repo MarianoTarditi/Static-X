@@ -111,3 +111,10 @@
   .main { padding: 16px; }
   .filters :global(.sx-segmented) { max-width: 100%; overflow-x: auto; }
 }
+
+/* Hourly breakdown of the selected day: same look as the list tables, compact rows. */
+.breakdown { margin-top: var(--space-2); }
+.breakdown > summary { cursor: pointer; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--primary); margin-bottom: var(--space-1); }
+.breakdown :global(.sx-table) th, .breakdown :global(.sx-table) td { padding: 6px 10px; font-size: 13px; line-height: 18px; }
+.breakdown :global(.sx-table) tbody th { font-weight: 600; background: transparent; color: var(--text); }
+.breakdown :global(.sx-table) td, .breakdown :global(.sx-table) thead th:not(:first-child) { text-align: right; }
