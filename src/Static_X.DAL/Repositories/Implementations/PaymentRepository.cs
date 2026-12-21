@@ -1,6 +1,7 @@
 using DAL.Repositories.Interfaces;
 using DAL.Repositories.Models;
 using Entity;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
@@ -9,9 +10,14 @@ namespace DAL.Repositories.Implementation;
 public sealed partial class PaymentRepository : IPaymentRepository
 {
     private readonly StaticXDbContext context;
+    private readonly IHttpContextAccessor? http;
 
-    /// <summary>Receives the persistence context for the current scope.</summary>
-    public PaymentRepository(StaticXDbContext context) { this.context = context; }
+    /// <summary>Receives the persistence context for the current scope and the request whose client is audited.</summary>
+    public PaymentRepository(StaticXDbContext context, IHttpContextAccessor? http = null)
+    {
+        this.context = context;
+        this.http = http;
+    }
 
     /// <summary>Composes live same-gym administrator authority tied to the exact selected membership revision.</summary>
     private IQueryable<int> AuthorizedRecentGymQuery(int gymId, string actorId, Guid membershipRevision) =>
@@ -237,7 +243,14 @@ public sealed partial class PaymentRepository : IPaymentRepository
         var exists = await generalPrices.AnyAsync(cancellationToken);
         if (initial == exists || await generalPrices.AnyAsync(p => p.EffectiveFrom == price.EffectiveFrom, cancellationToken))
             throw new InvalidOperationException("A price already exists for that effective date. Retry on the next business day.");
+        var previous = await generalPrices.AsNoTracking().OrderByDescending(p => p.EffectiveFrom).FirstOrDefaultAsync(cancellationToken);
         context.GymPassPrices.Add(price);
+        await context.SaveChangesAsync(cancellationToken);
+        var audit = await NewAuditAsync(price.GymId, PaymentAuditEvent.PriceChanged, price.CreatedBy, price.CreatedAt, cancellationToken);
+        audit.AmountCents = price.AmountCents;
+        audit.Before = previous is null ? null : PriceSnapshot(previous);
+        audit.After = PriceSnapshot(price);
+        context.PaymentAuditEntries.Add(audit);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return price;
@@ -273,6 +286,17 @@ public sealed partial class PaymentRepository : IPaymentRepository
         if (changed != 1) throw new InvalidOperationException("Payment state changed.");
         context.Payments.Add(payment);
         await context.SaveChangesAsync(cancellationToken);
+        var audit = await NewAuditAsync(payment.GymId, PaymentAuditEvent.PaymentRegistered, payment.ActorId, payment.CreatedAt, cancellationToken);
+        await WithStudentAsync(audit, payment.StudentId, cancellationToken);
+        audit.PaymentId = payment.Id;
+        audit.AmountCents = payment.AmountCents;
+        audit.Method = payment.Method;
+        audit.PaidUntilBefore = snapshot.LastPayment?.CoverageEndExclusive;
+        audit.PaidUntilAfter = payment.CoverageEndExclusive;
+        audit.Before = snapshot.LastPayment is null ? null : PaymentSnapshot(snapshot.LastPayment);
+        audit.After = PaymentSnapshot(payment);
+        context.PaymentAuditEntries.Add(audit);
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return payment;
     }
@@ -293,6 +317,23 @@ public sealed partial class PaymentRepository : IPaymentRepository
             throw new InvalidOperationException("Payment state changed.");
         await context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.PaymentRevision, x => x.PaymentRevision + 1), cancellationToken);
+        var restored = await context.Payments.AsNoTracking().Where(p => p.GymId == gymId && p.StudentId == studentId && p.VoidedAt == null)
+            .OrderByDescending(p => p.Sequence).FirstOrDefaultAsync(cancellationToken);
+        var audit = await NewAuditAsync(gymId, PaymentAuditEvent.PaymentVoided, actorId, now, cancellationToken);
+        await WithStudentAsync(audit, studentId, cancellationToken);
+        audit.PaymentId = last.Id;
+        audit.AmountCents = last.AmountCents;
+        audit.Method = last.Method;
+        audit.PaidUntilBefore = last.CoverageEndExclusive;
+        audit.PaidUntilAfter = restored?.CoverageEndExclusive;
+        audit.Detail = reason;
+        audit.Before = PaymentSnapshot(last);
+        last.VoidedAt = now;
+        last.VoidedBy = actorId;
+        last.VoidReason = reason;
+        audit.After = PaymentSnapshot(last);
+        context.PaymentAuditEntries.Add(audit);
+        await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

@@ -218,19 +218,41 @@ public sealed partial class AccountRepository : IAccountRepository
     {
         var normalized = users.NormalizeEmail(email);
         var candidates = await context.Users.Where(u => u.NormalizedEmail == normalized).Take(2).ToArrayAsync(cancellationToken);
-        if (candidates.Length != 1 || !candidates[0].IsEnabled) return null;
+        // Every refusal is audited with its reason, while the caller always receives the same answer.
+        if (candidates.Length != 1)
+        {
+            await RecordLoginFailureAsync(null, email, candidates.Length == 0 ? LoginFailureReason.UnknownEmail : LoginFailureReason.NoAccess, cancellationToken);
+            return null;
+        }
         var user = candidates[0];
-        if (!(await signIn.CheckPasswordSignInAsync(user, password, true)).Succeeded) return null;
+        if (!user.IsEnabled)
+        {
+            await RecordLoginFailureAsync(user.Id, user.Email ?? email, LoginFailureReason.AccountDisabled, cancellationToken);
+            return null;
+        }
+        var check = await signIn.CheckPasswordSignInAsync(user, password, true);
+        if (!check.Succeeded)
+        {
+            await RecordLoginFailureAsync(user.Id, user.Email ?? email, check.IsLockedOut ? LoginFailureReason.LockedOut
+                : check.IsNotAllowed ? LoginFailureReason.NotActivated : LoginFailureReason.WrongPassword, cancellationToken);
+            return null;
+        }
         var memberships = await ListMembershipsAsync(user.Id, cancellationToken);
         // Refuse only after verifying the password, and only when every admission in a live gym was revoked by staff.
         if (memberships.Count == 0 && !user.IsPlatformAdministrator && await context.GymMemberships.AsNoTracking().AnyAsync(m =>
                 m.AccountId == user.Id && (m.IsBlocked || m.StudentAccessSuspended || m.IsAccepted && !m.IsEnabled) &&
                 context.Gimnasios.Any(g => g.Id == m.GymId && g.IsEnabled && g.DeletedAt == null), cancellationToken))
+        {
+            await RecordLoginFailureAsync(user.Id, user.Email ?? email, LoginFailureReason.Unenrolled, cancellationToken);
             throw new DAL.Repositories.Exceptions.AccountUnenrolledException();
+        }
         var session = await FindByIdAsync(memberships.Count == 1 ? memberships[0].GymId : null, user.Id, cancellationToken);
-        if (session is null) return null;
-        var loginSession = await ResolveSessionAsync(user, null, cancellationToken);
-        if (loginSession is null) return null;
+        var loginSession = session is null ? null : await ResolveSessionAsync(user, null, cancellationToken);
+        if (session is null || loginSession is null)
+        {
+            await RecordLoginFailureAsync(user.Id, user.Email ?? email, LoginFailureReason.NoAccess, cancellationToken);
+            return null;
+        }
         await IssueSessionAsync(user, session, loginSession);
         return session;
     }
@@ -247,9 +269,15 @@ public sealed partial class AccountRepository : IAccountRepository
         if (user is null)
             return false;
 
-        // Identity validates both passwords and persists the hash and new security stamp in one concurrency-checked update.
+        // Identity validates both passwords and persists the hash and new security stamp in one concurrency-checked update;
+        // the audit record, which marks the end of every session of the person, commits in the same transaction.
         cancellationToken.ThrowIfCancellationRequested();
-        return (await users.ChangePasswordAsync(user, currentPassword, newPassword)).Succeeded;
+        await using var transaction = await OwnTransactionAsync(cancellationToken);
+        if (!(await users.ChangePasswordAsync(user, currentPassword, newPassword)).Succeeded) return false;
+        AddSessionAudit(SessionAuditEvent.PasswordChanged, user.Id, user.Email);
+        await context.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     /// <summary>Resolves a person by unambiguous global email and queues recovery without selecting a gym.</summary>
@@ -333,6 +361,8 @@ public sealed partial class AccountRepository : IAccountRepository
                     .SetProperty(o => o.LeaseOwner, (Guid?)null)
                     .SetProperty(o => o.LeaseExpiresAt, (DateTime?)null)
                     .SetProperty(o => o.RevokedAt, o => o.Id != id && o.RevokedAt == null ? utc : o.RevokedAt), cancellationToken);
+            AddSessionAudit(SessionAuditEvent.PasswordReset, user.Id, user.Email, now: utc);
+            await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return user.Id;
         }

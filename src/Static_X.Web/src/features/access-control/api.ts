@@ -4,7 +4,7 @@ import { accountKey } from '@/app/session';
 import { Role, type RoleValue } from '@/app/roles';
 
 /** PermissionModule catalog values (machine contract). */
-export const Module = { Students: 1, Payments: 2, Reception: 3, Routines: 4, Invitations: 5 } as const;
+export const Module = { Students: 1, Payments: 2, Reception: 3, Routines: 4, Invitations: 5, Audit: 6 } as const;
 /** PermissionAction catalog values (machine contract); Full grants every action of the module. */
 export const Action = { View: 1, Create: 2, Update: 3, Delete: 4, Full: 5 } as const;
 

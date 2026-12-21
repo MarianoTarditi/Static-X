@@ -49,7 +49,7 @@ it('shows only Gimnasios and Mi cuenta to a platform-only session, without summa
   const nav = await screen.findByRole('navigation', { name: 'Navegación principal' });
   await within(nav).findByRole('link', { name: 'Gimnasios' });
   const labels = within(nav).getAllByRole('link').map((link) => link.textContent?.trim()).filter((text) => text && !text.startsWith('Static-X'));
-  expect(labels).toEqual(['Gimnasios', 'Usuarios', 'Mi cuenta']);
+  expect(labels).toEqual(['Gimnasios', 'Usuarios', 'Auditoría', 'Mi cuenta']);
   expect(await screen.findByText('Bulldog Box')).toBeVisible();
   expect(screen.queryByRole('link', { name: 'Solicitudes de prueba' })).not.toBeInTheDocument();
   expect(screen.queryByText(/dados de alta/)).not.toBeInTheDocument();

@@ -1,5 +1,6 @@
 using DAL.Repositories.Interfaces;
 using Entity;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
@@ -8,11 +9,13 @@ namespace DAL.Repositories.Implementation;
 public sealed class PlatformUserRepository : IPlatformUserRepository
 {
     private readonly StaticXDbContext context;
+    private readonly IHttpContextAccessor? http;
 
-    /// <summary>Receives the shared context used for person reads and guarded writes.</summary>
-    public PlatformUserRepository(StaticXDbContext context)
+    /// <summary>Receives the shared context used for person reads and guarded writes, and the request used to audit where a block came from.</summary>
+    public PlatformUserRepository(StaticXDbContext context, IHttpContextAccessor? http = null)
     {
         this.context = context;
+        this.http = http;
     }
 
     /// <summary>Queries an email-ordered page of people, optionally filtered by email or name, with their memberships in non-deleted gyms.</summary>
@@ -57,7 +60,11 @@ public sealed class PlatformUserRepository : IPlatformUserRepository
         if (!enabled && person.IsPlatformAdministrator && !await OtherActiveAdministratorExistsAsync(accountId, ct))
             return AccessChangeOutcome.LastAdministrator;
         person.IsEnabled = enabled;
-        if (!enabled) person.SecurityStamp = NewStamp();
+        if (!enabled)
+        {
+            person.SecurityStamp = NewStamp();
+            await AddBlockAuditAsync(actorAccountId, person, ct);
+        }
         person.ConcurrencyStamp = Guid.NewGuid().ToString();
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -109,4 +116,22 @@ public sealed class PlatformUserRepository : IPlatformUserRepository
 
     /// <summary>Creates a fresh security stamp that invalidates every cookie bound to the previous one.</summary>
     private static string NewStamp() => Guid.NewGuid().ToString("N").ToUpperInvariant();
+
+    /// <summary>Stages the audit record of a platform block, which ends every session of the person, naming the administrator who acted.</summary>
+    private async Task AddBlockAuditAsync(string actorAccountId, IdentityAccount person, CancellationToken ct)
+    {
+        var (ip, agent) = AuditClient.From(http?.HttpContext);
+        context.Add(new SessionAuditEntry
+        {
+            Event = SessionAuditEvent.BlockedByAdministrator,
+            OccurredAtUtc = DateTime.UtcNow,
+            AccountId = person.Id,
+            Email = person.Email ?? string.Empty,
+            AdministratorId = actorAccountId,
+            AdministratorEmail = await context.Users.AsNoTracking().Where(u => u.Id == actorAccountId).Select(u => u.Email).SingleOrDefaultAsync(ct),
+            IpAddress = ip,
+            UserAgent = agent,
+            DeviceLabel = agent is null ? null : DeviceLabelParser.Parse(agent)
+        });
+    }
 }

@@ -1,3 +1,4 @@
+import { useMyPermissions } from '@/features/access-control/api';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ActionMenu, Badge, Button, EmptyState, FeeStatus, Icon, Pagination, Skeleton, SkeletonRows, useRowContextMenu } from '@/components/ui';
@@ -129,6 +130,9 @@ export function PaymentFactsCard({ latest, payments, complete, today, showHint =
 export function PaymentHistory({ studentId, studentName, coverage }: { studentId: number; studentName: string; coverage: ReturnType<typeof useStudentCoverage> }) {
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
+  const permissions = useMyPermissions(access.trainer(account));
+  // The trace is shown only with the Auditoría permission, which administrators always hold.
+  const canAudit = isAdmin || Boolean(permissions.data?.has('6:1'));
   const navigate = useNavigate();
   const [voiding, setVoiding] = useState<VoidTarget | null>(null);
   const { history, payments, latest, today } = coverage;
@@ -209,6 +213,7 @@ export function PaymentHistory({ studentId, studentName, coverage }: { studentId
     <div className={`sx-table-wrap ${styles.historyCard}`}>
       <div className="sx-card-head" style={{ background: 'var(--surface)' }}>
         <div><h2>Historial de pagos</h2></div>
+        {canAudit ? <div className="sx-actions"><Button size="sm" variant="secondary" icon="clock" onClick={() => navigate(`/auditoria/alumnos/${studentId}`)}>Trazabilidad</Button></div> : null}
       </div>
       <div ref={attachReserve} style={reserveStyle}>{body}</div>
       {history.data && payments.length > 0 ? (

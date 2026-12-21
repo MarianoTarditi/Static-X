@@ -15,6 +15,8 @@ public static class PermissionCatalog
         [PermissionModule.Reception] = [PermissionAction.Create, PermissionAction.Full],
         [PermissionModule.Routines] = [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Delete, PermissionAction.Full],
         [PermissionModule.Invitations] = [PermissionAction.View, PermissionAction.Create, PermissionAction.Delete, PermissionAction.Full],
+        // The audit is read-only: it can only be consulted.
+        [PermissionModule.Audit] = [PermissionAction.View],
     };
 
     /// <summary>Lists every module with the actions that apply to it, in catalog order.</summary>
@@ -25,9 +27,9 @@ public static class PermissionCatalog
     public static bool IsApplicable(PermissionModule? module, PermissionAction? action) =>
         module is not null && action is not null && Applicable.TryGetValue(module, out var actions) && actions.Contains(action);
 
-    /// <summary>The permissions trainers had before groups existed: full access to every module they could use.</summary>
+    /// <summary>The permissions trainers had before groups existed: full access to every module they could use. The audit is never granted by default.</summary>
     public static IReadOnlyList<(PermissionModule Module, PermissionAction Action)> DefaultTrainerGrants =>
-        PermissionModule.All.Select(module => (module, PermissionAction.Full)).ToArray();
+        PermissionModule.All.Where(module => module != PermissionModule.Audit).Select(module => (module, PermissionAction.Full)).ToArray();
 
     /// <summary>Expands granted pairs into every concrete action they allow, turning Full into all actions of its module.</summary>
     public static IReadOnlyList<(PermissionModule Module, PermissionAction Action)> Expand(IEnumerable<(PermissionModule Module, PermissionAction Action)> grants)
@@ -44,5 +46,6 @@ public static class PermissionCatalog
     }
 
     /// <summary>Expands the full catalog, used for gym administrators who always hold every permission.</summary>
-    public static IReadOnlyList<(PermissionModule Module, PermissionAction Action)> Everything => Expand(DefaultTrainerGrants);
+    public static IReadOnlyList<(PermissionModule Module, PermissionAction Action)> Everything =>
+        Expand(Applicable.SelectMany(pair => pair.Value.Select(action => (pair.Key, action))));
 }

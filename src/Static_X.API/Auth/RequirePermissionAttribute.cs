@@ -28,6 +28,7 @@ public static class Modules
     public const int Reception = 3;
     public const int Routines = 4;
     public const int Invitations = 5;
+    public const int Audit = 6;
 }
 
 /// <summary>Numeric action values for attribute arguments, mirroring the PermissionAction catalog.</summary>

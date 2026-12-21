@@ -21,6 +21,9 @@ public sealed class PermissionModule : SmartEnum<PermissionModule>
     /// <summary>The Invitations catalog value (5): app access invitations.</summary>
     public static readonly PermissionModule Invitations = new(nameof(Invitations), 5);
 
+    /// <summary>The Audit catalog value (6): audit reports of collections and sessions; never granted by default.</summary>
+    public static readonly PermissionModule Audit = new(nameof(Audit), 6);
+
     /// <summary>Converts a defined numeric value, mirroring an enum cast.</summary>
     public static explicit operator PermissionModule(int value) => FromValue(value);
 

@@ -26,7 +26,7 @@ internal static class AccessControlConfiguration
         {
             grant.ToTable("PermissionGroupGrants", table =>
             {
-                table.HasCheckConstraint("CK_PermissionGroupGrants_Module", "[Module] BETWEEN 1 AND 5");
+                table.HasCheckConstraint("CK_PermissionGroupGrants_Module", "[Module] BETWEEN 1 AND 6");
                 table.HasCheckConstraint("CK_PermissionGroupGrants_Action", "[Action] BETWEEN 1 AND 5");
             });
             grant.HasKey(row => new { row.GroupId, row.Module, row.Action });
@@ -44,7 +44,7 @@ internal static class AccessControlConfiguration
         {
             permission.ToTable("MembershipPermissions", table =>
             {
-                table.HasCheckConstraint("CK_MembershipPermissions_Module", "[Module] BETWEEN 1 AND 5");
+                table.HasCheckConstraint("CK_MembershipPermissions_Module", "[Module] BETWEEN 1 AND 6");
                 table.HasCheckConstraint("CK_MembershipPermissions_Action", "[Action] BETWEEN 1 AND 5");
             });
             permission.HasKey(row => new { row.AccountId, row.GymId, row.Module, row.Action });

@@ -16,6 +16,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { to: '/dashboard', label: 'Panel', icon: 'home', visible: access.staff },
       { to: '/reportes', label: 'Reportes', icon: 'chart', visible: access.gymAdmin },
+      { to: '/auditoria', label: 'Auditoría', icon: 'eye', visible: access.staff, permission: '6:1' },
     ],
   },
   {
@@ -46,6 +47,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { to: '/gyms', label: 'Gimnasios', icon: 'building', visible: access.platform },
       { to: '/plataforma/usuarios', label: 'Usuarios', icon: 'users', visible: access.platform },
+      { to: '/plataforma/auditoria', label: 'Auditoría', icon: 'eye', visible: access.platform },
     ],
   },
   {

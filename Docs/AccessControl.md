@@ -4,7 +4,7 @@ Role-based access control for gym staff, modeled as users, groups and permission
 
 ## Concepts
 
-- **Permission**: a module and an action. Modules (`PermissionModule`): Students 1, Payments 2, Reception 3, Routines 4, Invitations 5. Actions (`PermissionAction`): View 1, Create 2, Update 3, Delete 4, Full 5. `Full` grants every action of its module. Only the pairs in `BLL.PermissionCatalog` apply (for example, trainers never create student fichas, so Students only has View).
+- **Permission**: a module and an action. Modules (`PermissionModule`): Students 1, Payments 2, Reception 3, Routines 4, Invitations 5, Audit 6 (see [Audit.md](Audit.md); never part of the default group). Actions (`PermissionAction`): View 1, Create 2, Update 3, Delete 4, Full 5. `Full` grants every action of its module. Only the pairs in `BLL.PermissionCatalog` apply (for example, trainers never create student fichas, so Students only has View).
 - **Group** (`PermissionGroup`): a named set of permissions owned by one gym. Each gym gets an automatic default group, "Entrenadores", with `Full` on every module (the access trainers had before groups existed). It is created on the first group read and cannot be deleted.
 - **Assignment**: a trainer membership can belong to several groups (`PermissionGroupMember`) and receive exceptional direct permissions (`MembershipPermission`). Effective permissions are the union, without repetitions. A trainer without any group or direct permission uses the default group.
 - **Administrators** (GymAdmin) always hold every permission; administrator-only endpoints keep their role check. Students are unaffected.

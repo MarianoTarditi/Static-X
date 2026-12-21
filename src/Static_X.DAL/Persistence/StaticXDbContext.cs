@@ -29,6 +29,8 @@ namespace DAL
         public DbSet<PermissionGroupGrant> PermissionGroupGrants => Set<PermissionGroupGrant>();
         public DbSet<PermissionGroupMember> PermissionGroupMembers => Set<PermissionGroupMember>();
         public DbSet<MembershipPermission> MembershipPermissions => Set<MembershipPermission>();
+        public DbSet<PaymentAuditEntry> PaymentAuditEntries => Set<PaymentAuditEntry>();
+        public DbSet<SessionAuditEntry> SessionAuditEntries => Set<SessionAuditEntry>();
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
@@ -54,6 +56,9 @@ namespace DAL
             if (ChangeTracker.Entries<CashClosing>().Any(e => e.State is EntityState.Modified or EntityState.Deleted) ||
                 ChangeTracker.Entries<CashClosingMethod>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Cash closing history is immutable.");
+            if (ChangeTracker.Entries<PaymentAuditEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted) ||
+                ChangeTracker.Entries<SessionAuditEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Audit records are append-only.");
         }
 
         /// <summary>Maps every catalog class to the same provider type its former enum used: names for roles and reception reasons, numbers otherwise.</summary>
@@ -69,6 +74,9 @@ namespace DAL
             ByValue<GymAvailabilityStatus>(configurationBuilder);
             ByValue<PermissionModule>(configurationBuilder);
             ByValue<PermissionAction>(configurationBuilder);
+            ByValue<PaymentAuditEvent>(configurationBuilder);
+            ByValue<SessionAuditEvent>(configurationBuilder);
+            ByValue<LoginFailureReason>(configurationBuilder);
         }
 
         /// <summary>Stores and translates a catalog by its stable name.</summary>
@@ -95,6 +103,7 @@ namespace DAL
             StudentMovementConfiguration.Configure(modelBuilder);
             GymSubscriptionConfiguration.Configure(modelBuilder);
             AccessControlConfiguration.Configure(modelBuilder);
+            AuditConfiguration.Configure(modelBuilder);
             modelBuilder.Entity<AccountSession>(session =>
             {
                 session.ToTable("AccountSessions");

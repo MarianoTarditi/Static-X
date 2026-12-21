@@ -48,6 +48,11 @@ public sealed partial class PaymentRepository
             throw new InvalidOperationException("The business day is already closed.");
         finalize(await CashPreviewAsync(gymId, requested.ClosedBy, membershipRevision, fromUtc, toUtc, cancellationToken));
         context.Set<CashClosing>().Add(requested);
+        var audit = await NewAuditAsync(gymId, PaymentAuditEvent.CashClosed, requested.ClosedBy, requested.ClosedAt, cancellationToken);
+        audit.AmountCents = requested.CountedCashCents;
+        audit.Detail = requested.Explanation;
+        audit.After = CashSnapshot(requested);
+        context.PaymentAuditEntries.Add(audit);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return requested;
