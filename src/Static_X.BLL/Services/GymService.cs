@@ -291,22 +291,28 @@ public sealed partial class GymService : IGymService
     }
 
     /// <summary>Validates bounds and returns a page of all persisted gyms.</summary>
-    public async Task<GymListResponse> ListAsync(GymListRequest request, CancellationToken cancellationToken = default)
+    public async Task<GymListResponse> ListAsync(GymDirectoryRequest request, CancellationToken cancellationToken = default)
     {
-        var offset = ValidatePage(request);
-        var result = await repository.ListAsync(offset, request.PageSize, cancellationToken);
+        ArgumentNullException.ThrowIfNull(request);
+        var offset = ValidatePage(new GymListRequest { Page = request.Page, PageSize = request.PageSize });
+        var sort = request.Sort switch
+        {
+            null or "" => GymListSort.Id,
+            "name" => GymListSort.Name,
+            "status" => GymListSort.Status,
+            "price" => GymListSort.Price,
+            _ => throw new ArgumentException("Invalid gym list sort.", nameof(request)),
+        };
+        var descending = request.Direction switch
+        {
+            null or "" or "asc" => false,
+            "desc" => true,
+            _ => throw new ArgumentException("Invalid gym list sort direction.", nameof(request)),
+        };
+        var result = sort == GymListSort.Id && !descending
+            ? await repository.ListAsync(offset, request.PageSize, cancellationToken)
+            : await repository.ListSortedAsync(offset, request.PageSize, sort, descending, cancellationToken);
         return new GymListResponse(mapper.Map<GymResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
-    }
-
-    /// <summary>Validates the selected gym and returns only pending administrator identifiers and emails.</summary>
-    public async Task<PendingAdministratorListResponse?> ListPendingAdministratorsAsync(int gymId, GymListRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
-        var offset = ValidatePage(request);
-        var result = await repository.ListPendingAdministratorsAsync(gymId, offset, request.PageSize, cancellationToken);
-        return result is null ? null : new PendingAdministratorListResponse(
-            mapper.Map<PendingAdministratorResponse[]>(result.Items), request.Page, request.PageSize, result.TotalCount);
     }
 
     /// <summary>Requires positive pages, bounded sizes and representable offsets without overflow.</summary>

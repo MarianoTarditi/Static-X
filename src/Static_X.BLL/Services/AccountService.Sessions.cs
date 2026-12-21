@@ -19,7 +19,15 @@ public sealed partial class AccountService
         if (offset is < 0 or > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(page));
         var rows = await repository.ListSessionsAsync(accountId, stamp, (int)offset, ct);
         return rows.Select(row => new AccountSessionResponse(row.Id, DateTime.SpecifyKind(row.CreatedAtUtc, DateTimeKind.Utc),
-            DateTime.SpecifyKind(row.ExpiresAtUtc, DateTimeKind.Utc), row.Id == currentId)).ToArray();
+            DateTime.SpecifyKind(row.ExpiresAtUtc, DateTimeKind.Utc), row.Id == currentId, row.DeviceLabel)).ToArray();
+    }
+
+    /// <summary>Closes every other active session of the authenticated person, keeping the calling one.</summary>
+    public Task<int?> RevokeOtherSessionsAsync(string accountId, string stamp, Guid currentId, CancellationToken ct)
+    {
+        ValidatePersonalProfileScope(accountId, stamp);
+        if (currentId == Guid.Empty) throw new UnauthorizedAccessException();
+        return repository.RevokeOtherSessionsAsync(accountId, stamp, currentId, ct);
     }
 
     /// <summary>Closes an individual session owned by the authenticated person.</summary>

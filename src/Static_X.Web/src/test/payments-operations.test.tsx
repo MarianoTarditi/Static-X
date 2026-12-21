@@ -27,7 +27,7 @@ const closing = (businessDate: string, counted: number, explanation: string | nu
 const RECEIPT = {
   id: 2870, gymName: 'Fénix Training Club', studentName: 'Camila Sosa', paidOn: '2026-12-03', registeredAt: '2026-12-03T13:57:00Z', method: 1,
   amountCents: 4_780_000, baseAmountCents: 4_200_000, enrollmentFeeCents: 1_000_000, cashDiscountCents: 420_000,
-  coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02', isVoid: false,
+  extensionStart: '2026-12-03', coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02', isVoid: false,
 };
 
 function adminApi(extra: Record<string, (call: RecordedCall) => Response> = {}) {
@@ -133,8 +133,8 @@ describe('Cash closing', () => {
   });
 });
 
-describe('Register payment breakdown', () => {
-  it('shows the base tariff, enrollment fee, cash discount and total from the preview', async () => {
+describe('Register payment amount', () => {
+  it('shows the general tariff from the preview without enrollment fee or cash discount', async () => {
     adminApi({
       'GET /api/payments': () => json({ items: [{
         studentId: 4, fullName: 'Julieta Paz', active: true, pricePer30DaysCents: 4_200_000, lastPayment: null,
@@ -142,7 +142,7 @@ describe('Register payment breakdown', () => {
       }], page: 1, pageSize: 20, totalCount: 1 }),
       'GET /api/payments/students/4': () => json([]),
       'POST /api/payments/students/4/preview': () => json({
-        revision: 0, amountCents: 4_780_000, baseAmountCents: 4_200_000, enrollmentFeeCents: 1_000_000, cashDiscountCents: 420_000, currency: 'ARS',
+        revision: 0, amountCents: 4_200_000, currency: 'ARS',
         extensionStart: businessToday(), coverageStart: businessToday(), coverageEndExclusive: '2027-01-02', previewToken: 'protected',
       }),
     });
@@ -150,12 +150,10 @@ describe('Register payment breakdown', () => {
     render(<App session={createSession()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago de Julieta Paz' }));
     const dialog = await screen.findByRole('dialog', { name: 'Registrar pago' });
-    expect(await within(dialog).findByRole('button', { name: 'Confirmar pago de $ 47.800' })).toBeInTheDocument();
-    expect(within(dialog).getByText('Inscripción')).toBeInTheDocument();
-    expect(within(dialog).getByText('$ 10.000')).toBeInTheDocument();
-    expect(within(dialog).getByText('Descuento por efectivo')).toBeInTheDocument();
-    expect(within(dialog).getByText('−$ 4.200')).toBeInTheDocument();
-    expect(within(dialog).getByText('$ 42.000')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('button', { name: 'Confirmar pago de $ 42.000' })).toBeInTheDocument();
+    expect(within(dialog).getByText('Tarifa vigente')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Inscripción')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Descuento por efectivo')).not.toBeInTheDocument();
   });
 });
 
@@ -176,6 +174,24 @@ describe('Receipts', () => {
     expect(print).toHaveBeenCalledTimes(2);
     expect(calls.some((call) => call.path === '/api/payments/2870/receipt')).toBe(true);
     expect(document.title).toBe('Recibo N° 2870, Static-X');
+  });
+
+  it('shows the period paid by a renewal from its extension start, not from the contiguous coverage start', async () => {
+    adminApi({
+      'GET /api/payments/2871/receipt': () => json({
+        ...RECEIPT, id: 2871, paidOn: '2026-12-28', extensionStart: '2027-01-02', coverageStart: '2026-12-03', coverageEndExclusive: '2027-02-01',
+      }),
+    });
+    window.history.pushState({}, '', '/payments/2871/recibo');
+    render(<App session={createSession()} />);
+    const paper = await screen.findByRole('article', { name: 'Recibo N° 2871' });
+    expect(within(paper).getByText('Cuota, cobertura del 02/01/2027 al 31/01/2027')).toBeInTheDocument();
+    expect(within(paper).queryByText(/cobertura del 03\/12\/2026/)).not.toBeInTheDocument();
+  });
+
+  it('falls back to the coverage start for a receipt without the extension start', () => {
+    expect(parseReceipt({ ...RECEIPT, coverageStart: '2026-11-03', extensionStart: undefined }).extensionStart).toBe('2026-11-03');
+    expect(() => parseReceipt({ ...RECEIPT, extensionStart: 'not-a-date' })).toThrow();
   });
 
   it('shows a safe message for a missing receipt', async () => {
@@ -215,9 +231,9 @@ describe('Receipts', () => {
 
 describe('Payment parsers', () => {
   it('reject inconsistent breakdowns and differences', () => {
-    const preview = { revision: 1, amountCents: 100, baseAmountCents: 100, enrollmentFeeCents: 10, cashDiscountCents: 0, extensionStart: '2026-12-03', coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02', previewToken: 't' };
-    expect(() => parsePreview(preview)).toThrow();
-    expect(parsePreview({ ...preview, amountCents: 110 }).enrollmentFeeCents).toBe(10);
+    const preview = { revision: 1, amountCents: 100, extensionStart: '2026-12-03', coverageStart: '2026-12-03', coverageEndExclusive: '2027-01-02', previewToken: 't' };
+    expect(parsePreview(preview).amountCents).toBe(100);
+    expect(() => parsePreview({ ...preview, previewToken: '' })).toThrow();
     expect(() => parseReceipt({ ...RECEIPT, amountCents: 1 })).toThrow();
     expect(() => parseCashClosing({ ...closing('2026-12-01', 100), differenceCents: 5 })).toThrow();
     expect(parseCashClosing(closing('2026-12-01', 16_600_000)).differenceCents).toBe(-200_000);

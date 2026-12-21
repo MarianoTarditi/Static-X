@@ -1,19 +1,10 @@
 /* Shared payment styles from the PaymentsScreen, RegisterPaymentScreen and StudentProfileScreen previews (tokens only). */
 .muted { color: var(--text-muted); }
 .num { text-align: right; }
-.act { text-align: right; white-space: nowrap; }
-.act :global(.sx-btn) { color: var(--text-muted); }
-.table :global(td) { padding: 10px 12px; }
-.table :global(tfoot td) { padding: 12px; font-weight: 600; border-top: 1px solid var(--border); background: var(--background); }
 .isVoid .amt { text-decoration: line-through; color: var(--text-muted); }
 .cellstack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .voidr { font-size: 12px; color: var(--text-muted); white-space: normal; }
-.personLink { color: inherit; text-decoration: none; border-radius: var(--radius-md); display: inline-flex; }
-.personLink:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.personLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pagination { padding: 12px 16px; border-top: 1px solid var(--border); }
-.tableError { border-top: 1px solid var(--border); }
-.effects { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .textarea { min-height: 96px; resize: vertical; height: auto; }
 .err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
 .stackGap { display: flex; flex-direction: column; gap: 16px; }
@@ -24,7 +15,7 @@
 .who { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
 .who :global(.sx-person) { min-width: 0; }
 .f { margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
-.methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.methods { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .methods legend { padding: 0; margin-bottom: 8px; }
 .methods :global(.sx-option-card) { position: relative; flex-direction: column; gap: 8px; padding: 12px; }
 .methods :global(.sx-option-card) > span { display: flex; flex-direction: column; gap: 4px; }
@@ -46,19 +37,46 @@
 .tkHead { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 12px; font-variant-numeric: tabular-nums; }
 .tkTotal { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-control); }
 .tkTotal strong { font: 600 25px/32px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-strong); }
-.doneFoot { justify-content: space-between; }
+.doneFoot { width: 100%; justify-content: flex-end; }
+.doneStep { color: var(--status-success-text); }
+.wrapText { overflow-wrap: anywhere; }
+.noMargin { margin: 0; }
+.confirmError { margin-top: var(--space-2); }
 .pickList { margin: 12px 0 0; max-height: 320px; overflow-y: auto; }
 .pickList :global(.sx-person) { min-width: 0; }
+.pickPage { padding-top: var(--space-2); }
+.pickerError { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
 .skelCalc { display: flex; flex-direction: column; gap: 10px; }
 
 /* Responsive */
 @media (max-width: 720px) {
-  .methods :global(.sx-option-card) { padding: 10px 8px; }
+  .methods { grid-template-columns: minmax(0, 1fr); }
+  .methods :global(.sx-option-card) { flex-direction: row; align-items: center; padding: var(--space-2); }
   .who { flex-wrap: wrap; }
   .doneFoot { flex-wrap: wrap; }
   .doneFoot :global(.sx-btn) { flex: 1 1 auto; }
 }
-/* Register payment: total row when an enrollment fee or cash discount applies; receipt link in the ticket. */
-.calcTotal { border-top: 1px solid var(--border); padding-top: 8px; color: var(--text-strong) !important; font-weight: 600; }
+/* Register payment: receipt link in the ticket. */
 .tkLink { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .tkLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+/* Coverage rows open a «Registrar pago» context menu; they are focusable for Shift+F10 / ContextMenu. */
+
+/* Covered period pill (student ledger). */
+.period { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border-radius: 999px; background: var(--selected); color: var(--text-strong); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.period svg { flex: none; color: var(--primary); }
+.isVoid .period { background: transparent; border: 1px solid var(--border); color: var(--text-muted); text-decoration: line-through; }
+.isVoid .period svg { color: var(--text-muted); }
+.registrar { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 32px !important; }
+.registrarHead { padding-left: 32px !important; }
+
+/* "Tarifa y pagos" side card. */
+.facts { display: flex; flex-direction: column; gap: 12px; }
+.tariff { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--selected); border-left: 3px solid var(--primary); }
+.tariffLabel { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-muted); }
+.tariffRow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tariffAmount { font-size: 22px; line-height: 28px; font-weight: 700; color: var(--text-strong); }
+.tariffSince { font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.factsList { font-size: 14px; }
+/* Payment history: the pagination bar stays pinned to the bottom of the card, whatever the rows on the page. */
+.historyCard { display: flex; flex-direction: column; }
+.historyCard > .pagination { margin-top: auto; }

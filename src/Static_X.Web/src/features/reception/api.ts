@@ -1,58 +1,42 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
-import type { Payment } from '@/features/payments/api';
 import { businessToday, isIsoDate } from '@/lib/dates';
-import { ApiError } from '@/lib/http';
-import { GUID } from '@/lib/keys';
 
 /*
- * Contracts from BLL/DTOs/Reception (Docs/Reception.md). Reasons, offline kinds and dispositions travel as enum
+ * Contracts from BLL/DTOs/Reception (Docs/Reception.md). Reasons travel as enum
  * names (strings); money is integer ARS cents; business dates are yyyy-MM-dd in Buenos Aires.
  */
 
 export const RECEPTION_REASONS = [
-  'InactiveStudent', 'NoPayment', 'CoverageNotStarted', 'CoverageExpired', 'PaidCoverage',
-  'GracePeriod', 'CoverageExpiringSoon', 'AuthorizedException', 'DayPass',
+  'InactiveStudent', 'NoPayment', 'CoverageNotStarted', 'CoverageExpired', 'PaidCoverage', 'CoverageExpiringSoon',
 ] as const;
 export type ReceptionReason = (typeof RECEPTION_REASONS)[number];
 
-/** Admitted reasons: current rules plus historical grace, exception and day pass admissions. */
-const ADMITTED: ReadonlySet<ReceptionReason> = new Set(['PaidCoverage', 'CoverageExpiringSoon', 'GracePeriod', 'AuthorizedException', 'DayPass']);
+/** Admitted reasons: paid coverage, with or without the expiry warning. */
+const ADMITTED: ReadonlySet<ReceptionReason> = new Set(['PaidCoverage', 'CoverageExpiringSoon']);
 export const isAdmittedReason = (reason: ReceptionReason) => ADMITTED.has(reason);
-/** Denials that a payment registered at the door can resolve (the API links payments only to these). */
+/** Denials that a payment registered at the door can resolve. */
 export const isChargeableReason = (reason: ReceptionReason) => reason === 'NoPayment' || reason === 'CoverageExpired';
 
 export interface ReceptionReceipt {
   id: number; studentId: number; occurredAt: string; businessDate: string; admitted: boolean; reason: ReceptionReason;
 }
 export interface ReceptionHistoryItem {
-  id: number; studentId: number; studentName: string; occurredAt: string; admitted: boolean; reason: ReceptionReason; linkedPaymentId: number | null;
+  id: number; studentId: number; studentName: string; occurredAt: string; admitted: boolean; reason: ReceptionReason;
 }
 export interface ReceptionHistory { businessDate: string; items: ReceptionHistoryItem[]; page: number; pageSize: number; totalCount: number }
 export interface ReceptionSummary {
   businessDate: string; totalAttempts: number; admittedAttempts: number; coverageExpiredDenials: number; inactiveStudentDenials: number;
-  noPaymentDenials: number; coverageNotStartedDenials: number; doorCollectedCents: number; currentOccupancy: number;
+  noPaymentDenials: number; coverageNotStartedDenials: number;
 }
-export interface ReceptionOccupant { visitId: number; studentId: number; studentName: string; enteredAt: string }
-export interface ReceptionSettings { graceDays: number; warningDays: number }
-export interface ReceptionDevice { id: string; name: string; lastContactAt: string | null; revokedAt: string | null; isOnline: boolean }
-export interface ReceptionDeviceRegistration { id: string; token: string }
-export type OfflineKind = 'Entry' | 'Exit';
-export type OfflineDisposition = 'Acknowledged' | 'Discarded';
-export interface OfflineRecord {
-  id: number; deviceId: string; eventId: string; studentId: number; kind: OfflineKind; capturedAt: string; receivedAt: string;
-  disposition: OfflineDisposition | null; reviewedAt: string | null;
-}
+export interface ReceptionSettings { warningDays: number }
 export interface ReceptionReport {
   from: string; to: string; totalAdmittedVisits: number; previousTotalAdmittedVisits: number; admittedVisitsChange: number;
   hours: Array<{ hour: number; admittedVisits: number }>;
 }
-export interface ReceptionPass { pass: string; expiresAt: string }
 
 export const HISTORY_PAGE_SIZE = 20;
-/** Fixed server page sizes for occupants, devices and pending offline records. */
-export const SERVER_PAGE_SIZE = 50;
 export const MAX_WARNING_DAYS = 3;
 
 function record(value: unknown): Record<string, unknown> {
@@ -67,9 +51,7 @@ const timestamp = (value: unknown) => {
   if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('Invalid timestamp');
   return value;
 };
-const optionalTimestamp = (value: unknown) => (value === null || value === undefined ? null : timestamp(value));
 const text = (value: unknown) => { if (typeof value !== 'string') throw new Error('Invalid text'); return value; };
-const guid = (value: unknown) => { if (typeof value !== 'string' || !GUID.test(value)) throw new Error('Invalid identifier'); return value.toLowerCase(); };
 const bool = (value: unknown) => { if (typeof value !== 'boolean') throw new Error('Invalid flag'); return value; };
 const reason = (value: unknown): ReceptionReason => {
   if (!RECEPTION_REASONS.includes(value as ReceptionReason)) throw new Error('Invalid reason');
@@ -95,7 +77,7 @@ export function parseHistory(value: unknown): ReceptionHistory {
       const i = record(item);
       return {
         id: id(i.id), studentId: id(i.studentId), studentName: text(i.studentName), occurredAt: timestamp(i.occurredAt), admitted: bool(i.admitted),
-        reason: reason(i.reason), linkedPaymentId: i.linkedPaymentId === null || i.linkedPaymentId === undefined ? null : id(i.linkedPaymentId),
+        reason: reason(i.reason),
       };
     }),
   };
@@ -107,42 +89,14 @@ export function parseSummary(value: unknown): ReceptionSummary {
     businessDate: date(s.businessDate), totalAttempts: count(s.totalAttempts), admittedAttempts: count(s.admittedAttempts),
     coverageExpiredDenials: count(s.coverageExpiredDenials), inactiveStudentDenials: count(s.inactiveStudentDenials),
     noPaymentDenials: count(s.noPaymentDenials), coverageNotStartedDenials: count(s.coverageNotStartedDenials),
-    doorCollectedCents: count(s.doorCollectedCents), currentOccupancy: count(s.currentOccupancy),
   };
-}
-
-export function parseOccupant(value: unknown): ReceptionOccupant {
-  const o = record(value);
-  return { visitId: id(o.visitId), studentId: id(o.studentId), studentName: text(o.studentName), enteredAt: timestamp(o.enteredAt) };
 }
 
 export function parseSettings(value: unknown): ReceptionSettings {
   const s = record(value);
   const warningDays = count(s.warningDays);
   if (warningDays > MAX_WARNING_DAYS) throw new Error('Invalid warning days');
-  return { graceDays: count(s.graceDays), warningDays };
-}
-
-export function parseDevice(value: unknown): ReceptionDevice {
-  const d = record(value);
-  return { id: guid(d.id), name: text(d.name), lastContactAt: optionalTimestamp(d.lastContactAt), revokedAt: optionalTimestamp(d.revokedAt), isOnline: bool(d.isOnline) };
-}
-
-export function parseRegistration(value: unknown): ReceptionDeviceRegistration {
-  const r = record(value);
-  if (typeof r.token !== 'string' || !r.token) throw new Error('Invalid token');
-  return { id: guid(r.id), token: r.token };
-}
-
-export function parseOfflineRecord(value: unknown): OfflineRecord {
-  const o = record(value);
-  if (o.kind !== 'Entry' && o.kind !== 'Exit') throw new Error('Invalid kind');
-  const disposition = o.disposition === null || o.disposition === undefined ? null : o.disposition;
-  if (disposition !== null && disposition !== 'Acknowledged' && disposition !== 'Discarded') throw new Error('Invalid disposition');
-  return {
-    id: id(o.id), deviceId: guid(o.deviceId), eventId: guid(o.eventId), studentId: id(o.studentId), kind: o.kind,
-    capturedAt: timestamp(o.capturedAt), receivedAt: timestamp(o.receivedAt), disposition, reviewedAt: optionalTimestamp(o.reviewedAt),
-  };
+  return { warningDays };
 }
 
 export function parseReport(value: unknown): ReceptionReport {
@@ -153,12 +107,6 @@ export function parseReport(value: unknown): ReceptionReport {
     from: date(r.from), to: date(r.to), totalAdmittedVisits: count(r.totalAdmittedVisits), previousTotalAdmittedVisits: count(r.previousTotalAdmittedVisits),
     admittedVisitsChange: signed(r.admittedVisitsChange), hours,
   };
-}
-
-export function parsePass(value: unknown): ReceptionPass {
-  const p = record(value);
-  if (typeof p.pass !== 'string' || !p.pass) throw new Error('Invalid pass');
-  return { pass: p.pass, expiresAt: timestamp(p.expiresAt) };
 }
 
 function useIdentityKey() {
@@ -177,7 +125,7 @@ export function useReceptionHistory(page: number, enabled = true) {
   });
 }
 
-/** Daily counts, door collections and current occupancy (selected GymAdmin only). */
+/** Daily decision counts (selected GymAdmin only). */
 export function useReceptionSummary(enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
@@ -200,49 +148,14 @@ export function useTodayReport(enabled = true) {
   });
 }
 
-/** Open visits, 50 per page by student id (selected staff). */
-export function useOccupants() {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useInfiniteQuery({
-    queryKey: ['reception', 'occupants', ...identity],
-    initialPageParam: 0,
-    queryFn: async ({ pageParam, signal }) => list(await session.privateGet(`/reception/occupants?afterStudentId=${pageParam}`, signal), parseOccupant),
-    getNextPageParam: (last) => (last.length === SERVER_PAGE_SIZE ? last[last.length - 1]!.studentId : undefined),
-  });
-}
-
 /** Expiry warning settings (selected GymAdmin only). */
 export function useReceptionSettings(enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
     queryKey: ['reception', 'settings', ...identity],
-    queryFn: async ({ signal }) => parseSettings(await session.privateGet('/reception/settings/grace-period', signal)),
+    queryFn: async ({ signal }) => parseSettings(await session.privateGet('/reception/settings/warning', signal)),
     enabled,
-  });
-}
-
-/** Registered reception tablets, 50 per page (selected GymAdmin only). */
-export function useDevices(page: number, enabled = true) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: ['reception', 'devices', ...identity, page],
-    queryFn: async ({ signal }) => list(await session.privateGet(`/reception/devices?page=${page}`, signal), parseDevice),
-    enabled,
-  });
-}
-
-/** Offline observations pending review, 50 per page by id (selected staff). */
-export function useOfflineRecords() {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useInfiniteQuery({
-    queryKey: ['reception', 'offline', ...identity],
-    initialPageParam: 0,
-    queryFn: async ({ pageParam, signal }) => list(await session.privateGet(`/reception/offline-records?afterId=${pageParam}`, signal), parseOfflineRecord),
-    getNextPageParam: (last) => (last.length === SERVER_PAGE_SIZE ? last[last.length - 1]!.id : undefined),
   });
 }
 
@@ -255,49 +168,10 @@ export function useReceptionMutations() {
     mutationFn: async (studentId: number) => parseReceipt(await session.privatePost(`/reception/students/${studentId}/attempts`, undefined)),
     onSuccess: refresh,
   });
-  const redeemPass = useMutation({
-    mutationFn: async (pass: string) => parseReceipt(await session.privatePost('/reception/qr/attempts', { pass })),
-    onSuccess: refresh,
-  });
-  /** Links the payment registered at the door to the denied attempt (idempotent); `linked` is false when the API refuses it (409). */
-  const linkNewPayment = useMutation({
-    mutationFn: async ({ attempt, payment }: { attempt: ReceptionReceipt; payment: Payment }): Promise<{ payment: Payment; linked: boolean }> => {
-      try {
-        await session.privatePut(`/reception/attempts/${attempt.id}/payments/${payment.id}`, undefined);
-        return { payment, linked: true };
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 409) return { payment, linked: false };
-        throw error;
-      }
-    },
-    onSuccess: () => { void refresh(); void queryClient.invalidateQueries({ queryKey: ['payments'] }); },
-  });
-  const recordExit = useMutation({
-    mutationFn: async (visitId: number) => { await session.privatePut(`/reception/visits/${visitId}/exit`, undefined); },
-    onSuccess: refresh,
-  });
   const saveSettings = useMutation({
-    mutationFn: async (warningDays: number) => parseSettings(await session.privatePut('/reception/settings/grace-period', { graceDays: 0, warningDays })),
+    mutationFn: async (warningDays: number) => parseSettings(await session.privatePut('/reception/settings/warning', { warningDays })),
     onSuccess: refresh,
   });
-  const registerDevice = useMutation({
-    mutationFn: async (name: string) => parseRegistration(await session.privatePost('/reception/devices', { name })),
-    onSuccess: refresh,
-  });
-  const revokeDevice = useMutation({
-    mutationFn: async (deviceId: string) => { await session.privateDelete(`/reception/devices/${deviceId}`); },
-    onSuccess: refresh,
-  });
-  const reviewOffline = useMutation({
-    mutationFn: async ({ recordId, disposition }: { recordId: number; disposition: OfflineDisposition }) =>
-      parseOfflineRecord(await session.privatePut(`/reception/offline-records/${recordId}/review`, { disposition })),
-    onSuccess: refresh,
-  });
-  return { recordAttempt, redeemPass, linkNewPayment, recordExit, saveSettings, registerDevice, revokeDevice, reviewOffline };
+  return { recordAttempt, saveSettings };
 }
 
-/** Issues the student's own single-use 30-second entry pass. */
-export function useIssuePass() {
-  const { session } = useSession();
-  return useMutation({ mutationFn: async () => parsePass(await session.privatePost('/student/me/reception/pass', undefined)) });
-}

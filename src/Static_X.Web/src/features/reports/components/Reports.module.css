@@ -8,9 +8,10 @@
 .custom { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .custom > div { display: flex; flex-direction: column; }
 .custom :global(.sx-input) { width: auto; }
-.g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.g4 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 
 .rtabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.tabsRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .rtab { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 14px var(--font-sans); cursor: pointer; }
 .rtab :global(.sx-icon) { width: 18px; height: 18px; color: var(--text-muted); }
 .rtab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -65,7 +66,9 @@
 .table { max-height: 320px; overflow: auto; }
 .n { text-align: right; font-variant-numeric: tabular-nums; }
 .strong { font-weight: 600; }
-.rowHead { font-weight: 500; text-align: left; }
+.rowHead { font-weight: 500; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.table thead th { position: sticky; top: 0; z-index: 1; }
+.table { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
 .sel td, .sel th { background: var(--selected); }
 .table tbody tr { cursor: pointer; }
 
@@ -103,25 +106,8 @@
 @media (max-width: 720px) {
   .g4 { grid-template-columns: 1fr; gap: 12px; }
   .rtabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .tabsRow { min-width: 0; }
   .rtab { flex: none; }
   .main { padding: 16px; }
   .filters :global(.sx-segmented) { max-width: 100%; overflow-x: auto; }
 }
-
-/* Riesgo de baja */
-.risk :global(.sx-table) td { white-space: nowrap; }
-.risk :global(.sx-table) td.why { white-space: normal; min-width: 220px; color: var(--text-muted); font-size: 13px; }
-.risk :global(.sx-card-head) { background: var(--surface); }
-.act { text-align: right; width: 1%; }
-.personLink { color: inherit; text-decoration: none; }
-.personLink:hover { text-decoration: underline; }
-.personLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 2px; }
-.lvl { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
-.lvl :global(.sx-icon) { width: 16px; height: 16px; }
-.hi { color: var(--status-danger-text); }
-.md { color: var(--status-warning-text); }
-.sigc { display: flex; flex-direction: column; gap: 2px; }
-.sig { display: flex; align-items: flex-end; gap: 2px; height: 20px; }
-.sig span { width: 6px; border-radius: 2px; background: var(--chart-1); }
-.sigText { font-size: 11px; }
-.riskLoading { display: flex; flex-direction: column; gap: 8px; padding: 16px; }

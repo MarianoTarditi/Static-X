@@ -24,11 +24,13 @@ public sealed partial class AccountService
         if (loginEmailChangeSender is null || string.IsNullOrWhiteSpace(ring) || !Path.IsPathFullyQualified(ring) || !Directory.Exists(ring))
             return LoginEmailChangeStatus.DeliveryUnavailable;
 
+        var profile = await repository.ReadPersonalProfileAsync(id, stamp, ct);
+        var recipientName = profile.Found && (profile.FirstName + " " + profile.LastName).Trim() is { Length: > 0 } fullName ? fullName : null;
         var now = clock.GetUtcNow();
         var (status, token) = await repository.PrepareLoginEmailChangeAsync(id, stamp, email, password, now, ct);
         if (status != LoginEmailChangeStatus.Success || token is null) return status;
         var code = EmailChangeProtector(id, stamp).Protect(JsonSerializer.Serialize(new[] { email, token }), now.AddMinutes(30));
-        return await loginEmailChangeSender.SendAsync(email, code, ct) ? LoginEmailChangeStatus.Success : LoginEmailChangeStatus.DeliveryUnavailable;
+        return await loginEmailChangeSender.SendAsync(email, code, recipientName, ct) ? LoginEmailChangeStatus.Success : LoginEmailChangeStatus.DeliveryUnavailable;
     }
 
     /// <summary>Confirms an unexpired code bound to the signed-in account and its current stamp.</summary>

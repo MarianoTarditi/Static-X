@@ -52,7 +52,7 @@ public sealed class ActivationDispatcher : IActivationDispatcher
         try
         {
             accepted = await senderClient.SendAsync("activation/" + delivery.OutboxEntryId.ToString("N"),
-                sender ?? string.Empty, delivery.RecipientEmail, link, cancellationToken);
+                sender ?? string.Empty, delivery.RecipientEmail, link, delivery.RecipientName, delivery.GymName, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception) { /* Unknown acceptance: retry with the same provider idempotency key. */ }

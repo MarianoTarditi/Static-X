@@ -42,6 +42,23 @@ public sealed partial class AuthenticationController
         return NoContent();
     }
 
+    [HttpPost("sessions/revoke-others")]
+    [Authorize]
+    [AllowWithoutPayment]
+    [AdministrativeQueryResponse]
+    [EndpointSummary("Cerrar todas las demás sesiones de la cuenta")]
+    [EndpointDescription("Requiere X-CSRF-TOKEN. Mantiene abierta la sesión actual.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RevokeOtherSessions(CancellationToken ct)
+    {
+        if (CurrentSession() is not { } session) return Forbid();
+        try
+        {
+            return await accounts.RevokeOtherSessionsAsync(session.AccountId, session.Stamp, session.Id, ct) is null ? Forbid() : NoContent();
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+    }
+
     private (string AccountId, string Stamp, Guid Id)? CurrentSession() =>
         User.FindFirstValue(ClaimTypes.NameIdentifier) is { } accountId &&
         User.FindFirstValue("AspNet.Identity.SecurityStamp") is { } stamp &&

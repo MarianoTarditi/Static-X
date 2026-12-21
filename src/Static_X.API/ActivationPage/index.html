@@ -3,24 +3,64 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Activar su cuenta | Static-X</title>
+    <title>Activá tu cuenta | Static-X</title>
     <script src="/activate/activation.js"></script>
     <link rel="stylesheet" href="/activate/activation.css">
 </head>
 <body>
-    <main>
-        <p class="brand">Static-X <span> / </span> Configuración de cuenta</p>
-        <h1>Activar su cuenta</h1>
-        <p>Elija una contraseña para completar la aceptación de su invitación.</p>
-        <noscript><p>La activación requiere JavaScript. Habilítelo y vuelva a abrir el enlace del correo de invitación.</p></noscript>
-        <form id="activation-form" method="post">
-            <fieldset id="activation-fields" disabled>
-                <label for="new-password">Nueva contraseña</label>
-                <input id="new-password" type="password" autocomplete="new-password" required>
-                <button type="submit">Activar cuenta</button>
-            </fieldset>
-        </form>
-        <p id="activation-status" role="status" aria-atomic="true"></p>
+<div class="screen">
+    <section class="story" aria-label="Espacio de Static-X">
+        <span class="brandline"><svg class="mark" viewBox="0 0 685 440" aria-hidden="true" focusable="false"><path d="M102 45h131l69 106-11 10-65-103H126l12 22h62l63 102-35 27-55-90h-28Z"/><path d="M29 418 480 42h176l-91 80-118 1L89 418Z"/><path d="m126 418 329-275h63L371 264l82 125h46l17 29H351l-42-86-102 86Z"/></svg><span>Static-X</span></span>
+        <div class="copy">
+            <h1>Tu primer día<br><span>empieza acá.</span></h1>
+            <p>Elegí tu contraseña y en un minuto estás adentro de tu gimnasio.</p>
+        </div>
+        <svg class="hero" viewBox="0 0 685 440" aria-hidden="true" focusable="false"><path d="M102 45h131l69 106-11 10-65-103H126l12 22h62l63 102-35 27-55-90h-28Z"/><path d="M29 418 480 42h176l-91 80-118 1L89 418Z"/><path d="m126 418 329-275h63L371 264l82 125h46l17 29H351l-42-86-102 86Z"/></svg>
+    </section>
+    <main class="panel">
+        <span class="mobile-brand"><svg class="mark mark-color" viewBox="0 0 685 440" aria-hidden="true" focusable="false"><path d="M102 45h131l69 106-11 10-65-103H126l12 22h62l63 102-35 27-55-90h-28Z"/><path d="M29 418 480 42h176l-91 80-118 1L89 418Z"/><path d="m126 418 329-275h63L371 264l82 125h46l17 29H351l-42-86-102 86Z"/></svg>Static-X</span>
+        <div class="wrap">
+            <noscript><p class="err">La activación necesita JavaScript. Habilitalo y volvé a abrir el enlace del correo de invitación.</p></noscript>
+            <div id="activation-view">
+                <h2 class="title">Activá tu cuenta.</h2>
+                <p class="intro">Creá una contraseña para aceptar la invitación.</p>
+                <form id="activation-form" method="post" novalidate>
+                    <fieldset id="activation-fields" disabled>
+                        <legend class="sr-only">Datos de activación</legend>
+                        <div class="field">
+                            <label for="new-password">Nueva contraseña</label>
+                            <div class="control">
+                                <input id="new-password" type="password" autocomplete="new-password" required>
+                                <button type="button" class="reveal" id="toggle-password" aria-controls="new-password" aria-pressed="false" aria-label="Mostrar contraseña"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
+                            </div>
+                            <ul class="rules" id="password-rules" aria-label="Requisitos de la contraseña">
+                                <li data-rule="length">6 caracteres o más</li>
+                                <li data-rule="upper">Una mayúscula</li>
+                                <li data-rule="lower">Una minúscula</li>
+                                <li data-rule="digit">Un número</li>
+                                <li data-rule="symbol">Un símbolo (! # $ …)</li>
+                            </ul>
+                            <p class="field-error" id="password-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="repeat-password">Repetí la contraseña</label>
+                            <div class="control">
+                                <input id="repeat-password" type="password" autocomplete="new-password" required>
+                                <button type="button" class="reveal" id="toggle-repeat" aria-controls="repeat-password" aria-pressed="false" aria-label="Mostrar contraseña"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
+                            </div>
+                            <p class="field-error" id="repeat-error" hidden></p>
+                        </div>
+                        <button type="submit" class="primary" id="activation-submit">Activar cuenta</button>
+                    </fieldset>
+                </form>
+            </div>
+            <div id="activation-done" hidden>
+                <h2 class="title" id="done-title"></h2>
+                <p class="intro" id="done-text"></p>
+            </div>
+            <p id="activation-status" class="status" role="status" aria-atomic="true"></p>
+        </div>
     </main>
+</div>
 </body>
 </html>

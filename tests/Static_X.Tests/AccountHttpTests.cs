@@ -34,12 +34,13 @@ namespace Static_X.Tests;
 public sealed partial class AccountHttpTests
 {
     [Theory]
-    [InlineData(AccountRole.SuperAdmin)]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task Logout_AuthenticatedRole_ExpiresOnlyCurrentCookieWithoutChangingAccount(AccountRole role)
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task Logout_AuthenticatedRole_ExpiresOnlyCurrentCookieWithoutChangingAccount(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         int? gym = role == AccountRole.SuperAdmin ? null : await app.CreateGymAsync();
         var accountId = gym is null
@@ -449,7 +450,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(global, me!.Id);
         Assert.Null(me.GymId);
         Assert.Equal(AccountRole.SuperAdmin, me.Role);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.PostAsync(client, "/api/students", new { nombre = "Ana", apellido = "Smith", email = "a@example.com" })).StatusCode);
         using var tenant = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(tenant, null, "tenant@example.com", "TenantPassword1!")).StatusCode);
@@ -525,7 +526,7 @@ public sealed partial class AccountHttpTests
         if (role != "anonymous")
         {
             var gym = await app.CreateGymAsync();
-            await app.CreateAccountAsync(gym, "tenant@example.com", "TenantPassword1!", true, Enum.Parse<AccountRole>(role));
+            await app.CreateAccountAsync(gym, "tenant@example.com", "TenantPassword1!", true, AccountRole.Parse(role, null));
             Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, gym, "tenant@example.com", "TenantPassword1!")).StatusCode);
         }
         var expected = role == "anonymous" ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
@@ -554,6 +555,17 @@ public sealed partial class AccountHttpTests
         using var retry = await app.PostAsync(client, "/api/gyms/provision", body);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         Assert.Equal(gym, await retry.Content.ReadFromJsonAsync<int>());
+        var outcomeCsrf = await client.GetFromJsonAsync<CsrfToken>("/api/account/csrf");
+        using (var outcomeRequest = new HttpRequestMessage(HttpMethod.Post, "/api/gyms/provision") { Content = JsonContent.Create(body) })
+        {
+            outcomeRequest.Headers.Add("X-CSRF-TOKEN", outcomeCsrf!.Token);
+            outcomeRequest.Headers.Add("X-Provision-Outcome", "1");
+            using var outcome = await client.SendAsync(outcomeRequest);
+            Assert.Equal(HttpStatusCode.OK, outcome.StatusCode);
+            var json = await outcome.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            Assert.Equal(gym, json.GetProperty("gymId").GetInt32());
+            Assert.False(json.GetProperty("administratorAssigned").GetBoolean());
+        }
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(client, "/api/gyms/provision", new ProvisionGymRequest("http-1", "Other", "admin@example.com"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await app.PostAsync(client, "/api/gyms/provision", new ProvisionGymRequest("bad", "North", "not-email"))).StatusCode);
         using var scope = app.Factory.Services.CreateScope();
@@ -584,7 +596,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(client, route, new { })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(anonymous, activated.GymId, "admin@example.com", "AdminPassword1!")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await anonymous.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anonymous.GetAsync("/api/students/roster")).StatusCode);
         Assert.False((await context.Gimnasios.AsNoTracking().SingleAsync(g => g.Id == gym)).IsEnabled);
         Assert.Empty(await context.Set<GymSubscriptionEntry>().ToArrayAsync());
         Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(client, $"/api/gyms/{gym}/subscription/operations",
@@ -592,7 +604,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(client, $"/api/gyms/{gym}/subscription/operations",
             new { action = "Enable", key = Guid.NewGuid() })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(anonymous, "/api/account/memberships/select", new { gymId = gym })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/api/students/roster")).StatusCode);
         Assert.Null((await context.Users.AsNoTracking().SingleAsync(u => u.Id == globalId)).GymId);
     }
 
@@ -625,10 +637,6 @@ public sealed partial class AccountHttpTests
         using var gyms = await client.GetAsync("/api/gyms");
         Assert.Equal(HttpStatusCode.Unauthorized, gyms.StatusCode);
         Assert.True(gyms.Headers.CacheControl?.NoStore);
-        using var pending = await client.GetAsync("/api/gyms/1/administrators/pending");
-        Assert.Equal(HttpStatusCode.Unauthorized, pending.StatusCode);
-        Assert.True(pending.Headers.CacheControl?.NoStore);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/gyms/not-an-integer/administrators/pending?page=0")).StatusCode);
     }
 
     [Fact]
@@ -643,25 +651,21 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.OK, gyms.StatusCode);
         Assert.True(gyms.Headers.CacheControl?.NoStore);
         Assert.Equal($"{{\"items\":[{{\"id\":{gym},\"nombre\":\"Test gym\",\"isEnabled\":true}}],\"page\":1,\"pageSize\":20,\"totalCount\":1}}", await gyms.Content.ReadAsStringAsync());
-        using var pending = await client.GetAsync($"/api/gyms/{gym}/administrators/pending");
-        Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
-        Assert.True(pending.Headers.CacheControl?.NoStore);
-        Assert.Equal("{\"items\":[],\"page\":1,\"pageSize\":20,\"totalCount\":0}", await pending.Content.ReadAsStringAsync());
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task GymQueries_TenantRoles_CannotSelectTargetsOrSpoofGlobalRole(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task GymQueries_TenantRoles_CannotSelectTargetsOrSpoofGlobalRole(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         await app.CreateAccountAsync(gym, "tenant-query@example.invalid", "CorrectPassword1!", true, role);
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, gym, "tenant-query@example.invalid", "CorrectPassword1!")).StatusCode);
-        foreach (var route in new[] { "/api/gyms?role=SuperAdmin", $"/api/gyms/{gym}/administrators/pending?role=4",
-            "/api/gyms/999/administrators/pending", "/api/gyms/invalid/administrators/pending?page=0" })
+        foreach (var route in new[] { "/api/gyms?role=SuperAdmin" })
         {
             using var response = await client.GetAsync(route);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -688,7 +692,7 @@ public sealed partial class AccountHttpTests
         await app.CreateGlobalAsync("query-global@example.invalid", "CorrectPassword1!");
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "query-global@example.invalid", "CorrectPassword1!")).StatusCode);
-        foreach (var route in new[] { "/api/gyms", $"/api/gyms/{gym}/administrators/pending" })
+        foreach (var route in new[] { "/api/gyms" })
         {
             using var response = await client.GetAsync($"{route}?{query}");
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -699,84 +703,6 @@ public sealed partial class AccountHttpTests
             Assert.DoesNotContain("SqlException", text);
             Assert.DoesNotContain("AspNetUsers", text);
         }
-    }
-
-    [Theory]
-    [InlineData("0")]
-    [InlineData("-1")]
-    [InlineData("abc")]
-    [InlineData("2147483648")]
-    public async Task GymQueries_InvalidGymSelector_ReturnsBadRequestRatherThanRouteNotFound(string selector)
-    {
-        await using var app = await TestApp.CreateAsync();
-        await app.CreateGlobalAsync("query-global@example.invalid", "CorrectPassword1!");
-        using var client = app.Client();
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "query-global@example.invalid", "CorrectPassword1!")).StatusCode);
-        using var response = await client.GetAsync($"/api/gyms/{selector}/administrators/pending");
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Equal(400, (await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())?.Status);
-    }
-
-    [Fact]
-    public async Task GymQueries_PersistedPendingAndPastEnd_ReturnExactSafeFieldsWithoutMutation()
-    {
-        await using var app = await TestApp.CreateAsync();
-        var first = await app.CreateGymAsync();
-        var second = await app.CreateGymAsync();
-        await app.CreateGlobalAsync("query-global@example.invalid", "CorrectPassword1!");
-        using (var scope = app.Factory.Services.CreateScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            context.Users.Add(new IdentityAccount
-            {
-                Id = "opaque-pending",
-                UserName = "opaque-pending",
-                GymId = first,
-                Role = AccountRole.GymAdmin,
-                Email = "pending@example.invalid",
-                NormalizedEmail = "PENDING@EXAMPLE.INVALID",
-                SecurityStamp = "unchanged-stamp",
-                ConcurrencyStamp = "unchanged-concurrency"
-            });
-            context.GymMemberships.Add(new GymMembership { AccountId = "opaque-pending", GymId = first, Role = AccountRole.GymAdmin });
-            context.ProvisioningRequests.Add(new GymProvisioningRecord { IdempotencyKey = "query-only", GymId = first, InitialAdminAccountId = "opaque-pending" });
-            await context.SaveChangesAsync();
-        }
-        using var client = app.Client();
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "query-global@example.invalid", "CorrectPassword1!")).StatusCode);
-        using var pending = await client.GetAsync($"/api/gyms/{first}/administrators/pending");
-        Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
-        Assert.Equal("{\"items\":[{\"accountId\":\"opaque-pending\",\"email\":\"pending@example.invalid\"}],\"page\":1,\"pageSize\":20,\"totalCount\":1}", await pending.Content.ReadAsStringAsync());
-        using var beyond = await client.GetAsync($"/api/gyms/{first}/administrators/pending?page=2&pageSize=1");
-        Assert.Equal(HttpStatusCode.OK, beyond.StatusCode);
-        Assert.Equal("{\"items\":[],\"page\":2,\"pageSize\":1,\"totalCount\":1}", await beyond.Content.ReadAsStringAsync());
-        using var empty = await client.GetAsync($"/api/gyms/{second}/administrators/pending");
-        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
-        Assert.Equal("{\"items\":[],\"page\":1,\"pageSize\":20,\"totalCount\":0}", await empty.Content.ReadAsStringAsync());
-        using var missing = await client.GetAsync("/api/gyms/999/administrators/pending");
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.True(missing.Headers.CacheControl?.NoStore);
-        Assert.Equal(404, (await missing.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())?.Status);
-        using var gyms = await client.GetAsync("/api/gyms?page=2&pageSize=1");
-        Assert.Equal(HttpStatusCode.OK, gyms.StatusCode);
-        Assert.Equal($"{{\"items\":[{{\"id\":{second},\"nombre\":\"Test gym\",\"isEnabled\":true}}],\"page\":2,\"pageSize\":1,\"totalCount\":2}}", await gyms.Content.ReadAsStringAsync());
-        using var gymsBeyond = await client.GetAsync("/api/gyms?page=3&pageSize=1");
-        Assert.Equal(HttpStatusCode.OK, gymsBeyond.StatusCode);
-        Assert.Equal("{\"items\":[],\"page\":3,\"pageSize\":1,\"totalCount\":2}", await gymsBeyond.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
-        using var verification = app.Factory.Services.CreateScope();
-        var db = verification.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        var account = await db.Users.AsNoTracking().SingleAsync(u => u.Id == "opaque-pending");
-        Assert.False(account.EmailConfirmed);
-        Assert.Null(account.PasswordHash);
-        Assert.Equal("unchanged-stamp", account.SecurityStamp);
-        Assert.Equal("unchanged-concurrency", account.ConcurrencyStamp);
-        Assert.Equal(2, await db.Users.CountAsync());
-        Assert.Equal(2, await db.Gimnasios.CountAsync());
-        Assert.Equal(1, await db.ProvisioningRequests.CountAsync());
-        Assert.Equal(0, await db.ActivationInvitations.CountAsync());
-        Assert.Equal(0, await db.ActivationOutbox.CountAsync());
     }
 
     [Fact]
@@ -798,7 +724,7 @@ public sealed partial class AccountHttpTests
         await app.CreateGlobalAsync("query-global@example.invalid", "CorrectPassword1!");
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "query-global@example.invalid", "CorrectPassword1!")).StatusCode);
-        foreach (var route in new[] { "/api/gyms", "/api/gyms/1/administrators/pending" })
+        foreach (var route in new[] { "/api/gyms" })
         {
             using var response = await client.GetAsync(route);
             Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
@@ -825,56 +751,6 @@ public sealed partial class AccountHttpTests
         client.DefaultRequestHeaders.Add("Cookie", ".AspNetCore.Identity.Application=" + options.TicketDataFormat.Protect(
             new AuthenticationTicket(principal, IdentityConstants.ApplicationScheme)));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/gyms")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/gyms/{gym}/administrators/pending")).StatusCode);
-    }
-
-    [Fact]
-    public async Task GymQueries_AccountConfirmedAfterListing_ReissueRemainsNotFoundAndRequiresCsrf()
-    {
-        await using var app = await TestApp.CreateAsync(activation: true);
-        var gym = await app.CreateGymAsync();
-        await app.CreateGlobalAsync("query-global@example.invalid", "CorrectPassword1!");
-        using (var scope = app.Factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            db.Users.Add(new IdentityAccount
-            {
-                Id = "advisory-account",
-                UserName = "advisory-account",
-                GymId = gym,
-                Role = AccountRole.GymAdmin,
-                Email = "advisory@example.invalid",
-                NormalizedEmail = "ADVISORY@EXAMPLE.INVALID"
-            });
-            db.GymMemberships.Add(new GymMembership { AccountId = "advisory-account", GymId = gym, Role = AccountRole.GymAdmin });
-            db.ProvisioningRequests.Add(new GymProvisioningRecord { IdempotencyKey = "advisory-request", GymId = gym, InitialAdminAccountId = "advisory-account" });
-            await db.SaveChangesAsync();
-        }
-        using var client = app.Client();
-        Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "query-global@example.invalid", "CorrectPassword1!")).StatusCode);
-        using var listed = await client.GetAsync($"/api/gyms/{gym}/administrators/pending");
-        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
-        Assert.Equal("advisory-account", Assert.Single((await listed.Content.ReadFromJsonAsync<PendingAdministratorListResponse>())!.Items).AccountId);
-        using (var scope = app.Factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            var account = await db.Users.SingleAsync(u => u.Id == "advisory-account");
-            account.EmailConfirmed = true;
-            account.PasswordHash = "test-only-activated-state";
-            await db.SaveChangesAsync();
-        }
-        var route = $"/api/gyms/{gym}/administrators/advisory-account/invitation";
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(route, null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(client, route, null)).StatusCode);
-        using var nowEmpty = await client.GetAsync($"/api/gyms/{gym}/administrators/pending");
-        Assert.Equal(HttpStatusCode.OK, nowEmpty.StatusCode);
-        var page = await nowEmpty.Content.ReadFromJsonAsync<PendingAdministratorListResponse>();
-        Assert.Empty(page!.Items);
-        Assert.Equal(0, page.TotalCount);
-        using var verification = app.Factory.Services.CreateScope();
-        var context = verification.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        Assert.Equal(0, await context.ActivationInvitations.CountAsync());
-        Assert.Equal(0, await context.ActivationOutbox.CountAsync());
     }
 
     internal sealed class TestApp : IAsyncDisposable
@@ -914,8 +790,7 @@ public sealed partial class AccountHttpTests
                 .ConfigureServices(services =>
                 {
                     // Worker lifecycle tests start it explicitly after the isolated database is initialized.
-                    foreach (var worker in services.Where(d => d.ImplementationType == typeof(Static_X.API.Integrations.PasswordRecoveryOutboxWorker) ||
-                        d.ImplementationType == typeof(Static_X.API.Integrations.VideoLibrary.VideoCleanupWorker)).ToArray())
+                    foreach (var worker in services.Where(d => d.ImplementationType == typeof(Static_X.API.Integrations.PasswordRecoveryOutboxWorker)).ToArray())
                         services.Remove(worker);
                     services.RemoveAll<DbContextOptions<StaticXDbContext>>();
                     services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
@@ -979,7 +854,7 @@ public sealed partial class AccountHttpTests
         public async Task<HttpResponseMessage> PostAsync(HttpClient client, string route, object? body)
         {
             var csrf = await client.GetFromJsonAsync<CsrfToken>("/api/account/csrf");
-            using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = body is null ? null : JsonContent.Create(body) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = body is null ? null : JsonContent.Create(TestDniBodies.WithDni(route, body)) };
             request.Headers.Add("X-CSRF-TOKEN", csrf!.Token);
             return await client.SendAsync(request);
         }
@@ -1019,8 +894,9 @@ public sealed partial class AccountHttpTests
         }
 
         public async Task<AccountResponse> CreateAccountAsync(int gym, string email, string password,
-            bool confirmed, AccountRole role = AccountRole.Student)
+            bool confirmed, AccountRole? role = null)
         {
+            role ??= AccountRole.Student;
             using var scope = Factory.Services.CreateScope();
             var account = await scope.ServiceProvider.GetRequiredService<IAccountService>()
                 .CreateAsync(gym, new CreateAccountRequest(email, password), role);
@@ -1060,17 +936,6 @@ public sealed partial class AccountHttpTests
 
         private sealed class FaultingGymRepository : IGymRepository
         {
-            public Task<GymSetupProgress?> ReadSetupProgressAsync(int gymId, string actorId, Guid revision, CancellationToken ct) => throw new NotSupportedException();
-            public Task<GymSetupProgress> SaveSetupProgressAsync(int gymId, string actorId, Guid revision, string step, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
-            public Task<Gym> WriteStudentPaymentSettingsAsync(int gymId, string actorId, Guid revision, long enrollmentFeeCents, int cashDiscountBasisPoints, CancellationToken ct) => throw new NotSupportedException();
-            public Task<IReadOnlyList<GymPassPrice>?> ReadPlanPricesAsync(int gymId, string actorId, Guid revision, long planId, DateOnly? after, CancellationToken ct) => throw new NotSupportedException();
-            public Task<GymPlanChangeStatus> SchedulePlanPriceAsync(string actorId, Guid revision, GymPassPrice price, CancellationToken ct) => throw new NotSupportedException();
-            public Task<IReadOnlyList<GymPlan>> ReadPlansAsync(int gymId, string actorId, Guid revision, long afterId, bool includeArchived, CancellationToken ct) => throw new NotSupportedException();
-            public Task<GymPlan?> ReadPlanAsync(int gymId, string actorId, Guid revision, long planId, CancellationToken ct) => throw new NotSupportedException();
-            public Task<(GymPlanChangeStatus Status, GymPlan? Plan)> SavePlanAsync(int gymId, string actorId, Guid revision, long? planId, GymPlan details, CancellationToken ct) => throw new NotSupportedException();
-            public Task<GymPlanChangeStatus> ArchivePlanAsync(int gymId, string actorId, Guid revision, long planId, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
-            public Task<(bool StudentExists, GymPlan? Plan)> ReadStudentPlanAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
-            public Task<GymPlanChangeStatus> SetStudentPlanAsync(int gymId, string actorId, Guid revision, int studentId, long? planId, CancellationToken ct) => throw new NotSupportedException();
             public Task<GymLogo?> ReadLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task WriteLogoAsync(int gymId, string actorId, Guid revision, GymLogo? replacement, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -1080,8 +945,6 @@ public sealed partial class AccountHttpTests
             public Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey, Func<global::DAL.Repositories.Models.GymSubscriptionSnapshot, global::DAL.Repositories.Models.GymSubscriptionCommit> calculate, CancellationToken ct) => throw new NotSupportedException();
             public Task<Gym> AddAsync(Gym gym, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<global::DAL.Repositories.Models.GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken) =>
-                throw new InvalidDataException("private-database-detail AspNetUsers");
-            public Task<global::DAL.Repositories.Models.PendingAdministratorPage?> ListPendingAdministratorsAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken) =>
                 throw new InvalidDataException("private-database-detail AspNetUsers");
         }
 

@@ -18,8 +18,8 @@ public sealed class LanguagePolicyTests
     }
 
     [Theory]
-    [InlineData(false, "Activar su cuenta de Static-X", "Abra este enlace para establecer su contraseña: ")]
-    [InlineData(true, "Restablecer su contraseña de Static-X", "Abra este enlace para restablecer su contraseña. Vence en 30 minutos: ")]
+    [InlineData(false, "Activá tu cuenta de Static-X", "Te invitaron a usar Static-X.")]
+    [InlineData(true, "Restablecé tu contraseña de Static-X", "El enlace vence en 30 minutos y sirve una sola vez.")]
     public async Task EmailAdapters_LocalizeOnlyHumanContentAndPreserveTransportArguments(bool recovery, string subject, string text)
     {
         var transport = DispatchProxy.Create<IResend, RecordingTransport>();
@@ -27,13 +27,15 @@ public sealed class LanguagePolicyTests
         using var cancellation = new CancellationTokenSource();
         const string link = "https://example.invalid/activate#activation=USER-TOKEN";
         await Assert.ThrowsAsync<OperationCanceledException>(() => recovery
-            ? new ResendPasswordRecoveryEmailSender(transport).SendAsync("machine-key", "Static-X <from@example.test>", "User.Name@example.test", link, cancellation.Token)
-            : new ResendActivationEmailSender(transport).SendAsync("machine-key", "Static-X <from@example.test>", "User.Name@example.test", link, cancellation.Token));
+            ? new ResendPasswordRecoveryEmailSender(transport).SendAsync("machine-key", "Static-X <from@example.test>", "User.Name@example.test", link, null, cancellation.Token)
+            : new ResendActivationEmailSender(transport).SendAsync("machine-key", "Static-X <from@example.test>", "User.Name@example.test", link, null, null, cancellation.Token));
         Assert.Equal(1, recording.Calls);
         Assert.Equal("machine-key", recording.Arguments![0]);
         var message = Assert.IsType<EmailMessage>(recording.Arguments[1]);
         Assert.Equal(subject, message.Subject);
-        Assert.Equal(text + link, message.TextBody);
+        Assert.Contains(text, message.TextBody);
+        Assert.Contains(link, message.TextBody);
+        Assert.Contains(link, message.HtmlBody);
         Assert.Equal(cancellation.Token, recording.Arguments[2]);
     }
 

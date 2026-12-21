@@ -1,12 +1,15 @@
 namespace BLL.DTOs.Accounts;
 
-/// <summary>Contains the personal display name independently of gym membership.</summary>
+/// <summary>Contains the person's first and last name independently of gym membership.</summary>
 public sealed class PersonalProfileResponse
 {
-    public PersonalProfileResponse(string? displayName)
+    public PersonalProfileResponse(string firstName, string lastName)
     {
-        DisplayName = displayName;
+        FirstName = firstName;
+        LastName = lastName;
     }
 
-    public string? DisplayName { get; }
+    public string FirstName { get; }
+
+    public string LastName { get; }
 }

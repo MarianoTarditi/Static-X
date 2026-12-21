@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Badge, Breadcrumbs, Button, EmptyState, Icon, Skeleton, useToast } from '@/components/ui';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Badge, Breadcrumbs, Button, EmptyState, Icon, Pagination, Skeleton, useToast } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
 import { displayEmail } from '@/features/students/api';
 import type { Invitation } from '@/features/trainers/api';
@@ -11,15 +11,22 @@ import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { newRequestKey } from '@/lib/keys';
 import { usePageTitle } from '@/lib/usePageTitle';
 import {
-  LEDGER_PAGE_SIZE, MAX_CENTS, useAdministratorInvitations, useAdministrators, useGymAdminMutations, useGyms, useSubscription, useSubscriptionOperations,
+  ADMIN_PAGE_SIZE, GYM_LOOKUP_PAGE_SIZE, LEDGER_PAGE_SIZE, MAX_CENTS, useAdministratorInvitations, useAdministrators, useGymAdminMutations, useGyms, useSubscription, useSubscriptionOperations,
   type OperationOutcome, type Subscription, type SubscriptionEntry, type SubscriptionOperation,
 } from '../api';
 import { EnableChecklist, EnableModal, ResumeModal, RetryBanner, SuspendModal, SuspendedBanner } from '../components/Lifecycle';
+import { ChangeAdminEmailModal, DeleteGymModal } from '../components/GymAdminModals';
 import { ACTION_LABEL, ENTRY, STATUS, adminState, gymInitials } from '../labels';
+import { usePageReserve } from '@/components/ui/usePageReserve';
 import styles from './Platform.module.css';
 
-type Confirm = 'enable' | 'suspend' | 'resume' | null;
+type Confirm = 'enable' | 'suspend' | 'resume' | 'delete' | null;
 const DAY_MS = 86_400_000;
+/** Height (px) of one subscription history row: two text lines plus padding and border. */
+const LEDGER_ROW_HEIGHT = 71;
+/** Approximate heights of one administrator and one invitation row, in px, to keep their pagination bars fixed. */
+const ADMIN_ROW_HEIGHT = 52;
+const INVITATION_ROW_HEIGHT = 64;
 // Calendar day before the next-charge boundary, as the design shows periods ("09/11 al 08/12").
 const lastDay = (exclusiveEnd: string) => new Date(Date.parse(exclusiveEnd) - DAY_MS);
 const when = (value: string) => `${formatDate(value, { short: true })} ${formatTime(value)}`;
@@ -40,12 +47,29 @@ export function PlatformGymDetailScreen() {
   const account = useAccount();
   const toast = useToast();
   const [page, setPage] = useState(1);
-  const gyms = useGyms(1);
+  const gyms = useGyms(1, null, GYM_LOOKUP_PAGE_SIZE);
   const subscription = useSubscription(gymId, page);
-  const admins = useAdministrators(gymId);
-  const invitations = useAdministratorInvitations(gymId);
+  // Several ledger pages keep the list at a full page's height so the pagination bar never moves on the last page.
+  const ledger = subscription.data;
+  const { attach: attachLedger, style: ledgerStyle } = usePageReserve({ enabled: !!ledger && ledger.totalCount > LEDGER_PAGE_SIZE, pageSize: LEDGER_PAGE_SIZE, rowCount: ledger?.items.length, rowHeight: LEDGER_ROW_HEIGHT });
+  const [adminPage, setAdminPage] = useState(1);
+  const [invitationPage, setInvitationPage] = useState(1);
+  const admins = useAdministrators(gymId, adminPage);
+  const invitations = useAdministratorInvitations(gymId, invitationPage);
+  const adminTotal = admins.data?.totalCount ?? 0;
+  const invitationTotal = invitations.data?.totalCount ?? 0;
+  // A page emptied by a change (for example a cancelled invitation) steps back to the previous one.
+  const adminPageEmpty = !!admins.data && !admins.isPlaceholderData && admins.data.items.length === 0 && adminPage > 1;
+  const invitationPageEmpty = !!invitations.data && !invitations.isPlaceholderData && invitations.data.items.length === 0 && invitationPage > 1;
+  if (adminPageEmpty) setAdminPage(adminPage - 1);
+  if (invitationPageEmpty) setInvitationPage(invitationPage - 1);
+  // Several pages keep each list at a full page's height so its pagination bar never moves on the last page.
+  const { attach: attachAdmins, style: adminsStyle } = usePageReserve({ enabled: adminTotal > ADMIN_PAGE_SIZE, pageSize: ADMIN_PAGE_SIZE, rowCount: admins.data?.items.length, rowHeight: ADMIN_ROW_HEIGHT });
+  const { attach: attachInvitations, style: invitationsStyle } = usePageReserve({ enabled: invitationTotal > ADMIN_PAGE_SIZE, pageSize: ADMIN_PAGE_SIZE, rowCount: invitations.data?.items.length, rowHeight: INVITATION_ROW_HEIGHT });
   const ops = useSubscriptionOperations(gymId);
-  const { reissue, cancel } = useGymAdminMutations();
+  const { reissue, cancel, changeEmail, remove } = useGymAdminMutations();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState<{ accountId: string; email: string } | null>(null);
   const [pending, setPending] = useState<SubscriptionOperation | null>(() => ops.pending());
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [cancelling, setCancelling] = useState<Invitation | null>(null);
@@ -90,7 +114,7 @@ export function PlatformGymDetailScreen() {
     if (outcome.status === 'cancelled') return false;
     setConfirm(null);
     if (outcome.status === 'uncertain') {
-      toast({ tone: 'warning', title: 'No sabemos si se registró', description: 'Usá "Reintentar la operación" para reenviar exactamente la misma.' });
+      toast({ tone: 'warning', title: 'No sabemos si se registró', description: 'Usá «Probar de nuevo» para reenviar exactamente la misma.' });
     } else {
       const error = outcome.error;
       toast({ tone: 'danger', title: 'No se registró la operación',
@@ -123,6 +147,25 @@ export function PlatformGymDetailScreen() {
       toast({ tone: 'danger', title: 'No pudimos reenviar la invitación',
         description: error instanceof ApiError && error.status === 409 ? `Se puede reenviar una hora después del último envío, desde el ${when(invitation.nextResendAt)}.`
           : error instanceof ApiError && error.status === 503 ? 'El envío de invitaciones no está disponible en este momento.' : errorMessage(error) });
+    }
+  };
+  const submitEmail = async (email: string) => {
+    if (!editing) return;
+    await changeEmail.mutateAsync({ gymId, accountId: editing.accountId, email });
+    setEditing(null);
+    toast({ tone: 'success', title: 'Correo actualizado', description: `Si ${displayEmail(email)} ya administra otro gimnasio, quedó asignado directamente. Si no, le enviamos una invitación nueva y el link anterior deja de funcionar.` });
+  };
+  const confirmDelete = async () => {
+    try {
+      await remove.mutateAsync(gymId);
+      setConfirm(null);
+      toast({ tone: 'success', title: 'Gimnasio eliminado', description: `${gymName} ya no aparece en la plataforma.` });
+      navigate('/gyms');
+    } catch (error) {
+      if (isAbort(error)) return;
+      setConfirm(null);
+      toast({ tone: 'danger', title: 'No pudimos eliminar el gimnasio',
+        description: error instanceof ApiError && error.status === 409 ? 'Solo podés eliminar un gimnasio suspendido. Revisá su estado actualizado.' : errorMessage(error) });
     }
   };
   const confirmCancel = async () => {
@@ -162,6 +205,7 @@ export function PlatformGymDetailScreen() {
         {data ? (
           <div className="sx-actions">
             {data.status === 'Operational' ? <Button icon="close" disabled={disabled} onClick={() => setConfirm('suspend')}>Suspender gimnasio</Button> : null}
+            {data.status === 'Suspended' ? <Button variant="danger" icon="close" disabled={disabled || remove.isPending} onClick={() => setConfirm('delete')}>Eliminar gimnasio</Button> : null}
             {data.status === 'Suspended' ? <Button variant="primary" icon="play" disabled={disabled} onClick={() => setConfirm('resume')}>Reanudar gimnasio</Button> : null}
           </div>
         ) : null}
@@ -198,7 +242,7 @@ export function PlatformGymDetailScreen() {
 
       <section className={styles.cols}>
         <div className={styles.left}>
-           {data?.status === 'Pending' ? <EnableChecklist subscription={data} disabled={disabled} onEnable={() => { void subscription.refetch(); setConfirm('enable'); }} /> : null}
+          {data?.status === 'Pending' ? <EnableChecklist subscription={data} disabled={disabled} onEnable={() => { void subscription.refetch(); setConfirm('enable'); }} /> : null}
           {data && data.status !== 'Pending' ? <PaymentCard key={`pay-${data.debtCents}`} subscription={data} disabled={disabled}
             onSubmit={(operation) => run(operation, { title: 'Pago registrado', description: `Se registró un pago de ${formatMoney(operation.amountCents)}. No cambia el acceso de los alumnos.` })} /> : null}
           {data ? <PriceCard key={`price-${data.monthlyPriceCents}`} subscription={data} disabled={disabled}
@@ -209,7 +253,8 @@ export function PlatformGymDetailScreen() {
             {admins.isError ? (
               <p className={styles.empty} role="alert">No pudimos cargar a los administradores. <button type="button" className="sx-link" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => void admins.refetch()}>Probar de nuevo</button></p>
             ) : !admins.data ? <div className={styles.skel}><Skeleton width="100%" height={36} /><Skeleton width="100%" height={36} /></div>
-              : admins.data.items.length === 0 ? <p className={styles.empty}>Este gimnasio no tiene administradores.</p> : (
+              : admins.data.items.length === 0 ? <p className={styles.empty}>Este gimnasio no tiene administradores.</p> : (<>
+                <div ref={attachAdmins} style={adminsStyle}>
                 <ul className={`sx-rows ${styles.adm}`}>
                   {admins.data.items.map((admin) => {
                     const state = adminState(admin);
@@ -219,14 +264,23 @@ export function PlatformGymDetailScreen() {
                         <span className="sx-person"><span className="sx-avatar sx-avatar--sm" aria-hidden="true">{email.slice(0, 2).toLocaleUpperCase('es-AR')}</span><span><strong>{email}</strong></span></span>
                         {admin.emailConfirmed ? <span className="sx-access is-on"><Icon name="success" />Confirmado</span> : <span className="sx-access is-pending"><Icon name="mail" />Sin confirmar</span>}
                         <Badge tone={state.tone}>{state.label}</Badge>
+                        {!admin.isAccepted && !admin.emailConfirmed ? (
+                          <Button size="sm" variant="ghost" icon="mail" disabled={changeEmail.isPending} aria-label={`Cambiar el correo de ${email}`}
+                            onClick={() => setEditing({ accountId: admin.accountId, email: admin.email })}>Cambiar correo</Button>
+                        ) : null}
                       </li>
                     );
                   })}
                 </ul>
-              )}
+                </div>
+                {adminTotal > ADMIN_PAGE_SIZE ? (
+                  <Pagination page={adminPage} pageSize={ADMIN_PAGE_SIZE} totalCount={adminTotal} noun="administradores" onPageChange={setAdminPage} />
+                ) : null}
+              </>)}
             {invitations.data && invitations.data.items.length > 0 ? (
               <div className={styles.invites}>
                 <h4>Invitaciones</h4>
+                <div ref={attachInvitations} style={invitationsStyle}>
                 <ul className="sx-rows">
                   {invitations.data.items.map((invitation) => {
                     const canResend = Date.parse(invitation.nextResendAt) <= now;
@@ -248,28 +302,24 @@ export function PlatformGymDetailScreen() {
                     );
                   })}
                 </ul>
+                </div>
+                {invitationTotal > ADMIN_PAGE_SIZE ? (
+                  <Pagination page={invitationPage} pageSize={ADMIN_PAGE_SIZE} totalCount={invitationTotal} noun="invitaciones" onPageChange={setInvitationPage} />
+                ) : null}
               </div>
             ) : null}
           </div>
         </div>
 
-        <div className="sx-card">
+        <div className={`sx-card ${styles.history}`}>
           <div className="sx-card-head"><div><h3>Historial de la suscripción</h3><p>Movimientos guardados, del más reciente al más antiguo</p></div></div>
           {!data ? <div className={styles.skel}><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /></div>
             : entries.length === 0 ? <p className={styles.empty}>{data.status === 'Pending' ? 'Todavía no hay movimientos. El primero es el cargo inicial al habilitarlo.' : 'No hay movimientos guardados.'}</p> : (
-              <ul className={styles.ledger}>{entries.map((entry) => <LedgerRow key={entry.id} entry={entry} mine={entry.actorId === account.id} />)}</ul>
+              <div ref={attachLedger} style={ledgerStyle}><ul className={styles.ledger}>{entries.map((entry) => <LedgerRow key={entry.id} entry={entry} mine={entry.actorId === account.id} />)}</ul></div>
             )}
           {data && data.totalCount > 0 ? (
-            <div className={`sx-pagination ${styles.footer}`}>
-              <p>{formatCount(data.items.length)} de {formatCount(data.totalCount)} {data.totalCount === 1 ? 'movimiento' : 'movimientos'}</p>
-              {data.totalCount > LEDGER_PAGE_SIZE ? (
-                <nav className="sx-pages" aria-label="Paginación del historial">
-                  <button type="button" className="sx-page is-edge" disabled={page <= 1} aria-label="Página anterior" onClick={() => setPage(page - 1)}><Icon name="chevronLeft" /></button>
-                  <span className="sx-meta">Página {page}</span>
-                  <button type="button" className="sx-page is-edge" disabled={page * LEDGER_PAGE_SIZE >= data.totalCount} aria-label="Página siguiente" onClick={() => setPage(page + 1)}><Icon name="chevronRight" /></button>
-                </nav>
-              ) : null}
-            </div>
+            <Pagination className={styles.footer} page={page} pageSize={LEDGER_PAGE_SIZE} totalCount={data.totalCount}
+              noun={data.totalCount === 1 ? 'movimiento' : 'movimientos'} onPageChange={setPage} />
           ) : null}
         </div>
       </section>
@@ -281,8 +331,10 @@ export function PlatformGymDetailScreen() {
           <SuspendModal open={confirm === 'suspend'} gymName={gymName} debtCents={data.debtCents} busy={ops.busy} onCancel={() => setConfirm(null)} onConfirm={() => lifecycle('Suspend')} />
           <ResumeModal open={confirm === 'resume'} gymName={gymName} debtCents={data.debtCents} pausedDays={pausedDays} estimatedEnd={data.estimatedResumedPeriodEnd} busy={ops.busy}
             onCancel={() => setConfirm(null)} onConfirm={() => lifecycle('Resume')} />
+          <DeleteGymModal open={confirm === 'delete'} gymName={gymName} busy={remove.isPending} onCancel={() => setConfirm(null)} onConfirm={() => void confirmDelete()} />
         </>
       ) : null}
+      {editing ? <ChangeAdminEmailModal currentEmail={editing.email} busy={changeEmail.isPending} onCancel={() => setEditing(null)} onSubmit={submitEmail} /> : null}
       <CancelInvitationModal invitation={cancelling} busy={cancel.isPending} onCancel={() => setCancelling(null)} onConfirm={() => void confirmCancel()} />
     </>
   );

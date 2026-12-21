@@ -6,6 +6,6 @@ namespace BLL.DTOs.Payments;
 public sealed class PaymentPreviewRequest
 {
     public DateOnly PaidOn { get; set; }
-    public PaymentMethod Method { get; set; }
+    public PaymentMethod Method { get; set; } = null!;
     public PaymentPreviewRequest() { }
 }

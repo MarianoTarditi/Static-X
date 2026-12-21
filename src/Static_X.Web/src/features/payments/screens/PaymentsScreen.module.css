@@ -8,7 +8,10 @@
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
 .main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.tabs { margin-bottom: -8px; }
+/* The tabs sit in the table card heading so its top lines up with the aside. */
+.panel { min-width: 0; }
+.panel :global(.sx-card-head) { padding: 0 var(--space-3); }
+.panel :global(.sx-card-head .sx-tabs) { border-bottom: 0; flex: 1 1 auto; }
 /* Responsive */
 @media (max-width: 1024px) {
   .cols { grid-template-columns: minmax(0, 1fr); }

@@ -95,7 +95,7 @@ public sealed partial class GymRepository : IGymRepository
     public async Task<GymAdministratorPage?> ListAdministratorsAsync(int gymId, string actorId, int offset, int pageSize, CancellationToken cancellationToken)
     {
         await RequirePlatformAsync(actorId, cancellationToken);
-        if (!await context.Gimnasios.AsNoTracking().AnyAsync(g => g.Id == gymId, cancellationToken)) return null;
+        if (!await context.Gimnasios.AsNoTracking().AnyAsync(g => g.Id == gymId && g.DeletedAt == null, cancellationToken)) return null;
         var query = from membership in context.GymMemberships.AsNoTracking()
                     join user in context.Users.AsNoTracking() on membership.AccountId equals user.Id
                     where membership.GymId == gymId && membership.Role == AccountRole.GymAdmin
@@ -121,7 +121,7 @@ public sealed partial class GymRepository : IGymRepository
         int? paymentYear = null)
     {
         var gyms = tracking ? context.Gimnasios : context.Gimnasios.AsNoTracking();
-        var gym = await gyms.SingleOrDefaultAsync(g => g.Id == gymId, ct);
+        var gym = await gyms.SingleOrDefaultAsync(g => g.Id == gymId && g.DeletedAt == null, ct);
         if (gym is null) return null;
         var states = tracking ? context.Set<GymSubscription>() : context.Set<GymSubscription>().AsNoTracking();
         var state = await states.SingleOrDefaultAsync(s => s.GymId == gymId, ct) ?? new GymSubscription { GymId = gymId };
@@ -215,29 +215,33 @@ public sealed partial class GymRepository : IGymRepository
     }
 
     /// <summary>Counts all gyms and retrieves an untracked page ordered by identifier.</summary>
-    public async Task<GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken)
-    {
-        var gyms = context.Gimnasios.AsNoTracking();
-        var count = await gyms.CountAsync(cancellationToken);
-        var items = await gyms.OrderBy(g => g.Id).Skip(offset).Take(pageSize).ToArrayAsync(cancellationToken);
-        return new GymPage(items, count);
-    }
+    public Task<GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken) =>
+        ListSortedAsync(offset, pageSize, GymListSort.Id, false, cancellationToken);
 
-    /// <summary>Queries administrators eligible for reissue and distinguishes a missing gym from an empty page.</summary>
-    public async Task<PendingAdministratorPage?> ListPendingAdministratorsAsync(int gymId, int offset, int pageSize,
-        CancellationToken cancellationToken)
+    /// <summary>Queries one gym page ordered by a whitelisted key joined to its optional subscription state, with Id as tiebreaker.</summary>
+    public async Task<GymPage> ListSortedAsync(int offset, int pageSize, GymListSort sort, bool descending, CancellationToken cancellationToken)
     {
-        if (!await context.Gimnasios.AsNoTracking().AnyAsync(g => g.Id == gymId, cancellationToken))
-            return null;
-        var pending = context.Users.AsNoTracking().Where(u => u.IsEnabled &&
-            (!u.EmailConfirmed && u.PasswordHash == null || u.EmailConfirmed && u.PasswordHash != null &&
-                context.ActivationInvitations.Any(i => i.AccountId == u.Id && i.GymId == gymId && i.ExpectedRole == AccountRole.GymAdmin && i.RequiresOwnershipAcceptance)) &&
-            context.GymMemberships.Any(m => m.AccountId == u.Id && m.GymId == gymId && m.Role == AccountRole.GymAdmin &&
-                !m.IsAccepted && !m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended) &&
-            context.ProvisioningRequests.Any(r => r.GymId == gymId && r.InitialAdminAccountId == u.Id));
-        var count = await pending.CountAsync(cancellationToken);
-        var items = await pending.OrderBy(u => u.Id).Skip(offset).Take(pageSize)
-            .Select(u => new Account(u.Id, gymId, u.Email!, AccountRole.GymAdmin)).ToArrayAsync(cancellationToken);
-        return new PendingAdministratorPage(items, count);
+        var gyms = context.Gimnasios.AsNoTracking().Where(g => g.DeletedAt == null);
+        var count = await gyms.CountAsync(cancellationToken);
+        var rows = from gym in gyms
+                   join state in context.Set<GymSubscription>().AsNoTracking() on gym.Id equals state.GymId into states
+                   from state in states.DefaultIfEmpty()
+                   select new
+                   {
+                       Gym = gym,
+                       Status = state == null || state.StartedAtUtc == null ? 1 : state.SuspendedAtUtc != null ? 2 : 0,
+                       Price = state == null ? 0L : state.MonthlyPriceCents,
+                   };
+        var ordered = sort switch
+        {
+            var item when item == GymListSort.Name => descending ? rows.OrderByDescending(r => r.Gym.Name) : rows.OrderBy(r => r.Gym.Name),
+            var item when item == GymListSort.Status => descending ? rows.OrderByDescending(r => r.Status) : rows.OrderBy(r => r.Status),
+            var item when item == GymListSort.Price => descending ? rows.OrderByDescending(r => r.Price) : rows.OrderBy(r => r.Price),
+            var item when item == GymListSort.Id => descending ? rows.OrderByDescending(r => r.Gym.Id) : rows.OrderBy(r => r.Gym.Id),
+            _ => throw new ArgumentOutOfRangeException(nameof(sort)),
+        };
+        if (sort != GymListSort.Id) ordered = ordered.ThenBy(r => r.Gym.Id);
+        var items = await ordered.Skip(offset).Take(pageSize).Select(r => r.Gym).ToArrayAsync(cancellationToken);
+        return new GymPage(items, count);
     }
 }

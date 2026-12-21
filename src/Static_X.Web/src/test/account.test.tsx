@@ -12,7 +12,7 @@ const LONG_CODE = 'CfDJ8' + 'x'.repeat(600);
 const CURRENT_ID = '0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8';
 const OTHER_ID = '1c2d3e4f-5061-4b72-8c83-a4b5c6d7e8f9';
 const SESSIONS = [
-  { id: CURRENT_ID, createdAt: '2026-12-03T13:05:00Z', expiresAt: '2026-12-17T13:05:00Z', isCurrent: true },
+  { id: CURRENT_ID, createdAt: '2026-12-03T13:05:00Z', expiresAt: '2026-12-17T13:05:00Z', isCurrent: true, deviceLabel: 'Chrome · Windows' },
   { id: OTHER_ID, createdAt: '2026-11-28T22:30:00Z', expiresAt: '2026-12-12T22:30:00Z', isCurrent: false },
 ];
 
@@ -22,7 +22,7 @@ function accountApi(extra: Record<string, (call: RecordedCall) => Response> = {}
     'GET /api/account/me': () => (signedIn ? json(ADMIN) : empty(401)),
     'GET /api/account/csrf': () => json({ token: signedIn ? 'csrf-admin' : 'csrf-anon' }),
     'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 1 }]),
-    'GET /api/account/profile': () => json({ displayName: null }),
+    'GET /api/account/profile': () => json({ firstName: '', lastName: '' }),
     'GET /api/account/sessions': () => json(SESSIONS),
     ...extra,
   });
@@ -33,20 +33,41 @@ beforeEach(() => { window.history.pushState({}, '', '/account'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('AccountScreen', () => {
-  it('saves the display name with CSRF only after it changes', async () => {
-    const { calls } = accountApi({ 'PUT /api/account/profile': (call) => json({ displayName: (call.body as { displayName: string }).displayName }) });
+  it('has no display name field and names the single gym inside the profile card', async () => {
+    accountApi({ 'GET /api/account/profile': () => json({ firstName: 'Agustina', lastName: 'Ríos' }) });
     render(<App session={createSession()} />);
-    const name = await screen.findByLabelText('Nombre y apellido');
+    expect(await screen.findByDisplayValue('Agustina')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Nombre visible')).not.toBeInTheDocument();
+    expect(screen.getByText('Agustina Ríos')).toBeInTheDocument();
+    expect(await screen.findByText('Gimnasio: Fénix Training Club · Rol: Administrador')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tus gimnasios' })).not.toBeInTheDocument();
+  });
+
+  it('shows the gym switcher only with two or more memberships', async () => {
+    accountApi({ 'GET /api/account/memberships': () => json([
+      { gymId: 7, gymName: 'Fénix Training Club', role: 1 }, { gymId: 9, gymName: 'Norte Gym', role: 2 }]) });
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('heading', { name: 'Tus gimnasios' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cambiar a Norte Gym' })).toBeInTheDocument();
+    expect(screen.queryByText(/^Gimnasio: /)).not.toBeInTheDocument();
+  });
+
+  it('saves the person first and last name through the self endpoint', async () => {
+    const { calls } = accountApi({ 'PUT /api/account/profile/name': (call) => json(call.body) });
+    render(<App session={createSession()} />);
+    const first = await screen.findByLabelText('Nombre');
     const save = screen.getByRole('button', { name: 'Guardar cambios' });
     expect(save).toBeDisabled();
-    await userEvent.type(name, '  Agustina Ríos ');
+    await userEvent.type(first, ' Agustina ');
     await userEvent.click(save);
-    expect(await screen.findByText('Te vamos a mostrar como Agustina Ríos.')).toBeInTheDocument();
+    expect(await screen.findByText(/Completá nombre y apellido/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Apellido'), 'Ríos');
+    await userEvent.click(save);
+    expect(await screen.findByText('Guardamos Agustina Ríos.')).toBeInTheDocument();
     const put = calls.find((call) => call.method === 'PUT')!;
-    expect(put.path).toBe('/api/account/profile');
-    expect(put.body).toEqual({ displayName: 'Agustina Ríos' });
+    expect(put.path).toBe('/api/account/profile/name');
+    expect(put.body).toEqual({ firstName: 'Agustina', lastName: 'Ríos' });
     expect(put.headers.get(CSRF_HEADER)).toBe('csrf-admin');
-    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
   });
 
   it('lists active sessions with the current one marked and closes another after confirmation', async () => {
@@ -54,6 +75,15 @@ describe('AccountScreen', () => {
     render(<App session={createSession()} />);
     expect(await screen.findByText('Actual')).toBeInTheDocument();
     expect(screen.getByText('Este dispositivo')).toBeInTheDocument();
+    const sessionList = screen.getByRole('region', { name: 'Lista de dispositivos conectados' });
+    expect(within(sessionList).getByText('Este dispositivo')).toBeInTheDocument();
+    expect(sessionList).not.toContainElement(screen.getByRole('heading', { name: 'Dispositivos conectados' }));
+    const securityCard = screen.getByRole('heading', { name: 'Seguridad' }).closest('.sx-card');
+    const sessionsCard = screen.getByRole('heading', { name: 'Dispositivos conectados' }).closest('.sx-card');
+    expect(sessionsCard).not.toBe(securityCard);
+    expect(sessionsCard?.parentElement).not.toBe(securityCard?.parentElement);
+    expect(securityCard?.parentElement).toBe(screen.getByRole('heading', { name: 'Tus datos' }).closest('.sx-card')?.parentElement);
+    expect(screen.queryByText('Cerrás sesión en este dispositivo. Tus otros dispositivos siguen conectados.')).not.toBeInTheDocument();
     expect(screen.getByText('Inició el 03/12/2026 a las 10:05. Vence el 17/12/2026 a las 10:05.')).toBeInTheDocument();
     expect(calls.some((call) => call.path === '/api/account/sessions?page=1')).toBe(true);
 
@@ -120,5 +150,27 @@ describe('AccountScreen', () => {
     await userEvent.paste(LONG_CODE);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar correo' }));
     expect(await screen.findByText('Confirmaste tu nuevo correo. Ingresá con nueva@example.com.')).toBeInTheDocument();
+  });
+
+  it('labels each device and closes every other session after confirmation', async () => {
+    const { calls } = accountApi({ 'POST /api/account/sessions/revoke-others': () => empty(204) });
+    render(<App session={createSession()} />);
+    const list = await screen.findByRole('region', { name: 'Lista de dispositivos conectados' });
+    expect(await within(list).findByText(/Chrome · Windows/)).toBeInTheDocument();
+    expect(within(list).getByText('Navegador desconocido')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar las demás sesiones' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Cerrar las demás sesiones?' });
+    expect(calls.some((call) => call.method === 'POST' && call.path.endsWith('revoke-others'))).toBe(false);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cerrar las demás' }));
+    expect(await screen.findByText('Sesiones cerradas')).toBeInTheDocument();
+    const post = calls.find((call) => call.path === '/api/account/sessions/revoke-others')!;
+    expect(post.headers.get(CSRF_HEADER)).toBe('csrf-admin');
+  });
+
+  it('disables closing other sessions when this is the only device', async () => {
+    accountApi({ 'GET /api/account/sessions': () => json([SESSIONS[0]]) });
+    render(<App session={createSession()} />);
+    expect(await screen.findByText('Este dispositivo')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cerrar las demás sesiones' })).toBeDisabled();
   });
 });

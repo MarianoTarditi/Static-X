@@ -35,7 +35,7 @@ export function MovementsReport({ report }: { report: Report }) {
     try {
       saveBlob(await exporter.mutateAsync({ from, to }), `resumen-altas-y-bajas-${from}-${to}.xlsx`);
     } catch (error) {
-      if (!isAbort(error)) toast({ tone: 'danger', title: 'No se pudo descargar el resumen de altas y bajas' });
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos descargar el resumen de altas y bajas' });
     }
   };
 

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Button, Modal, useToast } from '@/components/ui';
+import { ConfirmDialog, useToast } from '@/components/ui';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { formatMoney } from '@/lib/format';
 import { usePaymentMutations } from '../api';
@@ -36,18 +36,12 @@ export function VoidPaymentModal({ target, onClose }: { target: VoidTarget | nul
   };
 
   return (
-    <Modal open={target !== null} onClose={onClose} busy={busy} title={target ? `¿Anular el pago N° ${target.paymentId}?` : ''}
-      footer={<>
-        <Button variant="secondary" onClick={onClose} disabled={busy}>Cancelar</Button>
-        <Button variant="danger" onClick={() => void submit()} loading={busy}>{busy ? 'Anulando…' : 'Anular pago'}</Button>
-      </>}>
+    <ConfirmDialog open={target !== null} onCancel={onClose} busy={busy} title={target ? `¿Anular el pago N° ${target.paymentId}?` : ''}
+      tone="danger" confirmLabel="Anular pago" busyLabel="Anulando…" onConfirm={() => void submit()}
+      effects={target ? [`El pago de ${formatMoney(target.amountCents)} de ${target.studentName} queda en el historial, tachado y con el motivo.`,
+        'La cuota vuelve a la cobertura del pago válido anterior. Si no hay otro, queda Sin pagos.',
+        'No se puede deshacer: si fue un error, registrá el pago de nuevo.'] : undefined}>
       {target ? (
-        <div className={styles.stackGap}>
-          <ul className={styles.effects}>
-            <li>El pago de {formatMoney(target.amountCents)} de {target.studentName} queda en el historial, tachado y con el motivo.</li>
-            <li>La cuota vuelve a la cobertura del pago válido anterior. Si no hay otro, queda Sin pagos.</li>
-            <li>No se puede deshacer: si fue un error, registrá el pago de nuevo.</li>
-          </ul>
           <div>
             <label className="sx-label" htmlFor={fieldId}>Motivo</label>
             <textarea id={fieldId} className={`sx-input ${styles.textarea}${error ? ' is-error' : ''}`} maxLength={500} value={reason}
@@ -56,8 +50,7 @@ export function VoidPaymentModal({ target, onClose }: { target: VoidTarget | nul
             {error ? <p className="sx-error-text" id={`${fieldId}-error`} role="alert">{error}</p>
               : <p className="sx-hint" id={`${fieldId}-hint`}>Lo ve solo la administración. Hasta 500 caracteres.</p>}
           </div>
-        </div>
       ) : null}
-    </Modal>
+    </ConfirmDialog>
   );
 }

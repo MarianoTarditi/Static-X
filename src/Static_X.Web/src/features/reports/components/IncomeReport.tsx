@@ -30,7 +30,9 @@ function chartData(report: CollectionsReport) {
   const buckets: ChartBucket[] = report.months.map((month) => ({
     short: monthShort(month.from), long: `${monthName(month.from)} de ${month.from.slice(0, 4)}`, from: month.from, to: month.to,
   }));
-  const series: ChartSeries[] = SERIES.map(({ method, tone }) => ({
+  // Card is retired: it only appears when the period still holds historical card payments.
+  const hasHistoricalCard = report.months.some((month) => month.methods.some((item) => item.method === PaymentMethod.Card && item.validCents > 0));
+  const series: ChartSeries[] = SERIES.filter(({ method }) => method !== PaymentMethod.Card || hasHistoricalCard).map(({ method, tone }) => ({
     id: String(method), name: methodLabel(method), tone,
     values: report.months.map((month) => month.methods.find((item) => item.method === method)?.validCents ?? 0),
   }));
@@ -52,7 +54,7 @@ export function IncomeReport({ report }: { report: CollectionsReport }) {
       const file = await exporter.mutateAsync({ from, to });
       saveBlob(file, `resumen-ingresos-${from}-${to}.xlsx`);
     } catch (error) {
-      if (!isAbort(error)) toast({ tone: 'danger', title: 'No se pudo descargar el resumen de ingresos' });
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos descargar el resumen de ingresos' });
     }
   };
 

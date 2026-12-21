@@ -20,8 +20,8 @@ internal static class AccountScope
         if (platformRoles != (platform[0].Value == "true" ? 1 : 0)) return false;
         var tenant = roles.Where(r => r.Value != nameof(AccountRole.SuperAdmin)).ToArray();
         if (tenant.Length == 0) return gyms.Length == 0 && revisions.Length == 0;
-        if (tenant.Length != 1 || !Enum.TryParse<AccountRole>(tenant[0].Value, out var role) ||
-            tenant[0].Value != role.ToString() || role is not (AccountRole.GymAdmin or AccountRole.Trainer or AccountRole.Student) || gyms.Length != 1 ||
+        if (tenant.Length != 1 || !AccountRole.TryParse(tenant[0].Value, null, out var role) ||
+            tenant[0].Value != role.ToString() || !(role == AccountRole.GymAdmin || role == AccountRole.Trainer || role == AccountRole.Student) || gyms.Length != 1 ||
             revisions.Length != 1 || !Guid.TryParseExact(revisions[0].Value, "N", out var revision) || revision == Guid.Empty ||
             !int.TryParse(gyms[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
             return false;

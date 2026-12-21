@@ -31,7 +31,6 @@
     "components/MetricCard/README.md",
     "components/Modal/README.md",
     "components/NotFoundScreen/README.md",
-    "components/NotificationsScreen/README.md",
     "components/OnboardingScreen/README.md",
     "components/OnboardingStepsScreen/README.md",
     "components/Pagination/README.md",
@@ -62,7 +61,6 @@
     "components/TrainerAppScreen/README.md",
     "components/TrainersScreen/README.md",
     "components/UserMenu/README.md",
-    "components/VideoLibraryScreen/README.md",
     "components/bundle.css",
     "tokens.css"
   ],
@@ -210,12 +208,6 @@
       "name": "NotFoundScreen",
       "group": "Pantallas",
       "summary": "Página 404 pública, en superficie de marca.",
-      "page": true
-    },
-    {
-      "name": "NotificationsScreen",
-      "group": "Pantallas",
-      "summary": "El panel que abre la campanita de la barra superior, sobre el Panel.",
       "page": true
     },
     {
@@ -385,12 +377,6 @@
       "name": "UserMenu",
       "group": "Navegación",
       "summary": "Menú de usuario de la barra superior: datos de la cuenta, accesos personales, selector de tema y cierre de sesión."
-    },
-    {
-      "name": "VideoLibraryScreen",
-      "group": "Pantallas",
-      "summary": "Biblioteca privada de videos del gimnasio (/videos).",
-      "page": true
     }
   ],
   "assetGroups": [

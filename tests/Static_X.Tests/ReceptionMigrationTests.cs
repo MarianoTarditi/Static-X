@@ -16,25 +16,6 @@ public sealed class ReceptionMigrationTests
     private const string Qr = "20261202000000_AddReceptionQr";
 
     [Fact]
-    public void QrReplayLookup_UsesParameterizedReadCommittedLockOnSqlServerOffline()
-    {
-        using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()
-            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
-        var repository = new ReceptionRepository(db);
-        var passId = Guid.NewGuid();
-        // Inspect the actual private query without opening a connection or widening the repository contract.
-        var lookup = typeof(ReceptionRepository).GetMethod("ConsumedPassQuery", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(lookup);
-        var query = Assert.IsAssignableFrom<IQueryable<int>>(lookup.Invoke(repository, [passId]));
-        using var command = query.Take(1).CreateDbCommand();
-        var parameter = Assert.Single(command.Parameters.Cast<DbParameter>(), p => Equals(p.Value, passId));
-        var placeholder = "@" + parameter.ParameterName.TrimStart('@');
-        var expected = $"SELECT 1 AS [Value] FROM [ReceptionAttempts] WITH (READCOMMITTEDLOCK) WHERE [PassId] = {placeholder}";
-        Assert.True(command.CommandText.Contains(expected, StringComparison.Ordinal), command.CommandText);
-        Assert.DoesNotContain(passId.ToString(), command.CommandText, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public void QrMigration_AddsOnlyNullablePassIdentityAndUniqueFilter()
     {
         using var db = new StaticXDbContext(new DbContextOptionsBuilder<StaticXDbContext>()

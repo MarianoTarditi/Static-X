@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, FeeBadge, Icon, Modal, Person, SearchField, Skeleton } from '@/components/ui';
+import { Button, FeeBadge, Icon, Modal, Pagination, Person, SearchField, Skeleton } from '@/components/ui';
 import { useAccount } from '@/app/SessionProvider';
 import { displayEmail } from '@/features/students/api';
 import { businessToday, daysBetween } from '@/lib/dates';
@@ -10,7 +10,6 @@ import {
   latestValid, useCoverageList, usePaymentMutations, useStudentHistory, type Payment, type PaymentPreview,
 } from '../api';
 import { deriveFeeStatus, feeContext, methodHint, methodIcon, methodLabel, PAYMENT_METHODS, PaymentMethod, paidThroughFrom } from '../fees';
-import { BreakdownRows, hasAdjustments } from './AmountBreakdown';
 import styles from './Payments.module.css';
 
 export interface PaymentStudent { id: number; name: string }
@@ -21,6 +20,23 @@ interface PreviewState { key: string; data?: PaymentPreview; error?: string }
 /** Inclusive coverage label from an exclusive end: "03/12/2026 al 01/01/2027". */
 const period = (start: string, endExclusive: string) => `${formatDate(start)} al ${formatDate(paidThroughFrom(endExclusive))}`;
 
+/** Combined rule summary used when a rejection carries no recognized code. */
+const GENERIC_REJECTION = 'No podemos cobrar con esa fecha. Tiene que ser de hoy o anterior, no previa al último pago, con la ficha activa y un precio vigente: la tarifa general o, si el alumno tiene un plan, el precio del plan al inicio del período.';
+const STALE_PREVIEW = 'El cálculo cambió mientras lo revisabas: hubo otro pago, una anulación o cambió el día. Revisá los datos nuevos y confirmá otra vez.';
+
+/** Maps a coded payment rejection to a specific safe Spanish message; server text is never shown. */
+function rejectionMessage(error: ApiError): string {
+  switch (error.code) {
+    case 'payment-tariff-missing':
+      return 'No hay un precio vigente para ese período. Configurá la tarifa general o, si el alumno tiene un plan, el precio del plan, y probá de nuevo.';
+    case 'payment-student-inactive': return 'La ficha del alumno está inactiva. Reactivala para poder registrar el pago.';
+    case 'payment-date-out-of-range': return 'La fecha de pago no puede ser futura ni anterior al último pago válido del alumno.';
+    case 'payment-preview-stale': return STALE_PREVIEW;
+    case 'payment-idempotency-conflict': return 'Esta confirmación ya se había usado con otros datos. Revisá el cálculo nuevo y confirmá otra vez.';
+    default: return GENERIC_REJECTION;
+  }
+}
+
 function newKey() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -30,20 +46,30 @@ function newKey() {
 function StudentPicker({ onPick }: { onPick: (student: PaymentStudent) => void }) {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(draft.trim()), 300);
+    const next = draft.trim();
+    // Only a changed search term resets paging; otherwise the mount-time timer would undo an early page change.
+    if (next === search) return undefined;
+    const timer = window.setTimeout(() => { setPage(1); setSearch(next); }, 300);
     return () => window.clearTimeout(timer);
-  }, [draft]);
-  const list = useCoverageList({ search, pageSize: 8 });
-  const rows = list.data?.items.filter((row) => row.active) ?? [];
+  }, [draft, search]);
+  const list = useCoverageList({ search, page, pageSize: 8 });
+  const data = draft.trim() === search && !list.isPlaceholderData ? list.data : undefined;
+  const rows = data?.items.filter((row) => row.active) ?? [];
   const today = businessToday();
   return (
     <>
       <SearchField label="Buscar alumno" placeholder="Nombre o apellido" value={draft} maxLength={320}
         onChange={(event) => setDraft(event.target.value)} />
-      {list.isError ? <p className={styles.err} role="alert">No pudimos buscar alumnos. Probá de nuevo en un momento.</p>
-        : !list.data ? <div className={styles.skelCalc} aria-hidden="true"><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /></div>
-          : rows.length === 0 ? <p className="sx-hint">{search ? `No encontramos fichas activas con “${search}”.` : 'Todavía no hay fichas activas.'}</p>
+      {list.isError ? <div className={styles.pickerError} role="alert">
+        <p className={styles.err}>No pudimos buscar alumnos.</p>
+        <Button size="sm" icon="refresh" onClick={() => void list.refetch()}>Probar de nuevo</Button>
+      </div>
+        : !data ? <div className={styles.skelCalc} aria-hidden="true"><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /></div>
+          : rows.length === 0 ? <p className="sx-hint">{data.totalCount > 0
+            ? 'No hay fichas activas en esta página. Buscá por nombre o pasá a la siguiente.'
+            : search ? `No encontramos fichas con “${search}”.` : 'Todavía no hay fichas para elegir.'}</p>
             : (
               <ul className={`sx-rows ${styles.pickList}`}>
                 {rows.map((row) => (
@@ -54,6 +80,8 @@ function StudentPicker({ onPick }: { onPick: (student: PaymentStudent) => void }
                 ))}
               </ul>
             )}
+      {data && data.totalCount > 8 ? <Pagination className={styles.pickPage} page={data.page} pageSize={8}
+        totalCount={data.totalCount} noun="alumnos" onPageChange={setPage} /> : null}
     </>
   );
 }
@@ -104,7 +132,7 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
           setPreviewState({
             key,
             error: error instanceof ApiError && (error.status === 400 || error.status === 409)
-              ? 'No podemos cobrar con esa fecha. Tiene que ser de hoy o anterior, no previa al último pago, con la ficha activa y un precio vigente: la tarifa general o, si el alumno tiene un plan, el precio del plan al inicio del período.'
+              ? rejectionMessage(error)
               : errorMessage(error),
           });
         });
@@ -126,16 +154,16 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
       const payment = await register.mutateAsync({
         studentId: chosen.id, input: { paidOn, method, previewToken: ready.previewToken, idempotencyKey: attempt.current.key },
       });
-      // Confirmation rechecks the breakdown under the gym lock, so the confirmed payment carries this preview's breakdown.
       setReceipt({ payment, preview: ready });
       onRegistered?.(payment);
       setStep('done');
     } catch (error) {
       if (isAbort(error)) return;
-      if (error instanceof ApiError && error.status === 409) {
+      // Any conflict, or a date rejected at confirmation, re-runs the preview so the screen shows the current state.
+      if (error instanceof ApiError && (error.status === 409 || error.code === 'payment-date-out-of-range')) {
         attempt.current = null;
         setNonce((value) => value + 1);
-        setConfirmError('El cálculo cambió mientras lo revisabas: hubo otro pago, una anulación o cambió el día. Revisá los datos nuevos y confirmá otra vez.');
+        setConfirmError(error.code ? rejectionMessage(error) : STALE_PREVIEW);
       } else {
         setConfirmError(`${errorMessage(error)} Si el pago llegó a registrarse, confirmar de nuevo no lo duplica.`);
       }
@@ -146,16 +174,16 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
 
   if (step === 'done' && receipt && chosen) {
     const first = chosen.name.split(' ')[0] ?? chosen.name;
-    const { payment, preview: confirmed } = receipt;
+    const { payment } = receipt;
     const registered = payment.registeredAt ?? new Date().toISOString();
     return (
       <Modal open onClose={onClose} title="Pago registrado" headless className={styles.modalDone} bodyClassName={styles.doneBody}
         banner={<div className={styles.okBand}><span className={styles.okIco}><Icon name="checkBold" /></span></div>}
-        footer={<div className={`sx-actions ${styles.doneFoot}`} style={{ width: '100%' }}>
-          <Button icon="receipt" onClick={() => { onClose(); navigate(`/students/${chosen.id}?tab=pagos`); }}>Ver historial</Button>
-          <Button variant="primary" onClick={onClose}>Listo</Button>
+        footer={<div className={`sx-actions ${styles.doneFoot}`}>
+          <Button variant="ghost" onClick={onClose}>Cerrar</Button>
+          <Button variant="primary" icon="receipt" onClick={() => { onClose(); navigate(`/payments/${payment.id}/recibo`); }}>Ver recibo</Button>
         </div>}>
-        <span className="sx-eyebrow" style={{ color: 'var(--status-success-text)' }}>Paso 2 de 2</span>
+        <span className={`sx-eyebrow ${styles.doneStep}`}>Paso 2 de 2</span>
         <h2 className={`sx-title ${styles.doneTitle}`}>Pago registrado</h2>
         <p className={styles.doneLead}>{first} tiene la cuota cubierta hasta el {formatDate(paidThroughFrom(payment.coverageEndExclusive))}.</p>
         <div className={styles.ticket}>
@@ -167,8 +195,7 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
             <dt>Alumno</dt><dd>{chosen.name}</dd>
             <dt>Medio</dt><dd>{methodLabel(payment.method)}</dd>
             <dt>Período</dt><dd>{period(payment.extensionStart, payment.coverageEndExclusive)}</dd>
-            {hasAdjustments(confirmed) && confirmed.amountCents === payment.amountCents ? <BreakdownRows value={confirmed} baseLabel="Cuota" /> : null}
-            <dt>Registró</dt><dd style={{ overflowWrap: 'anywhere' }}>{displayEmail(account.email)}</dd>
+            <dt>Registró</dt><dd className={styles.wrapText}>{displayEmail(account.email)}</dd>
           </dl>
           <div className={styles.tkTotal}><span>Total</span><strong>{formatMoney(payment.amountCents)}</strong></div>
         </div>
@@ -225,8 +252,7 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
           : ready ? (
             <>
               <dl className="sx-summary">
-                <BreakdownRows value={ready} />
-                {hasAdjustments(ready) ? <><dt className={styles.calcTotal}>Total</dt><dd className={styles.calcTotal}>{formatMoney(ready.amountCents)}</dd></> : null}
+                <dt>Tarifa vigente</dt><dd>{formatMoney(ready.amountCents)}</dd>
                 <dt>Cubre</dt><dd>{period(ready.extensionStart, ready.coverageEndExclusive)}</dd>
               </dl>
               <p className={styles.note}><Icon name="infoCircle" />
@@ -235,10 +261,10 @@ export function RegisterPaymentModal({ open, student, onClose, onRegistered }: {
                   : `Se suma al vencimiento actual: el nuevo período arranca el ${formatDate(ready.extensionStart)}.`}
               </p>
             </>
-          ) : !dateValid ? <p className="sx-hint" style={{ margin: 0 }}>Elegí una fecha válida para calcular el monto.</p>
+          ) : !dateValid ? <p className={`sx-hint ${styles.noMargin}`}>Elegí una fecha válida para calcular el monto.</p>
             : <div className={styles.skelCalc} aria-hidden="true"><Skeleton width="70%" height={12} /><Skeleton width="90%" height={12} /></div>}
       </div>
-      {confirmError ? <p className={styles.err} role="alert" style={{ marginTop: 12 }}>{confirmError}</p> : null}
+      {confirmError ? <p className={`${styles.err} ${styles.confirmError}`} role="alert">{confirmError}</p> : null}
       {ready && daysBetween(paidOn, today) > 0 ? <p className="sx-hint">Vas a registrar un pago con fecha {formatDate(paidOn)}.</p> : null}
     </Modal>
   );

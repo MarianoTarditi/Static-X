@@ -11,6 +11,8 @@ namespace DAL.Repositories.Implementation;
 /// <summary>Persists gym creation and manages activation invitations through transactions.</summary>
 public sealed partial class ActivationRepository : IActivationRepository
 {
+    private static readonly TimeZoneInfo StudentBusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+
     /// <summary>Accepts an invitation for the authenticated person and links only the explicit student record without changing credentials.</summary>
     public async Task<Account?> AcceptMembershipAsync(string accountId, string securityStamp, string tokenHash, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -22,6 +24,8 @@ public sealed partial class ActivationRepository : IActivationRepository
             u.PasswordHash != null && u.SecurityStamp == securityStamp, cancellationToken);
         if (user is null || !string.Equals(user.SecurityStamp, securityStamp, StringComparison.Ordinal) ||
             !await AdmissionGyms(invitation).AnyAsync(cancellationToken)) return null;
+        // Platform administrators never operate inside a gym, so they cannot accept tenant memberships.
+        if (user.IsPlatformAdministrator) throw new PlatformAccountMembershipException();
         var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == accountId && m.GymId == invitation.GymId &&
             m.Role == invitation.ExpectedRole && !m.IsAccepted && !m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended, cancellationToken);
         if (membership is null) return null;
@@ -180,13 +184,32 @@ public sealed partial class ActivationRepository : IActivationRepository
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
         InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);
 
+    /// <summary>Creates an invitation that may also create a new Student ficha or name a new person, all in one gym-serialized transaction.</summary>
+    public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName, string? dniLookup,
+        string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
+        InviteCoreAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken,
+            firstName: firstName, lastName: lastName, dniLookup: dniLookup);
+
+    /// <summary>Invites an existing same-gym Student ficha for the live selected trainer, revalidated inside the gym lock.</summary>
+    public Task<Account?> InviteStudentAsTrainerAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
+        Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(trainer);
+        return InviteCoreAsync(gymId, key, email, AccountRole.Student, studentId, tokenHash, invitationId, protectedToken, now, expiresAt,
+            cancellationToken, trainer: trainer);
+    }
+
     /// <summary>Persists a single invitation and rechecks bulk authority and recipient inside the gym lock.</summary>
     private async Task<Account?> InviteCoreAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash,
         Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken,
-        string? bulkActor = null, Guid bulkRevision = default)
+        string? bulkActor = null, Guid bulkRevision = default, string? firstName = null, string? lastName = null,
+        TrainerStudentScope? trainer = null, string? dniLookup = null)
     {
-        if (gymId <= 0 || role is not (AccountRole.Trainer or AccountRole.Student) ||
-            (role == AccountRole.Student ? studentId is null or <= 0 : studentId is not null))
+        var hasName = !string.IsNullOrWhiteSpace(firstName) && !string.IsNullOrWhiteSpace(lastName);
+        var createsStudent = role == AccountRole.Student && studentId is null && hasName && bulkActor is null;
+        if (gymId <= 0 || !(role == AccountRole.Trainer || role == AccountRole.Student) ||
+            (role == AccountRole.Student ? !createsStudent && studentId is null or <= 0 : studentId is not null) ||
+            (role == AccountRole.Trainer && firstName is not null && !hasName))
             throw new ArgumentException("Invalid invitation target.");
         await using var transaction = bulkActor is null
             ? await context.Database.BeginTransactionAsync(cancellationToken)
@@ -202,15 +225,43 @@ public sealed partial class ActivationRepository : IActivationRepository
             .SingleOrDefaultAsync(r => r.GymId == gymId && r.Key == key, cancellationToken);
         if (previous is not null)
         {
-            if (previous.NormalizedEmail != normalized || previous.Role != role || previous.StudentId != studentId)
+            if (previous.NormalizedEmail != normalized || previous.Role != role ||
+                (createsStudent ? previous.StudentId is null : previous.StudentId != studentId))
                 throw new ProvisioningConflictException();
             return new Account(previous.AccountId, previous.GymId, previous.NormalizedEmail, previous.Role);
         }
 
         Student? student = null;
-        if (studentId is int selectedId)
+        if (createsStudent)
         {
-            student = await context.Alumnos.SingleOrDefaultAsync(s => s.Id == selectedId && s.GymId == gymId, cancellationToken);
+            // The ficha, pending membership, request snapshot and outbox commit together or not at all.
+            var fichaEmail = email.Trim().ToUpperInvariant();
+            if (await context.Alumnos.AnyAsync(s => s.GymId == gymId && s.Email == fichaEmail && s.DeletedAt == null, cancellationToken))
+                throw new DuplicateStudentEmailException();
+            if (dniLookup is not null && await context.Alumnos.AnyAsync(s => s.GymId == gymId && s.DniLookup == dniLookup && s.DeletedAt == null, cancellationToken))
+                throw new DuplicateStudentDniException();
+            student = new Student { GymId = gymId, IsActive = true, FirstName = firstName!.Trim(), LastName = lastName!.Trim(), Email = fichaEmail,
+                DniLookup = dniLookup };
+            context.Alumnos.Add(student);
+            var utc = now.ToUniversalTime();
+            context.Set<StudentMovement>().Add(new StudentMovement { Student = student, GymId = gymId, Kind = StudentMovementKind.Registration,
+                OccurredAt = utc, BusinessDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utc, StudentBusinessZone).DateTime) });
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (StudentRepository.IsStudentEmailDuplicate(exception))
+            {
+                // A concurrent writer created the same ficha email after the pre-check: report a conflict, not a server error.
+                throw new DuplicateStudentEmailException();
+            }
+            studentId = student.Id;
+        }
+        else if (studentId is int selectedId)
+        {
+            // A trainer may invite any same-gym ficha while its selected Trainer membership stays live.
+            student = await TrainerCoachingScope.Apply(context, context.Alumnos, gymId, trainer)
+                .SingleOrDefaultAsync(s => s.Id == selectedId && s.DeletedAt == null, cancellationToken);
             if (student is null) return null;
             if (!student.IsActive) throw new ProvisioningConflictException();
             if (bulkActor is not null && (student.AccountId is not null || student.Email.Trim() != email ||
@@ -222,7 +273,8 @@ public sealed partial class ActivationRepository : IActivationRepository
         {
             if (student?.AccountId is not null) throw new ProvisioningConflictException();
             var id = Guid.NewGuid().ToString("N");
-            account = new IdentityAccount { Id = id, UserName = id, Email = email, GymId = gymId, Role = role };
+            account = new IdentityAccount { Id = id, UserName = id, Email = email, GymId = gymId, Role = role,
+                FirstName = hasName ? firstName!.Trim() : string.Empty, LastName = hasName ? lastName!.Trim() : string.Empty };
             if (!(await users.CreateAsync(account)).Succeeded) throw new ProvisioningConflictException();
             context.GymMemberships.Add(new GymMembership { AccountId = id, GymId = gymId, Role = role });
             if (student is not null)
@@ -237,6 +289,7 @@ public sealed partial class ActivationRepository : IActivationRepository
         }
         else
         {
+            if (account.IsPlatformAdministrator) throw new PlatformAccountMembershipException();
             if (!account.IsEnabled || student?.AccountId is string linked && linked != account.Id)
                 throw new ProvisioningConflictException();
             var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == account.Id && m.GymId == gymId, cancellationToken);
@@ -288,12 +341,18 @@ public sealed partial class ActivationRepository : IActivationRepository
             return await VerifyExistingAsync(existing, gymName, email, cancellationToken);
         }
 
+        // A registered email is admitted only for an existing client who already administers another gym;
+        // that person is assigned directly (approved product decision): no invitation or email, credentials untouched.
+        var registered = await context.Users.AsNoTracking()
+            .SingleOrDefaultAsync(u => u.NormalizedEmail == users.NormalizeEmail(email), cancellationToken);
+        if (registered?.IsPlatformAdministrator == true) throw new PlatformAccountMembershipException();
+        if (registered is not null && !await IsExistingGymAdministratorAsync(registered, cancellationToken)) throw new EmailAlreadyRegisteredException();
         var gym = new Gym { Name = gymName, IsEnabled = false };
         context.Gimnasios.Add(gym);
         await context.SaveChangesAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gym.Id, cancellationToken) != 1)
             throw new InvalidOperationException("The target gym is unavailable.");
-        var accountToCreate = await context.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == users.NormalizeEmail(email), cancellationToken);
+        var accountToCreate = registered;
         if (accountToCreate is null)
         {
             var personId = Guid.NewGuid().ToString("N");
@@ -301,33 +360,37 @@ public sealed partial class ActivationRepository : IActivationRepository
             var creation = await users.CreateAsync(accountToCreate);
             if (!creation.Succeeded)
             {
-                if (creation.Errors.Any(e => e.Code == "DuplicateEmail")) throw new ProvisioningConflictException();
+                // A competing registration of the same email committed after the first check.
+                if (creation.Errors.Any(e => e.Code == "DuplicateEmail")) throw new EmailAlreadyRegisteredException();
                 throw new InvalidOperationException("Account creation failed.");
             }
         }
-        else if (!accountToCreate.IsEnabled || !accountToCreate.EmailConfirmed || accountToCreate.PasswordHash is null)
-            throw new ProvisioningConflictException();
         var id = accountToCreate.Id;
-        context.GymMemberships.Add(new GymMembership { AccountId = id, GymId = gym.Id, Role = AccountRole.GymAdmin });
+        // An existing administrator is admitted at once; only a brand-new person receives an activation invitation.
+        var assignedDirectly = registered is not null;
+        context.GymMemberships.Add(new GymMembership
+        { AccountId = id, GymId = gym.Id, Role = AccountRole.GymAdmin, IsAccepted = assignedDirectly, IsEnabled = assignedDirectly });
         context.ProvisioningRequests.Add(new GymProvisioningRecord { IdempotencyKey = key, GymId = gym.Id, InitialAdminAccountId = id });
         context.Add(new GymSubscription { GymId = gym.Id });
-        context.ActivationInvitations.Add(new ActivationInvitation
+        if (!assignedDirectly)
         {
-            Id = invitationId,
-            GymId = gym.Id,
-            AccountId = id,
-            TokenHash = tokenHash,
-            ExpiresAt = expiresAt.UtcDateTime,
-            RequiresOwnershipAcceptance = accountToCreate.EmailConfirmed && accountToCreate.PasswordHash != null
-        });
-        context.ActivationOutbox.Add(new ActivationOutbox
-        {
-            Id = Guid.NewGuid(),
-            InvitationId = invitationId,
-            ProtectedToken = protectedToken,
-            CreatedAt = now.UtcDateTime,
-            NextAttemptAt = now.UtcDateTime
-        });
+            context.ActivationInvitations.Add(new ActivationInvitation
+            {
+                Id = invitationId,
+                GymId = gym.Id,
+                AccountId = id,
+                TokenHash = tokenHash,
+                ExpiresAt = expiresAt.UtcDateTime
+            });
+            context.ActivationOutbox.Add(new ActivationOutbox
+            {
+                Id = Guid.NewGuid(),
+                InvitationId = invitationId,
+                ProtectedToken = protectedToken,
+                CreatedAt = now.UtcDateTime,
+                NextAttemptAt = now.UtcDateTime
+            });
+        }
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -345,6 +408,18 @@ public sealed partial class ActivationRepository : IActivationRepository
         }
         return gym.Id;
     }
+
+    /// <summary>Tells whether the provisioned gym's initial administrator was admitted directly, without any invitation.</summary>
+    public async Task<bool> IsAdministratorAssignedDirectlyAsync(int gymId, CancellationToken cancellationToken) =>
+        await context.ProvisioningRequests.AsNoTracking().AnyAsync(r => r.GymId == gymId &&
+            context.GymMemberships.Any(m => m.AccountId == r.InitialAdminAccountId && m.GymId == gymId && m.Role == AccountRole.GymAdmin && m.IsAccepted) &&
+            !context.ActivationInvitations.Any(i => i.AccountId == r.InitialAdminAccountId && i.GymId == gymId), cancellationToken);
+
+    /// <summary>Tells whether a confirmed non-platform person already holds an accepted GymAdmin membership in a non-deleted gym.</summary>
+    private async Task<bool> IsExistingGymAdministratorAsync(IdentityAccount person, CancellationToken cancellationToken) =>
+        !person.IsPlatformAdministrator && person.IsEnabled && person.EmailConfirmed && person.PasswordHash != null &&
+        await context.GymMemberships.AnyAsync(m => m.AccountId == person.Id && m.Role == AccountRole.GymAdmin && m.IsAccepted &&
+            context.Gimnasios.Any(g => g.Id == m.GymId && g.DeletedAt == null), cancellationToken);
 
     /// <summary>Checks that the prior key matches the requested gym name, normalized email and administrator role.</summary>
     private async Task<int> VerifyExistingAsync(GymProvisioningRecord existing, string gymName, string email,
@@ -379,7 +454,7 @@ public sealed partial class ActivationRepository : IActivationRepository
         var membership = await context.GymMemberships.SingleOrDefaultAsync(m => m.AccountId == account.Id &&
             m.GymId == gymId && m.Role == invitation.ExpectedRole && !m.IsAccepted && !m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended, cancellationToken);
         if (membership is null) return null;
-        if (invitation.ExpectedRole is not (AccountRole.GymAdmin or AccountRole.Trainer or AccountRole.Student)) return null;
+        if (!(invitation.ExpectedRole == AccountRole.GymAdmin || invitation.ExpectedRole == AccountRole.Trainer || invitation.ExpectedRole == AccountRole.Student)) return null;
         if (invitation.ExpectedRole == AccountRole.GymAdmin && !await context.ProvisioningRequests.AnyAsync(r =>
             r.GymId == gymId && r.InitialAdminAccountId == account.Id, cancellationToken)) return null;
         if (invitation.ExpectedRole != AccountRole.GymAdmin && !await context.TenantInvitationRequests.AsNoTracking()
@@ -394,6 +469,8 @@ public sealed partial class ActivationRepository : IActivationRepository
         if (claimed != 1)
             return null;
         var result = await users.AddPasswordAsync(account, password);
+        // A policy-only refusal rolls back the claim, so the invitation stays usable with another password.
+        if (PasswordRejectedException.IsPolicyOnly(result)) throw new PasswordRejectedException();
         if (!result.Succeeded)
             return null;
         account.EmailConfirmed = true;

@@ -2,6 +2,8 @@
 
 ## Visit decline follow-up
 
+> **Removed (19/12/2026):** the dropout risk report below and the retention Excel export (`POST /api/students/retention/report/export`) were removed. `GET /api/students/retention/report` remains and now returns only `recordingStartedAt` and `current` (no `previous` period or `changePercentagePoints`).
+
 `GET /api/students/dropout-risk/report?page=1&pageSize=20` lists active fichas for the live administrator of the selected gym. `from` and `to` cover the last 28 completed Buenos Aires dates. Each item includes `studentId`, `studentName`, `lastVisitDate`, four `weeklyVisits` counts (oldest first), `paymentStatus`, `coverageEndExclusive`, `riskLevel`, and `reason`.
 
 Only admitted reception visits count. At least two are required in the older 14-day window. Zero visits in the newer window produces `high`; a nonzero count at least 50% lower produces `medium`. Today's visits can update `lastVisitDate` without changing completed-window counts. Fee status is context. Results put high alerts first, then order by ficha ID; page size is limited to 100.
@@ -28,7 +30,7 @@ GymAdmin and Trainer can create, view, edit, deactivate, and reactivate student 
 
 | Request | Behavior |
 | --- | --- |
-| `POST /api/students` | Creates an active ficha; returns 201 and Location. |
+| `POST /api/students` | Creates an active ficha with a required DNI (see «DNI and reception check-in»); returns 201 and Location. |
 | `GET /api/students` | Returns page 1 of 20 fichas, including both states, ordered by unique Id. |
 | `GET /api/students?activo=true` | Pages active fichas only. |
 | `GET /api/students?activo=false` | Pages inactive fichas only. |
@@ -37,10 +39,29 @@ GymAdmin and Trainer can create, view, edit, deactivate, and reactivate student 
 | `PUT /api/students/{id}` | Edits nombre, apellido, email only; preserves active state. |
 | `PATCH /api/students/{id}/deactivate` | Sets activo=false; returns 200 with updated ficha. No body. |
 | `PATCH /api/students/{id}/reactivate` | Sets activo=true; returns 200 with updated ficha. No body. |
+| `PATCH /api/students/{id}/unenroll` | GymAdmin; registered students only (409 `student_not_registered` otherwise). Suspends the same-gym Student membership and sets activo=false atomically. |
+| `DELETE /api/students/{id}` | GymAdmin; logical deletion of an account-free ficha (204). 409 `student_account_linked` when any account is linked. |
 
-Both PATCH actions are idempotent: requesting the existing state returns 200. Rows are never physically deleted. An inactive ficha still reserves its gym/email unique value; duplicates return 409, including when editing another ficha.
+### Ficha and student lifecycle
+
+- **Ficha without a registered student** (no account, or an account that never accepted): `deactivate` sets it inactive; it keeps its payments, leaves the active lists and rejects payments (`payment-student-inactive`) and reception check-ins (`InactiveStudent`). `reactivate` restores it.
+- **Delete** (`DELETE`): only when `AccountId` is null. Under the tenant mutex it sets `DeletedAt` (UTC), forces `activo=false`, records a deactivation movement when it was active and clears `DniLookup`. The row, movements and payments stay in the database. Every list, roster, profile, search/DNI lookup, payment picker, export, trainer assignment, invitation target and dashboard count filters `DeletedAt IS NULL` explicitly (no global query filter), so payment/reception history and reports still render the stored name. A deleted ficha returns 404 for read, edit, deactivate, reactivate, delete and payment preview. The gym/email unique index ignores deleted rows, so a corrected ficha can reuse the email.
+- **Registered student** (accepted Student membership or consumed Student invitation): `deactivate` returns 409 `student_registered` with «El alumno ya está registrado: no podés desactivar su ficha. Dalo de baja como alumno.». `unenroll` suspends the membership (new revision) and deactivates the ficha in the same transaction; `reactivate` clears the suspension and reactivates the ficha atomically. Repeats are no-ops that preserve the revision.
+- Migration `20261220145512_SoftDeleteStudentFichas` adds nullable `Alumnos.DeletedAt` and recreates `IX_Alumnos_GimnasioId_Email` filtered by `[DeletedAt] IS NULL`. It is not applied automatically; existing unenrolled students whose ficha is still active are not backfilled.
+
+Both PATCH actions are idempotent: requesting the existing state returns 200. Rows are never physically deleted. An inactive (not deleted) ficha still reserves its gym/email unique value; duplicates return 409, including when editing another ficha.
 
 Student responses now contain the additional read-only JSON boolean `activo`, alongside `id`, `nombre`, `apellido`, and `email`. Clients enforcing exact schemas must accept the new field. Create/update requests do not accept active state or trusted gym/target fields; spoofed extra fields do not authorize or change state. Omitted `activo` on lists preserves the previous all-fichas behavior; invalid boolean values return 400. Filtering is performed in DAL before materialization, with no global query filter.
+
+## DNI and reception check-in
+
+Every **new** ficha must carry a DNI so reception can identify and validate the person. Fichas created before this rule may still lack one; staff load it later.
+
+- **Input:** 7–8 digits, or the dotted form `12.345.678`; dots are removed before hashing. The plain DNI is never stored, logged, exported or returned. `StudentDniLookup` derives a gym-bound HMAC-SHA256 lookup (`Student.DniLookup`, unique filtered index `(GymId, DniLookup)`), keyed by `StudentDni:LookupKey` (external configuration only).
+- **Creation:** `POST /api/students` (GymAdmin) and `POST /api/accounts/invitations` when it creates a new Student ficha (GymAdmin only; trainers invite existing fichas only) require `dni`. The lookup is written in the same gym-mutex transaction as the ficha (and, for invitations, the pending membership, request snapshot and outbox). Missing → 400 «Ingresá el DNI.»; malformed → 400 «Ingresá un DNI válido de 7 u 8 dígitos.»; same-gym duplicate → 409 `urn:static-x:student-dni-conflict` «Ya hay una ficha con ese DNI en el gimnasio.»; unconfigured key → 503. Invitations for an existing ficha reject a `dni` field (400). Idempotent invitation replays return the original result without re-checking the DNI.
+- **Editing:** `GET /api/students/{id}/dni` returns only presence (`true`/`false`); `PUT /api/students/{id}/dni` loads, replaces or clears it (GymAdmin, 409 on duplicate). «Editar ficha» shows «DNI cargado» / «Sin DNI» with «Cargar DNI» / «Reemplazar DNI».
+- **Roster:** each row exposes only `hasDni`. The web app shows a compact «Sin DNI» flag to GymAdmins in Fichas/Alumnos (in the flags row under the email, next to «Inactiva» and «Sin rutina») and in the ficha header.
+- **Reception:** `POST /api/reception/dni/attempts` (selected GymAdmin or Trainer) returns `{ admitted, reason, message, firstName }`. `reason` is an English code: `InvalidDni`, `DniNotFound`, `InactiveStudent`, `NoPayment`, `CoverageExpired`, `CoverageNotStarted`, `PaidCoverage`, `CoverageExpiringSoon`. `message` is the Spanish desk copy («DNI no encontrado», «Ficha inactiva», «Sin pagos registrados», «Cuota vencida», «La cuota todavía no empezó», «Ingreso registrado», «Cuota por vencer»); the web app renders its own copy from `reason`. `firstName` is returned only on admission («Bienvenido/a, Nombre»); rejections never reveal the owner. Invalid or unknown DNIs are **not** recorded (attempts reference a ficha and the DNI is never persisted); every other outcome is recorded under the existing locked admission transaction. Lookups are bound to the selected gym, so another gym's DNI resolves as `DniNotFound`. No lockout/rate limit exists for this endpoint beyond staff authentication.
 
 ## List response and query rules
 

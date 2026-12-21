@@ -13,6 +13,7 @@
 .exl li:last-child { border-bottom: 0; }
 .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 12px 14px; box-sizing: border-box; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-md); }
+.row:disabled { cursor: not-allowed; opacity: .5; }
 .ck { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--border-control); display: grid; place-items: center; box-sizing: border-box; }
 .done .ck { background: var(--status-success); border-color: var(--status-success); color: var(--neutral-0); }
 .done .ck :global(.sx-icon) { width: 14px; height: 14px; stroke-width: 3; }
@@ -23,3 +24,9 @@
 .et .note { font-variant-numeric: normal; }
 .tip { display: flex; gap: 8px; margin: 0; font-size: 12px; color: var(--text-muted); }
 .tip :global(.sx-icon) { color: var(--primary); width: 14px; height: 14px; flex: none; margin-top: 1px; }
+@media (max-width: 720px) { .dtabs button { min-height: 44px; } }
+.item { display: flex; align-items: center; flex-wrap: wrap; }
+.item > .row { flex: 1 1 240px; width: auto; }
+.timer { display: flex; align-items: center; gap: 6px; padding: 8px 14px; }
+.clock { font: 600 14px var(--font-sans); font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; color: var(--text-strong); }
+.dayDone { display: flex; justify-content: flex-end; }

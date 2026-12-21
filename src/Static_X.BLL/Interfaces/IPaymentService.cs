@@ -6,26 +6,6 @@ namespace BLL.Services.Interfaces;
 
 public interface IPaymentService
 {
-    Task<bool> RunScheduledReminderSimulationsAsync(int gymId, CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task ProcessReminderAttemptsAsync(int gymId, CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<ReminderActivityResponse> ReadReminderActivityAsync(int gymId, string actorId, Guid revision,
-        ReminderActivityRequest request, CancellationToken cancellationToken) => throw new UnauthorizedAccessException();
-    Task<FeeReminderScheduleSettings> ReadReminderScheduleAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task SaveReminderScheduleAsync(int gymId, string actorId, Guid revision, FeeReminderScheduleSettings request,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<int?> RecordReminderSimulationAsync(int gymId, string actorId, Guid revision, RecordReminderSimulationRequest request,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<ReminderSimulationHistoryResponse> ReadReminderSimulationHistoryAsync(int gymId, string actorId, Guid revision,
-        CashClosingHistoryRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<FeeReminderConsentResponse> FeeReminderConsentAsync(int gymId, string actorId, Guid revision, bool? authorize,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<FeeReminderChallengeResponse> StartFeeReminderVerificationAsync(int gymId, string actorId, Guid revision,
-        FeeReminderVerificationRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<bool> VerifyFeeReminderAsync(int trustedGymId, string sender, string challenge, CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<bool> RecordReminderDeliveryStatusAsync(int trustedGymId, FeeReminderDeliveryStatusRequest request,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
-    Task<PaymentReminderPreviewResponse> ReadReminderPreviewAsync(int gymId, string actorId, Guid revision,
-        PaymentReminderPreviewRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     Task<PaymentReceiptResponse?> ReadReceiptAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         long paymentId, CancellationToken cancellationToken);
 
@@ -52,6 +32,8 @@ public interface IPaymentService
     Task<bool> VoidAsync(int gymId, AccountRole role, string actorId, int studentId, long paymentId, VoidPaymentRequest request, CancellationToken cancellationToken);
     Task<PaymentListResponse> ListAsync(int gymId, AccountRole role, PaymentListRequest request, CancellationToken cancellationToken);
     Task<IReadOnlyList<PaymentResponse>> HistoryAsync(int gymId, AccountRole role, string actorId, int? studentId, PaymentListRequest request, CancellationToken cancellationToken);
+    /// <summary>Counts the authenticated Student's own payment history so the app can paginate it.</summary>
+    Task<int> OwnHistoryCountAsync(int gymId, AccountRole role, string actorId, CancellationToken cancellationToken);
     Task<StudentResponse?> OwnProfileAsync(int gymId, AccountRole role, string accountId, CancellationToken cancellationToken);
     Task<PaymentStudentResponse?> OwnCoverageAsync(int gymId, AccountRole role, string accountId, CancellationToken cancellationToken);
     Task<bool> HasCoverageAsync(int gymId, string accountId, CancellationToken cancellationToken);

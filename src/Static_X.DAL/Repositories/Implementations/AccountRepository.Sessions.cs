@@ -46,6 +46,18 @@ public sealed partial class AccountRepository
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAtUtc, now), ct) == 1;
     }
 
+    /// <summary>Revokes every active session of the caller except the calling one; returns how many were closed, or null if the caller is no longer valid.</summary>
+    public async Task<int?> RevokeOtherSessionsAsync(string accountId, string stamp, Guid currentId, CancellationToken ct)
+    {
+        var now = SessionNow();
+        var active = ActiveSessions(accountId, stamp, now);
+        if (!await active.AnyAsync(row => row.Id == currentId, ct) ||
+            !await context.Users.AnyAsync(person => person.Id == accountId && person.SecurityStamp == stamp && person.IsEnabled && person.EmailConfirmed, ct))
+            return null;
+        return await active.Where(row => row.Id != currentId)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAtUtc, now), ct);
+    }
+
     /// <summary>Creates a login session or reuses a validated one when selecting a gym.</summary>
     private async Task<AccountSession?> ResolveSessionAsync(IdentityAccount person, Guid? existing, CancellationToken ct)
     {
@@ -55,13 +67,23 @@ public sealed partial class AccountRepository
             return await ActiveSessions(person.Id, person.SecurityStamp, now).AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, ct);
 
         var binding = Bind(person.SecurityStamp);
+        var superseded = SupersededSessionId(person.Id);
         await context.Set<AccountSession>().Where(row => row.AccountId == person.Id &&
-            (row.ExpiresAtUtc <= now || row.RevokedAtUtc != null)).ExecuteDeleteAsync(ct);
+            (row.ExpiresAtUtc <= now || row.RevokedAtUtc != null || row.Id == superseded)).ExecuteDeleteAsync(ct);
         var session = new AccountSession { Id = Guid.NewGuid(), AccountId = person.Id, StampBinding = binding,
-            CreatedAtUtc = now, ExpiresAtUtc = now.Add(SessionCookieOptions.ExpireTimeSpan) };
+            CreatedAtUtc = now, ExpiresAtUtc = now.Add(SessionCookieOptions.ExpireTimeSpan),
+            DeviceLabel = DeviceLabelParser.Parse(signIn.Context.Request.Headers.UserAgent.ToString()) };
         context.Add(session);
         await context.SaveChangesAsync(ct);
         return session;
+    }
+
+    /// <summary>Returns the session this browser already held for the same person, which a new sign-in replaces.</summary>
+    private Guid? SupersededSessionId(string personId)
+    {
+        var principal = signIn.Context.User;
+        if (principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value != personId) return null;
+        return Guid.TryParseExact(principal.FindFirst(SessionClaim)?.Value, "N", out var id) ? id : null;
     }
 
     /// <summary>Preserves the server-side expiration when issuing a replacement cookie.</summary>

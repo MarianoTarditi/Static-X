@@ -208,11 +208,12 @@ public sealed class MembershipSessionHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task SuspendedGym_AuthenticatesPersonWithoutGrantingTenantAuthority(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task SuspendedGym_AuthenticatesPersonWithoutGrantingTenantAuthority(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         var account = await app.CreateAccountAsync(gym, "blocked@example.invalid", "CorrectPassword1!", true, role);
@@ -224,16 +225,17 @@ public sealed class MembershipSessionHttpTests
         var me = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
         Assert.Equal(JsonValueKind.Null, me.GetProperty("gymId").ValueKind);
         Assert.Equal(JsonValueKind.Null, me.GetProperty("role").ValueKind);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
         Assert.True(before == await app.LogoutStateAsync(), "Gym suspension must not change credentials or delete account data.");
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task SuspendedGym_RejectsPreviouslyIssuedCookieOnNextRequest(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task SuspendedGym_RejectsPreviouslyIssuedCookieOnNextRequest(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         await app.CreateAccountAsync(gym, "session@example.invalid", "CorrectPassword1!", true, role);
@@ -243,7 +245,7 @@ public sealed class MembershipSessionHttpTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/account/me")).StatusCode);
         await SetGymEnabledAsync(app, gym, false);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students/roster")).StatusCode);
     }
 
     [Fact]
@@ -265,7 +267,7 @@ public sealed class MembershipSessionHttpTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await first.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await second.GetAsync("/api/account/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await platform.GetAsync("/api/account/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await platform.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await platform.GetAsync("/api/students/roster")).StatusCode);
     }
 
     [Fact]

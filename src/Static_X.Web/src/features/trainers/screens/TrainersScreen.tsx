@@ -1,216 +1,187 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ActionMenu, Badge, Button, EmptyState, Icon, Pagination, Person, Skeleton, SkeletonRows, useToast } from '@/components/ui';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Button, DataTable, EmptyState, PageHeader, Person, SearchField, Segmented, useToast, type DataTableColumn } from '@/components/ui';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import type { MenuAction } from '@/components/ui/Menu';
+import dt from '@/components/ui/DataTable.module.css';
+import { InviteUserDialog } from '@/features/invitations/components/InviteUserDialog';
+import { BulkInviteModal } from '@/features/students/components/BulkInviteModal';
 import { displayEmail } from '@/features/students/api';
-import { useCurrentGymName } from '@/features/memberships/api';
-import { formatCount, formatDate, formatTime } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { TRAINER_PAGE_SIZE, useTrainerInvitations, useTrainerMutations, useTrainers, type Invitation, type Trainer } from '../api';
-import { CancelInvitationModal, DeactivateTrainerModal, InviteTrainerModal } from '../components/TrainerModals';
-import styles from './Trainers.module.css';
+import { trainerName, useAllTrainers, useTrainerInvitations, useTrainerMutations, type Invitation, type Trainer } from '../api';
+import { CancelInvitationModal, DeactivateTrainerModal } from '../components/TrainerModals';
 
-/** App access state: active, invitation sent (unconfirmed) or paused. */
-function AccessState({ trainer }: { trainer: Trainer }) {
-  if (!trainer.isEnabled) return <span className="sx-access"><Icon name="ban" />Acceso desactivado</span>;
-  if (!trainer.emailConfirmed) return <span className="sx-access is-pending"><Icon name="mail" />Invitación enviada</span>;
-  return <span className="sx-access is-on"><Icon name="success" />Activa</span>;
+type Status = 'active' | 'pending' | 'expired' | 'revoked' | 'disabled';
+type Filter = 'all' | 'active' | 'pending' | 'disabled';
+interface Row { trainer: Trainer; invitation?: Invitation; status: Status; date: string | null; dateMeaning: string }
+
+const PAGE_SIZE = 6;
+const STATUS: Record<Status, { label: string; icon: IconName; tone: string }> = {
+  active: { label: 'Activo', icon: 'success', tone: 'is-on' }, pending: { label: 'Invitación pendiente', icon: 'mail', tone: 'is-pending' },
+  expired: { label: 'Invitación vencida', icon: 'clock', tone: 'is-warning' }, revoked: { label: 'Invitación revocada', icon: 'close', tone: '' },
+  disabled: { label: 'Suspendido', icon: 'lock', tone: '' },
+};
+const FILTER_PARAM: Record<Filter, string | null> = { all: null, active: 'activos', pending: 'pendientes', disabled: 'desactivados' };
+const FILTER_FROM_PARAM: Record<string, Filter> = { activos: 'active', pendientes: 'pending', desactivados: 'disabled' };
+const first = (...values: Array<string | null | undefined>) => values.find((value): value is string => Boolean(value)) ?? null;
+const matches = (filter: Filter, status: Status) => filter === 'all' || (filter === 'pending' ? status === 'pending' || status === 'expired' || status === 'revoked' : filter === status);
+
+/**
+ * Membership access state: Pendiente (invitation not accepted yet), Activo (accepted, not blocked) or Suspendido (blocked).
+ * Older responses without isAccepted/isBlocked are treated as accepted, with a disabled membership read as suspended.
+ */
+export function accessState(trainer: Pick<Trainer, 'isAccepted' | 'isBlocked' | 'isEnabled'>): 'pending' | 'active' | 'suspended' {
+  const accepted = trainer.isAccepted ?? true;
+  if (trainer.isBlocked ?? (accepted && !trainer.isEnabled)) return 'suspended';
+  return accepted ? 'active' : 'pending';
 }
 
-const STATUS: Record<Invitation['status'], { tone: 'info' | 'neutral' | 'warning'; label: string }> = {
-  Pending: { tone: 'info', label: 'Pendiente' },
-  Expired: { tone: 'warning', label: 'Venció el link' },
-  Cancelled: { tone: 'neutral', label: 'Cancelada' },
-};
+/** Derives the trainer's account state and its relevant date from the membership and its latest invitation. */
+function toRow(trainer: Trainer, invitation: Invitation | undefined): Row {
+  const status: Status = accessState(trainer) === 'suspended' ? 'disabled' : accessState(trainer) === 'active' ? 'active'
+    : invitation?.status === 'Expired' ? 'expired' : invitation?.status === 'Cancelled' ? 'revoked' : 'pending';
+  if (status === 'disabled') return { trainer, invitation, status, date: first(trainer.deactivatedAt, trainer.activatedAt), dateMeaning: trainer.deactivatedAt ? 'Desactivado' : 'Activado' };
+  if (status === 'active') return { trainer, invitation, status, date: first(trainer.activatedAt, trainer.lastInvitedAt), dateMeaning: 'Activado' };
+  if (status === 'revoked') return { trainer, invitation, status, date: first(invitation?.revokedAt, invitation?.queuedAt), dateMeaning: 'Revocada' };
+  return { trainer, invitation, status, date: first(invitation?.queuedAt, trainer.lastInvitedAt), dateMeaning: 'Último envío' };
+}
 
-const when = (value: string) => `${formatDate(value, { short: true })} a las ${formatTime(value)}`;
-
-/** Trainer team (GET/PATCH /api/trainers) and Trainer invitations (/api/accounts/invitations, role 2). Selected GymAdmin only. */
+/** Gym trainers (GymAdmin): name, email, account state and date, with name, access and invitation actions. */
 export function TrainersScreen() {
   usePageTitle('Entrenadores');
   const toast = useToast();
-  const gymName = useCurrentGymName();
-  const [params, setParams] = useSearchParams();
-  const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
-  const list = useTrainers(page);
+  const trainers = useAllTrainers();
   const invitations = useTrainerInvitations();
-  const { deactivate, reactivate, invite, resend, cancel } = useTrainerMutations();
+  const mutations = useTrainerMutations();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const assignedPath = (trainer: Trainer) => `/students?entrenador=${encodeURIComponent(trainer.accountId)}`;
+  const filter: Filter = FILTER_FROM_PARAM[params.get('estado') ?? ''] ?? 'all';
+  const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
+  const [search, setSearch] = useState('');
   const [inviting, setInviting] = useState(false);
+  const [studentIds, setStudentIds] = useState<number[] | null>(null);
   const [deactivating, setDeactivating] = useState<Trainer | null>(null);
-  const [cancelling, setCancelling] = useState<Invitation | null>(null);
+  const [revoking, setRevoking] = useState<Invitation | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
 
-  const doReactivate = async (trainer: Trainer) => {
-    try {
-      await reactivate.mutateAsync(trainer.accountId);
-      toast({ tone: 'success', title: 'Acceso reactivado', description: `${displayEmail(trainer.email)} puede volver a ingresar. Tiene que iniciar sesión de nuevo.` });
-    } catch (error) {
-      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos reactivar el acceso', description: errorMessage(error) });
-    }
-  };
+  const update = (changes: Record<string, string | null>) => setParams((current) => {
+    const next = new URLSearchParams(current);
+    for (const [key, value] of Object.entries(changes)) { if (value === null) next.delete(key); else next.set(key, value); }
+    return next;
+  }, { replace: true });
 
-  const confirmDeactivate = async () => {
-    if (!deactivating) return;
-    const trainer = deactivating;
+  const byAccount = new Map((invitations.data?.items ?? []).map((item) => [item.accountId, item]));
+  const all = trainers.data?.map((trainer) => toRow(trainer, byAccount.get(trainer.accountId)));
+  const term = search.trim().toLocaleLowerCase('es-AR');
+  const searched = all?.filter((row) => !term || `${trainerName(row.trainer)} ${row.trainer.email}`.toLocaleLowerCase('es-AR').includes(term));
+  const filtered = searched?.filter((row) => matches(filter, row.status));
+  const currentPage = Math.min(page, Math.max(1, Math.ceil((filtered?.length ?? 0) / PAGE_SIZE)));
+  const visible = filtered?.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const count = (value: Filter) => searched?.filter((row) => matches(value, row.status)).length;
+
+  const changeAccess = async (trainer: Trainer, enable: boolean) => {
+    setConfirmError(null);
     try {
-      await deactivate.mutateAsync(trainer.accountId);
+      await (enable ? mutations.reactivate : mutations.deactivate).mutateAsync(trainer.accountId);
       setDeactivating(null);
-      toast({ tone: 'success', title: 'Acceso desactivado', description: `${displayEmail(trainer.email)} ya no puede ingresar a ${gymName ?? 'este gimnasio'}.`,
-        action: { label: 'Deshacer', onAction: () => void doReactivate(trainer) } });
+      toast({ tone: 'success', title: enable ? 'Acceso reactivado' : 'Acceso desactivado',
+        ...(!enable ? { action: { label: 'Deshacer', onAction: () => void changeAccess(trainer, true) } } : {}) });
     } catch (error) {
       if (isAbort(error)) return;
-      setDeactivating(null);
-      toast({ tone: 'danger', title: 'No pudimos desactivar el acceso', description: errorMessage(error) });
+      if (!enable) setConfirmError(errorMessage(error));
+      else toast({ tone: 'danger', title: 'No pudimos cambiar el acceso', description: errorMessage(error) });
     }
   };
-
-  const confirmCancel = async () => {
-    if (!cancelling) return;
-    const invitation = cancelling;
-    try {
-      await cancel.mutateAsync(invitation.accountId);
-      setCancelling(null);
-      toast({ tone: 'info', title: 'Invitación cancelada', description: `El link de ${displayEmail(invitation.email)} ya no funciona.` });
-    } catch (error) {
-      if (isAbort(error)) return;
-      setCancelling(null);
-      toast({ tone: 'danger', title: 'No pudimos cancelar la invitación', description: errorMessage(error) });
+  const resend = async (invitation: Invitation) => {
+    try { await mutations.resend.mutateAsync(invitation.accountId); toast({ tone: 'success', title: 'Invitación reenviada' }); }
+    catch (error) {
+      if (!isAbort(error)) toast({ tone: 'danger', title: 'No pudimos reenviar la invitación',
+        description: error instanceof ApiError && error.status === 409 ? 'Podés reenviarla una hora después del último envío.' : errorMessage(error) });
     }
   };
-
-  const doResend = async (invitation: Invitation) => {
-    try {
-      await resend.mutateAsync(invitation.accountId);
-      toast({ tone: 'success', title: 'Invitación reenviada', description: `Le enviamos un link nuevo a ${displayEmail(invitation.email)}. El anterior deja de funcionar.` });
-    } catch (error) {
-      if (isAbort(error)) return;
-      toast({ tone: 'danger', title: 'No pudimos reenviar la invitación',
-        description: error instanceof ApiError && error.status === 409
-          ? `Se puede reenviar una hora después del último envío, desde el ${when(invitation.nextResendAt)}.`
-          : errorMessage(error) });
-    }
+  const revoke = async () => {
+    if (!revoking) return;
+    setConfirmError(null);
+    try { await mutations.cancel.mutateAsync(revoking.accountId); setRevoking(null); toast({ tone: 'info', title: 'Invitación cancelada' }); }
+    catch (error) { if (!isAbort(error)) setConfirmError(errorMessage(error)); }
   };
 
-  const submitInvite = async (key: string, email: string) => {
-    await invite.mutateAsync({ key, email });
-    setInviting(false);
-    toast({ tone: 'success', title: 'Invitación enviada', description: `Le llega un email a ${displayEmail(email)} para crear su contraseña.` });
+  const columns: DataTableColumn<Row>[] = [
+    { key: 'trainer', header: 'Entrenador', className: dt.account, title: (row) => `${trainerName(row.trainer) || 'Sin nombre'} · ${displayEmail(row.trainer.email)}`,
+      cell: (row) => <Person name={trainerName(row.trainer) || displayEmail(row.trainer.email)}
+        detail={trainerName(row.trainer) ? displayEmail(row.trainer.email) : undefined} /> },
+    { key: 'status', header: 'Estado de la cuenta', width: '240px', cell: (row) => {
+      const status = STATUS[row.status];
+      return <span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span>;
+    } },
+    { key: 'assigned', header: 'Alumnos asignados', numeric: true, cell: (row) => row.trainer.assignedStudentCount === undefined || row.trainer.assignedStudentCount === null
+      ? <span className={dt.muted}>No disponible</span>
+      : <Link to={assignedPath(row.trainer)} className={dt.countLink} title="Ver alumnos asignados"
+          aria-label={`Ver ${row.trainer.assignedStudentCount} ${row.trainer.assignedStudentCount === 1 ? 'alumno asignado' : 'alumnos asignados'} a ${trainerName(row.trainer) || displayEmail(row.trainer.email)}`}>
+          {row.trainer.assignedStudentCount}</Link> },
+    { key: 'registered', header: 'Fecha de registro', cell: (row) => accessState(row.trainer) === 'pending' ? <span className={dt.muted}>Pendiente</span>
+      : row.trainer.activatedAt ? <span title="Fecha en que aceptó la invitación al gimnasio">{formatDate(row.trainer.activatedAt)}</span>
+        : <span className={dt.muted}>—</span> },
+    { key: 'date', header: 'Último evento', width: '180px', numeric: true, cell: (row) => row.date
+      ? <span title={`${row.dateMeaning}: ${formatDate(row.date)}`}>{formatDate(row.date)}<span className="visually-hidden"> ({row.dateMeaning.toLocaleLowerCase('es-AR')})</span></span>
+      : <span className={dt.muted}>—</span> },
+  ];
+  const rowActions = (row: Row): MenuAction[] => {
+    const pending = row.invitation && row.status !== 'active' && row.status !== 'disabled' ? row.invitation : undefined;
+    return [
+      { label: 'Ver alumnos asignados', icon: 'users' as const, onSelect: () => navigate(assignedPath(row.trainer)) },
+      ...(pending && row.status !== 'revoked' ? [{ label: 'Reenviar invitación', icon: 'refresh' as const,
+        disabled: Date.parse(pending.nextResendAt) > now || mutations.resend.isPending, onSelect: () => void resend(pending) }] : []),
+      ...(pending && row.status === 'revoked' ? [{ label: 'Enviar invitación', icon: 'mail' as const,
+        disabled: Date.parse(pending.nextResendAt) > now || mutations.resend.isPending, onSelect: () => void resend(pending) }] : []),
+      ...(pending && row.status !== 'revoked' ? [{ label: 'Cancelar invitación', icon: 'ban' as const, danger: true, onSelect: () => setRevoking(pending) }] : []),
+      ...(row.status === 'active' ? [{ label: 'Desactivar acceso', icon: 'ban' as const, danger: true, onSelect: () => setDeactivating(row.trainer) }] : []),
+      ...(row.status === 'disabled' ? [{ label: 'Reactivar acceso', icon: 'rotate' as const, onSelect: () => void changeAccess(row.trainer, true) }] : []),
+    ];
   };
 
-  const data = list.data;
-  const active = data?.items.filter((trainer) => trainer.isEnabled && trainer.emailConfirmed).length;
-  const summary = data
-    ? data.totalCount === 0 ? 'Todavía no hay entrenadores en tu equipo.'
-      : `${formatCount(data.totalCount)} ${data.totalCount === 1 ? 'entrenador' : 'entrenadores'}${data.totalCount <= TRAINER_PAGE_SIZE && active !== undefined ? `, ${formatCount(active)} con acceso activo` : ''}${gymName ? ` en ${gymName}` : ''}.`
-    : 'Cargando el equipo…';
+  const loaded = Boolean(trainers.data);
+  const active = all?.filter((row) => row.status === 'active').length;
+  return <>
+    <PageHeader title="Entrenadores" description={active === undefined ? 'Cargando…'
+      : `${active} ${active === 1 ? 'entrenador activo' : 'entrenadores activos'} de ${all!.length} en el gimnasio.`}
+      actions={<Button variant="primary" icon="mail" onClick={() => setInviting(true)}>Invitar usuario</Button>} />
+    <DataTable label="Entrenadores" columns={columns} rows={visible} rowKey={(row) => row.trainer.accountId} rowActions={rowActions}
+      actionsLabel={(row) => `Más acciones para ${trainerName(row.trainer) || displayEmail(row.trainer.email)}`}
+      toolbar={<>
+        <Segmented label="Estado de la cuenta" value={filter} onChange={(value) => update({ estado: FILTER_PARAM[value], page: null })}
+          options={[
+            { value: 'all', label: 'Todos', ...(loaded ? { count: count('all') } : {}) },
+            { value: 'active', label: 'Activos', ...(loaded ? { count: count('active') } : {}) },
+            { value: 'pending', label: 'Invitados', ...(loaded ? { count: count('pending') } : {}) },
+            { value: 'disabled', label: 'Desactivados', ...(loaded ? { count: count('disabled') } : {}) },
+          ]} />
+        <SearchField className="grow" label="Buscar entrenadores" placeholder="Nombre, apellido o mail" value={search} maxLength={320}
+          onChange={(event) => { setSearch(event.target.value); update({ page: null }); }} />
+      </>}
+      error={trainers.isError ? <EmptyState title="No pudimos cargar los entrenadores" art="error" role="alert"
+        action={<Button icon="refresh" onClick={() => void trainers.refetch()}>Probar de nuevo</Button>}>Revisá tu conexión y probá de nuevo.</EmptyState> : undefined}
+      empty={term || filter !== 'all'
+        ? <EmptyState title="Sin resultados" art="search" action={<Button onClick={() => { setSearch(''); update({ estado: null, page: null }); }}>Limpiar filtros</Button>}>
+            No encontramos entrenadores con esos filtros.</EmptyState>
+        : <EmptyState title="Todavía no hay entrenadores" action={<Button variant="primary" icon="mail" onClick={() => setInviting(true)}>Invitar usuario</Button>}>
+            Invitá a tu primer entrenador para que pueda armar rutinas y seguir a sus alumnos.</EmptyState>}
+      pagination={filtered ? { page: currentPage, pageSize: PAGE_SIZE, totalCount: filtered.length,
+        noun: filtered.length === 1 ? 'entrenador' : 'entrenadores', onPageChange: (next) => update({ page: next > 1 ? String(next) : null }) } : null} />
 
-  let body;
-  if (list.isError && !data) {
-    body = (
-      <div className={styles.tableError}>
-        <EmptyState title="No pudimos cargar a los entrenadores" art="error" role="alert"
-          action={<Button icon="refresh" onClick={() => void list.refetch()}>Probar de nuevo</Button>}>
-          Revisá tu conexión y probá de nuevo. Tus datos están bien.
-        </EmptyState>
-      </div>
-    );
-  } else if (data && data.totalCount === 0) {
-    body = (
-      <EmptyState title="Todavía no hay entrenadores" action={<Button variant="primary" icon="userPlus" onClick={() => setInviting(true)}>Invitar entrenador</Button>}>
-        Invitá a tu equipo para que armen rutinas y vean a sus alumnos desde la app.
-      </EmptyState>
-    );
-  } else {
-    body = (
-      <>
-        <div className="sx-table-scroll">
-          <table className={`sx-table ${styles.table}`}>
-            <thead><tr><th scope="col">Entrenador</th><th scope="col">App</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
-            <tbody aria-busy={!data || undefined}>
-              {data ? data.items.map((trainer) => {
-                const email = displayEmail(trainer.email);
-                return (
-                  <tr key={trainer.accountId}>
-                    <td><Person name={email} detail={trainer.emailConfirmed ? 'Cuenta activada' : 'Todavía no creó su contraseña'} /></td>
-                    <td><AccessState trainer={trainer} /></td>
-                    <td className={styles.act}>
-                      <ActionMenu label={`Acciones para ${email}`} actions={[
-                        trainer.isEnabled
-                          ? { label: 'Desactivar acceso', icon: 'ban', danger: true, onSelect: () => setDeactivating(trainer) }
-                          : { label: 'Reactivar acceso', icon: 'rotate', onSelect: () => void doReactivate(trainer) },
-                      ]} />
-                    </td>
-                  </tr>
-                );
-              }) : <SkeletonRows rows={4} columns={3} />}
-            </tbody>
-          </table>
-        </div>
-        {data && data.totalCount > TRAINER_PAGE_SIZE ? (
-          <Pagination className={styles.pagination} page={data.page} pageSize={TRAINER_PAGE_SIZE} totalCount={data.totalCount}
-            noun={data.totalCount === 1 ? 'entrenador' : 'entrenadores'}
-            onPageChange={(next) => setParams((current) => { const nextParams = new URLSearchParams(current); if (next > 1) nextParams.set('page', String(next)); else nextParams.delete('page'); return nextParams; }, { replace: true })} />
-        ) : null}
-      </>
-    );
-  }
-
-  const pending = invitations.data?.items ?? [];
-  return (
-    <>
-      <div className="sx-page-head">
-        <div><h1>Entrenadores</h1><p>{summary}</p></div>
-        <div className="sx-actions"><Button variant="primary" icon="userPlus" onClick={() => setInviting(true)}>Invitar entrenador</Button></div>
-      </div>
-
-      <div className={styles.cols}>
-        <div className={styles.left}><div className="sx-table-wrap">{body}</div></div>
-
-        <aside className={`sx-card ${styles.invites}`} aria-label="Invitaciones">
-          <div className="sx-card-head">
-            <div><h3>Invitaciones</h3><p>{invitations.data ? (invitations.data.totalCount === 0 ? 'No hay invitaciones sin activar' : `${formatCount(invitations.data.totalCount)} sin activar`) : 'Cargando…'}</p></div>
-          </div>
-          {invitations.isError ? (
-            <p className={styles.empty} role="alert">No pudimos cargar las invitaciones. <button type="button" className="sx-link" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => void invitations.refetch()}>Probar de nuevo</button></p>
-          ) : !invitations.data ? (
-            <div className={styles.skel} aria-hidden="true"><Skeleton width="100%" height={36} /><Skeleton width="100%" height={36} /></div>
-          ) : pending.length === 0 ? (
-            <p className={styles.empty}>Cuando invites a alguien, vas a ver acá si ya activó su cuenta.</p>
-          ) : (
-            <ul className="sx-rows">
-              {pending.map((invitation) => {
-                const status = STATUS[invitation.status];
-                const canResend = Date.parse(invitation.nextResendAt) <= now;
-                return (
-                  <li key={invitation.accountId}>
-                    <span className={styles.inviteMain}>
-                      <span className={styles.inviteHead}><strong>{displayEmail(invitation.email)}</strong><Badge tone={status.tone}>{status.label}</Badge></span>
-                      <small>
-                        Enviada el {when(invitation.queuedAt)}.{' '}
-                        {invitation.status === 'Pending' ? `El link vence el ${when(invitation.expiresAt)}.` : null}
-                        {!canResend ? ` Podés reenviarla desde el ${when(invitation.nextResendAt)}.` : null}
-                      </small>
-                    </span>
-                    <span className={styles.inviteActions}>
-                      <Button size="sm" icon="refresh" disabled={!canResend || resend.isPending} onClick={() => void doResend(invitation)}
-                        aria-label={`Reenviar la invitación de ${displayEmail(invitation.email)}`}>Reenviar</Button>
-                      {invitation.status !== 'Cancelled' ? (
-                        <Button size="sm" variant="ghost" onClick={() => setCancelling(invitation)}
-                          aria-label={`Cancelar la invitación de ${displayEmail(invitation.email)}`}>Cancelar</Button>
-                      ) : null}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p className={styles.tip}>Las invitaciones se pueden reenviar una hora después del último envío. Reenviar invalida el link anterior.</p>
-        </aside>
-      </div>
-
-      {inviting ? <InviteTrainerModal onClose={() => setInviting(false)} onInvite={submitInvite} /> : null}
-      <DeactivateTrainerModal trainer={deactivating} busy={deactivate.isPending} onCancel={() => setDeactivating(null)} onConfirm={() => void confirmDeactivate()} />
-      <CancelInvitationModal invitation={cancelling} busy={cancel.isPending} onCancel={() => setCancelling(null)} onConfirm={() => void confirmCancel()} />
-    </>
-  );
+    {inviting ? <InviteUserDialog allowTrainer onClose={() => setInviting(false)}
+      onSelectFichas={(ids) => { setInviting(false); setStudentIds(ids); }}
+      onInvited={(type, createdFicha) => { setInviting(false); toast({ tone: 'success', title: 'Invitación enviada',
+        description: type === 'trainer' ? 'Le enviamos la invitación al entrenador.' : createdFicha
+          ? 'Creamos la ficha del alumno y le enviamos la invitación.' : 'Le enviamos la invitación al alumno.' }); }} /> : null}
+    {studentIds ? <BulkInviteModal studentIds={studentIds} onClose={() => setStudentIds(null)} /> : null}
+    <DeactivateTrainerModal trainer={deactivating} busy={mutations.deactivate.isPending} error={confirmError}
+      onCancel={() => { setDeactivating(null); setConfirmError(null); }} onConfirm={() => { if (deactivating) void changeAccess(deactivating, false); }} />
+    <CancelInvitationModal invitation={revoking} busy={mutations.cancel.isPending} error={confirmError}
+      onCancel={() => { setRevoking(null); setConfirmError(null); }} onConfirm={() => void revoke()} />
+  </>;
 }

@@ -5,6 +5,7 @@
 .field { margin-top: 18px; }
 .row { display: flex; justify-content: space-between; align-items: baseline; }
 .link { border: 0; background: none; padding: 0; color: var(--primary); font: 600 12px var(--font-sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.forgot { display: flex; justify-content: flex-end; margin-top: 8px; }
 .full { width: 100%; margin-top: 16px; }
 .help { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 12px; text-align: center; line-height: 1.6; }
 .help a { color: var(--primary); font-weight: 600; }

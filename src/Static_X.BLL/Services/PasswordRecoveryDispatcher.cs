@@ -52,7 +52,7 @@ public sealed class PasswordRecoveryDispatcher : IPasswordRecoveryDispatcher
         try
         {
             accepted = await sender.SendAsync("password-recovery/" + delivery.RequestId.ToString("N"), message.From, message.To,
-                message.Link, cancellationToken);
+                message.Link, delivery.RecipientName, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception) { /* Unknown acceptance: retain the identical payload and provider key. */ }

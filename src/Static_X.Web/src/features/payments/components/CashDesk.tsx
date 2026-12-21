@@ -1,18 +1,21 @@
 import { useId, useRef, useState } from 'react';
 import { useAccount } from '@/app/SessionProvider';
-import { Badge, Button, EmptyState, Icon, Modal, Pagination, Skeleton, useToast } from '@/components/ui';
+import { Badge, Button, EmptyState, ConfirmDialog, Icon, Modal, Pagination, Skeleton, useToast } from '@/components/ui';
 import { longDate } from '@/lib/dates';
 import { centsToPesosInput, formatCount, formatDate, formatMoney, formatTime, pesosToCents } from '@/lib/format';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { newRequestKey } from '@/lib/keys';
 import { useCashClosings, useCashPreview, useCloseCash, type CashClosing, type CashPreview, type CollectionMethod } from '../api';
 import { methodLabel, PAYMENT_METHODS } from '../fees';
+import { usePageReserve } from '@/components/ui/usePageReserve';
 import styles from './CashDesk.module.css';
 
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
 const validCount = (methods: CollectionMethod[]) => methods.reduce((sum, item) => sum + item.validCount, 0);
 const MAX_EXPLANATION = 500;
 const HISTORY_PAGE_SIZE = 10;
+/** Height (px) of one detailed closing row in the history list. */
+const CLOSING_ROW_HEIGHT = 64;
 
 /** "faltan $ 2.000" / "sobran $ 2.000" for a signed difference (counted − expected). */
 const differenceText = (cents: number, past = false) =>
@@ -52,6 +55,8 @@ function ClosingHistoryModal({ open, onClose }: { open: boolean; onClose: () => 
   const account = useAccount();
   const [page, setPage] = useState(1);
   const list = useCashClosings(page, HISTORY_PAGE_SIZE, open);
+  // Several pages keep the list at a full page's height so the pagination bar never moves on the last page.
+  const { attach: attachReserve, style: reserveStyle } = usePageReserve({ enabled: !!list.data && list.data.totalCount > HISTORY_PAGE_SIZE, pageSize: HISTORY_PAGE_SIZE, rowCount: list.data?.items.length, rowHeight: CLOSING_ROW_HEIGHT });
   const data = list.data;
   return (
     <Modal open={open} onClose={onClose} title="Cierres de caja" className={styles.historyModal}
@@ -62,9 +67,11 @@ function ClosingHistoryModal({ open, onClose }: { open: boolean; onClose: () => 
       ) : !data ? <div className={styles.skel} aria-hidden="true"><Skeleton width="100%" height={44} /><Skeleton width="100%" height={44} /></div>
         : data.totalCount === 0 ? <p className="sx-hint">Todavía no se cerró ninguna caja.</p> : (
           <>
-            <ul className={`sx-rows ${styles.hist}`} aria-busy={list.isFetching || undefined}>
-              {data.items.map((closing) => <ClosingRow key={closing.businessDate} closing={closing} ownId={account.id} detailed />)}
-            </ul>
+            <div ref={attachReserve} style={reserveStyle}>
+              <ul className={`sx-rows ${styles.hist}`} aria-busy={list.isFetching || undefined}>
+                {data.items.map((closing) => <ClosingRow key={closing.businessDate} closing={closing} ownId={account.id} detailed />)}
+              </ul>
+            </div>
             {data.totalCount > HISTORY_PAGE_SIZE ? (
               <Pagination page={data.page} pageSize={HISTORY_PAGE_SIZE} totalCount={data.totalCount}
                 noun={data.totalCount === 1 ? 'cierre' : 'cierres'} onPageChange={setPage} />
@@ -83,6 +90,12 @@ function DiscrepancyModal({ open, preview, countedCents, busy, error, onBack, on
   const fieldId = useId();
   const [text, setText] = useState('');
   const [missing, setMissing] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  // Each reopening starts with an empty explanation instead of the previous attempt's text.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) { setText(''); setMissing(false); }
+  }
   const difference = countedCents - preview.expectedCashCents;
   const submit = () => {
     if (!text.trim()) { setMissing(true); return; }
@@ -90,11 +103,8 @@ function DiscrepancyModal({ open, preview, countedCents, busy, error, onBack, on
   };
   const message = missing ? 'Contá qué pasó para cerrar con diferencia. Por ejemplo: Se dio mal un vuelto a la tarde' : error;
   return (
-    <Modal open={open} onClose={onBack} busy={busy} title="La caja no coincide"
-      footer={<>
-        <Button variant="secondary" onClick={onBack} disabled={busy}>Volver a contar</Button>
-        <Button variant="primary" onClick={submit} loading={busy}>{busy ? 'Cerrando…' : 'Cerrar con diferencia'}</Button>
-      </>}>
+    <ConfirmDialog open={open} onCancel={onBack} busy={busy} tone="danger" title="La caja no coincide" cancelLabel="Volver a contar"
+      confirmLabel="Cerrar con diferencia" busyLabel="Cerrando…" onConfirm={submit}>
       <dl className={`sx-summary ${styles.sm}`}>
         <dt>Efectivo según los pagos</dt><dd>{formatMoney(preview.expectedCashCents)}</dd>
         <dt>Efectivo contado</dt><dd>{formatMoney(countedCents)}</dd>
@@ -106,7 +116,7 @@ function DiscrepancyModal({ open, preview, countedCents, busy, error, onBack, on
         onChange={(event) => { setText(event.target.value); setMissing(false); }} />
       {message ? <p className="sx-error-text" id={`${fieldId}-hint`} role="alert">{message}</p>
         : <p className="sx-hint" id={`${fieldId}-hint`}>Queda en el historial de cierres, a la vista de la administración. Hasta 500 caracteres.</p>}
-    </Modal>
+    </ConfirmDialog>
   );
 }
 
@@ -184,7 +194,7 @@ export function CashDesk() {
     body = (
       <>
         <dl className="sx-summary">
-          {PAYMENT_METHODS.map((method) => {
+          {[...PAYMENT_METHODS, ...data.methods.filter((entry) => !PAYMENT_METHODS.includes(entry.method) && entry.validCount > 0).map((entry) => entry.method)].map((method) => {
             const item = data.methods.find((entry) => entry.method === method);
             return (
               <span key={method} style={{ display: 'contents' }}>

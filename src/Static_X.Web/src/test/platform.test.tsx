@@ -42,43 +42,88 @@ async function recordPayment() {
 
 const posts = (calls: RecordedCall[]) => calls.filter((call) => call.method === 'POST' && call.path === '/api/gyms/7/subscription/operations');
 
-it('accepts a public trial request through the protected form', async () => {
-  window.history.pushState({}, '', '/solicitar-prueba');
-  const { calls } = platformApi({
-    'GET /api/account/me': () => json({}, 401),
-    'POST /api/trial-requests': () => new Response(null, { status: 204 }),
-  });
+it('shows only Gimnasios and Mi cuenta to a platform-only session, without summary helper labels', async () => {
+  window.history.pushState({}, '', '/gyms');
+  platformApi();
   render(<App session={createSession()} />);
-  await userEvent.type(screen.getByLabelText('Nombre del gimnasio'), 'Arena Norte');
-  await userEvent.type(screen.getByLabelText('WhatsApp'), '+54 9 11 5555-0100');
-  await userEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
-  expect(await screen.findByText(/Recibimos su solicitud/)).toBeVisible();
-  const submission = calls.find((call) => call.method === 'POST' && call.path === '/api/trial-requests');
-  expect(submission?.body).toMatchObject({ key: expect.any(String), gymName: 'Arena Norte', whatsApp: '+54 9 11 5555-0100' });
-  expect(submission?.headers.get(CSRF_HEADER)).toBe('csrf-platform');
+  const nav = await screen.findByRole('navigation', { name: 'Navegación principal' });
+  await within(nav).findByRole('link', { name: 'Gimnasios' });
+  const labels = within(nav).getAllByRole('link').map((link) => link.textContent?.trim()).filter((text) => text && !text.startsWith('Static-X'));
+  expect(labels).toEqual(['Gimnasios', 'Mi cuenta']);
+  expect(await screen.findByText('Bulldog Box')).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Solicitudes de prueba' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/dados de alta/)).not.toBeInTheDocument();
+  expect(screen.queryByText('suma de precios de los operativos')).not.toBeInTheDocument();
+  expect(screen.queryByText(/^en \d+ gimnasios?$/)).not.toBeInTheDocument();
+  expect(screen.queryByText('Ordenado como los devuelve el servidor')).not.toBeInTheDocument();
 });
 
-it('opens private trial requests from the gym list and loads the next page', async () => {
-  window.history.pushState({}, '', '/gyms');
-  const { calls } = platformApi({
-    'GET /api/trial-requests': (call) => {
-      const next = call.path.includes('page=2');
-      return json({ page: next ? 2 : 1, pageSize: 20, totalCount: 21, items: [{ id: next ? 'second' : 'first',
-        gymName: next ? 'Arena Sur' : 'Arena Norte', whatsApp: '+5491155550100', createdAt: '2026-12-04T12:00:00Z' }] });
-    },
-  });
+it('never offers a gym switch or the gym list to a platform administrator, even with stale memberships', async () => {
+  window.history.pushState({}, '', '/account');
+  platformApi({ 'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Bulldog Box', role: 2 }, { gymId: 8, gymName: 'Arena', role: 1 }]) });
   render(<App session={createSession()} />);
-  await userEvent.click(await screen.findByRole('link', { name: 'Solicitudes de prueba' }));
-  expect(await screen.findByText('Arena Norte')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
-  expect(await screen.findByText('Arena Sur')).toBeVisible();
-  expect(calls.some((call) => call.path === '/api/trial-requests?page=2&pageSize=20')).toBe(true);
+  await userEvent.click(await screen.findByRole('button', { name: 'Menú de mariano@example.com' }));
+  expect(await screen.findByRole('menuitem', { name: 'Mi cuenta' })).toBeVisible();
+  expect(screen.queryByRole('menuitem', { name: 'Cambiar de gimnasio' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Tus gimnasios' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /Cambiar de gimnasio/ })).not.toBeInTheDocument();
+});
+
+it.each(['/dashboard', '/memberships', '/gyms/trial-requests', '/ruta-inexistente'])('redirects a platform-only session from %s to /gyms', async (path) => {
+  window.history.pushState({}, '', path);
+  platformApi();
+  render(<App session={createSession()} />);
+  expect(await screen.findByRole('heading', { name: 'Gimnasios', level: 1 })).toBeVisible();
+  expect(window.location.pathname).toBe('/gyms');
 });
 
 beforeEach(() => { window.history.pushState({}, '', '/gyms/7'); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Platform gym subscription operations', () => {
+  it('pages administrators and their invitations 6 at a time on the server', async () => {
+    const admin = (index: number) => ({ accountId: `acc-${index}`, gymId: 7, email: `admin${index}@bulldog.com`, emailConfirmed: true, isAccepted: true, isEnabled: true, isBlocked: false });
+    const invite = (index: number) => ({ accountId: `inv-${index}`, email: `invitado${index}@bulldog.com`, role: 1, status: 'Pending',
+      queuedAt: '2026-12-01T12:00:00Z', expiresAt: '2026-12-08T12:00:00Z', nextResendAt: '2026-12-01T12:00:00Z', revokedAt: null });
+    const { calls } = platformApi({
+      'GET /api/gyms/7/administrators': (call) => json(call.path.includes('page=2')
+        ? { items: [admin(7)], totalCount: 7, page: 2, pageSize: 6 }
+        : { items: [1, 2, 3, 4, 5, 6].map(admin), totalCount: 7, page: 1, pageSize: 6 }),
+      'GET /api/gyms/7/administrators/invitations': (call) => json(call.path.includes('offset=6')
+        ? { items: [invite(7), invite(8)], totalCount: 8 }
+        : { items: [1, 2, 3, 4, 5, 6].map(invite), totalCount: 8 }),
+    });
+    render(<App session={createSession()} />);
+    expect(await screen.findByText(/Mostrando 1–6 de 7 administradores/)).toBeInTheDocument();
+    expect(await screen.findByText(/Mostrando 1–6 de 8 invitaciones/)).toBeInTheDocument();
+    const [adminPages, invitePages] = screen.getAllByRole('navigation', { name: 'Paginación' }).filter((nav) => within(nav).queryByRole('button', { name: 'Página 2' }));
+    await userEvent.click(within(adminPages!).getByRole('button', { name: 'Página 2' }));
+    expect(await screen.findByText('admin7@bulldog.com')).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/gyms/7/administrators?page=2&pageSize=6')).toBe(true);
+    await userEvent.click(within(invitePages!).getByRole('button', { name: 'Página 2' }));
+    expect(await screen.findByText('invitado8@bulldog.com')).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/gyms/7/administrators/invitations?offset=6&pageSize=6')).toBe(true);
+  });
+
+  it('paginates the subscription history on the server with the shared pagination', async () => {
+    const entries = Array.from({ length: 9 }, (_, index) => ENTRY('Payment', 1_000_000 * (index + 1), 0, `2026-10-${String(index + 10)}T14:00:00Z`, { receivedAt: `2026-10-${String(index + 10)}T03:00:00Z` }));
+    const { calls } = platformApi({
+      'GET /api/gyms/7/subscription': (call) => {
+        const query = new URLSearchParams(call.path.split('?')[1]);
+        const page = Number(query.get('page'));
+        const size = Number(query.get('pageSize'));
+        return json({ ...SUBSCRIPTION, items: entries.slice((page - 1) * size, page * size), totalCount: entries.length, page, pageSize: size });
+      },
+    });
+    render(<App session={createSession()} />);
+    expect(await screen.findByText('Mostrando 1–7 de 9 movimientos')).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/gyms/7/subscription?page=1&pageSize=7')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Página 2' }));
+    expect(await screen.findByText('Mostrando 8–9 de 9 movimientos')).toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/api/gyms/7/subscription?page=2&pageSize=7')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Página 2' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('refreshes the server enablement preview and starts billing only after confirmation', async () => {
     let reads = 0;
     const { calls } = platformApi({
@@ -97,7 +142,7 @@ describe('Platform gym subscription operations', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Habilitar e iniciar cobro' }));
     expect(posts(calls)[0]?.body).toMatchObject({ action: 'Enable', amountCents: 0 });
   });
-  it('offers "Reintentar la operación" after a network failure and resends the exact same request', async () => {
+  it('offers «Probar de nuevo» after a network failure and resends the exact same request', async () => {
     let attempt = 0;
     const { calls } = platformApi({
       'POST /api/gyms/7/subscription/operations': () => { attempt += 1; if (attempt === 1) throw new TypeError('Failed to fetch'); return json(RECEIPT); },
@@ -111,7 +156,7 @@ describe('Platform gym subscription operations', () => {
     expect(screen.getByRole('button', { name: 'Suspender gimnasio' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Guardar precio' })).toBeDisabled();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Reintentar la operación' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Probar de nuevo' }));
     expect(await screen.findByText('Operación confirmada')).toBeInTheDocument();
     const [first, second] = posts(calls);
     expect(first!.body).toMatchObject({ action: 'Payment', amountCents: 12_000_000 });
@@ -119,7 +164,7 @@ describe('Platform gym subscription operations', () => {
     expect((first!.body as { key: string }).key).toMatch(/^[0-9a-f-]{36}$/);
     expect(Date.parse((first!.body as { receivedAt: string }).receivedAt)).toBeLessThanOrEqual(Date.now());
     expect(second!.headers.get(CSRF_HEADER)).toBe('csrf-platform');
-    expect(screen.queryByRole('button', { name: 'Reintentar la operación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Probar de nuevo' })).not.toBeInTheDocument();
   });
 
   it('keeps the uncertain request across panel navigation but not across a new session', async () => {
@@ -127,18 +172,19 @@ describe('Platform gym subscription operations', () => {
     const session = createSession();
     render(<App session={session} />);
     await recordPayment();
-    expect(await screen.findByRole('button', { name: 'Reintentar la operación' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Probar de nuevo' })).toBeInTheDocument();
 
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Ubicación' })).getByRole('link', { name: 'Gimnasios' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Administrar Bulldog Box' }));
-    expect(await screen.findByRole('button', { name: 'Reintentar la operación' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Más acciones para Bulldog Box' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Administrar' }));
+    expect(await screen.findByRole('button', { name: 'Probar de nuevo' })).toBeInTheDocument();
 
     cleanup();
     window.history.pushState({}, '', '/gyms/7');
     render(<App session={createSession()} />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Bulldog Box' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Registrar pago de $ 120.000' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Reintentar la operación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Probar de nuevo' })).not.toBeInTheDocument();
   });
 
   it('clears the saved attempt on a definite conflict and refreshes the data', async () => {
@@ -148,9 +194,9 @@ describe('Platform gym subscription operations', () => {
     });
     render(<App session={createSession()} />);
     await recordPayment();
-    await userEvent.click(await screen.findByRole('button', { name: 'Reintentar la operación' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Probar de nuevo' }));
     expect(await screen.findByText('No se registró la operación')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reintentar la operación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Probar de nuevo' })).not.toBeInTheDocument();
     expect(posts(calls)).toHaveLength(2);
     expect(calls.filter((call) => call.path.startsWith('/api/gyms/7/subscription?')).length).toBeGreaterThan(1);
   });
@@ -182,9 +228,44 @@ describe('Platform gym subscription operations', () => {
 });
 
 describe('PlatformGymsScreen', () => {
+  it('sorts every column from its header: name, status and price on the server, the rest within the page', async () => {
+    window.history.pushState({}, '', '/gyms');
+    const gym = (id: number, nombre: string) => ({ id, nombre, isEnabled: true });
+    const { calls } = platformApi({
+      'GET /api/gyms': () => json({ items: [gym(7, 'Bulldog Box'), gym(8, 'Atlas Gym')], page: 1, pageSize: 100, totalCount: 2 }),
+      'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, debtCents: 0, monthlyPriceCents: 9_000_000 }),
+      'GET /api/gyms/8/administrators': () => json({ items: [], totalCount: 0, page: 1, pageSize: 20 }),
+      'GET /api/gyms/8/administrators/invitations': () => json({ items: [], totalCount: 0 }),
+    });
+    render(<App session={createSession()} />);
+    const table = await screen.findByRole('table');
+    await within(table).findAllByText('Operativo');
+    const headers = ['Gimnasio', 'Estado', 'Precio mensual', 'Deuda', 'Fin del período', 'Administrador'];
+    for (const header of headers) expect(within(table).getByRole('button', { name: `${header}. Ordenar ascendente` })).toBeInTheDocument();
+    expect(table.querySelector('th[aria-sort]')).toBeNull();
+
+    await userEvent.click(within(table).getByRole('button', { name: 'Precio mensual. Ordenar ascendente' }));
+    expect(within(table).getByRole('columnheader', { name: /Precio mensual/ })).toHaveAttribute('aria-sort', 'ascending');
+    expect(window.location.search).toBe('?orden=precio&dir=asc');
+    await vi.waitFor(() => expect(calls.some((call) => call.path === '/api/gyms?page=1&pageSize=20&sort=price&direction=asc')).toBe(true));
+
+    await userEvent.click(within(table).getByRole('button', { name: 'Precio mensual. Ordenar descendente' }));
+    expect(within(table).getByRole('columnheader', { name: /Precio mensual/ })).toHaveAttribute('aria-sort', 'descending');
+    await vi.waitFor(() => expect(calls.some((call) => call.path.endsWith('sort=price&direction=desc'))).toBe(true));
+
+    await userEvent.click(within(table).getByRole('button', { name: 'Deuda. Ordenar ascendente' }));
+    expect(window.location.search).toBe('?orden=deuda&dir=asc');
+    expect(within(table).getByRole('columnheader', { name: /Deuda/ })).toHaveAttribute('aria-sort', 'ascending');
+    const names = () => within(table).getAllByRole('row').slice(1).map((row) => within(row).getByRole('link').textContent);
+    await vi.waitFor(() => expect(names()[0]).toContain('Atlas Gym'));
+    await userEvent.click(within(table).getByRole('button', { name: 'Deuda. Ordenar descendente' }));
+    await vi.waitFor(() => expect(names()[0]).toContain('Bulldog Box'));
+    expect(calls.filter((call) => call.path.startsWith('/api/gyms?')).every((call) => !call.path.includes('sort=debt'))).toBe(true);
+  });
+
   it('lists gyms with their subscription and provisions a new gym with one request key', async () => {
     window.history.pushState({}, '', '/gyms');
-    const { calls } = platformApi({ 'POST /api/gyms/provision': () => json(8) , 'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, status: 'Pending', debtCents: 0, monthlyPriceCents: 0, items: [], totalCount: 0 }) });
+    const { calls } = platformApi({ 'POST /api/gyms/provision': () => json({ gymId: 8, administratorAssigned: false }), 'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, status: 'Pending', debtCents: 0, monthlyPriceCents: 0, items: [], totalCount: 0 }) });
     render(<App session={createSession()} />);
     const table = await screen.findByRole('table');
     expect(await within(table).findByText('Operativo')).toBeInTheDocument();
@@ -192,6 +273,7 @@ describe('PlatformGymsScreen', () => {
     expect(screen.getByText('Facturación mensual').closest('.sx-metric')).toHaveTextContent('$ 120.000');
     await userEvent.click(screen.getByRole('button', { name: 'Alta de gimnasio' }));
     const dialog = await screen.findByRole('dialog', { name: 'Alta de gimnasio' });
+    expect(within(dialog).getByText(/Si el cliente ya administra otro gimnasio, usá el mismo correo: se le asigna directamente./)).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText('Nombre del gimnasio'), 'Atlas Training');
     await userEvent.type(within(dialog).getByLabelText('Email del administrador'), 'pablo@atlas.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta' }));
@@ -199,5 +281,83 @@ describe('PlatformGymsScreen', () => {
     const post = calls.find((call) => call.path === '/api/gyms/provision')!;
     expect(post.body).toMatchObject({ gymName: 'Atlas Training', email: 'pablo@atlas.com' });
     expect(window.location.pathname).toBe('/gyms/8');
+  });
+
+  it('tells the operator when an existing administrator was assigned directly', async () => {
+    window.history.pushState({}, '', '/gyms');
+    const { calls } = platformApi({ 'POST /api/gyms/provision': () => json({ gymId: 8, administratorAssigned: true }), 'GET /api/gyms/8/subscription': () => json({ ...SUBSCRIPTION, gymId: 8, status: 'Pending', debtCents: 0, monthlyPriceCents: 0, items: [], totalCount: 0 }) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Alta de gimnasio' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Alta de gimnasio' });
+    await userEvent.type(within(dialog).getByLabelText('Nombre del gimnasio'), 'Atlas Sede Norte');
+    await userEvent.type(within(dialog).getByLabelText('Email del administrador'), 'leandro@bulldog.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta' }));
+    expect(await screen.findByText('Gimnasio creado y asignado a leandro@bulldog.com. No hace falta invitación.')).toBeInTheDocument();
+    const post = calls.find((call) => call.path === '/api/gyms/provision')!;
+    expect(post.headers.get('X-Provision-Outcome')).toBe('1');
+  });
+});
+
+const problem = (type: string, status: number) =>
+  new Response(JSON.stringify({ type, title: 'x', status }), { status, headers: { 'Content-Type': 'application/problem+json' } });
+const SUSPENDED = { ...SUBSCRIPTION, status: 'Suspended', suspendedAt: '2026-12-01T13:00:00Z', suspensionActorId: 'person-9' };
+const PENDING_ADMIN = { accountId: 'acc-2', gymId: 7, email: 'equivocado@bulldog.com', emailConfirmed: false, isAccepted: false, isEnabled: false, isBlocked: false };
+
+describe('Platform gym administration changes', () => {
+  it('shows the registered-email error on the provisioning field', async () => {
+    window.history.pushState({}, '', '/gyms');
+    platformApi({ 'POST /api/gyms/provision': () => problem('urn:static-x:email-registered', 409) });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Alta de gimnasio' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Alta de gimnasio' });
+    expect(within(dialog).getByText(/Si el cliente ya administra otro gimnasio, usá el mismo correo: se le asigna directamente./)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText('Nombre del gimnasio'), 'Atlas Training');
+    await userEvent.type(within(dialog).getByLabelText('Email del administrador'), 'usado@atlas.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta' }));
+    expect(await within(dialog).findByText('Ese correo ya tiene una cuenta en Static-X. Usá otro.')).toBeInTheDocument();
+  });
+
+  it('changes the email of a pending administrator and sends a new invitation', async () => {
+    const { calls } = platformApi({
+      'GET /api/gyms/7/administrators': () => json({ items: [PENDING_ADMIN], totalCount: 1, page: 1, pageSize: 20 }),
+      'PUT /api/gyms/7/administrators/acc-2/email': () => new Response(null, { status: 204 }),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cambiar el correo de equivocado@bulldog.com' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cambiar correo del administrador' });
+    await userEvent.type(within(dialog).getByLabelText('Correo nuevo'), 'leandro@bulldog.com');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cambiar y reenviar' }));
+    expect(await screen.findByText('Correo actualizado')).toBeInTheDocument();
+    const put = calls.find((call) => call.method === 'PUT')!;
+    expect(put.body).toEqual({ email: 'leandro@bulldog.com' });
+    expect(put.headers.get(CSRF_HEADER)).toBe('csrf-platform');
+  });
+
+  it('never offers the email change for an accepted administrator', async () => {
+    platformApi();
+    render(<App session={createSession()} />);
+    expect(await screen.findByText('leandro@bulldog.com')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cambiar el correo/ })).not.toBeInTheDocument();
+  });
+
+  it('deletes a suspended gym only after confirmation and returns to the list', async () => {
+    const { calls } = platformApi({
+      'GET /api/gyms/7/subscription': () => json(SUSPENDED),
+      'DELETE /api/gyms/7': () => new Response(null, { status: 204 }),
+    });
+    render(<App session={createSession()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar gimnasio' }));
+    const dialog = await screen.findByRole('dialog', { name: '¿Eliminar Bulldog Box?' });
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Eliminar gimnasio' }));
+    expect(await screen.findByText('Gimnasio eliminado')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/gyms');
+  });
+
+  it('does not offer deletion for an operational gym', async () => {
+    platformApi();
+    render(<App session={createSession()} />);
+    expect(await screen.findByRole('button', { name: 'Suspender gimnasio' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eliminar gimnasio' })).not.toBeInTheDocument();
   });
 });

@@ -3,22 +3,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DAL.Repositories.Implementation;
 
-/// <summary>Reads and updates the authenticated person's display name.</summary>
+/// <summary>Reads and updates the authenticated person's first and last name.</summary>
 public sealed partial class AccountRepository
 {
-    /// <summary>Reads the display name using the current person stamp.</summary>
-    public async Task<(bool Found, string? DisplayName)> ReadDisplayNameAsync(string accountId, string stamp, CancellationToken ct)
+    /// <summary>Reads the person names using the current person stamp.</summary>
+    public async Task<(bool Found, string FirstName, string LastName)> ReadPersonalProfileAsync(string accountId,
+        string stamp, CancellationToken ct)
     {
-        var row = await PersonalProfile(accountId, stamp).Select(person => new { person.DisplayName }).SingleOrDefaultAsync(ct);
-        return (row is not null, row?.DisplayName);
+        var row = await PersonalProfile(accountId, stamp)
+            .Select(person => new { person.FirstName, person.LastName }).SingleOrDefaultAsync(ct);
+        return row is null ? (false, string.Empty, string.Empty) : (true, row.FirstName, row.LastName);
     }
 
-    /// <summary>Writes only the display name and the optimistic concurrency marker.</summary>
-    public async Task<bool> WriteDisplayNameAsync(string accountId, string stamp, string? displayName, CancellationToken ct)
+    /// <summary>Writes only the person's first and last name and the optimistic concurrency marker.</summary>
+    public async Task<bool> WritePersonalNameAsync(string accountId, string stamp, string firstName, string lastName, CancellationToken ct)
     {
         var concurrencyStamp = Guid.NewGuid().ToString();
         return await PersonalProfile(accountId, stamp).ExecuteUpdateAsync(setters => setters
-            .SetProperty(person => person.DisplayName, displayName)
+            .SetProperty(person => person.FirstName, firstName)
+            .SetProperty(person => person.LastName, lastName)
             .SetProperty(person => person.ConcurrencyStamp, concurrencyStamp), ct) == 1;
     }
 

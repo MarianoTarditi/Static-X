@@ -3,10 +3,14 @@ import type { IconName } from '@/components/ui/Icon';
 import { addDays, daysBetween } from '@/lib/dates';
 import { formatDate } from '@/lib/format';
 
-/** PaymentMethod values as serialized by the API (machine contract): Cash=1, Transfer=2, Card=3. */
+/**
+ * PaymentMethod values as serialized by the API (machine contract): Cash=1, Transfer=2, Card=3.
+ * Card is retired: it is only read from historical ledger rows and never offered for new payments.
+ */
 export const PaymentMethod = { Cash: 1, Transfer: 2, Card: 3 } as const;
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
-export const PAYMENT_METHODS: PaymentMethod[] = [PaymentMethod.Cash, PaymentMethod.Transfer, PaymentMethod.Card];
+/** Methods accepted for new payments, filters and breakdowns. */
+export const PAYMENT_METHODS: PaymentMethod[] = [PaymentMethod.Cash, PaymentMethod.Transfer];
 
 export const isPaymentMethod = (value: unknown): value is PaymentMethod => value === 1 || value === 2 || value === 3;
 export const isFeeStatus = (value: unknown): value is FeeStatus => value === 0 || value === 1 || value === 2 || value === 3;
@@ -14,12 +18,15 @@ export const isFeeStatus = (value: unknown): value is FeeStatus => value === 0 |
 const METHOD: Record<PaymentMethod, { label: string; icon: IconName; hint: string }> = {
   [PaymentMethod.Cash]: { label: 'Efectivo', icon: 'cash', hint: 'En recepción' },
   [PaymentMethod.Transfer]: { label: 'Transferencia', icon: 'transfer', hint: 'Alias o CBU' },
-  [PaymentMethod.Card]: { label: 'Tarjeta', icon: 'card', hint: 'Débito o crédito' },
+  [PaymentMethod.Card]: { label: 'Tarjeta (histórico)', icon: 'card', hint: 'Ya no se acepta' },
 };
+/** Neutral fallback so an unexpected or legacy value never breaks a screen. */
+const UNKNOWN_METHOD = { label: 'Otro medio', icon: 'card' as IconName, hint: '' };
+const methodInfo = (method: PaymentMethod) => METHOD[method] ?? UNKNOWN_METHOD;
 
-export const methodLabel = (method: PaymentMethod) => METHOD[method].label;
-export const methodIcon = (method: PaymentMethod) => METHOD[method].icon;
-export const methodHint = (method: PaymentMethod) => METHOD[method].hint;
+export const methodLabel = (method: PaymentMethod) => methodInfo(method).label;
+export const methodIcon = (method: PaymentMethod) => methodInfo(method).icon;
+export const methodHint = (method: PaymentMethod) => methodInfo(method).hint;
 
 /** Last day of the ExpiringSoon window: the API marks 0–7 remaining days (exclusive end up to today + 8). */
 const EXPIRING_WINDOW_DAYS = 8;
@@ -49,5 +56,5 @@ export function feeContext(status: FeeStatus, paidThrough: string | null, today:
     return `Venció el ${formatDate(paidThrough)}${ago > 0 ? `, hace ${plural(ago, 'día', 'días')}` : ', hoy'}`;
   }
   if (days === 0) return `Vence hoy, ${formatDate(paidThrough)}`;
-  return `Cubierta hasta el ${formatDate(paidThrough)}, ${days === 1 ? 'queda 1 día' : `quedan ${days} días`}`;
+  return `Cubierto hasta el ${formatDate(paidThrough)}, ${days === 1 ? 'queda 1 día' : `quedan ${days} días`}`;
 }

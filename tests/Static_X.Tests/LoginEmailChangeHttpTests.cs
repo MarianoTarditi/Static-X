@@ -42,6 +42,7 @@ public sealed partial class AccountHttpTests
         using var requested = await app.PostAsync(person, requestPath, new { newEmail, currentPassword = password });
         Assert.Equal(HttpStatusCode.NoContent, requested.StatusCode);
         Assert.Equal(newEmail, sender.Recipient);
+        Assert.Null(sender.RecipientName);
         Assert.NotNull(sender.Code);
         var code = sender.Code;
         using var wrongOwner = await app.PostAsync(inviter, confirmPath, new { code });
@@ -50,7 +51,7 @@ public sealed partial class AccountHttpTests
         Assert.Equal(HttpStatusCode.OK, oldBeforeConfirmation.StatusCode);
 
         using var invited = await app.PostAsync(inviter, "/api/accounts/invitations",
-            new InviteAccountRequest("email-change-boundary", oldEmail, AccountRole.Trainer, null));
+            TestInvites.Request("email-change-boundary", oldEmail, AccountRole.Trainer, null));
         Assert.Equal(HttpStatusCode.OK, invited.StatusCode);
         using var blocked = await app.PostAsync(person, confirmPath, new { code });
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
@@ -81,8 +82,11 @@ public sealed partial class AccountHttpTests
         public string? Code { get; private set; }
         public int Deliveries { get; private set; }
 
-        public Task<bool> SendAsync(string recipient, string code, CancellationToken ct)
+        public string? RecipientName { get; private set; }
+
+        public Task<bool> SendAsync(string recipient, string code, string? recipientName, CancellationToken ct)
         {
+            RecipientName = recipientName;
             Recipient = recipient;
             Code = code;
             Deliveries++;

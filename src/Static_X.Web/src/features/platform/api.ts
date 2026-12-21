@@ -26,8 +26,13 @@ export type OperationAction = 'Price' | 'Enable' | 'Suspend' | 'Resume' | 'Payme
 /** Exact request body; retried byte-for-byte when the first outcome is unknown. */
 export interface SubscriptionOperation { action: OperationAction; key: string; amountCents: number; receivedAt?: string }
 
-export const GYM_PAGE_SIZE = 100;
-export const LEDGER_PAGE_SIZE = 20;
+export const GYM_PAGE_SIZE = 20;
+/** Page size of the gym-name lookup in the gym panel (the API maximum), independent of the list page size. */
+export const GYM_LOOKUP_PAGE_SIZE = 100;
+/** Administrators and administrator invitations shown per page in the gym panel. */
+export const ADMIN_PAGE_SIZE = 6;
+/** History page size chosen so the history card ends level with the Administradores card at 1440px. */
+export const LEDGER_PAGE_SIZE = 7;
 export const MAX_CENTS = 1_000_000_000_000;
 
 function record(value: unknown): Record<string, unknown> {
@@ -102,27 +107,17 @@ const administratorsQuery = (session: SessionApi, identity: unknown[], gymId: nu
   queryFn: async ({ signal }: { signal: AbortSignal }) => parsePage(await session.privateGet(`/gyms/${gymId}/administrators?page=1&pageSize=20`, signal), parseAdministrator),
 });
 
-export function useGyms(page: number) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({
-    queryKey: ['platform', 'gyms', ...identity, page],
-    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms?page=${page}&pageSize=${GYM_PAGE_SIZE}`, signal), parseGym),
-    placeholderData: keepPreviousData,
-  });
-}
+/** Server-side gym list sort keys (whitelisted by GET /api/gyms). */
+export type GymSort = 'name' | 'status' | 'price';
 
-export function useTrialRequests(page: number) {
+export function useGyms(page: number, sort?: { key: GymSort; descending: boolean } | null, pageSize = GYM_PAGE_SIZE) {
   const { session } = useSession();
   const identity = useIdentityKey();
+  const order = sort ? `&sort=${sort.key}&direction=${sort.descending ? 'desc' : 'asc'}` : '';
   return useQuery({
-    queryKey: ['platform', 'trial-requests', ...identity, page],
-    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/trial-requests?page=${page}&pageSize=20`, signal), (value) => {
-      const item = record(value);
-      const whatsApp = text(item.whatsApp);
-      if (!/^\+[1-9]\d{7,14}$/.test(whatsApp)) throw new Error('Invalid contact number');
-      return { id: text(item.id), gymName: text(item.gymName), whatsApp, createdAt: instant(item.createdAt) };
-    }),
+    queryKey: ['platform', 'gyms', ...identity, page, order, pageSize],
+    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms?page=${page}&pageSize=${pageSize}${order}`, signal), parseGym),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -145,19 +140,28 @@ export function useSubscription(gymId: number, page: number) {
   return useQuery({ ...subscriptionQuery(session, identity, gymId, page, LEDGER_PAGE_SIZE), placeholderData: keepPreviousData, enabled: gymId > 0 });
 }
 
-export function useAdministrators(gymId: number) {
-  const { session } = useSession();
-  const identity = useIdentityKey();
-  return useQuery({ ...administratorsQuery(session, identity, gymId), enabled: gymId > 0 });
-}
-
-export function useAdministratorInvitations(gymId: number) {
+/** One page of the gym's administrators (gym panel). */
+export function useAdministrators(gymId: number, page = 1) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['platform', 'invitations', ...identity, gymId],
-    queryFn: async ({ signal }) => parseInvitationPage(await session.privateGet(`/gyms/${gymId}/administrators/invitations?offset=0&pageSize=25`, signal)),
+    queryKey: ['platform', 'administrators', ...identity, gymId, 'page', page],
+    queryFn: async ({ signal }) => parsePage(await session.privateGet(`/gyms/${gymId}/administrators?page=${page}&pageSize=${ADMIN_PAGE_SIZE}`, signal), parseAdministrator),
     enabled: gymId > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the gym's administrator invitations (gym panel). */
+export function useAdministratorInvitations(gymId: number, page = 1) {
+  const { session } = useSession();
+  const identity = useIdentityKey();
+  return useQuery({
+    queryKey: ['platform', 'invitations', ...identity, gymId, page],
+    queryFn: async ({ signal }) => parseInvitationPage(await session.privateGet(
+      `/gyms/${gymId}/administrators/invitations?offset=${(page - 1) * ADMIN_PAGE_SIZE}&pageSize=${ADMIN_PAGE_SIZE}`, signal)),
+    enabled: gymId > 0,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -167,7 +171,11 @@ export function useGymAdminMutations() {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['platform'] });
   const provision = useMutation({
-    mutationFn: async (input: { key: string; gymName: string; email: string }) => integer(await session.privatePost('/gyms/provision', input), 1),
+    // The opt-in outcome header returns { gymId, administratorAssigned } instead of the bare gym id.
+    mutationFn: async (input: { key: string; gymName: string; email: string }) => {
+      const outcome = record(await session.privateWriteWithHeaders('/gyms/provision', 'POST', input, { 'X-Provision-Outcome': '1' }));
+      return { gymId: integer(outcome.gymId, 1), administratorAssigned: bool(outcome.administratorAssigned) };
+    },
     onSuccess: refresh,
   });
   const reissue = useMutation({
@@ -182,7 +190,17 @@ export function useGymAdminMutations() {
     },
     onSuccess: refresh,
   });
-  return { provision, reissue, cancel };
+  const changeEmail = useMutation({
+    mutationFn: async ({ gymId, accountId, email }: { gymId: number; accountId: string; email: string }) => {
+      await session.privatePut(`/gyms/${gymId}/administrators/${encodeURIComponent(accountId)}/email`, { email });
+    },
+    onSuccess: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: async (gymId: number) => { await session.privateDelete(`/gyms/${gymId}`); },
+    onSuccess: refresh,
+  });
+  return { provision, reissue, cancel, changeEmail, remove };
 }
 
 /* Uncertain-outcome memory (Docs/WebAccess.md): memory-only, per session object and identity epoch. It survives leaving and
@@ -214,7 +232,7 @@ export type OperationOutcome = { status: 'done'; entry: SubscriptionEntry } | { 
 
 /**
  * Sends manual subscription operations. The exact request is remembered before sending; a definite answer clears it and
- * refreshes data, while a network or unexpected failure keeps it so "Reintentar la operación" resends the same key and input.
+ * refreshes data, while a network or unexpected failure keeps it so «Probar de nuevo» resends the same key and input.
  */
 export function useSubscriptionOperations(gymId: number) {
   const { session } = useSession();

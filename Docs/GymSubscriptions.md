@@ -5,7 +5,7 @@ Persisted platform administrators can inspect gyms/administrators, enable a gym 
 ## First operational enablement
 
 1. Provision through the existing protected action. The new gym is disabled/nonbillable, with pending subscription state and no charge.
-2. Deliver its first GymAdmin invitation through the existing outbox. Only the exact provisioning-bound first administrator can activate/accept while pending. Existing people authenticate and accept their bound token without password replacement.
+2. Deliver its first GymAdmin invitation through the existing outbox. Only the exact provisioning-bound first administrator can activate/accept while pending. Existing people authenticate and accept their bound token without password replacement. A platform administrator may also provision a gym for an existing client who already administers another gym (assigned directly as an accepted membership, with no invitation or email), and a GymAdmin may create its own gyms through `POST /api/account/gyms` with an accepted membership; both start disabled and nonbillable and still require platform first enablement and price. See [ActivationOperations.md](ActivationOperations.md).
 3. Configure a positive monthly price, then explicitly submit `Enable`. An admitted, enabled, unblocked GymAdmin with confirmed credentials is also required. Billing starts **at the operation's captured UTC instant**, with the first charge and gym enablement committed together.
 4. The administrator can now select the membership. Admission alone never enables the gym or starts billing.
 
@@ -36,6 +36,10 @@ Each concrete action bypasses Student coverage **only for that global operation*
 Lifecycle actions use zero `amountCents` and no `receivedAt`. A payment requires positive integer cents and an ISO-8601 `receivedAt` no later than the operation instant. Its receipt date is audit metadata and may precede enablement; it cannot create backdated charges. `Price`/`Payment` accept 1–1,000,000,000,000 ARS cents. Partial payments are allowed up to current debt; overpayments cannot create credits. Aggregate payments reduce oldest outstanding charges first when reconstructing allocations; no mutable allocation or Student coverage record is written.
 
 Use a new nonempty GUID `key` per intended operation. Keys are unique per gym and fingerprint actor/action/amount/normalized receipt timestamp. Exact replay returns the original ID/timestamp/debt receipt even if more debt has accrued. Changed input or another actor conflicts. A backwards operation clock is rejected instead of rewriting history.
+
+## Logical gym deletion
+
+`DELETE /api/gyms/{gymId}` (platform administrator, CSRF) sets `Gimnasios.DeletedAt` (migration `SoftDeleteGyms`, unapplied) only for a disabled gym with a suspended subscription; any other state returns 409 and an unknown or already deleted gym returns 404. Deleted gyms are excluded from the gym list and its count, from administrator and subscription reads (404) and from every subscription operation, so they can never be resumed. Membership revisions rotate, the gym stays disabled and therefore never live for selection, and all data remains stored.
 
 ## Calendar, prices and pauses
 

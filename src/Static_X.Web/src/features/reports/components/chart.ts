@@ -72,7 +72,3 @@ export function slicePath(cx: number, cy: number, outer: number, inner: number, 
   const large = a1 - a0 > Math.PI ? 1 : 0;
   return `M${point(outer, a0)} A${outer} ${outer} 0 ${large} 1 ${point(outer, a1)} L${point(inner, a1)} A${inner} ${inner} 0 ${large} 0 ${point(inner, a0)} Z`;
 }
-
-const pointsFormat = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-/** Signed percentage-point difference: "+2,5 p. p.", "−1,0 p. p.". */
-export const formatPoints = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${pointsFormat.format(Math.abs(value))} p. p.`;

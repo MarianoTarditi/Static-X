@@ -9,16 +9,21 @@ public interface IAccountRepository
     Task<bool> IsSessionActiveAsync(string accountId, string stamp, Guid sessionId, CancellationToken ct);
     Task<IReadOnlyList<AccountSession>> ListSessionsAsync(string accountId, string stamp, int offset, CancellationToken ct);
     Task<bool> RevokeSessionAsync(string accountId, string stamp, Guid currentId, Guid targetId, CancellationToken ct);
+    Task<int?> RevokeOtherSessionsAsync(string accountId, string stamp, Guid currentId, CancellationToken ct) =>
+        throw new NotSupportedException();
     Task<(LoginEmailChangeStatus Status, string? Token)> PrepareLoginEmailChangeAsync(string id, string stamp, string email,
         string password, DateTimeOffset now, CancellationToken ct);
     Task<LoginEmailChangeStatus> ConfirmLoginEmailChangeAsync(string id, string stamp, string email, string token,
         DateTimeOffset now, CancellationToken ct);
-    Task<(bool Found, string? DisplayName)> ReadDisplayNameAsync(string accountId, string stamp, CancellationToken ct);
-    Task<bool> WriteDisplayNameAsync(string accountId, string stamp, string? displayName, CancellationToken ct);
     Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<UnavailableMembershipOption>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken);
     Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken);
     Task<TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken);
     Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken);
+    Task<(bool Found, string FirstName, string LastName)> ReadPersonalProfileAsync(string accountId, string stamp, CancellationToken ct) =>
+        throw new NotSupportedException();
+    Task<bool> WritePersonalNameAsync(string accountId, string stamp, string firstName, string lastName, CancellationToken ct) =>
+        throw new NotSupportedException();
     Task EnqueueAsync(string email, DateTimeOffset now, CancellationToken cancellationToken);
     Task<string?> ResetAsync(string token, string password, DateTimeOffset now, CancellationToken cancellationToken);
     Task CleanupAsync(DateTimeOffset now, CancellationToken cancellationToken);

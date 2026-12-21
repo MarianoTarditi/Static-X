@@ -105,12 +105,13 @@ public sealed class PaymentHttpTests
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
-    [InlineData(AccountRole.GymAdmin, HttpStatusCode.OK)]
-    [InlineData(AccountRole.Trainer, HttpStatusCode.Forbidden)]
-    [InlineData(AccountRole.Student, HttpStatusCode.Forbidden)]
-    [InlineData(AccountRole.SuperAdmin, HttpStatusCode.Forbidden)]
-    public async Task Transactions_RequireSelectedGymAdmin(AccountRole? role, HttpStatusCode expected)
+    [InlineData(1 /* AccountRole.GymAdmin */, HttpStatusCode.OK)]
+    [InlineData(2 /* AccountRole.Trainer */, HttpStatusCode.Forbidden)]
+    [InlineData(3 /* AccountRole.Student */, HttpStatusCode.Forbidden)]
+    [InlineData(4 /* AccountRole.SuperAdmin */, HttpStatusCode.Forbidden)]
+    public async Task Transactions_RequireSelectedGymAdmin(int? roleValue, HttpStatusCode expected)
     {
+        var role = roleValue is int roleNumber ? (AccountRole)roleNumber : null;
         await using var app = await PaymentHttpApp.CreateAsync();
         using var client = role is { } value ? await app.LoginAsync(value) :
             app.Factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
@@ -148,7 +149,7 @@ public sealed class PaymentHttpTests
             db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Other", Email = "BEA@EXAMPLE.INVALID" });
             await db.SaveChangesAsync();
         }
-        var laterIdEarlierDate = await RecordTransactionAsync(app, admin, 3, "2026-11-14", PaymentMethod.Card, "earlier");
+        var laterIdEarlierDate = await RecordTransactionAsync(app, admin, 3, "2026-11-14", PaymentMethod.Transfer, "earlier");
         using (var scope = app.Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
@@ -172,7 +173,7 @@ public sealed class PaymentHttpTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         var page = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(new[] { "items", "page", "pageSize", "totalCount" }, page.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "items", "page", "pageSize", "totalCount", "validCents", "validCount", "voidCents", "voidCount" }, page.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(1, page.GetProperty("page").GetInt32());
         Assert.Equal(2, page.GetProperty("pageSize").GetInt32());
         var rows = TransactionRows(page, 4, voided, first);
@@ -201,7 +202,18 @@ public sealed class PaymentHttpTests
         Assert.Equal(2, app.Fault.Commands.Count(command => command.Contains("\"Payments\"", StringComparison.Ordinal)));
         TransactionRows(await GetTransactionsAsync(admin, path + "&voidState=valid"), 3, first, laterIdEarlierDate, backdated);
         TransactionRows(await GetTransactionsAsync(admin, path + "&voidState=voided"), 1, voided);
-        TransactionRows(await GetTransactionsAsync(admin, path + "&method=Card"), 1, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&method=Transfer"), 1, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=registered"), 4, laterIdEarlierDate, voided, first, backdated);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=registered&direction=asc"), 4, backdated, first, voided, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=receipt&direction=asc&pageSize=1"), 4, backdated);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=student&direction=asc"), 4, backdated, first, voided, laterIdEarlierDate);
+        TransactionRows(await GetTransactionsAsync(admin, path + "&sort=method&direction=desc"), 4, laterIdEarlierDate, voided, first, backdated);
+        var totals = await GetTransactionsAsync(admin, path + "&pageSize=1");
+        Assert.Equal((3, 300297L, 1, 100099L), (totals.GetProperty("validCount").GetInt32(), totals.GetProperty("validCents").GetInt64(),
+            totals.GetProperty("voidCount").GetInt32(), totals.GetProperty("voidCents").GetInt64()));
+        var filteredTotals = await GetTransactionsAsync(admin, path + "&method=Transfer");
+        Assert.Equal((1, 0L), (filteredTotals.GetProperty("validCount").GetInt32(), filteredTotals.GetProperty("voidCents").GetInt64()));
+        Assert.Equal(0, (await GetTransactionsAsync(admin, path + "&studentName=nobody")).GetProperty("validCount").GetInt32());
         TransactionRows(await GetTransactionsAsync(admin, path + "&studentName=%20nabel%20O%20"), 3, voided, first, backdated);
         TransactionRows(await GetTransactionsAsync(admin, path + $"&paymentId={first}"), 1, first);
         var combined = await GetTransactionsAsync(admin, path + $"&method=1&voidState=valid&studentName=nabel&paymentId={backdated}");
@@ -228,6 +240,8 @@ public sealed class PaymentHttpTests
     [InlineData(TransactionPeriod + "&method=unknown", true)]
     [InlineData(TransactionPeriod + "&voidState=unknown", false)]
     [InlineData(TransactionPeriod + "&voidState=", false)]
+    [InlineData(TransactionPeriod + "&sort=createdAt", false)]
+    [InlineData(TransactionPeriod + "&sort=registered&direction=up", false)]
     [InlineData(TransactionPeriod + "&paymentId=0", false)]
     [InlineData(TransactionPeriod + "&paymentId=-1", false)]
     [InlineData(TransactionPeriod + "&paymentId=9223372036854775808", true)]
@@ -277,7 +291,16 @@ public sealed class PaymentHttpTests
     }
 
     [Fact]
-    public async Task Transactions_ServiceIndependentlyRejectsUntrustedScopeAndInvalidEnum()
+    public async Task Recent_RejectsUnknownScopeWithSafeBadRequest()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var invalid = await admin.GetAsync("/api/payments/recent?scope=forever");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
+    public async Task Transactions_ServiceIndependentlyRejectsUntrustedScope()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
         using var scope = app.Factory.Services.CreateScope();
@@ -287,8 +310,6 @@ public sealed class PaymentHttpTests
         foreach (var role in new[] { AccountRole.Trainer, AccountRole.Student, AccountRole.SuperAdmin })
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.TransactionsAsync(1, role, request, default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.TransactionsAsync(0, AccountRole.GymAdmin, request, default));
-        request.Method = (PaymentMethod)0;
-        await Assert.ThrowsAsync<ArgumentException>(() => service.TransactionsAsync(1, AccountRole.GymAdmin, request, default));
         Assert.Empty(app.Fault.Commands);
     }
 
@@ -327,12 +348,13 @@ public sealed class PaymentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin, HttpStatusCode.OK, HttpStatusCode.OK)]
-    [InlineData(AccountRole.Trainer, HttpStatusCode.OK, HttpStatusCode.Forbidden)]
-    [InlineData(AccountRole.Student, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
-    [InlineData(AccountRole.SuperAdmin, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
-    public async Task Analytics_RoleMatrixUsesAuthenticatedGym(AccountRole role, HttpStatusCode summary, HttpStatusCode collections)
+    [InlineData(1 /* AccountRole.GymAdmin */, HttpStatusCode.OK, HttpStatusCode.OK)]
+    [InlineData(2 /* AccountRole.Trainer */, HttpStatusCode.OK, HttpStatusCode.Forbidden)]
+    [InlineData(3 /* AccountRole.Student */, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
+    [InlineData(4 /* AccountRole.SuperAdmin */, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
+    public async Task Analytics_RoleMatrixUsesAuthenticatedGym(int roleValue, HttpStatusCode summary, HttpStatusCode collections)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await PaymentHttpApp.CreateAsync();
         using var client = await app.LoginAsync(role);
         var response = await client.GetAsync("/api/payments/summary?gymId=2");
@@ -461,10 +483,11 @@ public sealed class PaymentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    public async Task Staff_RegisterHistoryAndTableAreTenantScopedAndCsrfProtected(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    public async Task Staff_RegisterHistoryAndTableAreTenantScopedAndCsrfProtected(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await PaymentHttpApp.CreateAsync();
         using var staff = await app.LoginAsync(role);
         Assert.Equal(HttpStatusCode.BadRequest, (await staff.PostAsJsonAsync("/api/payments/students/1/preview", new { paidOn = "2026-11-15", method = 1 })).StatusCode);
@@ -486,6 +509,29 @@ public sealed class PaymentHttpTests
         Assert.Equal(expected, (await app.PostAsync(staff, $"/api/payments/students/1/{payment.Id}/void", new { reason = "correction" })).StatusCode);
         Assert.Equal(role == AccountRole.GymAdmin ? HttpStatusCode.OK : HttpStatusCode.Forbidden,
             (await app.PostAsync(staff, "/api/payments/prices", new { amountCents = 200000 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Staff_TableActiveFilterKeepsOnlyMatchingFichasAndCountsThem()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.AddRange(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Active", Email = "BEA@EXAMPLE.INVALID" },
+                new Student { Id = 4, GymId = 1, FirstName = "Zoe", LastName = "Inactive", Email = "ZOE@EXAMPLE.INVALID", IsActive = false });
+            await db.SaveChangesAsync();
+        }
+        var status = (int)PaymentStatus.NoPayments;
+        var all = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}"))!;
+        Assert.Equal(3, all.TotalCount);
+        var active = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}&active=true&pageSize=1"))!;
+        Assert.Equal(2, active.TotalCount);
+        Assert.True(Assert.Single(active.Items).Active);
+        var inactive = (await staff.GetFromJsonAsync<PaymentListResponse>($"/api/payments?status={status}&active=false"))!;
+        Assert.Equal(4, Assert.Single(inactive.Items).StudentId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await staff.GetAsync("/api/payments?active=maybe")).StatusCode);
     }
 
     [Fact]
@@ -548,6 +594,8 @@ public sealed class PaymentHttpTests
         Assert.Equal(paymentId, ownPayment.GetProperty("id").GetInt64());
         Assert.False(ownPayment.TryGetProperty("registeredAt", out _));
         Assert.False(ownPayment.TryGetProperty("audit", out _));
+        var ownCount = await student.GetFromJsonAsync<JsonElement>("/api/student/me/payments/count");
+        Assert.Equal(1, ownCount.GetProperty("totalCount").GetInt32());
         var coverage = await student.GetFromJsonAsync<JsonElement>("/api/student/me/coverage");
         var coveragePayment = coverage.GetProperty("lastPayment");
         Assert.Equal(paymentId, coveragePayment.GetProperty("id").GetInt64());
@@ -555,10 +603,11 @@ public sealed class PaymentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Student)]
-    [InlineData(AccountRole.SuperAdmin)]
-    public async Task StudentAndGlobal_HaveNoStaffPaymentAuthority(AccountRole role)
+    [InlineData(3 /* AccountRole.Student */)]
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    public async Task StudentAndGlobal_HaveNoStaffPaymentAuthority(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await PaymentHttpApp.CreateAsync();
         using var client = await app.LoginAsync(role);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/payments")).StatusCode);
@@ -614,8 +663,202 @@ public sealed class PaymentHttpTests
         var stale = await app.ConfirmationAsync(staff);
         Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", first)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(staff, "/api/payments/students/1", stale)).StatusCode);
-        first.Method = PaymentMethod.Card;
+        first.Method = PaymentMethod.Transfer;
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(staff, "/api/payments/students/1", first)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Receipt_ExposesExtensionStartOfTheRenewalSeparatelyFromContiguousCoverageStart()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var student = await app.LoginAsync(AccountRole.Student);
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin))).StatusCode);
+        using var renewal = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        Assert.Equal(HttpStatusCode.Created, renewal.StatusCode);
+        var paymentId = (await renewal.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        foreach (var (client, path) in new[] { (admin, $"/api/payments/{paymentId}/receipt"), (student, $"/api/student/me/payments/{paymentId}/receipt") })
+        {
+            using var response = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var receipt = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("2026-11-15", receipt.GetProperty("coverageStart").GetString());
+            Assert.Equal("2026-12-15", receipt.GetProperty("extensionStart").GetString());
+            Assert.Equal("2027-01-14", receipt.GetProperty("coverageEndExclusive").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-10-31", HttpStatusCode.Conflict, "urn:static-x:payment-tariff-missing")]
+    [InlineData("2026-11-16", HttpStatusCode.BadRequest, "urn:static-x:payment-date-out-of-range")]
+    public async Task Preview_RejectionsCarrySpecificProblemTypeAndSafeSpanishTitle(string paidOn, HttpStatusCode status, string type)
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn, method = 1 }), status, type);
+    }
+
+    [Fact]
+    public async Task Preview_RejectsDateBeforeLastValidPaymentAndInactiveStudentWithSpecificProblemTypes()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", await app.ConfirmationAsync(staff))).StatusCode);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-14", method = 1 }),
+            HttpStatusCode.BadRequest, "urn:static-x:payment-date-out-of-range");
+
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            await db.Alumnos.Where(row => row.Id == 1).ExecuteUpdateAsync(row => row.SetProperty(s => s.IsActive, false));
+        }
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1/preview", new { paidOn = "2026-11-15", method = 1 }),
+            HttpStatusCode.Conflict, "urn:static-x:payment-student-inactive");
+    }
+
+    [Fact]
+    public async Task ActiveFichaWithoutAccount_IsListedAndCanBePreviewedAndPaidWhileInactiveOneIsRejected()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.AddRange(new Student { Id = 5, GymId = 1, FirstName = "Pura", LastName = "Ficha", Email = "FICHA@EXAMPLE.INVALID" },
+                new Student { Id = 6, GymId = 1, FirstName = "Baja", LastName = "Ficha", Email = "BAJA@EXAMPLE.INVALID", IsActive = false });
+            await db.SaveChangesAsync();
+        }
+
+        var picker = (await admin.GetFromJsonAsync<PaymentListResponse>("/api/payments?active=true&pageSize=100"))!;
+        Assert.Contains(picker.Items, item => item.StudentId == 5);
+        using var previewResponse = await app.PostAsync(admin, "/api/payments/students/5/preview", new { paidOn = "2026-11-15", method = 1 });
+        Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<PaymentPreviewResponse>())!;
+        using var created = await app.PostAsync(admin, "/api/payments/students/5", new RegisterPaymentRequest { PaidOn = new DateOnly(2026, 11, 15),
+            Method = PaymentMethod.Cash, PreviewToken = preview.PreviewToken, IdempotencyKey = Guid.NewGuid().ToString("N") });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        await AssertRejectionAsync(await app.PostAsync(admin, "/api/payments/students/6/preview", new { paidOn = "2026-11-15", method = 1 }),
+            HttpStatusCode.Conflict, "urn:static-x:payment-student-inactive");
+
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            Assert.True(await db.Payments.AnyAsync(payment => payment.StudentId == 5 && payment.VoidedAt == null));
+            Assert.False(await db.Payments.AnyAsync(payment => payment.StudentId == 6));
+            Assert.Null((await db.Alumnos.AsNoTracking().SingleAsync(s => s.Id == 5)).AccountId);
+        }
+    }
+
+    [Fact]
+    public async Task DeletedFicha_LeavesThePickerAndCannotBePaid_ButItsPaymentHistoryStillRenders()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.Add(new Student { Id = 5, GymId = 1, FirstName = "Borrada", LastName = "Ficha", Email = "BORRADA@EXAMPLE.INVALID" });
+            await db.SaveChangesAsync();
+        }
+        using var previewResponse = await app.PostAsync(admin, "/api/payments/students/5/preview", new { paidOn = "2026-11-15", method = 1 });
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<PaymentPreviewResponse>())!;
+        using var created = await app.PostAsync(admin, "/api/payments/students/5", new RegisterPaymentRequest { PaidOn = new DateOnly(2026, 11, 15),
+            Method = PaymentMethod.Cash, PreviewToken = preview.PreviewToken, IdempotencyKey = Guid.NewGuid().ToString("N") });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var repository = new global::DAL.Repositories.Implementation.StudentRepository(scope.ServiceProvider.GetRequiredService<StaticXDbContext>());
+            Assert.True(await repository.DeleteUnlinkedAsync(1, 5, CancellationToken.None));
+        }
+
+        var picker = (await admin.GetFromJsonAsync<PaymentListResponse>("/api/payments?pageSize=100"))!;
+        Assert.DoesNotContain(picker.Items, item => item.StudentId == 5);
+        using var rejected = await app.PostAsync(admin, "/api/payments/students/5/preview", new { paidOn = "2026-11-16", method = 1 });
+        Assert.NotEqual(HttpStatusCode.OK, rejected.StatusCode);
+        var history = await admin.GetFromJsonAsync<JsonElement>(Transactions + TransactionPeriod);
+        Assert.Contains(history.GetProperty("items").EnumerateArray(), item => item.GetProperty("studentId").GetInt32() == 5 &&
+            item.GetProperty("studentName").GetString() == "Borrada Ficha");
+        using (var scope = app.Factory.Services.CreateScope())
+            Assert.True(await scope.ServiceProvider.GetRequiredService<StaticXDbContext>().Payments.AnyAsync(p => p.StudentId == 5 && p.VoidedAt == null));
+    }
+
+    [Fact]
+    public async Task Register_StaleOrInvalidPreviewAndReusedKeyCarrySpecificProblemTypes()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var staff = await app.LoginAsync(AccountRole.Trainer);
+        var first = await app.ConfirmationAsync(staff);
+        var stale = await app.ConfirmationAsync(staff);
+        var tampered = await app.ConfirmationAsync(staff);
+        tampered.PreviewToken = "not-a-protected-preview";
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(staff, "/api/payments/students/1", first)).StatusCode);
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", stale), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", tampered), HttpStatusCode.Conflict, "urn:static-x:payment-preview-stale");
+        first.Method = PaymentMethod.Transfer;
+        await AssertRejectionAsync(await app.PostAsync(staff, "/api/payments/students/1", first), HttpStatusCode.Conflict, "urn:static-x:payment-idempotency-conflict");
+    }
+
+    /// <summary>Asserts the status, machine-readable problem type and a non-empty title that never leaks internal diagnostics.</summary>
+    private static async Task AssertRejectionAsync(HttpResponseMessage response, HttpStatusCode status, string type)
+    {
+        using (response)
+        {
+            Assert.Equal(status, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(type, problem.GetProperty("type").GetString());
+            var title = problem.GetProperty("title").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(title));
+            foreach (var internalText in new[] { "Request a new preview", "Idempotency", "tariff", "ficha must", "precedes", "Payment state" })
+                Assert.DoesNotContain(internalText, title, StringComparison.Ordinal);
+            Assert.False(problem.TryGetProperty("detail", out _), "Internal exception text must not be exposed.");
+        }
+    }
+
+    [Fact]
+    public async Task Void_PaymentOfAnotherStudentOrMissing_Returns404WithoutVoiding()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            db.Alumnos.Add(new Student { Id = 3, GymId = 1, FirstName = "Bea", LastName = "Same", Email = "BEA@EXAMPLE.INVALID" });
+            await db.SaveChangesAsync();
+        }
+        using var created = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var paymentId = (await created.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        foreach (var path in new[]
+        {
+            $"/api/payments/students/3/{paymentId}/void",
+            $"/api/payments/students/2/{paymentId}/void",
+            "/api/payments/students/1/999999/void",
+            "/api/payments/students/999/999999/void"
+        })
+            Assert.Equal(HttpStatusCode.NotFound, (await app.PostAsync(admin, path, new { reason = "Corrección" })).StatusCode);
+
+        using var scopeAfter = app.Factory.Services.CreateScope();
+        var after = scopeAfter.ServiceProvider.GetRequiredService<StaticXDbContext>();
+        Assert.Null((await after.Payments.AsNoTracking().SingleAsync()).VoidedAt);
+        Assert.Equal(1, (await after.Alumnos.AsNoTracking().SingleAsync(s => s.Id == 1)).PaymentRevision);
+    }
+
+    [Fact]
+    public async Task Void_OwnPaymentThatIsNotTheLatestValid_Returns409()
+    {
+        await using var app = await PaymentHttpApp.CreateAsync();
+        using var admin = await app.LoginAsync(AccountRole.GymAdmin);
+        using var first = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var firstId = (await first.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+        using var renewal = await app.PostAsync(admin, "/api/payments/students/1", await app.ConfirmationAsync(admin));
+        var renewalId = (await renewal.Content.ReadFromJsonAsync<PaymentResponse>())!.Id;
+
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(admin, $"/api/payments/students/1/{firstId}/void", new { reason = "Corrección" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.PostAsync(admin, $"/api/payments/students/1/{renewalId}/void", new { reason = "Corrección" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(admin, $"/api/payments/students/1/{renewalId}/void", new { reason = "Corrección" })).StatusCode);
     }
 
     [Fact]
@@ -714,8 +957,7 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
     private PaymentHttpApp(SqliteConnection connection, WebApplicationFactory<Program> factory, PaymentClock clock, PaymentFault fault)
     { this.connection = connection; Factory = factory; Clock = clock; Fault = fault; }
 
-    public static async Task<PaymentHttpApp> CreateAsync(IFeeReminderDeliverySimulator? reminderSimulator = null, bool enableDni = false,
-        IFeeReminderDeliveryTransport? reminderTransport = null)
+    public static async Task<PaymentHttpApp> CreateAsync(bool enableDni = true)
     {
         var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True"); await connection.OpenAsync();
         var clock = new PaymentClock(); var fault = new PaymentFault();
@@ -726,10 +968,6 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
             .ConfigureServices(services =>
             {
                 services.RemoveAll<IHostedService>();
-                if (reminderSimulator is not null)
-                    services.AddSingleton(reminderSimulator);
-                if (reminderTransport is not null)
-                    services.AddSingleton(reminderTransport);
                 services.RemoveAll<DbContextOptions<StaticXDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<StaticXDbContext>>();
                 services.AddDbContext<StaticXDbContext>(options => options.UseSqlite(connection).AddInterceptors(fault));
@@ -778,7 +1016,7 @@ internal sealed class PaymentHttpApp : IAsyncDisposable
     public async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, object? body)
     {
         var token = (await client.GetFromJsonAsync<JsonElement>("/api/account/csrf")).GetProperty("token").GetString();
-        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body is null ? null : JsonContent.Create(body) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body is null ? null : JsonContent.Create(TestDniBodies.WithDni(path, body)) };
         request.Headers.Add("X-CSRF-TOKEN", token);
         return await client.SendAsync(request);
     }

@@ -16,7 +16,9 @@ public sealed partial class ActivationService : IActivationService
     {
         if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || string.IsNullOrWhiteSpace(securityStamp) || request is null ||
             string.IsNullOrWhiteSpace(request.Token) || request.Token.Length != 64 || !request.Token.All(Uri.IsHexDigit)) return null;
-        var account = await repository.AcceptMembershipAsync(accountId, securityStamp, Hash(request.Token.ToUpperInvariant()), clock.GetUtcNow(), cancellationToken);
+        Entity.Account? account;
+        try { account = await repository.AcceptMembershipAsync(accountId, securityStamp, Hash(request.Token.ToUpperInvariant()), clock.GetUtcNow(), cancellationToken); }
+        catch (DAL.Repositories.Exceptions.PlatformAccountMembershipException) { throw new BLL.Exceptions.PlatformTenantAccessException(); }
         return account?.GymId is int gym ? new ActivationResponse(gym) : null;
     }
 
@@ -24,6 +26,7 @@ public sealed partial class ActivationService : IActivationService
     private readonly IDataProtectionProvider protection;
     private readonly IConfiguration configuration;
     private readonly TimeProvider clock;
+    private readonly StudentDniLookup? dniLookup;
 
     /// <summary>Validates scope and returns a safe page of the latest persisted invitation states.</summary>
     public async Task<InvitationListResponse> ListInvitationsAsync(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole,
@@ -39,7 +42,8 @@ public sealed partial class ActivationService : IActivationService
             var queued = new DateTimeOffset(DateTime.SpecifyKind(i.QueuedAt, DateTimeKind.Utc));
             var expires = new DateTimeOffset(DateTime.SpecifyKind(i.ExpiresAt, DateTimeKind.Utc));
             return new InvitationLifecycleResponse(i.AccountId, i.Email, i.Role,
-                i.RevokedAt != null ? "Cancelled" : expires <= now ? "Expired" : "Pending", queued, expires, queued.AddHours(1));
+                i.RevokedAt != null ? "Cancelled" : expires <= now ? "Expired" : "Pending", queued, expires, queued.AddHours(1),
+                i.RevokedAt is DateTime revoked ? new DateTimeOffset(DateTime.SpecifyKind(revoked, DateTimeKind.Utc)) : null);
         }).ToArray();
         return new InvitationListResponse(items, page.TotalCount);
     }
@@ -72,15 +76,17 @@ public sealed partial class ActivationService : IActivationService
     private static void ValidateInvitationAuthority(int gymId, Entity.AccountRole actorRole, Entity.AccountRole targetRole, string? accountId = null)
     {
         if (!(actorRole == Entity.AccountRole.SuperAdmin && targetRole == Entity.AccountRole.GymAdmin ||
-            actorRole == Entity.AccountRole.GymAdmin && targetRole is Entity.AccountRole.Trainer or Entity.AccountRole.Student ||
+            actorRole == Entity.AccountRole.GymAdmin && (targetRole == Entity.AccountRole.Trainer || targetRole == Entity.AccountRole.Student) ||
             actorRole == Entity.AccountRole.Trainer && targetRole == Entity.AccountRole.Student)) throw new UnauthorizedAccessException();
         if (gymId <= 0 || accountId != null && (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450))
             throw new ArgumentException("Invalid invitation target.");
     }
 
     /// <summary>Receives persistence, token protection, configuration and the activation clock.</summary>
-    public ActivationService(IActivationRepository repository, IDataProtectionProvider protection, IConfiguration configuration, TimeProvider clock)
+    public ActivationService(IActivationRepository repository, IDataProtectionProvider protection, IConfiguration configuration, TimeProvider clock,
+        StudentDniLookup? dniLookup = null)
     {
+        this.dniLookup = dniLookup;
         this.repository = repository;
         this.protection = protection;
         this.configuration = configuration;
@@ -88,20 +94,36 @@ public sealed partial class ActivationService : IActivationService
     }
 
     /// <summary>Validates permissions and the explicit target before persisting a gym account invitation.</summary>
-    public async Task<AccountInvitationResponse?> InviteAsync(int gymId, Entity.AccountRole actorRole, InviteAccountRequest request, CancellationToken ct = default)
+    public async Task<AccountInvitationResponse?> InviteAsync(int gymId, Entity.AccountRole actorRole, InviteAccountRequest request, CancellationToken ct = default,
+        string? trainerId = null, Guid? revision = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (actorRole is Entity.AccountRole.GymAdmin or Entity.AccountRole.Trainer && !Enum.IsDefined(request.Role))
+        if ((actorRole == Entity.AccountRole.GymAdmin || actorRole == Entity.AccountRole.Trainer) && request.Role is null)
             throw new ArgumentException("Invalid invitation role.");
-        if (actorRole is not (Entity.AccountRole.GymAdmin or Entity.AccountRole.Trainer) ||
-            request.Role is not (Entity.AccountRole.Trainer or Entity.AccountRole.Student) ||
+        if (!(actorRole == Entity.AccountRole.GymAdmin || actorRole == Entity.AccountRole.Trainer) ||
+            !(request.Role == Entity.AccountRole.Trainer || request.Role == Entity.AccountRole.Student) ||
             actorRole == Entity.AccountRole.Trainer && request.Role != Entity.AccountRole.Student)
             throw new UnauthorizedAccessException();
         if (gymId <= 0 || string.IsNullOrWhiteSpace(request.Key) || request.Key.Length > 128 ||
             string.IsNullOrWhiteSpace(request.Email) || request.Email.Trim().Length > 256 ||
             !System.Net.Mail.MailAddress.TryCreate(request.Email.Trim(), out var address) || address.Address != request.Email.Trim() ||
-            (request.Role == Entity.AccountRole.Student ? request.StudentId is null or <= 0 : request.StudentId is not null))
+            (request.Role == Entity.AccountRole.Student ? request.StudentId is <= 0 : request.StudentId is not null))
             throw new ArgumentException("Invalid invitation input.");
+        var firstName = request.FirstName?.Trim();
+        var lastName = request.LastName?.Trim();
+        var hasName = !string.IsNullOrEmpty(firstName) && !string.IsNullOrEmpty(lastName);
+        if (firstName?.Length > 100 || lastName?.Length > 100 || request.Role == Entity.AccountRole.Trainer && !hasName ||
+            request.Role == Entity.AccountRole.Student && (request.StudentId is null ? !hasName : firstName is not null || lastName is not null))
+            throw new ArgumentException("Invalid invitation names.");
+        // Creating a ficha keeps the existing ficha-creation permission: GymAdmin only.
+        var createsStudent = request.Role == Entity.AccountRole.Student && request.StudentId is null;
+        if (createsStudent && actorRole != Entity.AccountRole.GymAdmin) throw new UnauthorizedAccessException();
+        // A DNI belongs only to a newly created ficha; existing fichas keep their own DNI editing flow.
+        if (!createsStudent && request.Dni is not null) throw new ArgumentException("Unexpected invitation DNI.");
+        var dni = createsStudent ? (dniLookup ?? throw new BLL.Exceptions.StudentDniUnavailableException()).Require(gymId, request.Dni) : null;
+        // A trainer invites only an existing ficha of its gym with a trusted membership revision.
+        if (actorRole == Entity.AccountRole.Trainer && (string.IsNullOrWhiteSpace(trainerId) || trainerId.Length > 450 || revision is null || revision == Guid.Empty))
+            throw new UnauthorizedAccessException();
         RequireKeyRing();
         var id = Guid.NewGuid();
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -109,15 +131,24 @@ public sealed partial class ActivationService : IActivationService
         var now = clock.GetUtcNow();
         try
         {
-            var account = await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId,
-                Hash(token), id, protectedToken, now, now.AddHours(24), ct);
+            var account = actorRole == Entity.AccountRole.Trainer
+                ? await repository.InviteStudentAsTrainerAsync(gymId, new Entity.TrainerStudentScope(trainerId!, revision!.Value), request.Key, request.Email.Trim(), request.StudentId!.Value,
+                    Hash(token), id, protectedToken, now, now.AddHours(24), ct)
+                : hasName
+                ? await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId, firstName, lastName, dni,
+                    Hash(token), id, protectedToken, now, now.AddHours(24), ct)
+                : await repository.InviteAsync(gymId, request.Key, request.Email.Trim(), request.Role, request.StudentId,
+                    Hash(token), id, protectedToken, now, now.AddHours(24), ct);
             return account is null ? null : new AccountInvitationResponse(account.Id);
         }
+        catch (DAL.Repositories.Exceptions.PlatformAccountMembershipException) { throw new BLL.Exceptions.PlatformTenantAccessException(); }
         catch (DAL.Repositories.Exceptions.ProvisioningConflictException)
         {
             throw new BLL.Exceptions.ProvisioningConflictException();
         }
         catch (DAL.Repositories.Models.InvitationCooldownException) { throw new BLL.Exceptions.InvitationCooldownException(); }
+        catch (DAL.Repositories.Exceptions.DuplicateStudentEmailException) { throw new BLL.Exceptions.StudentEmailConflictException(); }
+        catch (DAL.Repositories.Exceptions.DuplicateStudentDniException) { throw new BLL.Exceptions.StudentDniConflictException(); }
     }
 
     // Validate data and the key ring, generate a token and request creation with its hash and protected copy.
@@ -145,6 +176,8 @@ public sealed partial class ActivationService : IActivationService
             return await repository.ProvisionAsync(key, gymName.Trim(), email.Trim(), hash, id,
                 protectedToken, now, now.AddHours(24), ct);
         }
+        catch (DAL.Repositories.Exceptions.PlatformAccountMembershipException) { throw new BLL.Exceptions.PlatformTenantAccessException(); }
+        catch (DAL.Repositories.Exceptions.EmailAlreadyRegisteredException) { throw new BLL.Exceptions.EmailAlreadyRegisteredException(); }
         catch (DAL.Repositories.Exceptions.ProvisioningConflictException)
         {
             throw new BLL.Exceptions.ProvisioningConflictException();
@@ -161,7 +194,9 @@ public sealed partial class ActivationService : IActivationService
         if (string.IsNullOrWhiteSpace(token) || token.Length != 64 ||
             !token.All(Uri.IsHexDigit) || string.IsNullOrWhiteSpace(password))
             return null;
-        var account = await repository.ActivateAsync(Hash(token.ToUpperInvariant()), password, clock.GetUtcNow(), ct);
+        Entity.Account? account;
+        try { account = await repository.ActivateAsync(Hash(token.ToUpperInvariant()), password, clock.GetUtcNow(), ct); }
+        catch (DAL.Repositories.Exceptions.PasswordRejectedException) { throw new BLL.Exceptions.PasswordRejectedException(); }
         return account?.GymId is int gymId && gymId > 0 ? new ActivationResponse(gymId) : null;
     }
 

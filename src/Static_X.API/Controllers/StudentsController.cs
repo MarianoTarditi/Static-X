@@ -21,33 +21,11 @@ public sealed partial class StudentsController : ControllerBase
         this.students = students;
     }
 
-    [HttpGet("dropout-risk/report")]
-    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
-    [AdministrativeQueryResponse]
-    [EndpointSummary("Consultar alumnos con caída de visitas")]
-    [EndpointDescription("Compara dos períodos consecutivos de 14 días completos en Buenos Aires.")]
-    [ProducesResponseType<StudentVisitDeclinePageResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<StudentVisitDeclinePageResponse>> DropoutRiskReport([FromQuery] StudentVisitDeclineRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!TryGetCurrentGymId(out var gymId) || User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
-            !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
-        try { return Ok(await students.ReadVisitDeclinesAsync(gymId, actorId, revision, request, cancellationToken)); }
-        catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ArgumentException exception) when (exception.ParamName == nameof(request))
-        {
-            return Problem(statusCode: 400, title: "La página o el tamaño de página no son válidos.");
-        }
-    }
-
     [HttpGet("retention/report")]
     [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [AdministrativeQueryResponse]
     [EndpointSummary("Consultar la retención de alumnos activos")]
-    [EndpointDescription("Compara la retención del grupo activo al inicio con la del período anterior de igual duración, cuando hay historial suficiente.")]
+    [EndpointDescription("Informa la retención del grupo activo al inicio del período seleccionado, cuando hay historial suficiente.")]
     [ProducesResponseType<StudentRetentionReportResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -61,7 +39,7 @@ public sealed partial class StudentsController : ControllerBase
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (ArgumentException exception) when (exception.ParamName == nameof(request))
         {
-            return Problem(statusCode: 400, title: "Indique un rango válido de 1 a 366 días en formato AAAA-MM-DD, con un período anterior representable.");
+            return Problem(statusCode: 400, title: "Indicá un rango válido de 1 a 366 días en formato AAAA-MM-DD.");
         }
     }
 
@@ -96,19 +74,9 @@ public sealed partial class StudentsController : ControllerBase
     public async Task<ActionResult<StudentResponse>> CreateStudent(CreateStudentRequest request, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        // DNI rejections, conflicts and unavailability map to Spanish problems in StudentApiErrorsMiddleware.
         var student = await students.AddAsync(gymId, request, cancellationToken);
         return CreatedAtAction(nameof(GetStudentById), new { id = student.Id }, student);
-    }
-
-    /// <summary>Returns a student page in the session gym, optionally filtered by state and substring.</summary>
-    [HttpGet]
-    [ProducesResponseType<StudentListResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<StudentListResponse>> GetStudents([FromQuery] StudentListRequest request, CancellationToken cancellationToken)
-    {
-        if (!TryGetCurrentGymId(out var gymId) || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
-        var result = await students.ListAsync(gymId, request, cancellationToken, trainer, revision);
-        return Ok(result);
     }
 
     /// <summary>Returns a filtered student roster with coverage and account admission.</summary>
@@ -126,6 +94,15 @@ public sealed partial class StudentsController : ControllerBase
         ValidateRosterStateFilter("activo");
         ValidateRosterStateFilter("paymentStatus");
         ValidateRosterStateFilter("appAccessState");
+        ValidateRosterStateFilter("registered");
+        ValidateRosterStateFilter("sort");
+        ValidateRosterStateFilter("descending");
+        ValidateRosterStateFilter("trainer");
+        ValidateRosterStateFilter("routine");
+        if (request.Routine is not null && request.Routine is not ("any" or "none"))
+            ModelState.AddModelError("routine", "El filtro de rutina no es válido.");
+        if (request.Trainer is not null && string.IsNullOrWhiteSpace(request.Trainer))
+            ModelState.AddModelError("trainer", "El entrenador indicado no es válido.");
         if (!ModelState.IsValid)
             return ValidationProblem(title: "La solicitud contiene datos no válidos.");
 
@@ -133,7 +110,8 @@ public sealed partial class StudentsController : ControllerBase
             return Ok(await students.ListRosterAsync(gymId, AccountRole.GymAdmin, request, cancellationToken));
         if (User.IsInRole(nameof(AccountRole.Trainer)))
         {
-            if (!TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
+            // Filtering by another trainer's assignments is a GymAdmin-only view.
+            if (request.Trainer is not null || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
             return Ok(await students.ListRosterAsync(gymId, AccountRole.Trainer, request, cancellationToken, trainer, revision));
         }
         return Forbid();
@@ -182,7 +160,7 @@ public sealed partial class StudentsController : ControllerBase
         if (role is null || !TryGetCoachingScope(out var trainer, out var revision)) return Forbid();
         if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
 
-        var profile = await students.FindProfileAsync(gymId, role.Value, id, cancellationToken, trainer, revision);
+        var profile = await students.FindProfileAsync(gymId, role, id, cancellationToken, trainer, revision);
         return profile is null
             ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
             : Ok(profile);
@@ -205,21 +183,75 @@ public sealed partial class StudentsController : ControllerBase
             : Ok(student);
     }
 
-    /// <summary>Deactivates a ficha and disables its explicitly linked Student login atomically.</summary>
+    /// <summary>Deactivates an unregistered ficha; registered students must be unenrolled instead.</summary>
     [HttpPatch("{id:int}/deactivate")]
     [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<StudentResponse>> DeactivateStudent(int id, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentGymId(out var gymId)) return Forbid();
         if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
-        var student = await students.DeactivateAsync(gymId, id, cancellationToken);
-        return student is null
-            ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
-            : Ok(student);
+        try
+        {
+            var student = await students.DeactivateAsync(gymId, id, cancellationToken);
+            return student is null
+                ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
+                : Ok(student);
+        }
+        catch (StudentRegistrationStateException) { return RegistrationConflict(true); }
     }
+
+    /// <summary>Logically deletes an account-free ficha without removing its audit history.</summary>
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteStudent(int id, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de ficha positivo.");
+        var deleted = await students.DeleteUnlinkedAsync(gymId, id, cancellationToken);
+        if (deleted is null) return NotFound(new ProblemDetails { Status = 404, Title = "No se encontró la ficha." });
+        if (!deleted.Value) return Conflict(new ProblemDetails { Status = 409,
+            Title = "No podés eliminar una ficha asociada a una cuenta. Da de baja al alumno para conservar su historial.",
+            Extensions = { ["code"] = "student_account_linked" } });
+        return NoContent();
+    }
+
+    /// <summary>Unenrolls a registered student: suspends its same-gym access and deactivates its ficha, keeping its history.</summary>
+    [HttpPatch("{id:int}/unenroll")]
+    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
+    [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<StudentResponse>> UnenrollStudent(int id, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentGymId(out var gymId)) return Forbid();
+        if (id <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
+        try
+        {
+            var student = await students.UnenrollAsync(gymId, id, cancellationToken);
+            return student is null
+                ? NotFound(new ProblemDetails { Status = 404, Title = "No se encontró al alumno." })
+                : Ok(student);
+        }
+        catch (StudentRegistrationStateException) { return RegistrationConflict(false); }
+    }
+
+    /// <summary>Maps a segment mismatch to a coded Spanish conflict.</summary>
+    private ObjectResult RegistrationConflict(bool registered) => Conflict(new ProblemDetails
+    {
+        Status = 409,
+        Title = registered
+            ? "El alumno ya está registrado: no podés desactivar su ficha. Dalo de baja como alumno."
+            : "Esta ficha todavía no tiene un alumno registrado. Desactivá la ficha en su lugar.",
+        Extensions = { ["code"] = registered ? "student_registered" : "student_not_registered" }
+    });
 
     /// <summary>Reactivates a student ficha in the authenticated session gym.</summary>
     [HttpPatch("{id:int}/reactivate")]

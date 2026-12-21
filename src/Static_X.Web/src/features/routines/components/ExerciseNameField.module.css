@@ -1,0 +1,5 @@
+/* Suggestions popup for the exercise name combobox; fixed so the table's scroll container does not clip it. */
+.list { position: fixed; z-index: 30; margin: 0; padding: 4px; list-style: none; max-height: 240px; overflow-y: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.list li { padding: 8px 10px; border-radius: 6px; font-size: 14px; cursor: pointer; color: var(--text); }
+.list li:hover, .list .on { background: var(--selected); }

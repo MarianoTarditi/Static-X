@@ -27,8 +27,8 @@ function MovementDetails({ from, to }: { from: string; to: string }) {
       {query.isPending ? <p className={styles.muted}>Cargando movimientos…</p> : null}
       {query.isError ? (
         <>
-          <p role="alert">No se pudieron cargar los movimientos del mes.</p>
-          <Button size="sm" onClick={() => void query.refetch()}>Reintentar</Button>
+          <p role="alert">No pudimos cargar los movimientos del mes.</p>
+          <Button size="sm" onClick={() => void query.refetch()}>Probar de nuevo</Button>
         </>
       ) : null}
       {data ? (

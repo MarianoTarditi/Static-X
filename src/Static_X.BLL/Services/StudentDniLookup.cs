@@ -22,6 +22,14 @@ public sealed class StudentDniLookup
 
     public bool IsConfigured => key is not null;
 
+    /// <summary>Computes the lookup for a required DNI, rejecting missing or malformed input and an unconfigured key.</summary>
+    public string Require(int gymId, string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) throw new BLL.Exceptions.StudentDniRejectedException(missing: true);
+        if (!IsConfigured) throw new BLL.Exceptions.StudentDniUnavailableException();
+        return Compute(gymId, input) ?? throw new BLL.Exceptions.StudentDniRejectedException(missing: false);
+    }
+
     /// <summary>Accepts plain digits or standard dotted thousands groups.</summary>
     public string? Compute(int gymId, string? input)
     {

@@ -6,12 +6,13 @@ namespace Static_X.API.Integrations;
 public sealed class ResendActivationEmailSender(IResend resend) : IActivationEmailSender
 {
     public async Task<bool> SendAsync(string idempotencyKey, string from, string to, string link,
-        CancellationToken cancellationToken)
+        string? recipientName, string? gymName, CancellationToken cancellationToken)
     {
+        var content = StaticXEmails.Activation(link, recipientName, gymName);
         var response = await resend.EmailSendAsync(idempotencyKey, new EmailMessage
         {
-            From = from, To = to, Subject = "Activar su cuenta de Static-X",
-            TextBody = "Abra este enlace para establecer su contraseña: " + link
+            From = from, To = to, Subject = content.Subject,
+            HtmlBody = EmailLayout.RenderHtml(content), TextBody = EmailLayout.RenderText(content)
         }, cancellationToken);
         return response.Success;
     }

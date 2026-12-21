@@ -13,7 +13,7 @@ public sealed class Payment
     public long EnrollmentFeeCents { get; set; }
     public long CashDiscountCents { get; set; }
     public DateOnly PaidOn { get; set; }
-    public PaymentMethod Method { get; set; }
+    public PaymentMethod Method { get; set; } = null!;
     public DateOnly ExtensionStart { get; set; }
     public DateOnly CoverageStart { get; set; }
     public DateOnly CoverageEndExclusive { get; set; }

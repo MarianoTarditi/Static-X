@@ -1,21 +1,43 @@
-import { LIMITS, secondsLabel, type PublishRoutine, type Routine } from './api';
+import { LIMITS, secondsLabel, type PublishRoutine, type RoutineContent } from './api';
 
 /** Editable text state of one exercise row; parsed into the API contract only on save. */
-export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string; videoId?: string }
+export interface DraftExercise { key: string; name: string; sets: string; target: string; rest: string; notes: string }
 export interface DraftDay { key: string; name: string; instructions: string; exercises: DraftExercise[] }
-export interface Draft { title: string; instructions: string; days: DraftDay[]; reviewOn?: string }
+export interface Draft { name: string; instructions: string; days: DraftDay[]; reviewOn?: string }
 
 let sequence = 0;
 const nextKey = () => `k${++sequence}`;
 
-export const emptyExercise = (name = ''): DraftExercise => ({ key: nextKey(), name, sets: '3', target: '', rest: '', notes: '' });
+export const emptyExercise = (name = ''): DraftExercise => ({ key: nextKey(), name, sets: '', target: '', rest: '', notes: '' });
+
+/** Fields that Tab auto-fills with a suggested value when left empty. */
+export type DefaultField = 'sets' | 'target' | 'rest';
+/** Base suggestions for a day's first exercise. */
+export const BASE_DEFAULTS: Record<DefaultField, string> = { sets: '3', target: '10 reps', rest: '60 s' };
+
+/** Suggested values for a row: the closest previous row's typed value in the same day, else the base default. */
+export function rowDefaults(exercises: DraftExercise[], rowIndex: number): Record<DefaultField, string> {
+  const result = { ...BASE_DEFAULTS };
+  for (const field of Object.keys(result) as DefaultField[]) {
+    for (let i = rowIndex - 1; i >= 0; i--) {
+      const value = exercises[i]![field].trim();
+      if (value) { result[field] = value; break; }
+    }
+  }
+  return result;
+}
+
+/** Copy of an exercise with a new row key. */
+export const cloneExercise = (row: DraftExercise): DraftExercise => ({ ...row, key: nextKey() });
+/** Copy of a day and its exercises with new row keys. */
+export const cloneDay = (day: DraftDay): DraftDay => ({ ...day, key: nextKey(), exercises: day.exercises.map(cloneExercise) });
 export const emptyDay = (): DraftDay => ({ key: nextKey(), name: '', instructions: '', exercises: [emptyExercise()] });
 
 /** Converts a published routine into editable text. A missing routine starts with one day and one row. */
-export function toDraft(routine: Routine | null): Draft {
-  if (!routine) return { title: '', instructions: '', days: [emptyDay()] };
+export function toDraft(routine: RoutineContent | null): Draft {
+  if (!routine) return { name: '', instructions: '', days: [emptyDay()] };
   return {
-    title: routine.title ?? '',
+    name: routine.name,
     instructions: routine.instructions ?? '',
     reviewOn: routine.reviewOn,
     days: routine.days.map((day) => ({
@@ -24,7 +46,6 @@ export function toDraft(routine: Routine | null): Draft {
         key: nextKey(), name: exercise.name, sets: String(exercise.sets),
         target: exercise.repetitions !== null ? `${exercise.repetitions} reps` : exercise.durationSeconds !== null ? secondsLabel(exercise.durationSeconds) : '',
         rest: exercise.restSeconds !== null ? secondsLabel(exercise.restSeconds) : '', notes: exercise.notes ?? '',
-        videoId: exercise.videoId,
       })),
     })),
   };
@@ -32,8 +53,8 @@ export function toDraft(routine: Routine | null): Draft {
 
 /** Comparable form of a draft (row keys excluded) to detect unsaved changes. */
 export const fingerprint = (draft: Draft) => JSON.stringify({
-  t: draft.title.trim(), i: draft.instructions.trim(), reviewOn: draft.reviewOn || null,
-  d: draft.days.map((day) => [day.name.trim(), day.instructions.trim(), day.exercises.map((e) => [e.name.trim(), e.sets.trim(), e.target.trim().toLowerCase(), e.rest.trim().toLowerCase(), e.notes.trim(), e.videoId ?? null])]),
+  t: draft.name.trim(), i: draft.instructions.trim(), reviewOn: draft.reviewOn || null,
+  d: draft.days.map((day) => [day.name.trim(), day.instructions.trim(), day.exercises.map((e) => [e.name.trim(), e.sets.trim(), e.target.trim().toLowerCase(), e.rest.trim().toLowerCase(), e.notes.trim()])]),
 });
 
 const MAX = 2_147_483_647;
@@ -63,12 +84,14 @@ export function parseTarget(text: string): { repetitions: number | null; duratio
 }
 
 export type FieldName = 'name' | 'sets' | 'target' | 'rest' | 'notes';
-export interface DraftIssue { day: number; row: number | null; field: FieldName | 'day' | 'title' | 'instructions'; message: string }
+export interface DraftIssue { day: number; row: number | null; field: FieldName | 'day' | 'routineName' | 'instructions'; message: string }
 
 /** Validates the draft against the API rules and builds the PUT body; returns the first issues otherwise. */
 export function toPublish(draft: Draft, expectedRevision: string | null): { body: PublishRoutine } | { issues: DraftIssue[] } {
   const issues: DraftIssue[] = [];
-  if (draft.title.trim().length > LIMITS.title) issues.push({ day: -1, row: null, field: 'title', message: `El título puede tener hasta ${LIMITS.title} caracteres.` });
+  const routineName = draft.name.trim();
+  if (!routineName) issues.push({ day: -1, row: null, field: 'routineName', message: 'Escribí el nombre de la rutina. Por ejemplo: Fuerza – Día A.' });
+  else if (routineName.length > LIMITS.routineName) issues.push({ day: -1, row: null, field: 'routineName', message: `El nombre de la rutina puede tener hasta ${LIMITS.routineName} caracteres.` });
   if (draft.instructions.trim().length > LIMITS.instructions) issues.push({ day: -1, row: null, field: 'instructions', message: `Las indicaciones pueden tener hasta ${LIMITS.instructions} caracteres.` });
   if (draft.days.length < 1 || draft.days.length > LIMITS.days) issues.push({ day: -1, row: null, field: 'day', message: `La rutina tiene que tener entre 1 y ${LIMITS.days} días.` });
   const days = draft.days.map((day, dayIndex) => {
@@ -93,12 +116,11 @@ export function toPublish(draft: Draft, expectedRevision: string | null): { body
       return {
         name, sets, repetitions: target?.repetitions ?? null, durationSeconds: target?.durationSeconds ?? null,
         restSeconds: rest, notes: notes || null,
-        ...(row.videoId ? { videoId: row.videoId } : {}),
       };
     });
     return { name: day.name.trim() || null, instructions: day.instructions.trim() || null, exercises };
   });
   if (issues.length > 0) return { issues };
-  return { body: { expectedRevision, title: draft.title.trim() || null, instructions: draft.instructions.trim() || null, days,
+  return { body: { expectedRevision, name: routineName, instructions: draft.instructions.trim() || null, days,
     ...(draft.reviewOn ? { reviewOn: draft.reviewOn } : {}) } };
 }

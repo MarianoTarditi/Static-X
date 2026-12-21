@@ -20,7 +20,7 @@ namespace Static_X.Tests;
 public sealed class PersonSessionCutoverTests
 {
     [Fact]
-    public async Task PlatformStudent_GlobalOperationsIgnoreCoverageButTenantCoverageRolesAndCsrfRemainEnforced()
+    public async Task PlatformStudent_GlobalOperationsIgnoreCoverageButIgnoredMembershipGrantsNoTenantAccess()
     {
         await using var app = await AccountHttpTests.TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
@@ -36,8 +36,9 @@ public sealed class PersonSessionCutoverTests
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "platform-student@example.invalid", "CorrectPassword1!")).StatusCode);
         var me = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
-        Assert.Equal(gym, me.GetProperty("gymId").GetInt32());
-        Assert.Equal((int)AccountRole.Student, me.GetProperty("role").GetInt32());
+        // Platform administrators never auto-enter a membership, even with exactly one eligible membership.
+        Assert.Equal(JsonValueKind.Null, me.GetProperty("gymId").ValueKind);
+        Assert.Equal((int)AccountRole.SuperAdmin, me.GetProperty("role").GetInt32());
         Assert.True(me.GetProperty("isPlatformAdministrator").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/gyms")).StatusCode);
 
@@ -50,28 +51,28 @@ public sealed class PersonSessionCutoverTests
         string pendingId;
         using (var lookup = app.Factory.Services.CreateScope())
             pendingId = (await lookup.ServiceProvider.GetRequiredService<StaticXDbContext>().ProvisioningRequests.SingleAsync()).InitialAdminAccountId;
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/gyms/{provisionedGym}/administrators/pending")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/gyms/{provisionedGym}/administrators/invitations")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.PostAsync(client, $"/api/gyms/{provisionedGym}/administrators/{pendingId}/invitation", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await app.PostAsync(client, $"/api/gyms/{provisionedGym}/administrators/{pendingId}/invitation/cancel", null)).StatusCode);
 
-        using var tenant = await client.GetAsync("/api/student/me/routine");
+        using var tenant = await client.GetAsync("/api/student/me/routines");
         Assert.Equal(HttpStatusCode.Forbidden, tenant.StatusCode);
-        Assert.Equal("Se requiere cobertura de pagos vigente.", (await tenant.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/trainers")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.PostAsync(client, "/api/account/memberships/select", new { gymId = gym })).StatusCode);
         var retained = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
-        Assert.Equal(gym, retained.GetProperty("gymId").GetInt32());
-        Assert.Equal((int)AccountRole.Student, retained.GetProperty("role").GetInt32());
+        Assert.Equal(JsonValueKind.Null, retained.GetProperty("gymId").ValueKind);
+        Assert.Equal((int)AccountRole.SuperAdmin, retained.GetProperty("role").GetInt32());
         using var check = app.Factory.Services.CreateScope();
         Assert.Empty(await check.ServiceProvider.GetRequiredService<StaticXDbContext>().Payments.ToArrayAsync());
     }
 
     [Theory]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task PlatformPerson_WithTenantMembershipRetainsSeparateAuthorityWithoutTenantRoleBypass(AccountRole role)
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task PlatformPerson_WithTenantMembershipNeverEntersTheGym(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         var personId = await app.CreateGlobalAsync("platform-member@example.invalid", "CorrectPassword1!");
@@ -85,16 +86,14 @@ public sealed class PersonSessionCutoverTests
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "platform-member@example.invalid", "CorrectPassword1!")).StatusCode);
         var me = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
         Assert.Equal(personId, me.GetProperty("id").GetString());
-        Assert.Equal(gym, me.GetProperty("gymId").GetInt32());
-        Assert.Equal((int)role, me.GetProperty("role").GetInt32());
+        Assert.Equal(JsonValueKind.Null, me.GetProperty("gymId").ValueKind);
+        Assert.Equal((int)AccountRole.SuperAdmin, me.GetProperty("role").GetInt32());
         Assert.True(me.GetProperty("isPlatformAdministrator").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/gyms")).StatusCode);
-        Assert.Equal(role == AccountRole.GymAdmin ? HttpStatusCode.OK : HttpStatusCode.Forbidden,
-            (await client.GetAsync("/api/trainers")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await app.PostAsync(client, "/api/account/memberships/select", new { gymId = gym })).StatusCode);
-        var selected = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
-        Assert.Equal((int)role, selected.GetProperty("role").GetInt32());
-        Assert.True(selected.GetProperty("isPlatformAdministrator").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/trainers")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.PostAsync(client, "/api/account/memberships/select", new { gymId = gym })).StatusCode);
+        var retained = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
+        Assert.Equal(JsonValueKind.Null, retained.GetProperty("gymId").ValueKind);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/gyms")).StatusCode);
     }
 
@@ -165,7 +164,7 @@ public sealed class PersonSessionCutoverTests
             await db.SaveChangesAsync();
             studentId = student.Id;
             Assert.NotNull(await invite.ServiceProvider.GetRequiredService<IActivationService>().InviteAsync(second, AccountRole.GymAdmin,
-                new InviteAccountRequest("accept-rollback", person.Email, AccountRole.Student, studentId)));
+                TestInvites.Request("accept-rollback", person.Email, AccountRole.Student, studentId)));
             var invitation = await db.ActivationInvitations.SingleAsync();
             token = invite.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("Static-X.ActivationDelivery.v1", invitation.Id.ToString("N"))
                 .Unprotect((await db.ActivationOutbox.SingleAsync()).ProtectedToken);
@@ -327,7 +326,7 @@ public sealed class PersonSessionCutoverTests
             originalStamp = identity.SecurityStamp!;
             originalHash = identity.PasswordHash!;
             Assert.Equal(person.Id, (await invite.ServiceProvider.GetRequiredService<IActivationService>().InviteAsync(second, AccountRole.GymAdmin,
-                new InviteAccountRequest("existing-owner", person.Email, AccountRole.Student, studentId)))!.AccountId);
+                TestInvites.Request("existing-owner", person.Email, AccountRole.Student, studentId)))!.AccountId);
             var invitation = await db.ActivationInvitations.SingleAsync();
             Assert.True(invitation.RequiresOwnershipAcceptance);
             Assert.Null((await db.Alumnos.AsNoTracking().SingleAsync(s => s.Id == studentId)).AccountId);
@@ -522,7 +521,7 @@ public sealed class PersonSessionCutoverTests
         using var client = app.Client();
         Assert.Equal(HttpStatusCode.OK, (await app.LoginAsync(client, null, "not-platform@example.invalid", "CorrectPassword1!")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/gyms")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
         var me = await client.GetFromJsonAsync<JsonElement>("/api/account/me");
         Assert.False(me.GetProperty("isPlatformAdministrator").GetBoolean());
         Assert.Equal(JsonValueKind.Null, me.GetProperty("role").ValueKind);
@@ -589,7 +588,7 @@ public sealed class PersonSessionCutoverTests
         {
             Assert.Equal(JsonValueKind.Null, body.GetProperty("gymId").ValueKind);
             Assert.Equal(JsonValueKind.Null, body.GetProperty("role").ValueKind);
-            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/students/roster")).StatusCode);
         }
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/account/me")).StatusCode);
         using var options = await client.GetAsync("/api/account/memberships");

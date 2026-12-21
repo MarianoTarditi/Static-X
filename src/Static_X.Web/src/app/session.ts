@@ -1,3 +1,4 @@
+import { clearReceptionWindowStates } from '@/features/reception/floating/windowStorage';
 import { QueryClient } from '@tanstack/react-query';
 import { ApiError, CSRF_HEADER, errorMessage, request } from '@/lib/http';
 import type { RoleValue } from './roles';
@@ -130,9 +131,11 @@ export function createSession() {
       if (!identityChanged && error instanceof ApiError && [400, 401, 403, 429].includes(error.status)) {
         publish({
           status: 'anonymous', busy: false,
-          message: error.status === 401 || error.status === 400
-            ? 'No pudimos iniciar sesión. Revisá el correo y la contraseña.'
-            : errorMessage(error),
+          message: error.code === 'account-unenrolled'
+            ? 'Tu cuenta fue dada de baja en el gimnasio. Consultá con la administración.'
+            : error.status === 401 || error.status === 400
+              ? 'No pudimos iniciar sesión. Revisá el correo y la contraseña.'
+              : errorMessage(error),
         });
       } else if (sent) {
         // A lost response may still have set the cookie. Never claim anonymous here.
@@ -156,6 +159,7 @@ export function createSession() {
       await boundary();
       // Sign-out is confirmed even if fetching the next anonymous token fails.
       try { await freshCsrf(); } catch { csrf = null; }
+      clearReceptionWindowStates();
       publish({ status: 'anonymous', busy: false });
     } catch {
       csrf = null;
@@ -326,7 +330,7 @@ export function createSession() {
     queryClient, restore, login, logout, privateGet, selectMembership, changePassword, revokeSession, confirmLoginEmail,
     privatePost: (path: string, body: unknown) => privateWrite(path, 'POST', body),
     privatePut: (path: string, body: unknown) => privateWrite(path, 'PUT', body),
-    privatePatch: (path: string) => privateWrite(path, 'PATCH', undefined),
+    privatePatch: (path: string, body?: unknown) => privateWrite(path, 'PATCH', body),
     privateDelete: (path: string) => privateWrite(path, 'DELETE', undefined),
     /** CSRF-protected write with contract headers (for example `X-Class-Revision`); `body` undefined sends no body. */
     privateWriteWithHeaders: (path: string, method: 'POST' | 'PUT', body: unknown, headers: Record<string, string>) =>

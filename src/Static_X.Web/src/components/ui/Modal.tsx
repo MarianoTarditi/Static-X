@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import styles from './Modal.module.css';
+import { restoreFocus, takeMenuTrigger } from './focusReturn';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -22,24 +23,29 @@ export interface ModalProps {
   banner?: ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** Element focused when the dialog opens (defaults to the first field, else the last action). */
+  initialFocus?: RefObject<HTMLElement | null>;
 }
 
 /** Dialog over sx-overlay: title with the question, body, footer with Cancelar and the verb. */
-export function Modal({ open, title, description, onClose, children, footer, busy, eyebrow, headless, banner, className, bodyClassName }: ModalProps) {
+export function Modal({ open, title, description, onClose, children, footer, busy, eyebrow, headless, banner, className, bodyClassName, initialFocus }: ModalProps) {
   const titleId = useId();
   const descriptionId = useId();
   const dialog = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   const busyRef = useRef(busy);
-  useEffect(() => { closeRef.current = onClose; busyRef.current = busy; });
+  const focusRef = useRef(initialFocus);
+  useEffect(() => { closeRef.current = onClose; busyRef.current = busy; focusRef.current = initialFocus; });
 
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
+    // Opened from a menu item: that item unmounts, so focus returns to the menu trigger instead.
+    const fallback = takeMenuTrigger();
     const node = dialog.current;
     const focusables = node?.querySelectorAll<HTMLElement>(FOCUSABLE);
     const firstField = node?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
-    (firstField ?? focusables?.[focusables.length - 1] ?? node)?.focus();
+    (focusRef.current?.current ?? firstField ?? focusables?.[focusables.length - 1] ?? node)?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busyRef.current) { event.stopPropagation(); closeRef.current(); return; }
       if (event.key !== 'Tab' || !node) return;
@@ -56,7 +62,7 @@ export function Modal({ open, title, description, onClose, children, footer, bus
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = overflow;
-      previous?.focus?.();
+      restoreFocus(previous, fallback);
     };
   }, [open]);
 

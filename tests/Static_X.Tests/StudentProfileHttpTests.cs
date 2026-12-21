@@ -11,9 +11,10 @@ namespace Static_X.Tests;
 public sealed partial class StudentHttpTests
 {
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task StudentProfile_ReturnsExactInactiveFichaWithTheRosterProjection(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task StudentProfile_ReturnsExactInactiveFichaWithTheRosterProjection(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         var clock = new RosterClock(RosterNow);
         await using var app = await TestApp.CreateAsync(rosterClock: clock);
         var gym = await app.GymAsync();
@@ -41,9 +42,9 @@ public sealed partial class StudentHttpTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
             var profile = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal(new[] { "businessDate", "planId", "planName", "registeredOn", "student", "trainerAccountId" }, profile.EnumerateObject().Select(property => property.Name).Order());
+            Assert.Equal(new[] { "businessDate", "registeredOn", "student", "trainerAccountId" }, profile.EnumerateObject().Select(property => property.Name).Order());
             Assert.Equal(date, profile.GetProperty("businessDate").GetString());
-            foreach (var field in new[] { "planId", "planName", "registeredOn", "trainerAccountId" })
+            foreach (var field in new[] { "registeredOn", "trainerAccountId" })
                 Assert.Equal(JsonValueKind.Null, profile.GetProperty(field).ValueKind);
 
             var row = profile.GetProperty("student");
@@ -64,19 +65,17 @@ public sealed partial class StudentHttpTests
     }
 
     [Fact]
-    public async Task StudentProfile_ShowsRecordedDetailsToAdminAndAssignedTrainer()
+    public async Task StudentProfile_ShowsRecordedDetailsToAdminAndAnyGymTrainerWithoutPlan()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
         using var admin = await app.LoginAsync(AccountRole.GymAdmin);
         using var trainer = await app.LoginAsync(AccountRole.Trainer);
         const string profilePath = "/api/students/1/profile";
         using var unassigned = await trainer.GetAsync(profilePath);
-        Assert.Equal(HttpStatusCode.NotFound, unassigned.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, unassigned.StatusCode);
 
         using var scope = app.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        var plan = new GymPlan { GymId = 1, Name = "Monthly strength" };
-        db.Add(new StudentGymPlan { GymId = 1, StudentId = 1, Plan = plan });
         db.Add(new StudentTrainerAssignment { GymId = 1, StudentId = 1, TrainerAccountId = "Trainer" });
         db.AddRange(
             new StudentMovement { GymId = 1, StudentId = 1, Kind = StudentMovementKind.Registration,
@@ -89,8 +88,7 @@ public sealed partial class StudentHttpTests
         {
             var profile = await client.GetFromJsonAsync<JsonElement>(profilePath);
             Assert.Equal("Trainer", profile.GetProperty("trainerAccountId").GetString());
-            Assert.Equal(plan.Id, profile.GetProperty("planId").GetInt64());
-            Assert.Equal("Monthly strength", profile.GetProperty("planName").GetString());
+            Assert.False(profile.TryGetProperty("planId", out _));
             Assert.Equal("2026-10-05", profile.GetProperty("registeredOn").GetString());
         }
     }
@@ -107,7 +105,7 @@ public sealed partial class StudentHttpTests
         using var foreign = await app.PostAsync(other, Valid());
         Assert.Equal(HttpStatusCode.Created, own.StatusCode);
         Assert.Equal(HttpStatusCode.Created, foreign.StatusCode);
-        var before = await client.GetStringAsync("/api/students");
+        var before = await client.GetStringAsync("/api/students/roster");
         var foreignBefore = await other.GetStringAsync(foreign.Headers.Location);
 
         async Task<string> AssertProblem(string path, HttpStatusCode status, string title)
@@ -128,7 +126,7 @@ public sealed partial class StudentHttpTests
         var missing = await AssertProblem($"/api/students/{int.MaxValue}/profile", HttpStatusCode.NotFound, "No se encontró al alumno.");
         var cross = await AssertProblem($"{foreign.Headers.Location}/profile?gymId={otherGym}&gimnasioId={otherGym}", HttpStatusCode.NotFound, "No se encontró al alumno.");
         Assert.Equal(missing, cross);
-        Assert.Equal(before, await client.GetStringAsync("/api/students"));
+        Assert.Equal(before, await client.GetStringAsync("/api/students/roster"));
         Assert.Equal(foreignBefore, await other.GetStringAsync(foreign.Headers.Location));
     }
 

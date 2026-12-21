@@ -1,3 +1,5 @@
+import { BUSINESS_TIME_ZONE } from './dates';
+
 const LOCALE = 'es-AR';
 const integer = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 const decimal1 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -21,30 +23,47 @@ export const formatCount = (value: number) => integer.format(value);
 export const formatPercent = (value: number) => `${value < 0 ? '−' : ''}${decimal1.format(Math.abs(value))} %`;
 
 const pad = (value: number) => String(value).padStart(2, '0');
+const NBSP = '\u00a0';
 
-/** Parses an ISO date-only string (YYYY-MM-DD) as a local calendar date, or a full timestamp. */
-function toDate(value: string | Date): Date {
-  if (value instanceof Date) return value;
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (dateOnly) return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]));
-  return new Date(value);
+/** Whole percent with the Argentine spacing ("5 %"); `signed` adds an explicit sign ("+5 %", "−3 %"). */
+export function wholePercent(value: number, signed = false): string {
+  const rounded = Math.round(value);
+  const sign = rounded < 0 ? '−' : signed && rounded > 0 ? '+' : '';
+  return `${sign}${integer.format(Math.abs(rounded))}${NBSP}%`;
 }
 
-/** Formats DD/MM/AAAA; with `short`, dates within the current year render as DD/MM. */
+const businessParts = new Intl.DateTimeFormat('en-GB', {
+  timeZone: BUSINESS_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+interface CalendarParts { year: number; month: number; day: number; hour: number; minute: number }
+
+/** Calendar parts: date-only strings (YYYY-MM-DD) are taken as-is; instants are read in Buenos Aires time. */
+function toParts(value: string | Date): CalendarParts | null {
+  if (typeof value === 'string') {
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (dateOnly) return { year: Number(dateOnly[1]), month: Number(dateOnly[2]), day: Number(dateOnly[3]), hour: 0, minute: 0 };
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = Object.fromEntries(businessParts.formatToParts(date).map((part) => [part.type, Number(part.value)]));
+  return { year: parts.year!, month: parts.month!, day: parts.day!, hour: parts.hour!, minute: parts.minute! };
+}
+
+/** Formats DD/MM/AAAA; with `short`, dates within the current (Buenos Aires) year render as DD/MM. */
 export function formatDate(value: string | Date, options: { short?: boolean; now?: Date } = {}): string {
-  const date = toDate(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const base = `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`;
-  const now = options.now ?? new Date();
-  if (options.short && date.getFullYear() === now.getFullYear()) return base;
-  return `${base}/${date.getFullYear()}`;
+  const parts = toParts(value);
+  if (!parts) return '—';
+  const base = `${pad(parts.day)}/${pad(parts.month)}`;
+  if (options.short && parts.year === toParts(options.now ?? new Date())?.year) return base;
+  return `${base}/${parts.year}`;
 }
 
-/** Formats a 24-hour clock time: "10:57". */
+/** Formats a 24-hour Buenos Aires clock time: "10:57". */
 export function formatTime(value: string | Date): string {
-  const date = toDate(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const parts = toParts(value);
+  if (!parts) return '—';
+  return `${pad(parts.hour)}:${pad(parts.minute)}`;
 }
 
 /** Formats an Argentine phone number as area code and dashed number: "3415550142" → "341 555-0142". */

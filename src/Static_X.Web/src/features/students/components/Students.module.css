@@ -1,35 +1,34 @@
-/* Screen-specific rules from the StudentsScreen preview, plus form layout. */
-.act { text-align: right; white-space: nowrap; }
-.act :global(.sx-btn) { color: var(--text-muted); }
-.table :global(td) { padding: 10px 12px; }
-.check { width: 44px; }
-.who { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.personLink { color: inherit; text-decoration: none; border-radius: var(--radius-md); display: inline-flex; }
-.personLink:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.personLink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.cellstack { display: flex; flex-direction: column; gap: 2px; }
+/* Student roster cells and forms; the list table itself uses the shared DataTable styles. */
+.who { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: 100%; }
+.who > a { min-width: 0; max-width: 100%; }
+/* Compact flags aligned with the name (32px avatar + 12px gap). */
+.flags { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 44px; }
+.flags :global(.sx-badge) { font-size: 11px; line-height: 14px; padding: 1px 8px; }
+.cellstack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cellstack :global(.sx-method) { font-weight: 400; color: var(--text-muted); }
 .danger { color: var(--status-danger-text); font-weight: 600; }
-.muted { color: var(--text-muted); }
-.pagination { padding: 12px 16px; border-top: 1px solid var(--border); }
-.sortMeta { margin-left: auto; }
-.bulkHint { font-weight: 400; color: var(--text-muted); font-size: 13px; }
-.bulkClear { margin-left: auto; }
+.reviewAction { margin-left: auto; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .span2 { grid-column: 1 / -1; }
 .err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
-.effects { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
-.tableError { border-top: 1px solid var(--border); }
-/* Responsive */
 @media (max-width: 720px) {
   .form { grid-template-columns: 1fr; }
-  .pagination { flex-wrap: wrap; gap: 8px; }
-  .sortMeta { margin-left: 0; }
 }
-.filters :global(.sx-segmented .sx-num) { font-weight: 500; margin-left: 2px; }
 /* Bulk app invitations */
 .inviteModal { max-width: 600px; }
 .inviteSummary { margin: 0 0 12px; font-size: 14px; color: var(--text); }
 .inviteList { display: flex; flex-direction: column; gap: 8px; max-height: min(52vh, 420px); overflow-y: auto; margin: 0 0 12px; }
 .inviteList > li { gap: 12px; flex-wrap: wrap; }
 .inviteWho { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.clip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* DNI status inside «Editar ficha» (GymAdmin): presence only, never the stored value. */
+.dniBox { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border-subtle, var(--border)); border-radius: 10px; }
+.dniRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dniLabel { font-weight: 600; }
+.dniOk { color: var(--status-success-text, inherit); font-size: 14px; }
+.dniMissing { color: var(--status-warning-text, var(--text-muted)); font-size: 14px; }
+.dniRow > :last-child { margin-left: auto; }
+.dniHint { margin: 8px 0 0; color: var(--text-muted); font-size: 13px; }
+.dniEdit { display: grid; gap: 10px; margin-top: 12px; }
+.dniActions { display: flex; justify-content: flex-end; gap: 8px; }

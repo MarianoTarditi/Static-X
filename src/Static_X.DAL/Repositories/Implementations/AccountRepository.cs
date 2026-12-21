@@ -14,15 +14,34 @@ namespace DAL.Repositories.Implementation;
 /// <summary>Persists accounts, authentication, recovery and trainer access with gym isolation.</summary>
 public sealed partial class AccountRepository : IAccountRepository
 {
-    /// <summary>Queries only accepted and enabled memberships of a confirmed person in operational gyms.</summary>
+    /// <summary>Queries only accepted and enabled memberships of a confirmed non-platform person in operational gyms.</summary>
     public async Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken)
     {
         return await (from m in context.GymMemberships.AsNoTracking()
                       join g in context.Gimnasios.AsNoTracking() on m.GymId equals g.Id
                       join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
-                      where u.Id == accountId && u.IsEnabled && u.EmailConfirmed && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && g.IsEnabled
+                      where u.Id == accountId && u.IsEnabled && u.EmailConfirmed && !u.IsPlatformAdministrator && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && g.IsEnabled
                       orderby g.Id
                       select new MembershipOption(g.Id, g.Name, m.Role)).ToArrayAsync(cancellationToken);
+    }
+
+    /// <summary>Queries accepted usable memberships of a confirmed non-platform person whose non-deleted gym is disabled, classified by subscription start.</summary>
+    public async Task<IReadOnlyList<UnavailableMembershipOption>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken)
+    {
+        var rows = await (from m in context.GymMemberships.AsNoTracking()
+                          join g in context.Gimnasios.AsNoTracking() on m.GymId equals g.Id
+                          join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
+                          where u.Id == accountId && u.IsEnabled && u.EmailConfirmed && !u.IsPlatformAdministrator && m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && !g.IsEnabled && g.DeletedAt == null
+                          orderby g.Id
+                          select new
+                          {
+                              g.Id,
+                              g.Name,
+                              m.Role,
+                              Started = context.Set<GymSubscription>().Any(s => s.GymId == g.Id && s.StartedAtUtc != null),
+                          }).ToArrayAsync(cancellationToken);
+        return rows.Select(r => new UnavailableMembershipOption(r.Id, r.Name, r.Role,
+            r.Started ? GymAvailabilityStatus.Suspended : GymAvailabilityStatus.PendingActivation)).ToArray();
     }
 
     /// <summary>Revalidates the person, original stamp and membership under the mutex before issuing the selected context.</summary>
@@ -70,7 +89,7 @@ public sealed partial class AccountRepository : IAccountRepository
         this.protection = protection;
     }
 
-    /// <summary>Queries an ordered page of all gym trainers through an untracked projection without credentials.</summary>
+    /// <summary>Queries an ordered page of gym trainers with persisted activation, latest-send and block dates, without credentials.</summary>
     public async Task<DAL.Repositories.Models.TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize,
         CancellationToken cancellationToken)
     {
@@ -80,14 +99,35 @@ public sealed partial class AccountRepository : IAccountRepository
         var query = from m in context.GymMemberships.AsNoTracking()
                     join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
                     where m.GymId == gymId && m.Role == AccountRole.Trainer
-                    select new { u.Id, u.Email, m.IsEnabled, u.EmailConfirmed };
+                    select new { u.Id, u.Email, u.FirstName, u.LastName, m.IsEnabled, u.EmailConfirmed, m.BlockedAt, m.IsAccepted, m.IsBlocked };
         var count = await query.CountAsync(cancellationToken);
-        var items = await query.OrderBy(u => u.Id).Skip(offset).Take(pageSize)
-            .Select(u => new TrainerAccountProjection(u.Id, u.Email!, u.IsEnabled, u.EmailConfirmed)).ToListAsync(cancellationToken);
+        var invitations = context.ActivationInvitations.AsNoTracking().Where(i => i.GymId == gymId && i.ExpectedRole == AccountRole.Trainer);
+        // Activation and latest-send timestamps come from persisted invitation and outbox history of this gym only.
+        var rows = await query.OrderBy(u => u.Id).Skip(offset).Take(pageSize)
+            .Select(u => new
+            {
+                u.Id,
+                u.Email,
+                u.FirstName,
+                u.LastName,
+                u.IsEnabled,
+                u.EmailConfirmed,
+                u.BlockedAt,
+                u.IsAccepted,
+                u.IsBlocked,
+                AssignedStudentCount = context.Set<StudentTrainerAssignment>().Count(a => a.GymId == gymId && a.TrainerAccountId == u.Id
+                    && context.Alumnos.Any(student => student.GymId == gymId && student.Id == a.StudentId && student.DeletedAt == null)),
+                ActivatedAt = invitations.Where(i => i.AccountId == u.Id && i.ConsumedAt != null).Max(i => i.ConsumedAt),
+                LastInvitedAt = (from i in invitations
+                                 join o in context.ActivationOutbox.AsNoTracking() on i.Id equals o.InvitationId
+                                 where i.AccountId == u.Id
+                                 select (DateTime?)o.CreatedAt).Max()
+            }).ToListAsync(cancellationToken);
+        var items = rows.Select(u => new TrainerAccountProjection(u.Id, u.Email!, u.IsEnabled, u.EmailConfirmed, u.ActivatedAt, u.LastInvitedAt, u.BlockedAt, u.FirstName, u.LastName, u.AssignedStudentCount, u.IsAccepted, u.IsBlocked)).ToList();
         return new DAL.Repositories.Models.TrainerAccountPage(items, count);
     }
 
-    /// <summary>Blocks or restores only the Trainer membership with an independent revision without changing person credentials.</summary>
+    /// <summary>Blocks or restores only the Trainer membership, stamping or clearing its UTC block date, without changing person credentials.</summary>
     public async Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
@@ -102,9 +142,11 @@ public sealed partial class AccountRepository : IAccountRepository
         {
             var revision = Guid.NewGuid();
             var admitted = enabled && membership.IsAccepted;
+            DateTime? blockedAt = enabled ? null : DateTime.UtcNow;
             var updated = await context.GymMemberships.Where(m => m.AccountId == accountId && m.GymId == gymId &&
                     m.Role == AccountRole.Trainer && m.Revision == membership.Revision)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsEnabled, admitted).SetProperty(m => m.IsBlocked, !enabled)
+                    .SetProperty(m => m.BlockedAt, blockedAt)
                     .SetProperty(m => m.Revision, revision), cancellationToken);
             if (updated != 1) throw new DbUpdateConcurrencyException("The trainer membership changed concurrently.");
         }
@@ -117,7 +159,7 @@ public sealed partial class AccountRepository : IAccountRepository
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (gymId <= 0 || !Enum.IsDefined(role) || role == AccountRole.SuperAdmin)
+        if (gymId <= 0 || role is null || role == AccountRole.SuperAdmin)
             throw new ArgumentOutOfRangeException(nameof(role));
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1)
@@ -162,6 +204,8 @@ public sealed partial class AccountRepository : IAccountRepository
         if (user is null) return null;
         if (gymId is null) return new Account(user.Id, null, user.Email!, user.IsPlatformAdministrator ? AccountRole.SuperAdmin : null)
         { IsPlatformAdministrator = user.IsPlatformAdministrator };
+        // Platform administrators never hold tenant authority; their persisted memberships are ignored.
+        if (user.IsPlatformAdministrator) return null;
         var membership = await context.GymMemberships.AsNoTracking().SingleOrDefaultAsync(m => m.AccountId == accountId && m.GymId == gymId &&
             m.IsAccepted && m.IsEnabled && !m.IsBlocked && !m.StudentAccessSuspended && context.Gimnasios.Any(g => g.Id == m.GymId && g.IsEnabled), cancellationToken);
         return membership is null ? null : new Account(user.Id, membership.GymId, user.Email!, membership.Role)
@@ -178,6 +222,11 @@ public sealed partial class AccountRepository : IAccountRepository
         var user = candidates[0];
         if (!(await signIn.CheckPasswordSignInAsync(user, password, true)).Succeeded) return null;
         var memberships = await ListMembershipsAsync(user.Id, cancellationToken);
+        // Refuse only after verifying the password, and only when every admission in a live gym was revoked by staff.
+        if (memberships.Count == 0 && !user.IsPlatformAdministrator && await context.GymMemberships.AsNoTracking().AnyAsync(m =>
+                m.AccountId == user.Id && (m.IsBlocked || m.StudentAccessSuspended || m.IsAccepted && !m.IsEnabled) &&
+                context.Gimnasios.Any(g => g.Id == m.GymId && g.IsEnabled && g.DeletedAt == null), cancellationToken))
+            throw new DAL.Repositories.Exceptions.AccountUnenrolledException();
         var session = await FindByIdAsync(memberships.Count == 1 ? memberships[0].GymId : null, user.Id, cancellationToken);
         if (session is null) return null;
         var loginSession = await ResolveSessionAsync(user, null, cancellationToken);
@@ -273,6 +322,9 @@ public sealed partial class AccountRepository : IAccountRepository
             if (user is null || !Matches(user, request)) return null;
             cancellationToken.ThrowIfCancellationRequested();
             var result = await users.ResetPasswordAsync(user, identityToken, password);
+            // Identity verifies the token before validating the password, so a policy-only failure means a usable link:
+            // the claim rolls back with the transaction and the caller may retry with another password.
+            if (DAL.Repositories.Exceptions.PasswordRejectedException.IsPolicyOnly(result)) throw new DAL.Repositories.Exceptions.PasswordRejectedException();
             if (!result.Succeeded) return null;
             // ResetPasswordAsync rotates the stamp but deliberately does not reset lockout state.
             await context.PasswordRecoveryOutbox.Where(o => o.AccountId == user.Id)
@@ -335,7 +387,8 @@ public sealed partial class AccountRepository : IAccountRepository
                 await RevokeAsync(request.Id, owner, utc, cancellationToken);
                 continue;
             }
-            return new PasswordRecoveryDelivery(request.Id, owner, user.Email!, request.ProtectedPayload);
+            return new PasswordRecoveryDelivery(request.Id, owner, user.Email!, request.ProtectedPayload,
+                (user.FirstName + " " + user.LastName).Trim());
         }
         return null;
     }

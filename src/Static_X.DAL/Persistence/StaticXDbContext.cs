@@ -22,13 +22,6 @@ namespace DAL
         public DbSet<TenantInvitationRequest> TenantInvitationRequests => Set<TenantInvitationRequest>();
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<ReceptionAttempt> ReceptionAttempts => Set<ReceptionAttempt>();
-        public DbSet<GymClassSession> GymClassSessions => Set<GymClassSession>();
-        public DbSet<ClassBooking> ClassBookings => Set<ClassBooking>();
-        public DbSet<ClassAttendance> ClassAttendances => Set<ClassAttendance>();
-        public DbSet<ClassWaitlistEntry> ClassWaitlistEntries => Set<ClassWaitlistEntry>();
-        public DbSet<ClassWaitlistHold> ClassWaitlistHolds => Set<ClassWaitlistHold>();
-        public DbSet<ClassWaitlistNotice> ClassWaitlistNotices => Set<ClassWaitlistNotice>();
-        public DbSet<WaitlistWhatsAppConsent> WaitlistWhatsAppConsents => Set<WaitlistWhatsAppConsent>();
         public DbSet<GymPassPrice> GymPassPrices => Set<GymPassPrice>();
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
         public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
@@ -47,20 +40,43 @@ namespace DAL
 
         private void ValidateAppendOnlyHistory()
         {
-            if (ChangeTracker.Entries<ReceptionDayPass>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
-                throw new InvalidOperationException("Day pass receipts are immutable.");
             ChangeTracker.DetectChanges();
             if (ChangeTracker.Entries<GymSubscriptionEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Subscription history is immutable.");
             if (ChangeTracker.Entries<ReceptionAttempt>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Reception history is immutable.");
-            if (ChangeTracker.Entries<ReceptionPaymentLink>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
-                throw new InvalidOperationException("Reception payment attribution is immutable.");
             if (ChangeTracker.Entries<StudentMovement>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Student movement history is immutable.");
             if (ChangeTracker.Entries<CashClosing>().Any(e => e.State is EntityState.Modified or EntityState.Deleted) ||
                 ChangeTracker.Entries<CashClosingMethod>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Cash closing history is immutable.");
+        }
+
+        /// <summary>Maps every catalog class to the same provider type its former enum used: names for roles and reception reasons, numbers otherwise.</summary>
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            base.ConfigureConventions(configurationBuilder);
+            ByName<AccountRole>(configurationBuilder);
+            ByName<ReceptionReason>(configurationBuilder);
+            ByValue<PaymentMethod>(configurationBuilder);
+            ByValue<StudentMovementKind>(configurationBuilder);
+            ByValue<PaymentStatus>(configurationBuilder);
+            ByValue<StudentRosterAppAccessState>(configurationBuilder);
+            ByValue<GymAvailabilityStatus>(configurationBuilder);
+        }
+
+        /// <summary>Stores and translates a catalog by its stable name.</summary>
+        private static void ByName<TEnum>(ModelConfigurationBuilder builder) where TEnum : SmartEnum<TEnum>
+        {
+            builder.Properties<TEnum>().HaveConversion<SmartEnumNameConverter<TEnum>>();
+            builder.DefaultTypeMapping<TEnum>().HasConversion<SmartEnumNameConverter<TEnum>>();
+        }
+
+        /// <summary>Stores and translates a catalog by its numeric value.</summary>
+        private static void ByValue<TEnum>(ModelConfigurationBuilder builder) where TEnum : SmartEnum<TEnum>
+        {
+            builder.Properties<TEnum>().HaveConversion<SmartEnumValueConverter<TEnum>>();
+            builder.DefaultTypeMapping<TEnum>().HasConversion<SmartEnumValueConverter<TEnum>>();
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -69,28 +85,16 @@ namespace DAL
             GymLogoConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             PaymentConfiguration.Configure(modelBuilder);
             CashClosingConfiguration.Configure(modelBuilder);
-            InboxNotificationConfiguration.Configure(modelBuilder);
-            FeeReminderConsentConfiguration.Configure(modelBuilder);
-            FeeReminderSimulationConfiguration.Configure(modelBuilder);
-            FeeReminderScheduleConfiguration.Configure(modelBuilder);
-            GymTrialRequestConfiguration.Configure(modelBuilder);
             ReceptionConfiguration.Configure(modelBuilder);
-            GymClassSessionConfiguration.Configure(modelBuilder);
-            ClassBookingConfiguration.Configure(modelBuilder);
-            ClassAttendanceConfiguration.Configure(modelBuilder);
             StudentMovementConfiguration.Configure(modelBuilder);
-            ClassWaitlistEntryConfiguration.Configure(modelBuilder);
-            ClassWaitlistHoldConfiguration.Configure(modelBuilder);
-            ClassWaitlistNoticeConfiguration.Configure(modelBuilder);
-            WaitlistWhatsAppConsentConfiguration.Configure(modelBuilder, Database.IsSqlServer());
             GymSubscriptionConfiguration.Configure(modelBuilder);
-            GymPlanConfiguration.Configure(modelBuilder);
             modelBuilder.Entity<AccountSession>(session =>
             {
                 session.ToTable("AccountSessions");
                 session.HasKey(row => row.Id);
                 session.Property(row => row.AccountId).HasMaxLength(450);
                 session.Property(row => row.StampBinding).HasMaxLength(64).IsUnicode(false);
+                session.Property(row => row.DeviceLabel).HasMaxLength(100);
                 session.HasIndex(row => new { row.AccountId, row.CreatedAtUtc });
                 session.HasOne<IdentityAccount>().WithMany().HasForeignKey(row => row.AccountId).OnDelete(DeleteBehavior.Restrict);
             });
@@ -104,24 +108,15 @@ namespace DAL
                 assignment.HasOne<GymMembership>().WithMany().HasForeignKey(row => new { AccountId = row.TrainerAccountId, row.GymId })
                     .OnDelete(DeleteBehavior.Restrict);
             });
-            modelBuilder.Entity<GymSetupProgress>(progress =>
-            {
-                progress.ToTable("GymSetupProgress", table => table.HasCheckConstraint("CK_GymSetupProgress_Step",
-                    "[Step] IN ('Profile', 'Plans', 'Payments', 'Review', 'Completed')"));
-                progress.HasKey(row => row.GymId);
-                progress.Property(row => row.GymId).ValueGeneratedNever();
-                progress.Property(row => row.Step).HasMaxLength(16).IsRequired();
-                progress.HasOne<Gym>().WithOne().HasForeignKey<GymSetupProgress>(row => row.GymId).OnDelete(DeleteBehavior.Restrict);
-            });
             StudentRoutineConfiguration.Configure(modelBuilder);
-            VideoLibraryConfiguration.Configure(modelBuilder);
             modelBuilder.Entity<IdentityAccount>(account =>
             {
                 account.Property(a => a.Email).IsRequired();
-                account.Property(a => a.DisplayName).HasMaxLength(100);
+                account.Property(a => a.FirstName).HasMaxLength(100).IsRequired().HasDefaultValue(string.Empty);
+                account.Property(a => a.LastName).HasMaxLength(100).IsRequired().HasDefaultValue(string.Empty);
                 account.Property(a => a.NormalizedEmail).IsRequired();
                 account.Property(a => a.IsEnabled).HasDefaultValue(true);
-                account.Property(a => a.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
+                account.Property(a => a.Role).HasMaxLength(16).IsRequired();
                 account.HasOne<Gym>().WithMany().HasForeignKey(a => a.GymId)
                     .OnDelete(DeleteBehavior.Restrict);
                 account.HasIndex(a => a.NormalizedEmail).IsUnique().HasDatabaseName("EmailIndex");
@@ -143,7 +138,7 @@ namespace DAL
                 // Keep the 450-character Identity key plus gym discriminator out of a clustered key.
                 membership.HasKey(m => new { m.AccountId, m.GymId }).IsClustered(false);
                 membership.Property(m => m.AccountId).HasMaxLength(450);
-                membership.Property(m => m.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
+                membership.Property(m => m.Role).HasMaxLength(16).IsRequired();
                 membership.Property(m => m.Revision).IsConcurrencyToken().ValueGeneratedNever();
                 membership.HasOne<IdentityAccount>().WithMany().HasForeignKey(m => m.AccountId)
                     .OnDelete(DeleteBehavior.Restrict);
@@ -174,7 +169,7 @@ namespace DAL
                 student.HasIndex(s => new { s.GymId, s.DniLookup }).IsUnique().HasFilter("[DniLookup] IS NOT NULL");
                 student.HasOne<Gym>().WithMany().HasForeignKey(s => s.GymId)
                     .OnDelete(DeleteBehavior.Restrict);
-                student.HasIndex(s => new { s.GymId, s.Email }).IsUnique().HasDatabaseName("IX_Alumnos_GimnasioId_Email");
+                student.HasIndex(s => new { s.GymId, s.Email }).IsUnique().HasFilter("[DeletedAt] IS NULL").HasDatabaseName("IX_Alumnos_GimnasioId_Email");
             });
             modelBuilder.Entity<GymProvisioningRecord>(request =>
             {
@@ -189,7 +184,7 @@ namespace DAL
             modelBuilder.Entity<ActivationInvitation>(invite =>
             {
                 invite.HasKey(i => i.Id);
-                invite.Property(i => i.ExpectedRole).HasConversion<string>().HasMaxLength(16).HasDefaultValue(AccountRole.GymAdmin);
+                invite.Property(i => i.ExpectedRole).HasMaxLength(16).HasDefaultValue(AccountRole.GymAdmin);
                 invite.ToTable("ActivationInvitations", table => table.HasCheckConstraint("CK_ActivationInvitations_ExpectedRole",
                     "[ExpectedRole] IN ('GymAdmin', 'Trainer', 'Student')"));
                 invite.Property(i => i.TokenHash).HasMaxLength(64).IsRequired();
@@ -210,7 +205,7 @@ namespace DAL
             modelBuilder.Entity<PasswordRecoveryOutbox>(outbox =>
             {
                 outbox.HasKey(o => o.Id);
-                outbox.Property(o => o.Role).HasConversion<string>().HasMaxLength(16);
+                outbox.Property(o => o.Role).HasMaxLength(16);
                 outbox.Property(o => o.StampBinding).HasMaxLength(64).IsRequired();
                 outbox.Property(o => o.ProtectedPayload).IsRequired();
                 outbox.HasIndex(o => new { o.AccountId, o.SentAt, o.ExpiresAt });
@@ -223,7 +218,7 @@ namespace DAL
                 request.HasKey(r => new { r.GymId, r.Key });
                 request.Property(r => r.Key).HasMaxLength(128);
                 request.Property(r => r.NormalizedEmail).HasMaxLength(256).IsRequired();
-                request.Property(r => r.Role).HasConversion<string>().HasMaxLength(16);
+                request.Property(r => r.Role).HasMaxLength(16);
                 request.HasOne<Gym>().WithMany().HasForeignKey(r => r.GymId).OnDelete(DeleteBehavior.Restrict);
                 request.HasOne<IdentityAccount>().WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.Restrict);
                 request.HasOne<Student>().WithMany().HasForeignKey(r => r.StudentId).OnDelete(DeleteBehavior.Restrict);

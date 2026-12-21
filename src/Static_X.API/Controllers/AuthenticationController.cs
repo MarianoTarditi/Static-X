@@ -31,6 +31,22 @@ public sealed partial class AuthenticationController : ControllerBase
         catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Las membresías no están disponibles temporalmente." }); }
     }
 
+    [HttpGet("memberships/unavailable")]
+    [Static_X.API.Filters.AdministrativeQueryResponse]
+    [AllowWithoutPayment]
+    [Authorize]
+    [ProducesResponseType<UnavailableMembershipResponse[]>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> UnavailableMemberships(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (id is null) return Forbid();
+        try { return Ok(await accounts.ListUnavailableMembershipsAsync(id, cancellationToken)); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "Las membresías no están disponibles temporalmente." }); }
+    }
+
     [HttpPost("memberships/select")]
     [Static_X.API.Filters.AdministrativeQueryResponse]
     [AllowWithoutPayment]
@@ -49,6 +65,8 @@ public sealed partial class AuthenticationController : ControllerBase
             var session = await accounts.SelectMembershipAsync(id, request.GymId, stamp, cancellationToken);
             return session is null ? NotFound(new ProblemDetails { Status = 404, Title = "La membresía no está disponible." }) : Ok(session);
         }
+        catch (BLL.Exceptions.PlatformTenantAccessException)
+        { return StatusCode(403, new ProblemDetails { Status = 403, Title = "Las cuentas de plataforma no pueden entrar a un gimnasio." }); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La selección de membresía no está disponible temporalmente." }); }
     }
@@ -77,7 +95,18 @@ public sealed partial class AuthenticationController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<AccountResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var account = await accounts.SignInAsync(request.GymId, request, cancellationToken);
+        AccountResponse? account;
+        try { account = await accounts.SignInAsync(request.GymId, request, cancellationToken); }
+        catch (BLL.Exceptions.AccountUnenrolledException)
+        {
+            Response.Headers.CacheControl = "no-store";
+            return StatusCode(403, new ProblemDetails
+            {
+                Status = 403,
+                Type = "urn:static-x:account-unenrolled",
+                Title = "Tu cuenta fue dada de baja en el gimnasio. Consultá con la administración."
+            });
+        }
         if (account is null)
             return Unauthorized(new ProblemDetails { Status = 401, Title = "Las credenciales no son válidas." });
         Response.Headers.CacheControl = "no-store";
@@ -147,6 +176,10 @@ public sealed partial class AuthenticationController : ControllerBase
         string? accountId;
         try { accountId = await accounts.ResetAsync(request, cancellationToken); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (BLL.Exceptions.PasswordRejectedException)
+        {
+            return BadRequest(new ProblemDetails { Status = 400, Type = "urn:static-x:password-rejected", Title = "La contraseña no cumple los requisitos." });
+        }
         catch (Exception) { return StatusCode(503, new ProblemDetails { Status = 503, Title = "La recuperación de contraseña no está disponible." }); }
         if (accountId is null)
             return BadRequest(new ProblemDetails { Status = 400, Title = "La solicitud de restablecimiento de contraseña no es válida." });

@@ -4,7 +4,7 @@ public sealed class StudentRoutineExercise
 {
     public StudentRoutineExercise() { }
 
-    public int StudentId { get; set; }
+    public int RoutineId { get; set; }
     public int DayPosition { get; set; }
     public int Position { get; set; }
     public string Name { get; set; } = string.Empty;
@@ -13,5 +13,4 @@ public sealed class StudentRoutineExercise
     public int? DurationSeconds { get; set; }
     public int? RestSeconds { get; set; }
     public string? Notes { get; set; }
-    public Guid? VideoId { get; set; }
 }

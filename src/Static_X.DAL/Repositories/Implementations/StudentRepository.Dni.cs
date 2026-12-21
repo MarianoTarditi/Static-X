@@ -10,7 +10,7 @@ public sealed partial class StudentRepository
     public async Task<bool?> ReadStudentDniAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken cancellationToken)
     {
         var authority = DniEditorScope(gymId, actorId, revision);
-        var configured = await context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId && authority.Any())
+        var configured = await context.Alumnos.Where(s => s.GymId == gymId && s.Id == studentId && s.DeletedAt == null && authority.Any())
             .Select(s => (bool?)(s.DniLookup != null)).SingleOrDefaultAsync(cancellationToken);
         if (configured is null && !await authority.AnyAsync(cancellationToken)) throw new UnauthorizedAccessException();
         return configured;
@@ -23,7 +23,7 @@ public sealed partial class StudentRepository
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantAccountLock.AcquireAsync(context, gymId, cancellationToken) != 1 ||
             !await DniEditorScope(gymId, actorId, revision).AnyAsync(cancellationToken)) throw new UnauthorizedAccessException();
-        var students = context.Alumnos.Where(s => s.GymId == gymId);
+        var students = context.Alumnos.Where(s => s.GymId == gymId && s.DeletedAt == null);
         var student = await students.SingleOrDefaultAsync(s => s.Id == studentId, cancellationToken);
         if (student is null) return null;
         if (lookup is not null && await students.AnyAsync(s => s.Id != studentId && s.DniLookup == lookup, cancellationToken)) return false;

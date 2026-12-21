@@ -25,5 +25,4 @@ public sealed class RoutineExerciseRequest
 
     [MaxLength(2000)]
     public string? Notes { get; init; }
-    public Guid? VideoId { get; init; }
 }

@@ -2,7 +2,6 @@ using AutoMapper;
 using AutoMapper.Internal;
 using BLL;
 using BLL.DTOs.Accounts;
-using BLL.DTOs.Classes;
 using BLL.DTOs.Gyms;
 using BLL.DTOs.Students;
 using BLL.DTOs.Payments;
@@ -27,30 +26,7 @@ public sealed class MappingTests
     {
         // Test-only configuration inspection prevents accidental reverse, request, or Identity maps.
         var maps = TestMapper.Configuration.Internal().GetAllTypeMaps();
-        Assert.Equal(33, maps.Count);
-        Assert.Contains(maps, map => map.SourceType == typeof(FeeReminderActivityProjection) &&
-            map.DestinationType == typeof(ReminderActivityItemResponse) && map.Profile.Name == typeof(PaymentProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(GymTrialRequest) && map.DestinationType == typeof(GymTrialRequestResponse) &&
-            map.Profile.Name == typeof(GymProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(ClassWaitlistOfferProjection) &&
-            map.DestinationType == typeof(ClassWaitlistOfferResponse) && map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(ClassWaitlistAdminEntryProjection) &&
-            map.DestinationType == typeof(ClassWaitlistAdminEntryResponse) && map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        var waitlistMap = Assert.Single(maps, map => map.DestinationType == typeof(ClassWaitlistPositionResponse));
-        Assert.Equal(typeof(ClassWaitlistPositionProjection), waitlistMap.SourceType);
-        Assert.Equal(typeof(ClassScheduleProfile).FullName, waitlistMap.Profile.Name);
-        Assert.Equal(3L, TestMapper.Configuration.CreateMapper().Map<ClassWaitlistPositionResponse>(new ClassWaitlistPositionProjection(3)).Position);
-        Assert.Contains(maps, map => map.SourceType == typeof(ClassOccupancyProjection) && map.DestinationType == typeof(ClassOccupancyResponse) &&
-            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(ClassEnrolleeProjection) && map.DestinationType == typeof(ClassEnrolleeResponse) &&
-            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        var bookingMap = Assert.Single(maps, map => map.DestinationType == typeof(ClassBookingItemResponse));
-        Assert.Equal(typeof(ClassBookingProjection), bookingMap.SourceType);
-        Assert.Equal(typeof(ClassScheduleProfile).FullName, bookingMap.Profile.Name);
-        Assert.Contains(maps, map => map.SourceType == typeof(GymClassSession) && map.DestinationType == typeof(ClassScheduleResponse) &&
-            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
-        Assert.Contains(maps, map => map.SourceType == typeof(StudentClassAgendaProjection) && map.DestinationType == typeof(StudentClassAgendaItemResponse) &&
-            map.Profile.Name == typeof(ClassScheduleProfile).FullName);
+        Assert.Equal(22, maps.Count);
         Assert.Contains(maps, map => map.SourceType == typeof(GymLogo) && map.DestinationType == typeof(GymLogoResponse) &&
             map.Profile.Name == typeof(GymProfile).FullName);
         Assert.Contains(maps, map => map.SourceType == typeof(Gym) && map.DestinationType == typeof(GymProfileSettingsResponse) &&
@@ -59,7 +35,7 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(GymAdministratorProjection) && map.DestinationType == typeof(GymAdministratorResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(GymSubscriptionEntry) && map.DestinationType == typeof(GymSubscriptionEntryResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(MembershipOption) && map.DestinationType == typeof(MembershipResponse));
-        Assert.Contains(maps, map => map.SourceType == typeof(LibraryVideo) && map.DestinationType == typeof(VideoResponse));
+        Assert.Contains(maps, map => map.SourceType == typeof(UnavailableMembershipOption) && map.DestinationType == typeof(UnavailableMembershipResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(DashboardStudentCounts) && map.DestinationType == typeof(DashboardStudentsResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Payment) && map.DestinationType == typeof(PaymentResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(RecentPaymentProjection) && map.DestinationType == typeof(RecentPaymentResponse));
@@ -70,29 +46,16 @@ public sealed class MappingTests
         Assert.Contains(maps, map => map.SourceType == typeof(TrainerAccountProjection) && map.DestinationType == typeof(TrainerResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Student) && map.DestinationType == typeof(StudentResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Account) && map.DestinationType == typeof(AccountResponse));
-        Assert.Contains(maps, map => map.SourceType == typeof(Account) && map.DestinationType == typeof(PendingAdministratorResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(Gym) && map.DestinationType == typeof(GymResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutine) && map.DestinationType == typeof(RoutineResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutineDay) && map.DestinationType == typeof(RoutineDayResponse));
         Assert.Contains(maps, map => map.SourceType == typeof(StudentRoutineExercise) && map.DestinationType == typeof(RoutineExerciseResponse));
-        Assert.All(new[] { typeof(StudentProfile), typeof(AccountProfile), typeof(GymProfile), typeof(PaymentProfile), typeof(RoutineProfile), typeof(DashboardProfile), typeof(VideoProfile), typeof(ClassScheduleProfile) }, profile =>
+        Assert.All(new[] { typeof(StudentProfile), typeof(AccountProfile), typeof(GymProfile), typeof(PaymentProfile), typeof(RoutineProfile), typeof(DashboardProfile) }, profile =>
         {
             Assert.Same(typeof(StudentService).Assembly, profile.Assembly);
             Assert.Equal("BLL.Mappings", profile.Namespace);
             Assert.True(profile.IsSealed);
         });
-    }
-
-    [Fact]
-    public void ClassScheduleProfile_MapsOfferDeadlineAndHoldAwareAvailabilityWithoutCountingHoldsAsReservations()
-    {
-        var id = Guid.NewGuid();
-        var deadline = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero).AddTicks(1);
-        var offer = TestMapper.Instance.Map<ClassWaitlistOfferResponse>(new ClassWaitlistOfferProjection(id, deadline));
-        Assert.Equal((id, deadline), (offer.OfferId, offer.ExpiresAt));
-        var occupancy = TestMapper.Instance.Map<ClassOccupancyResponse>(new ClassOccupancyProjection(5, 2, false, 2));
-        Assert.Equal((5, 2, 1, false), (occupancy.Capacity, occupancy.ActiveReservationCount, occupancy.AvailableSeats, occupancy.IsCancelled));
-        Assert.Equal(0, TestMapper.Instance.Map<ClassOccupancyResponse>(new ClassOccupancyProjection(1, 1, false, 2)).AvailableSeats);
     }
 
     [Theory]
@@ -145,32 +108,22 @@ public sealed class MappingTests
     }
 
     [Fact]
-    public void AccountProfile_PendingAdministrator_MapsOnlyExactSafeFieldsWithoutNormalization()
-    {
-        var result = TestMapper.Instance.Map<PendingAdministratorResponse>(new Account("opaque", 31, " Mixed@Example.invalid ", AccountRole.GymAdmin));
-        Assert.Equal(("opaque", " Mixed@Example.invalid "), (result.AccountId, result.Email));
-        Assert.Equal(new[] { "AccountId", "Email" }, typeof(PendingAdministratorResponse).GetProperties().Select(property => property.Name).Order());
-        Assert.Null(TestMapper.Instance.Map<PendingAdministratorResponse>((Account?)null));
-        Assert.Empty(TestMapper.Instance.Map<PendingAdministratorResponse[]>(Array.Empty<Account>()));
-        var items = TestMapper.Instance.Map<PendingAdministratorResponse[]>(new[]
-        {
-            new Account("z", 31, "z@example.invalid", AccountRole.GymAdmin),
-            new Account("a", 31, "a@example.invalid", AccountRole.GymAdmin)
-        });
-        Assert.Equal(new[] { ("z", "z@example.invalid"), ("a", "a@example.invalid") }, items.Select(item => (item.AccountId, item.Email)));
-    }
-
-    [Fact]
     public void AccountProfile_TrainerProjection_MapsOnlySafeReadOnlyFieldsAndPreservesNullAndOrder()
     {
         var source = new TrainerAccountProjection("opaque", " Mixed@Example.invalid ", false, true);
         var result = TestMapper.Instance.Map<TrainerResponse>(source);
         Assert.Equal(("opaque", " Mixed@Example.invalid ", false, true), (result.AccountId, result.Email, result.IsEnabled, result.EmailConfirmed));
+        Assert.Null(result.ActivatedAt);
+        var dated = TestMapper.Instance.Map<TrainerResponse>(new TrainerAccountProjection("dated", "d@example.invalid", true, true,
+            new DateTime(2026, 11, 2, 15, 0, 0), new DateTime(2026, 11, 1, 9, 30, 0), new DateTime(2026, 12, 3, 8, 0, 0)));
+        Assert.Equal(new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero), dated.DeactivatedAt);
+        Assert.Equal(new DateTimeOffset(2026, 11, 2, 15, 0, 0, TimeSpan.Zero), dated.ActivatedAt);
+        Assert.Equal(new DateTimeOffset(2026, 11, 1, 9, 30, 0, TimeSpan.Zero), dated.LastInvitedAt);
         Assert.Null(TestMapper.Instance.Map<TrainerResponse>((TrainerAccountProjection?)null));
         Assert.Empty(TestMapper.Instance.Map<TrainerResponse[]>(Array.Empty<TrainerAccountProjection>()));
         var items = TestMapper.Instance.Map<TrainerResponse[]>(new[] { source, new TrainerAccountProjection("second", "second@example.invalid", true, false) });
         Assert.Equal(new[] { "opaque", "second" }, items.Select(i => i.AccountId));
-        Assert.Equal(new[] { "AccountId", "Email", "EmailConfirmed", "IsEnabled" }, typeof(TrainerResponse).GetProperties().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "AccountId", "ActivatedAt", "AssignedStudentCount", "DeactivatedAt", "Email", "EmailConfirmed", "FirstName", "IsAccepted", "IsBlocked", "IsEnabled", "LastInvitedAt", "LastName" }, typeof(TrainerResponse).GetProperties().Select(p => p.Name).Order());
         Assert.All(typeof(TrainerResponse).GetProperties(), p => Assert.Null(p.SetMethod));
         Assert.Throws<AutoMapperMappingException>(() => TestMapper.Instance.Map<TrainerResponse>(new IdentityAccount()));
         Assert.Throws<AutoMapperMappingException>(() => TestMapper.Instance.Map<TrainerAccountProjection>(result));
@@ -197,9 +150,6 @@ public sealed class MappingTests
     public void Profiles_DoNotMapRequestsReverseResponsesOrIdentityCredentials()
     {
         var mapper = TestMapper.Instance;
-        Assert.Throws<AutoMapperMappingException>(() => mapper.Map<LibraryVideo>(
-            new VideoResponse(Guid.NewGuid(), Guid.NewGuid(), "Video", "exercise", null, 42)));
-        Assert.Throws<AutoMapperMappingException>(() => mapper.Map<LibraryVideo>(new CreateVideoRequest()));
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<Student>(new StudentResponse(1, "Name", "Surname", "a@example.com", true)));
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<Account>(new AccountResponse("id", 2, "a@example.com", AccountRole.Student)));
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<Gym>(new GymResponse(3, "Gym")));
@@ -207,7 +157,5 @@ public sealed class MappingTests
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<Student>(new UpdateStudentRequest()));
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<IdentityAccount>(new CreateAccountRequest("a@example.com", "not-a-real-password")));
         Assert.Throws<AutoMapperMappingException>(() => mapper.Map<AccountResponse>(new IdentityAccount { PasswordHash = "not-a-real-hash", SecurityStamp = "not-a-real-stamp" }));
-        Assert.Throws<AutoMapperMappingException>(() => mapper.Map<Account>(new PendingAdministratorResponse("id", "a@example.invalid")));
-        Assert.Throws<AutoMapperMappingException>(() => mapper.Map<PendingAdministratorResponse>(new IdentityAccount { PasswordHash = "private" }));
     }
 }

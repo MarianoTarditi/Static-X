@@ -4,9 +4,9 @@ For computer check-in by DNI, see the [rollout guide](ReceptionDniRollout.md).
 
 ## Monthly coverage and expiry warnings
 
-The existing `GET` and `PUT /api/reception/settings/grace-period` contract includes `warningDays` (0–3, default 0). Omit it on `PUT` to leave it unchanged. With a nonzero setting, a covered ficha in the last configured days before the exclusive end is admitted with `CoverageExpiringSoon`. Both manual and QR attempts record the reason.
+`GET` and `PUT /api/reception/settings/warning` (selected `GymAdmin`; `PUT` requires CSRF) read and set `warningDays` (0–3, default 0). With a nonzero setting, a covered ficha in the last configured days before the exclusive end is admitted with `CoverageExpiringSoon`.
 
-Manual admission, QR issuance and QR redemption require current monthly coverage. `GET /api/reception/settings/grace-period` reports `graceDays: 0`; `PUT` requires CSRF and accepts only zero grace days while retaining warning configuration. The former administrator exception endpoint returns `409` without recording an admission. Historical reasons remain unchanged.
+Admission always requires current monthly coverage: there are no grace days, administrator exceptions, day passes or QR passes. The `RemoveReceptionExtras` migration maps historical `GracePeriod`, `AuthorizedException` and `DayPass` attempts to `PaidCoverage`, so they still count as admitted visits.
 
 ## Ingreso manual
 
@@ -61,8 +61,7 @@ Los únicos parámetros son `page` (desde 1; predeterminado: 1) y `pageSize` (de
       "occurredAt": "2026-11-15T12:00:00+00:00",
       "actorId": "staff-id",
       "admitted": true,
-      "reason": "PaidCoverage",
-      "linkedPaymentId": null
+      "reason": "PaidCoverage"
     }
   ],
   "page": 1,
@@ -71,17 +70,11 @@ Los únicos parámetros son `page` (desde 1; predeterminado: 1) y `pageSize` (de
 }
 ```
 
-Los intentos se ordenan por hora registrada en UTC, del más reciente al más antiguo; a igual hora, figura primero el último registrado. La respuesta muestra el nombre actual de la ficha y la decisión original. `id` identifica el intento seleccionable y `linkedPaymentId` es `null` hasta que se vincula un pago. Si se anula el pago, el identificador del vínculo se conserva. `totalCount` corresponde al día y gimnasio seleccionados.
-
-## Reception payment attribution
-
-`PUT /api/reception/attempts/{attemptId}/payments/{paymentId}` links an existing payment to a selected rejection. It takes no body, requires CSRF and a live selected `GymAdmin` or `Trainer` membership with the exact revision, and returns `204` on success or an exact retry. A new link requires `NoPayment` or `CoverageExpired` and a non-voided payment registered at or after the attempt on the same current Buenos Aires business day. The registration timestamp, rather than `paidOn`, determines the payment's eligibility.
-
-Both IDs must be positive (`400`); missing records, differing fichas and records outside the selected gym return the same `404`. An ineligible or already assigned pair returns `409`. Attribution is one-to-one and immutable, with the linking actor and UTC timestamp recorded separately. A payment void preserves the link but removes its amount from the daily total; neither linking nor voiding changes the original reception decision or records a new admission.
+Los intentos se ordenan por hora registrada en UTC, del más reciente al más antiguo; a igual hora, figura primero el último registrado. La respuesta muestra el nombre actual de la ficha y la decisión original. `totalCount` corresponde al día y gimnasio seleccionados.
 
 ## Daily decision summary
 
-`GET /api/reception/summary` returns read-only counts and door collections for the selected gym's current Buenos Aires business date. It accepts no body, gym selector, date selector or pagination. Like history, it requires a live selected GymAdmin membership with its exact persisted revision; platform authority alone grants no access. It requires no CSRF header and retains the existing reception `Cache-Control: no-store` policy. Missing authentication returns `401`; insufficient or stale selected authority is rejected, never returned as an empty summary.
+`GET /api/reception/summary` returns read-only decision counts for the selected gym's current Buenos Aires business date. It accepts no body, gym selector, date selector or pagination. Like history, it requires a live selected GymAdmin membership with its exact persisted revision; platform authority alone grants no access. It requires no CSRF header and retains the existing reception `Cache-Control: no-store` policy. Missing authentication returns `401`; insufficient or stale selected authority is rejected, never returned as an empty summary.
 
 ```json
 {
@@ -91,43 +84,13 @@ Both IDs must be positive (`400`); missing records, differing fichas and records
   "coverageExpiredDenials": 2,
   "inactiveStudentDenials": 1,
   "noPaymentDenials": 1,
-  "coverageNotStartedDenials": 1,
-  "doorCollectedCents": 4200000,
-  "currentOccupancy": 4
+  "coverageNotStartedDenials": 1
 }
 ```
 
-`admittedAttempts` counts new admissions (`PaidCoverage` and `CoverageExpiringSoon`) and historical `GracePeriod`, `AuthorizedException` and `DayPass` admissions. Each denial field counts its matching persisted reason. Repeated attempts count separately. `doorCollectedCents` sums non-voided payments explicitly linked to attempts and any historical day pass sales for the selected gym and business date. An empty day returns zero counts and zero cents.
+`admittedAttempts` counts new admissions (`PaidCoverage` and `CoverageExpiringSoon`). Each denial field counts its matching persisted reason. Repeated attempts count separately. An empty day returns zero counts.
 
-`currentOccupancy` counts the selected gym's currently open visits. It can include open visits from previous days. Authorization and the aggregates are separate reads; the summary is not an immutable cash closing.
-
-## Day passes
-
-Day pass sales and admission are disabled. The price endpoint reports `amountCents: 0`, setting a positive price and submitting a sale return `409`, and previously purchased passes cannot authorize a new admission. `GET /api/reception/day-passes/{id}/receipt` remains available to selected same-gym staff for historical sales. Historical receipts and cash totals are preserved.
-
-## Current occupancy and exits
-
-An admitted manual, QR or exception decision opens a visit when the student does not already have one in that gym. Repeated admitted attempts remain in history and count as attempts, but they do not add to occupancy. Denied attempts do not open or close visits. Historical attempts recorded before this feature do not create visits retroactively. Open visits remain open across midnight until staff record an exit; a missed exit can overstate actual occupancy.
-
-Selected `GymAdmin` and `Trainer` memberships can use `GET /api/reception/occupants` to read up to 50 open visits, ordered by `studentId`. For the next page, pass the last result's `studentId` as `afterStudentId`. Each result includes `visitId`, `studentId`, `studentName` and `enteredAt`.
-
-`PUT /api/reception/visits/{visitId}/exit` requires CSRF, accepts no body and returns `204` on success or replay. The first departure records its time and staff actor. A retry for an old visit cannot close a new one. Unknown or other-gym visits return `404`.
-
-## Offline reconciliation
-
-When connectivity returns, staff with a live selected `GymAdmin` or `Trainer` membership can submit each queued observation with `PUT /api/reception/devices/{deviceId}/offline-records/{eventId}`. Generate the event UUID once when capturing the observation and keep it across retries. The JSON body contains `studentId`, `kind` (`Entry` or `Exit`) and `capturedAt` (ISO 8601 with offset). The timestamp is a device claim and must not exceed the server time by more than five minutes. The server tracks receipt time and actor separately. The initial submission requires an active registered tablet and an existing student record in the selected gym. The request uses the staff session and CSRF, not the tablet heartbeat credential.
-
-An exact retry returns the existing record, including any review decision. Reusing the same device/event identifiers with a different payload returns `409`. Missing, revoked or foreign devices and missing or foreign student records return `404` for new submissions.
-
-`GET /api/reception/offline-records?afterId=0` lists up to 50 pending records in identifier order. `PUT /api/reception/offline-records/{id}/review` accepts `{"disposition":"Acknowledged"}` or `{"disposition":"Discarded"}` and requires CSRF. The first decision records the reviewer and time; repeating it is safe, and a different decision returns `409`. Acknowledgment records the review for audit. It does not redeem a QR, reconstruct an admission or change occupancy. Staff can use the existing live entry or exit flow when the person is present and an operational correction is needed.
-
-## Tablet identity and last contact
-
-A live selected `GymAdmin` can register a tablet with `POST /api/reception/devices` and `{ "name": "Recepción principal" }`. The `201` response returns `{ "id", "token" }` and a `Location` pointing to its status. The server stores only a digest; the token is returned once. If it is lost, revoke the device and register it again. Registration and `DELETE /api/reception/devices/{id}` require CSRF; deletion revokes the credential and retains the last contact. All routes use `Cache-Control: no-store`.
-
-The tablet sends a bodyless `POST /api/reception/devices/{id}/heartbeat` with `Authorization: Bearer <token>`, over HTTPS, without a cookie or CSRF token. Send one about every 30 seconds. Success is `204`; missing, invalid or revoked credentials and devices from a disabled gym return `401`. Only an accepted heartbeat advances the server-recorded UTC `lastContactAt`. This credential cannot redeem QR passes or authorize any staff action.
-
-The selected `GymAdmin` can use `GET /api/reception/devices?page=1` (50 per page) or `GET /api/reception/devices/{id}`. Each item includes `id`, `name`, `lastContactAt`, `revokedAt` and `isOnline`, never a token. `lastContactAt` is `null` until the first accepted heartbeat. The dashboard considers a non-revoked device online if its last contact is no more than 90 seconds old. This measures contact with the server, not the last QR scan.
+Authorization and the aggregates are separate reads; the summary is not an immutable cash closing.
 
 ## Historical admitted-visit report
 
@@ -200,17 +163,3 @@ BLL inspects the installed canonical zone's adjustment rules over a conservative
 For historical adjustment-rule ranges, non-whole-hour offsets, calendar extremes or other providers, DAL streams only stored business dates and instants from the selected period through an authority-bound query. It keeps 168 counters and does not truncate results. This fallback transfers one date and timestamp per admitted visit, so work and network traffic scale with the visit count even though application aggregation memory is fixed. Runtime provider equivalence and historical transition cases remain unverified.
 
 Contract inventories include the new DTOs, action and response fields. Only solution compilation is authorized for this slice; functional tests, generated SQL inspection and SQL Server execution/translation verification remain deferred. Compilation does not establish runtime query behavior.
-
-## Pase QR de un solo uso
-
-El alumno con una membresía seleccionada y vigente envía `POST /api/student/me/reception/pass` sin cuerpo. La API verifica que su ficha esté vinculada de forma explícita, activa y con cobertura vigente. Devuelve `200` con `pass` (cadena opaca) y `expiresAt` (instante UTC); el pase vence exactamente 30 segundos después de emitirse. Sin ficha activa y cubierta, devuelve `403` sin emitir el pase. El cliente no puede elegir el gimnasio ni la ficha.
-
-Un administrador del gimnasio o un entrenador con membresía seleccionada envía `POST /api/reception/qr/attempts` con JSON `{"pass":"<pase opaco>"}`. Ambas operaciones requieren la cookie de sesión y el encabezado `X-CSRF-TOKEN` y devuelven `Cache-Control: no-store`. Sin sesión válida devuelven `401`; sin el rol seleccionado requerido, `403`; y sin CSRF, `400`. La autoridad de plataforma sola no concede acceso. El pase no sustituye la sesión ni se debe enviar como parámetro de URL.
-
-Al canjear, el servidor verifica el gimnasio, la vigencia de la membresía del alumno y el vínculo con la ficha. Reevalúa la ficha y la cobertura del momento con las mismas reglas que el ingreso manual. Si el vínculo o la membresía ya no son válidos, rechaza el pase sin registrar un intento. Si el pase sigue siendo válido, el canje devuelve `200` con el mismo comprobante que el ingreso manual, tanto para una admisión como para una denegación (por ejemplo, si se anuló el pago después de emitirlo). Ambas decisiones consumen el pase. No hay límite adicional por alumno o por día.
-
-Los pases inválidos, de otro gimnasio, vencidos o ya utilizados devuelven `400` («El pase de ingreso no es válido, venció o ya fue utilizado.») sin agregar registros. El servidor vuelve a comprobar el vencimiento después de adquirir el bloqueo del gimnasio. El identificador del pase se guarda junto con la decisión en la misma transacción y no aparece en el comprobante ni en el historial. No se guardan cadenas de pase ni se modifican los contratos del ingreso manual y del historial.
-
-La migración añade un identificador anulable con un índice único filtrado, sin completar datos históricos. La migración no admite reversión: se rechaza la operación antes de generar SQL, incluso si aún no se registraron intentos QR. No se aplicó la migración. La simulación de solicitudes solapadas con SQLite y la generación de SQL sin conexión no prueban el bloqueo concurrente en SQL Server.
-
-Quedan fuera de este alcance el PIN, las excepciones manuales, las clases, la automatización, las notificaciones, los informes y la interfaz web.

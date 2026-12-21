@@ -103,7 +103,7 @@ public sealed class DashboardHttpTests
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
         using var client = role == "anonymous" ? app.Client() :
-            await app.LoginAsync(role == "SuperAdmin" ? null : gym, Enum.Parse<AccountRole>(role));
+            await app.LoginAsync(role == "SuperAdmin" ? null : gym, AccountRole.Parse(role, null));
         app.Commands.Clear();
 
         using var response = await client.GetAsync($"/api/dashboard?gymId={gym}");
@@ -192,13 +192,14 @@ public sealed class DashboardHttpTests
     }
 
     [Theory]
-    [InlineData(0, AccountRole.GymAdmin)]
-    [InlineData(-1, AccountRole.GymAdmin)]
-    [InlineData(1, AccountRole.Trainer)]
-    [InlineData(1, AccountRole.Student)]
-    [InlineData(1, AccountRole.SuperAdmin)]
-    public async Task Service_InvalidTrustedScopeOrRole_RejectsWithoutStudentQuery(int gym, AccountRole role)
+    [InlineData(0, 1 /* AccountRole.GymAdmin */)]
+    [InlineData(-1, 1 /* AccountRole.GymAdmin */)]
+    [InlineData(1, 2 /* AccountRole.Trainer */)]
+    [InlineData(1, 3 /* AccountRole.Student */)]
+    [InlineData(1, 4 /* AccountRole.SuperAdmin */)]
+    public async Task Service_InvalidTrustedScopeOrRole_RejectsWithoutStudentQuery(int gym, int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         using var scope = app.Factory.Services.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IDashboardService>();

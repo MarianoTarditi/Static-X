@@ -32,6 +32,10 @@ public sealed class StudentApiErrorsMiddleware
             var (status, title) = exception switch
             {
                 StudentEmailConflictException => (409, "Ya existe un alumno con este correo electrónico en el gimnasio."),
+                StudentDniConflictException => (409, "Ya hay una ficha con ese DNI en el gimnasio."),
+                StudentDniRejectedException { Missing: true } => (400, "Ingresá el DNI."),
+                StudentDniRejectedException => (400, "Ingresá un DNI válido de 7 u 8 dígitos."),
+                StudentDniUnavailableException => (503, "La carga de DNI no está disponible en este momento."),
                 ArgumentException => (400, "Los datos del alumno no son válidos."),
                 _ => (500, "Se produjo un error inesperado.")
             };
@@ -42,7 +46,9 @@ public sealed class StudentApiErrorsMiddleware
             }
             context.Response.Clear();
             context.Response.StatusCode = status;
-            await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = status, Title = title },
+            // Only the DNI conflict carries a machine code, so the web app can point at the DNI field.
+            var type = exception is StudentDniConflictException ? "urn:static-x:student-dni-conflict" : null;
+            await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = status, Title = title, Type = type },
                 options: null, contentType: "application/problem+json", cancellationToken: context.RequestAborted);
         }
     }

@@ -1,6 +1,6 @@
 namespace BLL.DTOs.Reception;
 
-/// <summary>Exposes a recorded decision, the current ficha name and its explicit payment attribution.</summary>
+/// <summary>Exposes a recorded decision and the current ficha name.</summary>
 public sealed class ReceptionHistoryItemResponse
 {
     public long Id { get; }
@@ -11,13 +11,10 @@ public sealed class ReceptionHistoryItemResponse
     public bool Admitted { get; }
     public string Reason { get; }
 
-    public long? LinkedPaymentId { get; }
-
     public ReceptionHistoryItemResponse(long id, int studentId, string studentName, DateTimeOffset occurredAt, string actorId,
-        bool admitted, string reason, long? linkedPaymentId)
+        bool admitted, string reason)
     {
         Id = id;
-        LinkedPaymentId = linkedPaymentId;
         StudentId = studentId;
         StudentName = studentName;
         OccurredAt = occurredAt;

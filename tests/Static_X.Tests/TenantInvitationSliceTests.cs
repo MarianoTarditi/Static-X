@@ -54,13 +54,15 @@ public sealed class TenantInvitationSliceTests
 
     [Theory]
     [MemberData(nameof(AccountHttpTests.InvitationMatrix), MemberType = typeof(AccountHttpTests))]
-    public async Task InvitationService_IndependentlyEnforcesActorGrantMatrixBeforeRepositoryAccess(AccountRole actor, AccountRole grant)
+    public async Task InvitationService_IndependentlyEnforcesActorGrantMatrixBeforeRepositoryAccess(int actorValue, int grantValue)
     {
+        var actor = (AccountRole)actorValue;
+        var grant = (AccountRole)grantValue;
         var repository = new InvitationRepositorySpy();
         var service = new ActivationService(repository, new EphemeralDataProtectionProvider(), new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Activation:KeyRingPath"] = Path.GetTempPath() }).Build(), TimeProvider.System);
-        var request = new InviteAccountRequest("matrix", " recipient@example.invalid ", grant, grant == AccountRole.Student ? 23 : null);
-        var allowed = actor == AccountRole.GymAdmin && grant is AccountRole.Trainer or AccountRole.Student || actor == AccountRole.Trainer && grant == AccountRole.Student;
+        var request = TestInvites.Request("matrix", " recipient@example.invalid ", grant, grant == AccountRole.Student ? 23 : null);
+        var allowed = actor == AccountRole.GymAdmin && (grant == AccountRole.Trainer || grant == AccountRole.Student) || actor == AccountRole.Trainer && grant == AccountRole.Student;
         if (!allowed)
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.InviteAsync(7, actor, request));
@@ -68,7 +70,11 @@ public sealed class TenantInvitationSliceTests
         }
         else
         {
-            Assert.Equal("persisted", (await service.InviteAsync(7, actor, request))!.AccountId);
+            var trainer = actor == AccountRole.Trainer;
+            var revision = Guid.NewGuid();
+            if (trainer) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.InviteAsync(7, actor, request));
+            Assert.Equal("persisted", (await service.InviteAsync(7, actor, request, default, trainer ? "trainer" : null, trainer ? revision : null))!.AccountId);
+            Assert.Equal(trainer ? ("trainer", revision) : default, repository.Scope is null ? default : (repository.Scope.AccountId, repository.Scope.Revision));
             Assert.Equal(1, repository.Calls);
             Assert.Equal((7, "recipient@example.invalid", grant, request.StudentId), repository.Target);
         }
@@ -90,9 +96,9 @@ public sealed class TenantInvitationSliceTests
     {
         var repository = new InvitationRepositorySpy();
         var service = new ActivationService(repository, new EphemeralDataProtectionProvider(), new ConfigurationBuilder().Build(), TimeProvider.System);
-        var request = new InviteAccountRequest(scenario == "key" ? new string('k', 129) : scenario == "key-blank" ? " " : "valid",
+        var request = TestInvites.Request(scenario == "key" ? new string('k', 129) : scenario == "key-blank" ? " " : "valid",
             scenario == "email" ? "Name <recipient@example.invalid>" : scenario == "email-long" ? new string('a', 257) + "@example.invalid" : scenario == "email-blank" ? " " : "recipient@example.invalid",
-            scenario == "trainer" ? AccountRole.Trainer : scenario == "enum" ? (AccountRole)99 : AccountRole.Student,
+            scenario == "trainer" ? AccountRole.Trainer : scenario == "enum" ? null! : AccountRole.Student,
             scenario == "student" ? null : scenario == "negative-student" ? -1 : 23);
         await Assert.ThrowsAnyAsync<ArgumentException>(() => service.InviteAsync(scenario == "gym" ? 0 : 7, AccountRole.GymAdmin, scenario == "null" ? null! : request));
         Assert.Equal(0, repository.Calls);
@@ -304,6 +310,13 @@ public sealed class TenantInvitationSliceTests
         public Task<Entity.Account?> InviteBulkStudentAsync(int gymId, string actorId, Guid revision, string key, string email, int studentId, string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct) => throw new NotSupportedException();
         public int Calls { get; private set; }
         public (int Gym, string Email, AccountRole Role, int? Student) Target { get; private set; }
+        public TrainerStudentScope? Scope { get; private set; }
+        public Task<Account?> InviteStudentAsTrainerAsync(int gymId, TrainerStudentScope trainer, string key, string email, int studentId, string tokenHash,
+            Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+        {
+            Scope = trainer;
+            return InviteAsync(gymId, key, email, AccountRole.Student, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);
+        }
         public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string tokenHash, Guid invitationId,
             string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
         {
@@ -313,6 +326,13 @@ public sealed class TenantInvitationSliceTests
             Assert.Equal(TimeSpan.FromHours(24), expiresAt - now);
             Assert.NotEmpty(protectedToken);
             return Task.FromResult<Account?>(new Account("persisted", gymId, email, role));
+        }
+        public Task<Account?> InviteAsync(int gymId, string key, string email, AccountRole role, int? studentId, string? firstName, string? lastName, string? dniLookup,
+            string tokenHash, Guid invitationId, string protectedToken, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(firstName));
+            Assert.False(string.IsNullOrWhiteSpace(lastName));
+            return InviteAsync(gymId, key, email, role, studentId, tokenHash, invitationId, protectedToken, now, expiresAt, cancellationToken);
         }
         public Task<int> ProvisionAsync(string key, string gymName, string email, string tokenHash, Guid invitationId, string protectedToken,
             DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formatMoney } from '@/lib/format';
 import { barPath, bucketTotal, niceMax, seriesTotal, share, shortMoney, slicePath, type ChartBucket, type ChartSeries, type ChartType } from './chart';
 import styles from './Reports.module.css';
+import dt from '@/components/ui/DataTable.module.css';
 
 const HEIGHT = 320;
 
@@ -71,7 +72,7 @@ export function ReportChart({
   if (type === 'table') {
     return (
       <div className={styles.table}>
-        <table className="sx-table">
+        <table className={`sx-table ${dt.table}`}>
           <caption className="visually-hidden">{title}</caption>
           <thead>
             <tr>

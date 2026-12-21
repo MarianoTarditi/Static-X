@@ -153,7 +153,7 @@ public sealed class GymProfileSettingsHttpTests
     }
 
     [Fact]
-    public async Task Profile_AllowsSelectedPlatformAdministrator_WithoutChangingPlatformOrSubscriptionData()
+    public async Task Profile_RefusesPlatformAdministratorWithIgnoredMembership_WithoutChangingSubscriptionData()
     {
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
@@ -173,7 +173,8 @@ public sealed class GymProfileSettingsHttpTests
         var subscriptionBefore = await client.GetFromJsonAsync<JsonElement>(subscription);
         var platformListBefore = await client.GetStringAsync("/api/gyms");
         var sessionBefore = await client.GetStringAsync("/api/account/me");
-        await AssertProfileAsync(await PutAsync(client, new { displayName = "Visible" }), "Visible", "Visible");
+        // Platform administrators never operate inside a gym, so the tenant profile stays unreachable.
+        Assert.Equal(HttpStatusCode.Forbidden, (await PutAsync(client, new { displayName = "Visible" })).StatusCode);
         var subscriptionAfter = await client.GetFromJsonAsync<JsonElement>(subscription);
         // The enablement estimate follows the server clock; compare the stable subscription data.
         static IEnumerable<string> StableSubscriptionData(JsonElement response) => response.EnumerateObject()

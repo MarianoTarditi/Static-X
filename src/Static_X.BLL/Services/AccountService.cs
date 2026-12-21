@@ -17,10 +17,20 @@ public sealed partial class AccountService : IAccountService
         return mapper.Map<MembershipResponse[]>(await repository.ListMembershipsAsync(accountId, cancellationToken));
     }
 
-    /// <summary>Selects an eligible owned membership without accepting client roles or credentials.</summary>
+    /// <summary>Lists the authenticated person's accepted memberships in gyms pending activation or suspended; never selectable.</summary>
+    public async Task<IReadOnlyList<UnavailableMembershipResponse>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450) throw new ArgumentException("Invalid person.");
+        return mapper.Map<UnavailableMembershipResponse[]>(await repository.ListUnavailableMembershipsAsync(accountId, cancellationToken));
+    }
+
+    /// <summary>Selects an eligible owned membership without accepting client roles or credentials; platform administrators are refused.</summary>
     public async Task<AccountResponse?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken = default)
     {
         if (gymId <= 0 || string.IsNullOrWhiteSpace(accountId) || accountId.Length > 450 || string.IsNullOrWhiteSpace(securityStamp)) return null;
+        // Platform administrators only oversee gyms and their subscriptions; they never enter a tenant context.
+        if ((await repository.FindByIdAsync(null, accountId, cancellationToken))?.IsPlatformAdministrator == true)
+            throw new BLL.Exceptions.PlatformTenantAccessException();
         return mapper.Map<AccountResponse?>(await repository.SelectMembershipAsync(accountId, gymId, securityStamp, cancellationToken));
     }
     private readonly IAccountRepository repository;
@@ -47,7 +57,7 @@ public sealed partial class AccountService : IAccountService
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         ArgumentNullException.ThrowIfNull(request);
-        if (!Enum.IsDefined(role) || role == AccountRole.SuperAdmin)
+        if (role is null || role == AccountRole.SuperAdmin)
             throw new ArgumentOutOfRangeException(nameof(role));
         if (string.IsNullOrWhiteSpace(request.Password))
             throw new ArgumentException("A password is required.", "password");
@@ -68,7 +78,8 @@ public sealed partial class AccountService : IAccountService
         if (gymId <= 0 || request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
             return null;
         // The legacy selector is ignored by persistence; only verified person credentials and live memberships select authority.
-        return mapper.Map<AccountResponse?>(await repository.SignInAsync(gymId, request.Email.Trim(), request.Password, cancellationToken));
+        try { return mapper.Map<AccountResponse?>(await repository.SignInAsync(gymId, request.Email.Trim(), request.Password, cancellationToken)); }
+        catch (DAL.Repositories.Exceptions.AccountUnenrolledException) { throw new BLL.Exceptions.AccountUnenrolledException(); }
     }
 
     /// <summary>Queries a confirmed account within the global or specified trusted gym scope.</summary>
@@ -116,7 +127,14 @@ public sealed partial class AccountService : IAccountService
         if (request is null || string.IsNullOrWhiteSpace(request.Token) || request.Token.Length > 8192 ||
             string.IsNullOrWhiteSpace(request.NewPassword))
             return Task.FromResult<string?>(null);
-        return repository.ResetAsync(request.Token, request.NewPassword, clock.GetUtcNow(), cancellationToken);
+        return ResetCoreAsync(request.Token, request.NewPassword, cancellationToken);
+    }
+
+    /// <summary>Consumes the recovery request and translates a password-policy refusal into the business exception.</summary>
+    private async Task<string?> ResetCoreAsync(string token, string password, CancellationToken cancellationToken)
+    {
+        try { return await repository.ResetAsync(token, password, clock.GetUtcNow(), cancellationToken); }
+        catch (DAL.Repositories.Exceptions.PasswordRejectedException) { throw new BLL.Exceptions.PasswordRejectedException(); }
     }
 
     /// <summary>Validates authority and bounds and maps the persisted trainer page without credentials.</summary>

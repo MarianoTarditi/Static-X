@@ -153,7 +153,7 @@ public sealed class ServiceDtoTests
             scenario == "email-null" ? null! : scenario == "email-blank" ? " " : "a@example.com",
             scenario == "password-null" ? null! : scenario == "password-blank" ? " " : "password");
         var exception = await Record.ExceptionAsync(() => service.CreateAsync(scenario == "gym" ? 0 : 7, request!,
-            scenario == "role" ? (AccountRole)99 : AccountRole.Student));
+            scenario == "role" ? null! : AccountRole.Student));
         if (scenario == "null") Assert.IsType<ArgumentNullException>(exception);
         else if (scenario is "gym" or "role") Assert.IsType<ArgumentOutOfRangeException>(exception);
         else Assert.IsType<ArgumentException>(exception);
@@ -220,17 +220,6 @@ public sealed class ServiceDtoTests
 
     private sealed class Gyms : IGymRepository
     {
-        public Task<GymSetupProgress?> ReadSetupProgressAsync(int gymId, string actorId, Guid revision, CancellationToken ct) => throw new NotSupportedException();
-        public Task<GymSetupProgress> SaveSetupProgressAsync(int gymId, string actorId, Guid revision, string step, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
-        public Task<Gym> WriteStudentPaymentSettingsAsync(int gymId, string actorId, Guid revision, long enrollmentFeeCents, int cashDiscountBasisPoints, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<GymPassPrice>?> ReadPlanPricesAsync(int gymId, string actorId, Guid revision, long planId, DateOnly? after, CancellationToken ct) => throw new NotSupportedException();
-        public Task<GymPlanChangeStatus> SchedulePlanPriceAsync(string actorId, Guid revision, GymPassPrice price, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<GymPlan>> ReadPlansAsync(int gymId, string actorId, Guid revision, long afterId, bool includeArchived, CancellationToken ct) => throw new NotSupportedException();
-        public Task<GymPlan?> ReadPlanAsync(int gymId, string actorId, Guid revision, long planId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<(GymPlanChangeStatus Status, GymPlan? Plan)> SavePlanAsync(int gymId, string actorId, Guid revision, long? planId, GymPlan details, CancellationToken ct) => throw new NotSupportedException();
-        public Task<GymPlanChangeStatus> ArchivePlanAsync(int gymId, string actorId, Guid revision, long planId, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
-        public Task<(bool StudentExists, GymPlan? Plan)> ReadStudentPlanAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<GymPlanChangeStatus> SetStudentPlanAsync(int gymId, string actorId, Guid revision, int studentId, long? planId, CancellationToken ct) => throw new NotSupportedException();
         public Task<GymLogo?> ReadLogoAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task WriteLogoAsync(int gymId, string actorId, Guid revision, GymLogo? replacement, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Gym> ReadProfileAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -239,7 +228,6 @@ public sealed class ServiceDtoTests
         public Task<global::DAL.Repositories.Models.GymSubscriptionSnapshot?> ReadSubscriptionAsync(int gymId, string actorId, int offset, int pageSize, int paymentYear, CancellationToken ct) => throw new NotSupportedException();
         public Task<GymSubscriptionEntry?> CommitSubscriptionAsync(int gymId, string actorId, Guid requestKey, Func<global::DAL.Repositories.Models.GymSubscriptionSnapshot, global::DAL.Repositories.Models.GymSubscriptionCommit> calculate, CancellationToken ct) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.GymPage> ListAsync(int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<global::DAL.Repositories.Models.PendingAdministratorPage?> ListPendingAdministratorsAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Gym? Added { get; private set; }
         public CancellationToken Token { get; private set; }
@@ -257,11 +245,10 @@ public sealed class ServiceDtoTests
         public Task<bool> IsSessionActiveAsync(string accountId, string stamp, Guid sessionId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<Entity.AccountSession>> ListSessionsAsync(string accountId, string stamp, int offset, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> RevokeSessionAsync(string accountId, string stamp, Guid currentId, Guid targetId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<(bool Found, string? DisplayName)> ReadDisplayNameAsync(string accountId, string stamp, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> WriteDisplayNameAsync(string accountId, string stamp, string? displayName, CancellationToken ct) => throw new NotSupportedException();
         public Task<(Entity.LoginEmailChangeStatus Status, string? Token)> PrepareLoginEmailChangeAsync(string id, string stamp, string email, string password, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<Entity.LoginEmailChangeStatus> ConfirmLoginEmailChangeAsync(string id, string stamp, string email, string token, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<MembershipOption>> ListMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UnavailableMembershipOption>> ListUnavailableMembershipsAsync(string accountId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Account?> SelectMembershipAsync(string accountId, int gymId, string securityStamp, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<global::DAL.Repositories.Models.TrainerAccountPage> ListTrainersAsync(int gymId, int offset, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> SetTrainerEnabledAsync(int gymId, string accountId, bool enabled, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -291,7 +278,7 @@ public sealed class ServiceDtoTests
         public string? Email { get; private set; }
         public string? Password { get; private set; }
         public string? AccountId { get; private set; }
-        public AccountRole Role { get; private set; }
+        public AccountRole Role { get; private set; } = null!;
         public CancellationToken Token { get; private set; }
         public int Calls { get; private set; }
 

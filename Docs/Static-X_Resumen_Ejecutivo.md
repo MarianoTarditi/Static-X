@@ -1,5 +1,7 @@
 # A. Resumen ejecutivo
 
+> **Nota (17/12/2026):** este resumen describe la visión del producto. En la rama `thesis/core-use-cases` la asistencia con inteligencia artificial para rutinas está diferida (`fd7dcc4`, rama `archive/routine-ai`) y los recordatorios automáticos fueron retirados (`d4733db`, rama `archive/scheduling-reminders-import`).
+
 Static-X es una plataforma web SaaS B2B dirigida a gimnasios independientes y centros de entrenamiento funcional de una sola sede, con equipos reducidos. El mercado inicial comprende la provincia de Santa Fe (Rosario, Funes, Roldán, Granadero Baigorria y Villa Gobernador Gálvez). La propuesta de valor consiste en facilitar el control cotidiano del gimnasio mediante la integración de alumnos, pagos, vencimientos, rutinas y seguimiento del entrenamiento en un mismo entorno. La asistencia de inteligencia artificial requiere revisión y aprobación del profesor.
 
 El modelo de negocio consiste en una **suscripción mensual por establecimiento**. La contratación comprende el acceso a la plataforma, la configuración inicial, la capacitación, las actualizaciones y el soporte dentro del alcance acordado. El escenario base no contempla un cargo adicional por implementación; su costo forma parte de la prestación del servicio.

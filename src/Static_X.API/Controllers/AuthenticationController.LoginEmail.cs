@@ -50,9 +50,9 @@ public sealed partial class AuthenticationController
 
             return status switch
             {
-                LoginEmailChangeStatus.PendingInvitation => Problem(statusCode: 409, title: "Tiene una invitación vigente. Acéptela o solicite su cancelación antes de cambiar el correo."),
-                LoginEmailChangeStatus.UnavailableEmail => Problem(statusCode: 409, title: "No se puede usar el correo indicado."),
-                LoginEmailChangeStatus.DeliveryUnavailable => EmailChangeUnavailable(),
+                var item when item == LoginEmailChangeStatus.PendingInvitation => Problem(statusCode: 409, title: "Tiene una invitación vigente. Acéptela o solicite su cancelación antes de cambiar el correo."),
+                var item when item == LoginEmailChangeStatus.UnavailableEmail => Problem(statusCode: 409, title: "No se puede usar el correo indicado."),
+                var item when item == LoginEmailChangeStatus.DeliveryUnavailable => EmailChangeUnavailable(),
                 _ => Problem(statusCode: 400, title: confirm ? "El código no es válido o ya venció." : "Revise el correo y la contraseña actual.")
             };
         }

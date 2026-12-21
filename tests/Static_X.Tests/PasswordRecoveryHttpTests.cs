@@ -171,12 +171,13 @@ public sealed partial class AccountHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.SuperAdmin)]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task ResetPassword_AllRoles_RevokesSessionsAtSameClockWithoutAutoLoginAndPreservesOtherAccount(AccountRole role)
+    [InlineData(4 /* AccountRole.SuperAdmin */)]
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task ResetPassword_AllRoles_RevokesSessionsAtSameClockWithoutAutoLoginAndPreservesOtherAccount(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         var clock = new RecoveryClock();
         await using var app = await TestApp.CreateAsync(activation: true, clock: clock);
         int? gym = role == AccountRole.SuperAdmin ? null : await app.CreateGymAsync();
@@ -286,7 +287,8 @@ public sealed partial class AccountHttpTests
         var before = await app.LogoutStateAsync();
         using var response = await app.PostAsync(client, "/api/account/reset-password", new
         { token, newPassword = scenario == "weak" ? "weak" : scenario == "empty-password" ? "" : "NewPassword2!" });
-        await AssertInvalidResetAsync(response);
+        if (scenario == "weak") await AssertPasswordRejectedAsync(response);
+        else await AssertInvalidResetAsync(response);
         Assert.True(before == await app.LogoutStateAsync(), "Rejected resets must not change Identity or activation state.");
         using var check = app.Factory.Services.CreateScope();
         Assert.Null((await check.ServiceProvider.GetRequiredService<StaticXDbContext>().PasswordRecoveryOutbox.SingleAsync()).ConsumedAt);
@@ -339,6 +341,27 @@ public sealed partial class AccountHttpTests
     }
 
     [Fact]
+    public async Task ForgotPassword_DispatchGreetsPersonByPersistedName()
+    {
+        await using var app = await TestApp.CreateAsync(activation: true);
+        await app.CreateGlobalAsync("named@example.invalid", "CorrectPassword1!");
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var person = await db.Users.SingleAsync(u => u.Email == "named@example.invalid");
+            person.FirstName = "Lucía";
+            person.LastName = "Fernández";
+            await db.SaveChangesAsync();
+        }
+        using var client = app.Client();
+        using var response = await app.PostAsync(client, "/api/account/forgot-password", new { email = "named@example.invalid" });
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var sender = new RecoverySender();
+        Assert.True(await DispatchRecoveryAsync(app, sender));
+        Assert.Equal("Lucía Fernández", sender.RecipientName);
+    }
+
+    [Fact]
     public async Task ForgotPassword_CoalescesUnsentButNeverInvalidatesAlreadySentLink()
     {
         await using var app = await TestApp.CreateAsync(activation: true);
@@ -351,6 +374,7 @@ public sealed partial class AccountHttpTests
         }
         var sender = new RecoverySender();
         await DispatchRecoveryAsync(app, sender);
+        Assert.Null(sender.RecipientName);
         var firstToken = sender.Token;
         var secondToken = await RecoveryLinkAsync(app, client, "member@example.invalid", null);
         using (var check = app.Factory.Services.CreateScope())
@@ -405,6 +429,18 @@ public sealed partial class AccountHttpTests
         Assert.NotNull((await check.ServiceProvider.GetRequiredService<StaticXDbContext>().PasswordRecoveryOutbox.SingleAsync()).ConsumedAt);
     }
 
+    /// <summary>A policy-only refusal is distinct from an invalid link but still reveals nothing else.</summary>
+    private static async Task AssertPasswordRejectedAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(new[] { "status", "title", "type" }, body.RootElement.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal("urn:static-x:password-rejected", body.RootElement.GetProperty("type").GetString());
+        Assert.Equal("La contraseña no cumple los requisitos.", body.RootElement.GetProperty("title").GetString());
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
     private static async Task AssertInvalidResetAsync(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -454,8 +490,11 @@ public sealed partial class AccountHttpTests
         public Action? BeforeSend { get; set; }
         public List<(string Key, string From, string To, string Link)> Attempts { get; } = [];
         public string Token => Uri.UnescapeDataString(new Uri(Attempts.Last().Link).Fragment["#reset-password=".Length..]);
-        public Task<bool> SendAsync(string idempotencyKey, string from, string to, string link, CancellationToken cancellationToken)
+        public string? RecipientName { get; private set; }
+        public Task<bool> SendAsync(string idempotencyKey, string from, string to, string link, string? recipientName,
+            CancellationToken cancellationToken)
         {
+            RecipientName = recipientName;
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
             Attempts.Add((idempotencyKey, from, to, link));

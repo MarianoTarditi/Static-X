@@ -1,44 +1,50 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useBlocker, useParams } from 'react-router-dom';
-import { Breadcrumbs, Button, EmptyState, Icon, Modal, SearchField, Segmented, Skeleton, useToast } from '@/components/ui';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom';
+import { Button, ConfirmDialog, EmptyState, Icon, Modal, Skeleton, useToast } from '@/components/ui';
+import { useTabNavigation } from '@/components/ui/Tabs';
 import { fullName, useStudent } from '@/features/students/api';
-import { CATEGORY_LABEL, useVideos, type LibraryVideo, type VideoCategory } from '@/features/videos/api';
-import { VideoPlayerModal } from '@/features/videos/components/VideoModals';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { LIMITS, countLabel, dayTitle, usePublishRoutine, useStudentRoutine, type Routine } from '../api';
+import { LIMITS, countLabel, dayTitle, routineEditorPath, useExerciseNameOptions, useSaveRoutine, useStudentRoutine, type Routine } from '../api';
+import { ExerciseNameField } from '../components/ExerciseNameField';
 import { RoutineView } from '../components/RoutineView';
-import { emptyDay, emptyExercise, fingerprint, toDraft, toPublish, type Draft, type DraftExercise, type DraftIssue, type FieldName } from '../draft';
+import { cloneDay, cloneExercise, emptyDay, emptyExercise, fingerprint, rowDefaults, type DefaultField, toDraft, toPublish, type Draft, type DraftExercise, type DraftIssue, type FieldName } from '../draft';
 import styles from './RoutineBuilder.module.css';
 
-/** Trainer routine builder for one student (/students/:id/rutina): GET/PUT /api/students/{id}/routine. */
+
+/**
+ * Staff routine builder for one routine of a student: /students/:id/rutina/nueva creates (POST),
+ * /students/:id/rutina/:routineId edits (GET/PUT /api/students/{id}/routines/{routineId}).
+ */
 export function RoutineBuilderScreen() {
-  const { id } = useParams();
+  const { id, routineId: routineParam } = useParams();
   const studentId = /^\d{1,10}$/.test(id ?? '') ? Number(id) : NaN;
+  const creating = routineParam === 'nueva';
+  const routineId = !creating && /^\d{1,10}$/.test(routineParam ?? '') ? Number(routineParam) : null;
   const student = useStudent(studentId);
-  const routine = useStudentRoutine(studentId);
+  const routine = useStudentRoutine(studentId, routineId);
   const [generation, setGeneration] = useState(0);
   const name = student.data ? fullName(student.data) : '';
   usePageTitle(name ? `Rutina de ${name}` : 'Rutina');
 
-  const crumbs = [{ label: 'Alumnos', to: '/students' }, { label: name || 'Alumno', to: `/students/${studentId}?tab=rutina` }, { label: 'Rutina' }];
-  const notFound = !Number.isSafeInteger(studentId) || studentId <= 0 || (routine.error instanceof ApiError && routine.error.status === 404);
+  const notFound = !Number.isSafeInteger(studentId) || studentId <= 0 || (!creating && routineId === null) ||
+    (routine.error instanceof ApiError && routine.error.status === 404);
   if (notFound) {
     return (
       <>
-        <Breadcrumbs items={[{ label: 'Alumnos', to: '/students' }, { label: 'Rutina no encontrada' }]} />
+        <BackToStudent studentId={studentId} />
         <div className="sx-card">
-          <EmptyState title="No encontramos a este alumno" art="search" action={<Link className="sx-btn sx-btn--primary" to="/students">Volver a Alumnos</Link>}>
-            Puede que el enlace esté mal o que la ficha sea de otro gimnasio.
+          <EmptyState title="No encontramos esta rutina" art="search" action={<Link className="sx-btn sx-btn--primary" to="/students">Volver a Alumnos</Link>}>
+            Puede que el enlace esté mal, que la hayan eliminado o que la ficha sea de otro gimnasio.
           </EmptyState>
         </div>
       </>
     );
   }
-  if (routine.isError) {
+  if (!creating && routine.isError) {
     return (
       <>
-        <Breadcrumbs items={crumbs} />
+        <BackToStudent studentId={studentId} />
         <div className="sx-card">
           <EmptyState title="No pudimos cargar la rutina" art="error" role="alert"
             action={<Button icon="refresh" onClick={() => void routine.refetch()}>Probar de nuevo</Button>}>
@@ -48,10 +54,10 @@ export function RoutineBuilderScreen() {
       </>
     );
   }
-  if (routine.data === undefined) {
+  if (!creating && routine.data === undefined) {
     return (
       <>
-        <Breadcrumbs items={crumbs} />
+        <BackToStudent studentId={studentId} />
         <div className="sx-page-head"><div><Skeleton width={320} height={32} /><Skeleton width={220} height={12} style={{ marginTop: 12 }} /></div></div>
         <div className="sx-card" aria-busy="true"><div className={styles.skelStack}>
           <Skeleton width="100%" height={56} /><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} /><Skeleton width="100%" height={40} />
@@ -59,23 +65,27 @@ export function RoutineBuilderScreen() {
       </>
     );
   }
+  const data = creating ? null : routine.data ?? null;
   return (
-    <RoutineEditor key={`${routine.data?.revision ?? 'new'}-${generation}`} studentId={studentId} studentName={name} crumbs={crumbs} routine={routine.data}
+    <RoutineEditor key={`${data?.id ?? 'new'}-${data?.revision ?? 'new'}-${generation}`} studentId={studentId} studentName={name} routine={data}
       onReload={async () => { await routine.refetch(); setGeneration((value) => value + 1); }} />
   );
 }
 
 const FIELD_LABEL: Record<FieldName, string> = { name: 'Ejercicio', sets: 'Series', target: 'Reps o tiempo', rest: 'Descanso', notes: 'Notas' };
 
-function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
-  studentId: number; studentName: string; crumbs: Array<{ label: string; to?: string }>; routine: Routine | null; onReload: () => Promise<void>;
+function RoutineEditor({ studentId, studentName, routine, onReload }: {
+  studentId: number; studentName: string; routine: Routine | null; onReload: () => Promise<void>;
 }) {
   const toast = useToast();
-  const publish = usePublishRoutine(studentId);
+  const navigate = useNavigate();
+  const publish = useSaveRoutine(studentId, routine?.id ?? null);
+  const [createdId, setCreatedId] = useState<number | null>(null);
+  const [nameTaken, setNameTaken] = useState(false);
   const [revision, setRevision] = useState<string | null>(routine?.revision ?? null);
   const [draft, setDraft] = useState<Draft>(() => toDraft(routine));
   const [baseline, setBaseline] = useState(() => fingerprint(toDraft(routine)));
-  const [started, setStarted] = useState(routine !== null);
+
   const [activeDay, setActiveDay] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [issues, setIssues] = useState<DraftIssue[]>([]);
@@ -86,8 +96,12 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
   const gripRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const nameRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const moveRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const nameOptions = useExerciseNameOptions(studentId);
+  const { setTabRef, onTabKeyDown } = useTabNavigation();
 
-  const dirty = started && fingerprint(draft) !== baseline;
+  const dirty = fingerprint(draft) !== baseline;
   const day = draft.days[Math.min(activeDay, draft.days.length - 1)]!;
   const dayIndex = draft.days.indexOf(day);
   const exerciseCount = draft.days.reduce((sum, item) => sum + item.exercises.length, 0);
@@ -100,7 +114,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
-  const update = (change: (current: Draft) => Draft) => { setDraft(change); setIssues([]); setSaveError(null); };
+  const update = (change: (current: Draft) => Draft) => { setDraft(change); setIssues([]); setSaveError(null); setNameTaken(false); };
   const updateDay = (index: number, change: (current: Draft['days'][number]) => Draft['days'][number]) =>
     update((current) => ({ ...current, days: current.days.map((item, i) => (i === index ? change(item) : item)) }));
   const updateRow = (rowKey: string, field: FieldName, value: string) =>
@@ -114,17 +128,42 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       return { ...current, exercises };
     });
   };
-  const addExercise = (exerciseName = '', videoId?: string) => {
+  /** Inserts a row after `afterIndex` (end by default) and moves focus to its name. */
+  const insertRow = (row: DraftExercise, afterIndex = day.exercises.length - 1) => {
     if (day.exercises.length >= LIMITS.exercises) { toast({ tone: 'warning', title: `Cada día admite hasta ${LIMITS.exercises} ejercicios` }); return; }
-    const row = { ...emptyExercise(exerciseName), videoId };
-    updateDay(dayIndex, (current) => ({ ...current, exercises: [...current.exercises, row] }));
+    updateDay(dayIndex, (current) => {
+      const exercises = [...current.exercises];
+      exercises.splice(afterIndex + 1, 0, row);
+      return { ...current, exercises };
+    });
     setSelected(row.key);
-    if (exerciseName) toast({ tone: 'info', title: 'Ejercicio agregado', description: `${exerciseName} quedó al final de ${dayTitle(day, dayIndex)}. Completá series y repeticiones.` });
+    requestAnimationFrame(() => nameRefs.current.get(row.key)?.focus());
+  };
+  const addExercise = () => insertRow(emptyExercise());
+  const duplicateExercise = (index: number) => insertRow(cloneExercise(day.exercises[index]!), index);
+  /** Enter in an exercise name jumps to the next row's name, adding a row after the last one. */
+  const onNameKey = (event: KeyboardEvent<HTMLInputElement>, index: number) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    const next = day.exercises[index + 1];
+    if (next) nameRefs.current.get(next.key)?.focus();
+    else if (day.exercises[index]!.name.trim()) addExercise();
+  };
+  /** Tab forward out of an empty sets/target/rest cell fills in the suggested value shown as placeholder. */
+  const onDefaultKey = (event: KeyboardEvent<HTMLInputElement>, row: DraftExercise, field: DefaultField, suggestion: string) => {
+    if (event.key === 'Tab' && !event.shiftKey && !row[field].trim()) updateRow(row.key, field, suggestion);
   };
   const addDay = () => {
     if (draft.days.length >= LIMITS.days) return;
     update((current) => ({ ...current, days: [...current.days, emptyDay()] }));
     setActiveDay(draft.days.length);
+  };
+  const duplicateDay = () => {
+    if (draft.days.length >= LIMITS.days) return;
+    const copy = cloneDay(day);
+    update((current) => ({ ...current, days: [...current.days.slice(0, dayIndex + 1), copy, ...current.days.slice(dayIndex + 1)] }));
+    setActiveDay(dayIndex + 1);
+    toast({ tone: 'success', title: `Duplicamos el Día ${dayIndex + 1}`, description: `La copia es el Día ${dayIndex + 2}.` });
   };
   const removeDay = () => {
     if (draft.days.length <= 1) return;
@@ -149,15 +188,27 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
       setRevision(saved.revision);
       setBaseline(fingerprint(draft));
       setConflict(false);
-      toast({ tone: 'success', title: 'Rutina guardada', description: `${studentName || 'El alumno'} ya ve esta versión en su app.` });
+      if (!routine) setCreatedId(saved.id);
+      toast({ tone: 'success', title: 'Rutina publicada', description: `${studentName || 'El alumno'} ya ve esta versión en su app.` });
       return true;
     } catch (error) {
       if (isAbort(error)) return false;
-      if (error instanceof ApiError && error.status === 409) setConflict(true);
-      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No se pudo guardar la rutina. Revise los datos de los ejercicios y que los videos sigan disponibles.' : errorMessage(error));
+      if (error instanceof ApiError && error.code === 'routine-name-taken') setNameTaken(true);
+      else if (error instanceof ApiError && error.status === 409) setConflict(true);
+      else setSaveError(error instanceof ApiError && error.status === 400 ? 'No pudimos guardar la rutina. Revisá los datos de los ejercicios.' : errorMessage(error));
       return false;
     }
   };
+
+  /** Moves a row one step with the visible arrow buttons; focus stays on the moved row's button (or its sibling at an edge). */
+  const moveWithButton = (index: number, direction: 'up' | 'down', key: string) => {
+    const to = direction === 'up' ? index - 1 : index + 1;
+    moveRow(index, to);
+    const atEdge = direction === 'up' ? to === 0 : to === day.exercises.length - 1;
+    const target = atEdge ? (direction === 'up' ? 'down' : 'up') : direction;
+    requestAnimationFrame(() => moveRefs.current.get(`${target}:${key}`)?.focus());
+  };
+  const moveRef = (id: string) => (node: HTMLButtonElement | null) => { if (node) moveRefs.current.set(id, node); else moveRefs.current.delete(id); };
 
   const onGripKey = (event: KeyboardEvent, index: number, key: string) => {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -167,19 +218,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
     requestAnimationFrame(() => gripRefs.current.get(key)?.focus());
   };
 
-  if (!started) {
-    return (
-      <>
-        <Breadcrumbs items={crumbs} />
-        <div className="sx-page-head"><div><h1>Rutina</h1><p>{studentName ? `${studentName} todavía no tiene una rutina.` : 'Este alumno todavía no tiene una rutina.'}</p></div></div>
-        <div className="sx-card">
-          <EmptyState title="Todavía no tiene rutina" action={<Button variant="primary" icon="plus" onClick={() => setStarted(true)}>Armar rutina</Button>}>
-            Armá los días con sus ejercicios. El alumno la ve en su app apenas la guardes.
-          </EmptyState>
-        </div>
-      </>
-    );
-  }
+  // After the first publication, continue on the created routine's own address once the saved state settled.
+  useEffect(() => {
+    if (createdId !== null && !dirty) navigate(routineEditorPath(studentId, createdId), { replace: true });
+  }, [createdId, dirty, navigate, studentId]);
 
   const issueText = (issue: DraftIssue) => {
     if (issue.day < 0) return issue.message;
@@ -189,10 +231,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
 
   return (
     <>
-      <Breadcrumbs items={crumbs} />
+      <BackToStudent studentId={studentId} />
       <div className="sx-page-head">
         <div>
-          <h1>{draft.title.trim() || 'Rutina sin título'}</h1>
+          <h1>{draft.name.trim() || (routine ? 'Rutina sin nombre' : 'Nueva rutina')}</h1>
           <p>{countLabel(draft.days.length, 'día', 'días')}, {countLabel(exerciseCount, 'ejercicio', 'ejercicios')}{studentName ? `, para ${studentName}` : ''}</p>
         </div>
         <div className="sx-actions">
@@ -200,7 +242,7 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
             : revision ? <span className={`${styles.saved} ${styles.savedOk}`} role="status"><Icon name="check" />Guardada</span> : null}
           <Button icon="eye" onClick={() => setPreviewing(true)}>Vista del alumno</Button>
           <Button variant="primary" icon="checkBold" loading={publish.isPending} disabled={!dirty && revision !== null} onClick={() => void save()}>
-            {publish.isPending ? 'Guardando…' : 'Guardar rutina'}
+            {publish.isPending ? 'Publicando…' : 'Publicar rutina'}
           </Button>
         </div>
       </div>
@@ -228,9 +270,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           <div className={styles.days}>
             <div role="tablist" aria-label="Días de la rutina" className={styles.tablist}>
               {draft.days.map((item, index) => (
-                <button key={item.key} type="button" role="tab" aria-selected={index === dayIndex}
+                <button key={item.key} ref={(node) => setTabRef(index, node)} type="button" role="tab" aria-selected={index === dayIndex}
+                  tabIndex={index === dayIndex ? 0 : -1}
                   className={`${styles.day}${index === dayIndex ? ` ${styles.dayActive}` : ''}${issues.some((issue) => issue.day === index) ? ` ${styles.dayInvalid}` : ''}`}
-                  onClick={() => setActiveDay(index)}>
+                  onClick={() => setActiveDay(index)} onKeyDown={(event) => onTabKeyDown(event, index, draft.days.length, setActiveDay)}>
                   <span>Día {index + 1}</span>
                   <strong>{item.name.trim() || 'Sin nombre'}</strong>
                   <small>{countLabel(item.exercises.length, 'ejercicio', 'ejercicios')}</small>
@@ -248,7 +291,10 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
               <input id={`day-name-${day.key}`} className="sx-input" value={day.name} maxLength={LIMITS.name} placeholder="Por ejemplo: Pecho y tríceps"
                 onChange={(event) => updateDay(dayIndex, (current) => ({ ...current, name: event.target.value }))} />
             </div>
-            {draft.days.length > 1 ? <Button size="sm" variant="ghost" icon="trash" onClick={removeDay}>Quitar Día {dayIndex + 1}</Button> : null}
+            <div className={styles.dayActions}>
+              {draft.days.length < LIMITS.days ? <Button size="sm" variant="ghost" icon="copy" onClick={duplicateDay}>Duplicar Día {dayIndex + 1}</Button> : null}
+              {draft.days.length > 1 ? <Button size="sm" variant="ghost" icon="trash" onClick={removeDay}>Quitar Día {dayIndex + 1}</Button> : null}
+            </div>
           </div>
 
           <div className="sx-table-scroll">
@@ -260,9 +306,11 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
               </tr></thead>
               <tbody>
                 {day.exercises.map((row: DraftExercise, index) => {
+                  const suggested = rowDefaults(day.exercises, index);
                   const cell = (field: FieldName, className: string | undefined, label: string, placeholder?: string) => (
                     <input className={`${styles.cell} ${className}`} value={row[field]} aria-label={label} placeholder={placeholder}
                       aria-invalid={issueFor(index, field) ? true : undefined} maxLength={field === 'notes' ? LIMITS.notes : field === 'name' ? LIMITS.name : 24}
+                      onKeyDown={field === 'sets' || field === 'target' || field === 'rest' ? (event) => onDefaultKey(event, row, field, suggested[field]) : undefined}
                       onChange={(event) => updateRow(row.key, field, event.target.value)} />
                   );
                   const classes = [selected === row.key ? styles.selected : '', dragging === index ? styles.dragging : '', dropAt === index && dragging !== index ? styles.dropTarget : ''].filter(Boolean).join(' ');
@@ -281,16 +329,23 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
                         </button>
                       </td>
                       <td className={styles.num0}>{index + 1}</td>
-                      <td>{cell('name', styles.cellStrong, `Ejercicio ${index + 1}`, 'Nombre del ejercicio')}
-                        {row.videoId ? <Button size="sm" variant="ghost" onClick={() => updateDay(dayIndex, current => ({
-                          ...current, exercises: current.exercises.map(item => item.key === row.key ? { ...item, videoId: undefined } : item),
-                        }))}>Quitar video</Button> : null}
+                      <td>
+                        <ExerciseNameField value={row.name} options={nameOptions} label={`Ejercicio ${index + 1}`} className={`${styles.cell} ${styles.cellStrong}`}
+                          invalid={Boolean(issueFor(index, 'name'))} maxLength={LIMITS.name} onChange={(value) => updateRow(row.key, 'name', value)}
+                          onEnter={(event) => onNameKey(event, index)}
+                          inputRef={(node) => { if (node) nameRefs.current.set(row.key, node); else nameRefs.current.delete(row.key); }} />
                       </td>
-                      <td>{cell('sets', `${styles.cellC}`, `Series del ejercicio ${index + 1}`, '3')}</td>
-                      <td>{cell('target', `${styles.cellC}`, `Repeticiones o tiempo del ejercicio ${index + 1}`, '10 reps')}</td>
-                      <td>{cell('rest', `${styles.cellC}`, `Descanso del ejercicio ${index + 1}`, '60 s')}</td>
+                      <td>{cell('sets', `${styles.cellC}`, `Series del ejercicio ${index + 1}`, suggested.sets)}</td>
+                      <td>{cell('target', `${styles.cellC}`, `Repeticiones o tiempo del ejercicio ${index + 1}`, suggested.target)}</td>
+                      <td>{cell('rest', `${styles.cellC}`, `Descanso del ejercicio ${index + 1}`, suggested.rest)}</td>
                       <td>{cell('notes', styles.cellNote, `Notas del ejercicio ${index + 1}`, 'Agregar nota')}</td>
                       <td className={styles.act}>
+                        <Button variant="ghost" iconOnly icon="arrowUp" aria-label={`Subir ejercicio ${index + 1}`} title="Subir" disabled={index === 0}
+                          ref={moveRef(`up:${row.key}`)} onClick={() => moveWithButton(index, 'up', row.key)} />
+                        <Button variant="ghost" iconOnly icon="arrowDown" aria-label={`Bajar ejercicio ${index + 1}`} title="Bajar" disabled={index === day.exercises.length - 1}
+                          ref={moveRef(`down:${row.key}`)} onClick={() => moveWithButton(index, 'down', row.key)} />
+                        <Button variant="ghost" iconOnly icon="copy" aria-label={`Duplicar ejercicio ${index + 1}`} title="Duplicar" disabled={day.exercises.length >= LIMITS.exercises}
+                          onClick={() => duplicateExercise(index)} />
                         <Button variant="ghost" iconOnly icon="trash" aria-label={`Quitar ejercicio ${index + 1}`} disabled={day.exercises.length <= 1}
                           onClick={() => updateDay(dayIndex, (current) => ({ ...current, exercises: current.exercises.filter((item) => item.key !== row.key) }))} />
                       </td>
@@ -302,13 +357,15 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
           </div>
           <div className={`sx-card-foot ${styles.addrow}`}>
             <Button size="sm" icon="plus" onClick={() => addExercise()} disabled={day.exercises.length >= LIMITS.exercises}>Agregar ejercicio</Button>
-            <span className="sx-meta">Arrastrá desde <Icon name="grip" /> para reordenar</span>
+            <span className="sx-meta">Arrastrá desde <Icon name="grip" /> o usá las flechas para reordenar. Con Tab completás series, reps y descanso sugeridos; con Enter pasás al siguiente ejercicio.</span>
           </div>
           <div className={styles.instr}>
             <div>
-              <label className="sx-label" htmlFor="routine-title">Título de la rutina</label>
-              <input id="routine-title" className="sx-input" value={draft.title} maxLength={LIMITS.title} placeholder="Por ejemplo: Hipertrofia, bloque 2"
-                aria-invalid={issues.some((issue) => issue.field === 'title') || undefined} onChange={(event) => update((current) => ({ ...current, title: event.target.value }))} />
+              <label className="sx-label" htmlFor="routine-name">Nombre de la rutina</label>
+              <input id="routine-name" className="sx-input" value={draft.name} maxLength={LIMITS.routineName} placeholder="Por ejemplo: Fuerza – Día A" required
+                aria-invalid={nameTaken || issues.some((issue) => issue.field === 'routineName') || undefined} aria-describedby={nameTaken ? 'routine-name-taken' : undefined}
+                onChange={(event) => update((current) => ({ ...current, name: event.target.value }))} />
+              {nameTaken ? <p className="sx-error-text" id="routine-name-taken">Este alumno ya tiene otra rutina con ese nombre. Elegí uno distinto.</p> : null}
             </div>
             <div>
               <label className="sx-label" htmlFor="routine-review-on">Fecha de revisión (opcional)</label>
@@ -324,20 +381,15 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
             </div>
           </div>
         </div>
-
-        <LibraryPanel onAdd={(video) => addExercise(video.title, video.category === 'exercise' ? video.id : undefined)}
-          onLink={day.exercises.some(row => row.key === selected) ? (video) => updateDay(dayIndex, current => ({
-            ...current, exercises: current.exercises.map(row => row.key === selected ? { ...row, videoId: video.id } : row),
-          })) : undefined} />
       </div>
 
       {previewing ? (
         <Modal open onClose={() => setPreviewing(false)} title="Vista del alumno" className={styles.preview}
-          description={dirty ? 'Así la va a ver cuando guardes los cambios.' : 'Así la ve el alumno en su app.'}>
+          description={dirty ? 'Así la va a ver cuando publiques los cambios.' : 'Así la ve el alumno en su app.'}>
           <RoutineView routine={{ instructions: draft.instructions.trim() || null, days: draft.days.map((item) => ({
             name: item.name.trim() || null, instructions: item.instructions.trim() || null,
             exercises: item.exercises.filter((row) => row.name.trim()).map((row) => {
-              const preview = toPublish({ title: '', instructions: '', days: [{ ...item, exercises: [row] }] }, null);
+              const preview = toPublish({ name: 'Vista previa', instructions: '', days: [{ ...item, exercises: [row] }] }, null);
               const exercise = 'body' in preview ? preview.body.days[0]!.exercises[0]! : null;
               return exercise ?? { name: row.name.trim(), sets: Number(row.sets) || 0, repetitions: null, durationSeconds: null, restSeconds: null, notes: row.notes.trim() || null };
             }),
@@ -345,62 +397,29 @@ function RoutineEditor({ studentId, studentName, crumbs, routine, onReload }: {
         </Modal>
       ) : null}
 
-      <Modal open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} busy={publish.isPending} title="¿Salir sin guardar la rutina?"
-        footer={<>
-          <Button variant="secondary" disabled={publish.isPending} onClick={() => blocker.proceed?.()}>Descartar cambios</Button>
-          <Button variant="primary" icon="checkBold" loading={publish.isPending} onClick={() => void (async () => {
-            const ok = await save();
-            if (ok) blocker.proceed?.(); else blocker.reset?.();
-          })()}>{publish.isPending ? 'Guardando…' : 'Guardar y salir'}</Button>
-        </>}>
-        <ul className={styles.issues} style={{ margin: 0, paddingLeft: 20 }}>
-          <li>Tenés cambios en la rutina de {studentName || 'este alumno'} que todavía no guardaste.</li>
-          <li>Si descartás, el alumno sigue viendo la última versión guardada.</li>
-        </ul>
-      </Modal>
+      <ConfirmDialog open={blocker.state === 'blocked'} onDismiss={() => blocker.reset?.()} busy={publish.isPending} title="¿Salir sin publicar la rutina?"
+        cancelLabel="Descartar cambios" onCancel={() => blocker.proceed?.()} confirmIcon="checkBold" confirmLabel="Publicar y salir" busyLabel="Publicando…"
+        onConfirm={() => void (async () => {
+          const ok = await save();
+          if (ok) blocker.proceed?.(); else blocker.reset?.();
+        })()}
+        effects={[<>Tenés cambios en la rutina de {studentName || 'este alumno'} que todavía no publicaste.</>,
+          'Si descartás, el alumno sigue viendo la última versión publicada.']} />
     </>
   );
 }
 
-/** Previews gym videos and adds exercises with optional demonstrations. */
-function LibraryPanel({ onAdd, onLink }: { onAdd: (video: LibraryVideo) => void; onLink?: (video: LibraryVideo) => void }) {
-  const videos = useVideos();
-  const [filter, setFilter] = useState<'all' | VideoCategory>('all');
-  const [search, setSearch] = useState('');
-  const [playing, setPlaying] = useState<LibraryVideo | null>(null);
-  const tones = [styles.t0, styles.t1, styles.t2];
-  const visible = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase('es-AR');
-    return (videos.data ?? []).filter((video) => (filter === 'all' || video.category === filter) && (!query || video.title.toLocaleLowerCase('es-AR').includes(query)));
-  }, [videos.data, filter, search]);
+/** Legacy /students/:id/rutina address: the routines now live in the ficha's Rutina tab. */
+export function RoutineTabRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/students/${id ?? ''}?tab=rutina`} replace />;
+}
+
+/** «Regresar» link back to the student's Rutina tab, styled like the student record's back button. */
+function BackToStudent({ studentId }: { studentId: number }) {
   return (
-    <aside className="sx-card" aria-label="Biblioteca de videos">
-      <div className="sx-card-head"><div><h3>Biblioteca de videos</h3><p>Agregue un ejercicio con su video de demostración.</p></div></div>
-      <div className={styles.libSearch}><SearchField label="Buscar video" placeholder="Buscar video" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={200} /></div>
-      <div className={styles.libSeg}>
-        <Segmented label="Categoría de video" value={filter} onChange={setFilter}
-          options={[{ value: 'all', label: 'Todos' }, { value: 'exercise', label: 'Ejercicio' }, { value: 'informational', label: 'Informativo' }]} />
-      </div>
-      {videos.isError ? (
-        <p className={styles.libNote} role="alert">No pudimos cargar la biblioteca. <button type="button" className="sx-link" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => void videos.refetch()}>Probar de nuevo</button></p>
-      ) : !videos.data ? (
-        <div className={styles.skelStack} aria-hidden="true"><Skeleton width="100%" height={48} /><Skeleton width="100%" height={48} /><Skeleton width="100%" height={48} /></div>
-      ) : visible.length === 0 ? (
-        <p className={styles.libNote}>{videos.data.length === 0 ? <>Todavía no hay videos. <Link className="sx-link" to="/videos">Subí el primero</Link>.</> : 'No hay videos con ese filtro.'}</p>
-      ) : (
-        <ul className={styles.lib}>
-          {visible.map((video, index) => (
-            <li key={video.id}>
-              <button type="button" className={`${styles.thumb} ${tones[index % 3]}`} aria-label={`Ver ${video.title}`} onClick={() => setPlaying(video)}><Icon name="play" /></button>
-              <span className={styles.lt}><strong>{video.title}</strong><small>{CATEGORY_LABEL[video.category]}</small></span>
-              <Button variant="ghost" iconOnly icon="plus" aria-label={`Agregar ${video.title}`} onClick={() => onAdd(video)} />
-              {onLink && video.category === 'exercise' ? <Button size="sm" variant="ghost"
-                aria-label={`Vincular ${video.title} al ejercicio seleccionado`} onClick={() => onLink(video)}>Vincular</Button> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {playing ? <VideoPlayerModal video={playing} onClose={() => setPlaying(null)} /> : null}
-    </aside>
+    <Link to={`/students/${studentId}?tab=rutina`} className={`sx-btn sx-btn--ghost sx-btn--sm ${styles.back}`}>
+      <Icon name="chevronLeft" />Regresar
+    </Link>
   );
 }

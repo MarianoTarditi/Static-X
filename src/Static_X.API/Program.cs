@@ -6,7 +6,6 @@ using BLL.Services.Interfaces;
 using DAL.Repositories.Interfaces;
 using DAL.Repositories.Implementation;
 using Static_X.API.Integrations;
-using Static_X.API.Integrations.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -129,36 +128,10 @@ builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IRoutineRepository, RoutineRepository>();
 builder.Services.AddScoped<IRoutineService, RoutineService>();
-builder.Services.AddScoped<IVideoLibraryRepository, VideoLibraryRepository>();
-builder.Services.AddScoped<IVideoLibraryService, VideoLibraryService>();
-builder.Services.Configure<VideoStorageOptions>(builder.Configuration.GetSection("VideoStorage"));
-builder.Services.AddScoped<IVideoObjectStore, S3VideoObjectStore>();
-builder.Services.AddHostedService<Static_X.API.Integrations.VideoLibrary.VideoCleanupWorker>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
-builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
-builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IReceptionRepository, ReceptionRepository>();
 builder.Services.AddScoped<IReceptionService, ReceptionService>();
-builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
-builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
-builder.Services.AddScoped<IWaitlistWhatsAppRepository, WaitlistWhatsAppRepository>();
-builder.Services.AddScoped<IWaitlistWhatsAppService, WaitlistWhatsAppService>();
-builder.Services.AddScoped<IWaitlistWhatsAppVerifier, WaitlistWhatsAppVerifier>();
-builder.Services.AddSingleton<MetaWhatsAppWebhook>();
-builder.Services.AddSingleton(new Entity.ClassWaitlistReconciliationSettings(
-    builder.Configuration.GetSection("ClassWaitlist:GymIds").GetChildren().Select(section =>
-        int.TryParse(section.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
-            ? id : throw new InvalidOperationException("ClassWaitlist:GymIds requires positive gym identifiers."))));
-builder.Services.AddScoped<IClassWaitlistReconciler, ClassWaitlistReconciler>();
-builder.Services.AddHostedService<ClassWaitlistWorker>();
-builder.Services.AddHostedService<FeeReminderSimulationWorker>();
-builder.Services.AddSingleton<IFeeReminderDeliverySimulator, LocalFeeReminderDeliverySimulator>();
-// Real Meta reminder delivery is registered only when explicitly enabled and fully valid; otherwise the local simulator remains.
-if (FeeReminderDeliveryOptions.Load(builder.Configuration) is { } feeReminderDelivery)
-    builder.Services.AddSingleton<IFeeReminderDeliveryTransport>(services => new MetaWhatsAppFeeReminderTransport(feeReminderDelivery,
-        services.GetRequiredService<ILogger<MetaWhatsAppFeeReminderTransport>>()));
-builder.Services.AddSingleton<IReceptionPassProtector, ReceptionPassProtector>();
 builder.Services.AddScoped<IGymRepository, GymRepository>();
 builder.Services.AddScoped<IGymService, GymService>();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -247,6 +220,14 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
+    options.AddPolicy("own-gym-creation", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromHours(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
     options.AddPolicy("password-recovery", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         {
@@ -255,11 +236,6 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
-    options.AddPolicy("trial-request", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 5, Window = TimeSpan.FromMinutes(15), QueueLimit = 0, AutoReplenishment = true
-        }));
     options.OnRejected = async (context, cancellationToken) =>
     {
         var seconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry.TotalSeconds : 900;
@@ -267,8 +243,10 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.Headers.RetryAfter = Math.Clamp(Math.Ceiling(seconds), 1, 900).ToString(CultureInfo.InvariantCulture);
         context.HttpContext.Response.Headers.CacheControl = "no-store";
         var path = context.HttpContext.Request.Path;
-        var title = path.StartsWithSegments("/api/trial-requests") ? "Se recibieron demasiadas solicitudes de prueba."
+        var title = path.Value?.Contains("/routine/ai-suggestions", StringComparison.OrdinalIgnoreCase) == true
+            ? "Alcanzaste el límite de borradores por hora. Intentá de nuevo más tarde."
             : path.StartsWithSegments("/api/account/login-email") ? "Se recibieron demasiadas solicitudes de cambio de correo."
+            : path.StartsWithSegments("/api/account/gyms") ? "Se recibieron demasiadas solicitudes de creación de gimnasios. Intentá de nuevo más tarde."
             : "Se recibieron demasiadas solicitudes de recuperación.";
         await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails { Status = 429, Title = title }, cancellationToken);
     };
@@ -285,7 +263,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/students") ||
-    context.Request.Path.StartsWithSegments("/api/student/me/routine") ||
+    context.Request.Path.StartsWithSegments("/api/student/me/routines") ||
     context.Request.Path.StartsWithSegments("/api/student/me/reception") ||
     context.Request.Path.StartsWithSegments("/api/reception") ||
     context.Request.Path.StartsWithSegments("/api/classes"), branch =>

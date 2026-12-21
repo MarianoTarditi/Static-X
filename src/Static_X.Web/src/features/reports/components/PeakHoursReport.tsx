@@ -1,8 +1,5 @@
-import { Button, useToast } from '@/components/ui';
-import { saveBlob } from '@/lib/download';
 import { formatCount } from '@/lib/format';
-import { isAbort } from '@/lib/http';
-import { usePeakHoursExport, type PeakHoursReport as Report, type WeekdayHour } from '../api';
+import { type PeakHoursReport as Report, type WeekdayHour } from '../api';
 import { bucketTotal, formatAverage, share, type ChartBucket, type ChartSeries } from './chart';
 import { ReportCard } from './ReportCard';
 import { capitalize, toneClass } from './ReportChart';
@@ -28,8 +25,6 @@ export function peakCell(cells: WeekdayHour[]): WeekdayHour | null {
 
 /** "Horas pico": average admitted visits per weekday split in morning, afternoon and night bands. */
 export function PeakHoursReport({ report }: { report: Report }) {
-  const toast = useToast();
-  const exporter = usePeakHoursExport();
   const buckets: ChartBucket[] = WEEKDAYS.map((day, index) => ({ short: capitalize(day).slice(0, 3), long: day, from: `d${index + 1}`, to: `d${index + 1}` }));
   const series: ChartSeries[] = BANDS.map((band) => ({
     id: band.id, name: band.name, tone: band.tone,
@@ -39,20 +34,7 @@ export function PeakHoursReport({ report }: { report: Report }) {
   }));
   const peak = peakCell(report.weekdayHours);
 
-  const download = async () => {
-    const { from, to } = report;
-    try {
-      saveBlob(await exporter.mutateAsync({ from, to }), `resumen-horas-pico-${from}-${to}.xlsx`);
-    } catch (error) {
-      if (!isAbort(error)) toast({ tone: 'danger', title: 'No se pudo descargar el resumen de horas pico' });
-    }
-  };
-
   return (
-    <>
-    <div className="sx-actions">
-      <Button size="sm" icon="sheet" loading={exporter.isPending} onClick={() => void download()}>Descargar resumen en Excel</Button>
-    </div>
     <ReportCard title="Horas pico" subtitle="Promedio de ingresos por día de la semana y franja horaria"
       buckets={buckets} series={series} format={formatAverage} short={formatAverage} pieCaption="por semana, en promedio" bucketHeader="Día"
       initialSelected={peak ? peak.isoWeekday - 1 : undefined}
@@ -101,6 +83,5 @@ export function PeakHoursReport({ report }: { report: Report }) {
           </>
         );
       }} />
-    </>
   );
 }

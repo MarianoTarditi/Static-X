@@ -17,7 +17,7 @@ namespace DAL.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -115,90 +115,6 @@ namespace DAL.Migrations
                     b.ToTable("ActivationOutbox");
                 });
 
-            modelBuilder.Entity("DAL.ClassWaitlistNotice", b =>
-                {
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("OfferId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("CompletedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("DeliveryEvidence")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
-
-                    b.Property<string>("DispatchPhoneNumberId")
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
-
-                    b.Property<DateTimeOffset?>("DispatchStartedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("DispatchWabaId")
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
-
-                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("LeaseId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("NextAttemptAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("ProviderMessageId")
-                        .HasMaxLength(512)
-                        .HasColumnType("nvarchar(512)");
-
-                    b.Property<int>("State")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("StatusConflict")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(false);
-
-                    b.Property<string>("StatusMessageId")
-                        .HasMaxLength(512)
-                        .HasColumnType("nvarchar(512)");
-
-                    b.HasKey("GymId", "OfferId");
-
-                    b.HasIndex("LeaseId")
-                        .IsUnique()
-                        .HasFilter("[DispatchWabaId] IS NOT NULL");
-
-                    b.HasIndex("DispatchWabaId", "DispatchPhoneNumberId", "StatusMessageId")
-                        .IsUnique()
-                        .HasFilter("[StatusMessageId] IS NOT NULL");
-
-                    b.HasIndex("GymId", "State", "NextAttemptAt", "OfferId");
-
-                    b.ToTable("ClassWaitlistNotices", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_ClassWaitlistNotices_Attempts", "[Attempts] >= 0 AND [Attempts] <= 3");
-
-                            t.HasCheckConstraint("CK_ClassWaitlistNotices_Dispatch", "([State] IN (0, 1, 2, 3, 4) AND [DispatchStartedAt] IS NULL AND [ProviderMessageId] IS NULL) OR ([State] IN (5, 6, 7, 8) AND [Attempts] = 1 AND [LeaseId] IS NOT NULL AND [LeaseExpiresAt] IS NULL AND [DispatchStartedAt] IS NOT NULL AND [DispatchStartedAt] >= [CreatedAt] AND (([State] = 5 AND [CompletedAt] IS NULL) OR ([State] IN (6, 7, 8) AND [CompletedAt] IS NOT NULL AND [CompletedAt] >= [DispatchStartedAt])) AND (([State] = 6 AND [ProviderMessageId] IS NOT NULL AND [ProviderMessageId] <> '') OR ([State] IN (5, 7, 8) AND [ProviderMessageId] IS NULL)))");
-
-                            t.HasCheckConstraint("CK_ClassWaitlistNotices_State", "([State] = 0 AND [CompletedAt] IS NULL AND [LeaseId] IS NULL AND [LeaseExpiresAt] IS NULL) OR ([State] = 1 AND [Attempts] > 0 AND [CompletedAt] IS NULL AND [LeaseId] IS NOT NULL AND [LeaseExpiresAt] IS NOT NULL AND [LeaseExpiresAt] > [CreatedAt]) OR ([State] IN (2, 3, 4) AND [CompletedAt] IS NOT NULL AND [CompletedAt] >= [CreatedAt] AND [LeaseId] IS NULL AND [LeaseExpiresAt] IS NULL) OR [State] IN (5, 6, 7, 8)");
-
-                            t.HasCheckConstraint("CK_ClassWaitlistNotices_Status", "([DispatchWabaId] IS NULL AND [DispatchPhoneNumberId] IS NULL AND [StatusMessageId] IS NULL AND [DeliveryEvidence] = 0 AND [StatusConflict] = 0) OR ([DispatchWabaId] IS NOT NULL AND [DispatchWabaId] <> '' AND [DispatchPhoneNumberId] IS NOT NULL AND [DispatchPhoneNumberId] <> '' AND [DispatchStartedAt] IS NOT NULL AND [LeaseId] IS NOT NULL AND [DeliveryEvidence] BETWEEN 0 AND 15 AND (([StatusMessageId] IS NULL AND [DeliveryEvidence] = 0) OR ([StatusMessageId] IS NOT NULL AND [StatusMessageId] <> '' AND [DeliveryEvidence] > 0)))");
-
-                            t.HasCheckConstraint("CK_ClassWaitlistNotices_Time", "[NextAttemptAt] >= [CreatedAt]");
-                        });
-                });
-
             modelBuilder.Entity("DAL.GymProvisioningRecord", b =>
                 {
                     b.Property<string>("IdempotencyKey")
@@ -236,10 +152,6 @@ namespace DAL.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("DisplayName")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -247,6 +159,13 @@ namespace DAL.Migrations
 
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("bit");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasDefaultValue("");
 
                     b.Property<int?>("GymId")
                         .HasColumnType("int");
@@ -258,6 +177,13 @@ namespace DAL.Migrations
 
                     b.Property<bool>("IsPlatformAdministrator")
                         .HasColumnType("bit");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasDefaultValue("");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("bit");
@@ -436,38 +362,6 @@ namespace DAL.Migrations
                         });
                 });
 
-            modelBuilder.Entity("DAL.VideoObject", b =>
-                {
-                    b.Property<string>("Key")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("NextAttemptAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime>("PendingUntil")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("State")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.HasKey("Key");
-
-                    b.HasIndex("GymId");
-
-                    b.HasIndex("State", "NextAttemptAt");
-
-                    b.ToTable("VideoObjects", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_VideoObjects_State", "[State] IN ('Pending', 'Active', 'Cleanup')");
-                        });
-                });
-
             modelBuilder.Entity("Entity.AccountSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -481,6 +375,10 @@ namespace DAL.Migrations
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("datetime2");
@@ -574,368 +472,6 @@ namespace DAL.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Entity.ClassAttendance", b =>
-                {
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("ClassId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset>("MarkedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("MarkedBy")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<bool>("Present")
-                        .HasColumnType("bit");
-
-                    b.HasKey("GymId", "ClassId", "StudentId");
-
-                    b.HasIndex("GymId", "StudentId");
-
-                    b.HasIndex("MarkedBy", "GymId");
-
-                    b.ToTable("ClassAttendances", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.ClassBooking", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ClassId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("ReleasedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateTimeOffset>("ReservedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GymId", "StudentId");
-
-                    b.HasIndex("GymId", "ClassId", "StudentId")
-                        .IsUnique()
-                        .HasFilter("[ReleasedAt] IS NULL");
-
-                    b.ToTable("ClassBookings", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.ClassWaitlistEntry", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ClassId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset?>("ClosedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int?>("ClosureReason")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset>("EnqueuedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("Sequence")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GymId", "StudentId");
-
-                    b.HasIndex("GymId", "ClassId", "Sequence")
-                        .IsUnique();
-
-                    b.HasIndex("GymId", "ClassId", "StudentId")
-                        .IsUnique()
-                        .HasFilter("[ClosedAt] IS NULL");
-
-                    b.HasIndex("GymId", "ClassId", "ClosedAt", "Sequence");
-
-                    b.ToTable("ClassWaitlistEntries", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_ClassWaitlistEntries_Closure", "([ClosedAt] IS NULL AND [ClosureReason] IS NULL) OR ([ClosedAt] IS NOT NULL AND [ClosureReason] IS NOT NULL AND [ClosureReason] IN (1, 2, 3, 4, 5, 6))");
-
-                            t.HasCheckConstraint("CK_ClassWaitlistEntries_Sequence", "[Sequence] > 0");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.ClassWaitlistHold", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ClassId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset?>("ClosedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int?>("ClosureReason")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("EntryId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("ExpiresAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset>("IssuedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EntryId")
-                        .IsUnique()
-                        .HasFilter("[ClosedAt] IS NULL");
-
-                    b.HasIndex("GymId", "ClassId", "StudentId")
-                        .IsUnique()
-                        .HasFilter("[ClosedAt] IS NULL");
-
-                    b.HasIndex("GymId", "ExpiresAt", "Id")
-                        .HasFilter("[ClosedAt] IS NULL");
-
-                    b.HasIndex("GymId", "ClassId", "StudentId", "EntryId");
-
-                    b.ToTable("ClassWaitlistHolds", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_ClassWaitlistHolds_Closure", "([ClosedAt] IS NULL AND [ClosureReason] IS NULL) OR ([ClosedAt] IS NOT NULL AND [ClosedAt] >= [IssuedAt] AND [ClosureReason] IS NOT NULL AND [ClosureReason] IN (1, 2, 3, 4))");
-
-                            t.HasCheckConstraint("CK_ClassWaitlistHolds_Duration", "[ExpiresAt] > [IssuedAt]");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.FeeReminderAttempt", b =>
-                {
-                    b.Property<long>("SimulationId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTimeOffset?>("CompletedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("DeliveryEvidence")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("DeliveryReference")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<long>("PaymentId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("ProviderMessageId")
-                        .HasMaxLength(512)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(512)");
-
-                    b.Property<string>("SenderPhoneNumberId")
-                        .HasMaxLength(32)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(32)");
-
-                    b.Property<string>("SenderWabaId")
-                        .HasMaxLength(32)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(32)");
-
-                    b.Property<DateTimeOffset?>("StartedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("State")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("StatusConflict")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("StatusMessageId")
-                        .HasMaxLength(512)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(512)");
-
-                    b.Property<string>("VerificationBinding")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(64)");
-
-                    b.HasKey("SimulationId");
-
-                    b.HasIndex("DeliveryReference")
-                        .IsUnique();
-
-                    b.HasIndex("State", "SimulationId");
-
-                    b.HasIndex("SenderWabaId", "SenderPhoneNumberId", "StatusMessageId")
-                        .IsUnique()
-                        .HasFilter("[StatusMessageId] IS NOT NULL");
-
-                    b.ToTable("FeeReminderAttempts", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_FeeReminderAttempts_Delivery", "([SenderWabaId] IS NULL AND [SenderPhoneNumberId] IS NULL AND [ProviderMessageId] IS NULL AND [StatusMessageId] IS NULL AND [DeliveryEvidence] = 0 AND [StatusConflict] = 0 AND [State] NOT IN (8, 9, 10)) OR ([SenderWabaId] IS NOT NULL AND [SenderWabaId] <> '' AND [SenderPhoneNumberId] IS NOT NULL AND [SenderPhoneNumberId] <> '' AND [StartedAt] IS NOT NULL AND [DeliveryEvidence] BETWEEN 0 AND 15 AND (([StatusMessageId] IS NULL AND [DeliveryEvidence] = 0) OR ([StatusMessageId] IS NOT NULL AND [StatusMessageId] <> '' AND [DeliveryEvidence] > 0)) AND (([State] = 1 AND [CompletedAt] IS NULL AND [ProviderMessageId] IS NULL) OR ([State] = 8 AND [CompletedAt] IS NOT NULL AND [ProviderMessageId] IS NOT NULL AND [ProviderMessageId] <> '') OR ([State] IN (9, 10) AND [CompletedAt] IS NOT NULL AND [ProviderMessageId] IS NULL)))");
-
-                            t.HasCheckConstraint("CK_FeeReminderAttempts_State", "[State] BETWEEN 0 AND 10");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.FeeReminderConsent", b =>
-                {
-                    b.Property<string>("AccountId")
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("ChallengeDigest")
-                        .HasMaxLength(64)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(64)");
-
-                    b.Property<DateTimeOffset?>("ChallengeExpiresAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateTimeOffset>("GrantedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid>("MembershipRevision")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("ProtectedRecipient")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTimeOffset?>("RevokedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("SenderDigest")
-                        .HasMaxLength(64)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(64)");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("VerifiedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.HasKey("AccountId", "GymId");
-
-                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("AccountId", "GymId"), false);
-
-                    b.HasIndex("GymId", "ChallengeDigest")
-                        .IsUnique()
-                        .HasFilter("[ChallengeDigest] IS NOT NULL");
-
-                    b.HasIndex("GymId", "StudentId");
-
-                    b.ToTable("FeeReminderConsents", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.FeeReminderSchedule", b =>
-                {
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("BeforeEnabled")
-                        .HasColumnType("bit");
-
-                    b.Property<TimeOnly>("BeforeTime")
-                        .HasColumnType("time");
-
-                    b.Property<bool>("DueEnabled")
-                        .HasColumnType("bit");
-
-                    b.Property<TimeOnly>("DueTime")
-                        .HasColumnType("time");
-
-                    b.Property<bool>("OverdueEnabled")
-                        .HasColumnType("bit");
-
-                    b.Property<TimeOnly>("OverdueTime")
-                        .HasColumnType("time");
-
-                    b.HasKey("GymId");
-
-                    b.ToTable("FeeReminderSchedules", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.FeeReminderSimulation", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<DateOnly>("BusinessDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("DeliveryStatus")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("nvarchar(24)");
-
-                    b.Property<DateOnly>("DueOn")
-                        .HasColumnType("date");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Phase")
-                        .IsRequired()
-                        .HasMaxLength(8)
-                        .HasColumnType("nvarchar(8)");
-
-                    b.Property<TimeOnly?>("ScheduledTime")
-                        .HasColumnType("time");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("StudentName")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GymId", "Id");
-
-                    b.HasIndex("GymId", "StudentId");
-
-                    b.HasIndex("GymId", "BusinessDate", "Phase", "StudentId")
-                        .IsUnique();
-
-                    b.ToTable("FeeReminderSimulations", (string)null);
-                });
-
             modelBuilder.Entity("Entity.Gym", b =>
                 {
                     b.Property<int>("Id")
@@ -951,6 +487,9 @@ namespace DAL.Migrations
                     b.Property<string>("ContactEmail")
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("DisplayName")
                         .HasMaxLength(120)
@@ -971,14 +510,6 @@ namespace DAL.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
-                    b.Property<long>("ReceptionDayPassPriceCents")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("ReceptionGraceDays")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
-
                     b.Property<int>("ReceptionWarningDays")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -994,65 +525,9 @@ namespace DAL.Migrations
 
                     b.ToTable("Gimnasios", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Gimnasios_ReceptionDayPassPrice", "[ReceptionDayPassPriceCents] BETWEEN 0 AND 10000000000");
-
-                            t.HasCheckConstraint("CK_Gimnasios_ReceptionGraceDays", "[ReceptionGraceDays] BETWEEN 0 AND 3");
-
                             t.HasCheckConstraint("CK_Gimnasios_ReceptionWarningDays", "[ReceptionWarningDays] BETWEEN 0 AND 3");
 
                             t.HasCheckConstraint("CK_Gimnasios_StudentPaymentAdjustments", "[StudentEnrollmentFeeCents] BETWEEN 0 AND 10000000000 AND [StudentCashDiscountBasisPoints] BETWEEN 0 AND 9999");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.GymClassSession", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("Capacity")
-                        .HasColumnType("int");
-
-                    b.Property<long>("EndsAt")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("IsCancelled")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("nvarchar(120)");
-
-                    b.Property<Guid>("Revision")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Room")
-                        .HasMaxLength(120)
-                        .HasColumnType("nvarchar(120)");
-
-                    b.Property<long>("StartsAt")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("TrainerAccountId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TrainerAccountId", "GymId", "IsCancelled", "StartsAt");
-
-                    b.ToTable("GymClassSessions", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_GymClassSessions_Capacity", "[Capacity] BETWEEN 1 AND 10000");
-
-                            t.HasCheckConstraint("CK_GymClassSessions_Interval", "[StartsAt] >= 0 AND [EndsAt] <= 3155378975999999999 AND [StartsAt] < [EndsAt]");
-
-                            t.HasCheckConstraint("CK_GymClassSessions_Revision", "[Revision] <> '00000000-0000-0000-0000-000000000000'");
                         });
                 });
 
@@ -1087,6 +562,9 @@ namespace DAL.Migrations
 
                     b.Property<int>("GymId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("BlockedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("IsAccepted")
                         .HasColumnType("bit");
@@ -1152,77 +630,14 @@ namespace DAL.Migrations
                     b.Property<int>("GymId")
                         .HasColumnType("int");
 
-                    b.Property<long?>("PlanId")
-                        .HasColumnType("bigint");
-
                     b.HasKey("Id");
 
                     b.HasIndex("GymId", "EffectiveFrom")
-                        .IsUnique()
-                        .HasFilter("[PlanId] IS NULL");
-
-                    b.HasIndex("GymId", "PlanId", "EffectiveFrom")
-                        .IsUnique()
-                        .HasFilter("[PlanId] IS NOT NULL");
+                        .IsUnique();
 
                     b.ToTable("GymPassPrices", null, t =>
                         {
                             t.HasCheckConstraint("CK_GymPassPrices_Amount", "[AmountCents] > 0 AND [AmountCents] <= 10000000000");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.GymPlan", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTimeOffset?>("ArchivedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<int?>("WeeklyBookingLimit")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("GymPlans", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_GymPlans_WeeklyBookingLimit", "[WeeklyBookingLimit] > 0");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.GymSetupProgress", b =>
-                {
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Step")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.HasKey("GymId");
-
-                    b.ToTable("GymSetupProgress", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_GymSetupProgress_Step", "[Step] IN ('Profile', 'Plans', 'Payments', 'Review', 'Completed')");
                         });
                 });
 
@@ -1330,181 +745,6 @@ namespace DAL.Migrations
 
                             t.HasCheckConstraint("CK_GymSubscriptionEntries_Period", "([Kind] = 'Charge' AND [PeriodSequence] IS NOT NULL AND [PeriodSequence] >= 0 AND [PeriodStartUtc] IS NOT NULL AND [PeriodEndUtc] IS NOT NULL AND [PeriodEndUtc] > [PeriodStartUtc] AND [AmountCents] > 0) OR ([Kind] <> 'Charge' AND [PeriodSequence] IS NULL)");
                         });
-                });
-
-            modelBuilder.Entity("Entity.GymTrialRequest", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("GymName")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("WhatsApp")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CreatedAtUtc", "Id");
-
-                    b.ToTable("GymTrialRequests", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.InboxNotification", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("AccountId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<DateOnly?>("BusinessDate")
-                        .HasColumnType("date");
-
-                    b.Property<DateTimeOffset?>("ClassCancelledAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("ClassId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<long?>("PaymentId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTimeOffset?>("ReadAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int?>("ReleasedBookings")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("StudentId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AccountId", "GymId");
-
-                    b.HasIndex("GymId", "BusinessDate");
-
-                    b.HasIndex("GymId", "ClassId");
-
-                    b.HasIndex("GymId", "AccountId", "BusinessDate")
-                        .IsUnique()
-                        .HasFilter("[BusinessDate] IS NOT NULL");
-
-                    b.HasIndex("GymId", "AccountId", "ClassId")
-                        .IsUnique()
-                        .HasFilter("[ClassId] IS NOT NULL");
-
-                    b.HasIndex("GymId", "AccountId", "Id");
-
-                    b.HasIndex("GymId", "AccountId", "PaymentId")
-                        .IsUnique()
-                        .HasFilter("[PaymentId] IS NOT NULL");
-
-                    b.HasIndex("GymId", "StudentId", "PaymentId");
-
-                    b.HasIndex(new[] { "GymId", "AccountId", "Id" }, "IX_InboxNotifications_Unread")
-                        .HasFilter("[ReadAt] IS NULL");
-
-                    b.ToTable("InboxNotifications", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_InboxNotifications_Source", "([ClassId] IS NULL AND [ClassCancelledAt] IS NULL AND [ReleasedBookings] IS NULL AND (([BusinessDate] IS NOT NULL AND [StudentId] IS NULL AND [PaymentId] IS NULL) OR ([BusinessDate] IS NULL AND [StudentId] IS NOT NULL AND [PaymentId] IS NOT NULL))) OR ([ClassId] IS NOT NULL AND [ClassCancelledAt] IS NOT NULL AND [ReleasedBookings] IS NOT NULL AND [ReleasedBookings] >= 0 AND [BusinessDate] IS NULL AND [StudentId] IS NULL AND [PaymentId] IS NULL)");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.LibraryVideo", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Category")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("Length")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("ObjectKey")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
-
-                    b.Property<Guid>("Revision")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ObjectKey")
-                        .IsUnique();
-
-                    b.HasIndex("GymId", "CreatedAt", "Id");
-
-                    b.ToTable("LibraryVideos", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_LibraryVideos_Category", "[Category] IN ('informational', 'exercise')");
-
-                            t.HasCheckConstraint("CK_LibraryVideos_Length", "[Length] > 0 AND [Length] <= 100000000");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.NotificationPreference", b =>
-                {
-                    b.Property<string>("AccountId")
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("CashClosingDiscrepancy")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("ClassCancelled")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(true);
-
-                    b.Property<bool>("PaymentVoided")
-                        .HasColumnType("bit");
-
-                    b.HasKey("AccountId", "GymId");
-
-                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("AccountId", "GymId"), false);
-
-                    b.ToTable("NotificationPreferences", (string)null);
                 });
 
             modelBuilder.Entity("Entity.Payment", b =>
@@ -1631,9 +871,6 @@ namespace DAL.Migrations
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<Guid?>("PassId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -1644,240 +881,11 @@ namespace DAL.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PassId")
-                        .IsUnique()
-                        .HasFilter("[PassId] IS NOT NULL");
+                    b.HasIndex("GymId", "StudentId");
 
                     b.ToTable("ReceptionAttempts", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ReceptionAttempts_Reason", "[Reason] IN ('InactiveStudent', 'NoPayment', 'CoverageNotStarted', 'CoverageExpired', 'PaidCoverage', 'GracePeriod', 'CoverageExpiringSoon', 'AuthorizedException', 'DayPass')");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.ReceptionDayPass", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ActorId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<long>("AmountCents")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateOnly>("BusinessDate")
-                        .HasColumnType("date");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Method")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("RequestId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ActorId", "GymId");
-
-                    b.HasIndex("GymId", "CreatedAt");
-
-                    b.HasIndex("GymId", "RequestId")
-                        .IsUnique();
-
-                    b.HasIndex("GymId", "StudentId");
-
-                    b.HasIndex("GymId", "BusinessDate", "StudentId")
-                        .IsUnique();
-
-                    b.ToTable("ReceptionDayPasses", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_ReceptionDayPasses_Amount", "[AmountCents] BETWEEN 1 AND 10000000000");
-
-                            t.HasCheckConstraint("CK_ReceptionDayPasses_Method", "[Method] IN (1, 2, 3)");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.ReceptionDevice", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("CredentialHash")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("binary(32)")
-                        .IsFixedLength();
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("LastContactAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("nvarchar(80)");
-
-                    b.Property<DateTimeOffset?>("RevokedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GymId", "Id");
-
-                    b.ToTable("ReceptionDevices", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.ReceptionOfflineRecord", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTimeOffset>("CapturedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid>("DeviceId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Disposition")
-                        .HasMaxLength(12)
-                        .HasColumnType("nvarchar(12)");
-
-                    b.Property<Guid>("EventId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(5)
-                        .HasColumnType("nvarchar(5)");
-
-                    b.Property<DateTimeOffset>("ReceivedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("ReceivedBy")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<DateTimeOffset?>("ReviewedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("ReviewedBy")
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GymId", "Id")
-                        .HasFilter("[Disposition] IS NULL");
-
-                    b.HasIndex("GymId", "StudentId");
-
-                    b.HasIndex("ReceivedBy", "GymId");
-
-                    b.HasIndex("ReviewedBy", "GymId");
-
-                    b.HasIndex("GymId", "DeviceId", "EventId")
-                        .IsUnique();
-
-                    b.ToTable("ReceptionOfflineRecords", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_ReceptionOfflineRecords_Kind", "[Kind] IN ('Entry', 'Exit')");
-
-                            t.HasCheckConstraint("CK_ReceptionOfflineRecords_Review", "([Disposition] IS NULL AND [ReviewedAt] IS NULL AND [ReviewedBy] IS NULL) OR ([Disposition] IS NOT NULL AND [Disposition] IN ('Acknowledged', 'Discarded') AND [ReviewedAt] IS NOT NULL AND [ReviewedBy] IS NOT NULL)");
-                        });
-                });
-
-            modelBuilder.Entity("Entity.ReceptionPaymentLink", b =>
-                {
-                    b.Property<long>("AttemptId")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset>("LinkedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("LinkedBy")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<long>("PaymentId")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.HasKey("AttemptId");
-
-                    b.HasIndex("PaymentId")
-                        .IsUnique();
-
-                    b.HasIndex("LinkedBy", "GymId");
-
-                    b.HasIndex("GymId", "StudentId", "AttemptId");
-
-                    b.HasIndex("GymId", "StudentId", "PaymentId");
-
-                    b.ToTable("ReceptionPaymentLinks", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.ReceptionVisit", b =>
-                {
-                    b.Property<long>("OpeningAttemptId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTimeOffset?>("ExitedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("ExitedBy")
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.HasKey("OpeningAttemptId");
-
-                    b.HasIndex("ExitedBy", "GymId");
-
-                    b.HasIndex("GymId", "StudentId")
-                        .IsUnique()
-                        .HasFilter("[ExitedAt] IS NULL");
-
-                    b.HasIndex("GymId", "StudentId", "OpeningAttemptId");
-
-                    b.ToTable("ReceptionVisits", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_ReceptionVisits_ExitAudit", "([ExitedAt] IS NULL AND [ExitedBy] IS NULL) OR ([ExitedAt] IS NOT NULL AND [ExitedBy] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_ReceptionAttempts_Reason", "[Reason] IN ('InactiveStudent', 'NoPayment', 'CoverageNotStarted', 'CoverageExpired', 'PaidCoverage', 'CoverageExpiringSoon')");
                         });
                 });
 
@@ -1892,6 +900,9 @@ namespace DAL.Migrations
                     b.Property<string>("AccountId")
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("DniLookup")
                         .HasMaxLength(64)
@@ -1947,7 +958,8 @@ namespace DAL.Migrations
 
                     b.HasIndex("GymId", "Email")
                         .IsUnique()
-                        .HasDatabaseName("IX_Alumnos_GimnasioId_Email");
+                        .HasDatabaseName("IX_Alumnos_GimnasioId_Email")
+                        .HasFilter("[DeletedAt] IS NULL");
 
                     b.ToTable("Alumnos", (string)null);
                 });
@@ -1969,27 +981,14 @@ namespace DAL.Migrations
                     b.Property<int>("ExercisePosition")
                         .HasColumnType("int");
 
+                    b.Property<int>("RoutineId")
+                        .HasColumnType("int");
+
                     b.HasKey("StudentId", "RoutineRevision", "BusinessDate", "DayPosition", "ExercisePosition");
 
+                    b.HasIndex("RoutineId");
+
                     b.ToTable("StudentExerciseCompletions", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.StudentGymPlan", b =>
-                {
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("PlanId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("GymId", "StudentId");
-
-                    b.HasIndex("GymId", "PlanId");
-
-                    b.ToTable("StudentGymPlans", (string)null);
                 });
 
             modelBuilder.Entity("Entity.StudentMovement", b =>
@@ -2029,12 +1028,20 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("Entity.StudentRoutine", b =>
                 {
-                    b.Property<int>("StudentId")
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Instructions")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<DateOnly?>("ReviewOn")
                         .HasColumnType("date");
@@ -2043,18 +1050,20 @@ namespace DAL.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Title")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
 
-                    b.HasKey("StudentId");
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "Name")
+                        .IsUnique();
 
                     b.ToTable("StudentRoutines");
                 });
 
             modelBuilder.Entity("Entity.StudentRoutineDay", b =>
                 {
-                    b.Property<int>("StudentId")
+                    b.Property<int>("RoutineId")
                         .HasColumnType("int");
 
                     b.Property<int>("Position")
@@ -2068,7 +1077,7 @@ namespace DAL.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
-                    b.HasKey("StudentId", "Position");
+                    b.HasKey("RoutineId", "Position");
 
                     b.ToTable("StudentRoutineDays", null, t =>
                         {
@@ -2078,7 +1087,7 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("Entity.StudentRoutineExercise", b =>
                 {
-                    b.Property<int>("StudentId")
+                    b.Property<int>("RoutineId")
                         .HasColumnType("int");
 
                     b.Property<int>("DayPosition")
@@ -2108,12 +1117,7 @@ namespace DAL.Migrations
                     b.Property<int>("Sets")
                         .HasColumnType("int");
 
-                    b.Property<Guid?>("VideoId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("StudentId", "DayPosition", "Position");
-
-                    b.HasIndex("VideoId");
+                    b.HasKey("RoutineId", "DayPosition", "Position");
 
                     b.ToTable("StudentRoutineExercises", null, t =>
                         {
@@ -2139,60 +1143,6 @@ namespace DAL.Migrations
                     b.HasIndex("TrainerAccountId", "GymId");
 
                     b.ToTable("StudentTrainerAssignments", (string)null);
-                });
-
-            modelBuilder.Entity("Entity.WaitlistWhatsAppConsent", b =>
-                {
-                    b.Property<int>("GymId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("AccountId")
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<string>("ChallengeDigest")
-                        .HasMaxLength(64)
-                        .HasColumnType("nchar(64)")
-                        .IsFixedLength();
-
-                    b.Property<DateTimeOffset?>("ExpiresAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid>("MembershipRevision")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("SenderDigest")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nchar(64)")
-                        .IsFixedLength();
-
-                    b.Property<int>("StudentId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("VerifiedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.HasKey("GymId", "AccountId");
-
-                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("GymId", "AccountId"), false);
-
-                    b.HasIndex("ChallengeDigest")
-                        .IsUnique()
-                        .HasFilter("[ChallengeDigest] IS NOT NULL");
-
-                    b.HasIndex("AccountId", "GymId");
-
-                    b.HasIndex("GymId", "StudentId");
-
-                    b.ToTable("WaitlistWhatsAppConsents", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_WaitlistWhatsAppConsents_Digests", "LEN([SenderDigest]) = 64 AND ([ChallengeDigest] IS NULL OR LEN([ChallengeDigest]) = 64)");
-
-                            t.HasCheckConstraint("CK_WaitlistWhatsAppConsents_Revision", "[MembershipRevision] <> '00000000-0000-0000-0000-000000000000'");
-
-                            t.HasCheckConstraint("CK_WaitlistWhatsAppConsents_State", "([ChallengeDigest] IS NOT NULL AND [ExpiresAt] IS NOT NULL AND [VerifiedAt] IS NULL) OR ([ChallengeDigest] IS NULL AND [ExpiresAt] IS NULL AND [VerifiedAt] IS NOT NULL)");
-                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
@@ -2285,16 +1235,6 @@ namespace DAL.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("DAL.ClassWaitlistNotice", b =>
-                {
-                    b.HasOne("Entity.ClassWaitlistHold", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "OfferId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("DAL.GymProvisioningRecord", b =>
                 {
                     b.HasOne("Entity.Gym", null)
@@ -2352,15 +1292,6 @@ namespace DAL.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("DAL.VideoObject", b =>
-                {
-                    b.HasOne("Entity.Gym", null)
-                        .WithMany()
-                        .HasForeignKey("GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Entity.AccountSession", b =>
                 {
                     b.HasOne("DAL.IdentityAccount", null)
@@ -2384,128 +1315,6 @@ namespace DAL.Migrations
                     b.HasOne("Entity.CashClosing", null)
                         .WithMany("Methods")
                         .HasForeignKey("GymId", "BusinessDate")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.ClassAttendance", b =>
-                {
-                    b.HasOne("Entity.GymClassSession", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "ClassId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("MarkedBy", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.ClassBooking", b =>
-                {
-                    b.HasOne("Entity.GymClassSession", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "ClassId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.ClassWaitlistEntry", b =>
-                {
-                    b.HasOne("Entity.GymClassSession", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "ClassId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.ClassWaitlistHold", b =>
-                {
-                    b.HasOne("Entity.ClassWaitlistEntry", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "ClassId", "StudentId", "EntryId")
-                        .HasPrincipalKey("GymId", "ClassId", "StudentId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.FeeReminderAttempt", b =>
-                {
-                    b.HasOne("Entity.FeeReminderSimulation", "Simulation")
-                        .WithOne()
-                        .HasForeignKey("Entity.FeeReminderAttempt", "SimulationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Simulation");
-                });
-
-            modelBuilder.Entity("Entity.FeeReminderConsent", b =>
-                {
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("AccountId", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.FeeReminderSchedule", b =>
-                {
-                    b.HasOne("Entity.Gym", null)
-                        .WithOne()
-                        .HasForeignKey("Entity.FeeReminderSchedule", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.FeeReminderSimulation", b =>
-                {
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.GymClassSession", b =>
-                {
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("TrainerAccountId", "GymId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -2541,30 +1350,6 @@ namespace DAL.Migrations
                         .HasForeignKey("GymId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("Entity.GymPlan", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "PlanId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-                });
-
-            modelBuilder.Entity("Entity.GymPlan", b =>
-                {
-                    b.HasOne("Entity.Gym", null)
-                        .WithMany()
-                        .HasForeignKey("GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.GymSetupProgress", b =>
-                {
-                    b.HasOne("Entity.Gym", null)
-                        .WithOne()
-                        .HasForeignKey("Entity.GymSetupProgress", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Entity.GymSubscription", b =>
@@ -2587,62 +1372,6 @@ namespace DAL.Migrations
                     b.HasOne("Entity.Gym", null)
                         .WithMany()
                         .HasForeignKey("GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.InboxNotification", b =>
-                {
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("AccountId", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.CashClosing", "CashClosing")
-                        .WithMany()
-                        .HasForeignKey("GymId", "BusinessDate")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Entity.GymClassSession", "ClassSession")
-                        .WithMany()
-                        .HasForeignKey("GymId", "ClassId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Entity.Payment", "Payment")
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId", "PaymentId")
-                        .HasPrincipalKey("GymId", "StudentId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("CashClosing");
-
-                    b.Navigation("ClassSession");
-
-                    b.Navigation("Payment");
-                });
-
-            modelBuilder.Entity("Entity.LibraryVideo", b =>
-                {
-                    b.HasOne("Entity.Gym", null)
-                        .WithMany()
-                        .HasForeignKey("GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DAL.VideoObject", null)
-                        .WithMany()
-                        .HasForeignKey("ObjectKey")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.NotificationPreference", b =>
-                {
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithOne()
-                        .HasForeignKey("Entity.NotificationPreference", "AccountId", "GymId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -2680,103 +1409,6 @@ namespace DAL.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Entity.ReceptionDayPass", b =>
-                {
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("ActorId", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.ReceptionDevice", b =>
-                {
-                    b.HasOne("Entity.Gym", null)
-                        .WithMany()
-                        .HasForeignKey("GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.ReceptionOfflineRecord", b =>
-                {
-                    b.HasOne("Entity.ReceptionDevice", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "DeviceId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("ReceivedBy", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("ReviewedBy", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict);
-                });
-
-            modelBuilder.Entity("Entity.ReceptionPaymentLink", b =>
-                {
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("LinkedBy", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.ReceptionAttempt", "Attempt")
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId", "AttemptId")
-                        .HasPrincipalKey("GymId", "StudentId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Payment", "Payment")
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId", "PaymentId")
-                        .HasPrincipalKey("GymId", "StudentId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Attempt");
-
-                    b.Navigation("Payment");
-                });
-
-            modelBuilder.Entity("Entity.ReceptionVisit", b =>
-                {
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("ExitedBy", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Entity.ReceptionAttempt", "OpeningAttempt")
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId", "OpeningAttemptId")
-                        .HasPrincipalKey("GymId", "StudentId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("OpeningAttempt");
-                });
-
             modelBuilder.Entity("Entity.Student", b =>
                 {
                     b.HasOne("DAL.IdentityAccount", null)
@@ -2793,30 +1425,17 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("Entity.StudentExerciseCompletion", b =>
                 {
+                    b.HasOne("Entity.StudentRoutine", null)
+                        .WithMany()
+                        .HasForeignKey("RoutineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Entity.Student", null)
                         .WithMany()
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.StudentGymPlan", b =>
-                {
-                    b.HasOne("Entity.GymPlan", "Plan")
-                        .WithMany()
-                        .HasForeignKey("GymId", "PlanId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Plan");
                 });
 
             modelBuilder.Entity("Entity.StudentMovement", b =>
@@ -2834,8 +1453,8 @@ namespace DAL.Migrations
             modelBuilder.Entity("Entity.StudentRoutine", b =>
                 {
                     b.HasOne("Entity.Student", null)
-                        .WithOne()
-                        .HasForeignKey("Entity.StudentRoutine", "StudentId")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -2844,21 +1463,16 @@ namespace DAL.Migrations
                 {
                     b.HasOne("Entity.StudentRoutine", null)
                         .WithMany("Days")
-                        .HasForeignKey("StudentId")
+                        .HasForeignKey("RoutineId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Entity.StudentRoutineExercise", b =>
                 {
-                    b.HasOne("Entity.LibraryVideo", null)
-                        .WithMany()
-                        .HasForeignKey("VideoId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("Entity.StudentRoutineDay", null)
                         .WithMany("Exercises")
-                        .HasForeignKey("StudentId", "DayPosition")
+                        .HasForeignKey("RoutineId", "DayPosition")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2875,22 +1489,6 @@ namespace DAL.Migrations
                     b.HasOne("Entity.GymMembership", null)
                         .WithMany()
                         .HasForeignKey("TrainerAccountId", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Entity.WaitlistWhatsAppConsent", b =>
-                {
-                    b.HasOne("Entity.GymMembership", null)
-                        .WithMany()
-                        .HasForeignKey("AccountId", "GymId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entity.Student", null)
-                        .WithMany()
-                        .HasForeignKey("GymId", "StudentId")
-                        .HasPrincipalKey("GymId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

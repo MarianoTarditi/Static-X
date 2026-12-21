@@ -1,10 +1,9 @@
 import { Fragment } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Avatar, Icon } from '@/components/ui';
-import { roleLabel } from '@/app/roles';
+import { Icon } from '@/components/ui';
 import type { Account } from '@/app/session';
 import { access } from '@/app/access';
-import { useMemberships } from '@/features/memberships/api';
+import { useMemberships, useWorkspaceOptions } from '@/features/memberships/api';
 import { usePaymentSummary } from '@/features/payments/api';
 import { visibleSections } from './nav';
 import styles from './Layout.module.css';
@@ -13,13 +12,13 @@ import styles from './Layout.module.css';
 export function Sidebar({ account }: { account: Account }) {
   const memberships = useMemberships();
   const gym = memberships.data?.find((membership) => membership.gymId === account.gymId);
-  const canSwitch = (memberships.data?.length ?? 0) > 1;
+  // Platform administrators never enter a gym, so they never get a gym switcher.
+  const { canSwitch } = useWorkspaceOptions();
   // One aggregate read (GET /api/payments/summary) feeds the overdue counter on Cobros.
   const summary = usePaymentSummary(access.staff(account));
   const overdue = summary.data?.expired ?? 0;
   const workspace = gym ? (
     <>
-      <span className="sx-ws-mark" aria-hidden="true">{gym.gymName.trim().charAt(0).toLocaleUpperCase('es-AR')}</span>
       <span>{gym.gymName}</span>
       {canSwitch ? <Icon name="selector" /> : null}
     </>
@@ -29,14 +28,11 @@ export function Sidebar({ account }: { account: Account }) {
       <Link to="/" className={`sx-sidebar-brand ${styles.brandLink}`} aria-label="Static-X, inicio">
         <img src="/brand/static-x-mark.svg" alt="" />Static-X
       </Link>
-      {workspace ? (canSwitch
-        ? <Link to="/memberships" className={`sx-sidebar-workspace ${styles.workspace}`} aria-label={`${gym!.gymName}. Cambiar de gimnasio`} title="Cambiar de gimnasio">{workspace}</Link>
-        : <div className="sx-sidebar-workspace">{workspace}</div>) : null}
       {visibleSections(account).map((section) => (
         <Fragment key={section.label}>
           <span className="sx-sidebar-section">{section.label}</span>
           {section.items.map((item) => (
-            <NavLink key={`${section.label}-${item.to}`} to={item.to} title={item.label}
+            <NavLink key={`${section.label}-${item.to}`} to={item.to} end={item.to === '/app'} title={item.label}
               className={({ isActive }) => (isActive ? 'sx-nav-item is-active' : 'sx-nav-item')}>
               <Icon name={item.icon} />{item.label}
               {item.to === '/payments' && overdue > 0 ? (
@@ -46,10 +42,13 @@ export function Sidebar({ account }: { account: Account }) {
           ))}
         </Fragment>
       ))}
-      <div className="sx-sidebar-foot">
-        <Avatar name={account.email} size="sm" />
-        <span className={styles.footText}>{account.email}<small>{roleLabel(account.role)}</small></span>
-      </div>
+      {workspace ? (
+        <div className="sx-sidebar-foot">
+          {canSwitch
+            ? <Link to="/memberships" className={`sx-sidebar-workspace ${styles.workspace}`} aria-label={`${gym!.gymName}. Cambiar de gimnasio`} title="Cambiar de gimnasio">{workspace}</Link>
+            : <div className="sx-sidebar-workspace">{workspace}</div>}
+        </div>
+      ) : null}
     </nav>
   );
 }

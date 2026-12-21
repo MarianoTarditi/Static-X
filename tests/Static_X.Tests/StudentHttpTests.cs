@@ -26,201 +26,6 @@ namespace Static_X.Tests;
 public sealed partial class StudentHttpTests
 {
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task List_SearchAndState_CombineBeforeCountAndPagingWithoutTrustingClientGym(AccountRole role)
-    {
-        await using var app = await TestApp.CreateAsync();
-        var gym = await app.GymAsync();
-        var other = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, role);
-        using (var scope = app.Factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            db.Alumnos.AddRange(
-                new Student { Id = 1, GymId = gym, FirstName = "Ana", LastName = "One", Email = "ONE@EXAMPLE.COM" },
-                new Student { Id = 2, GymId = gym, FirstName = "Bea", LastName = "Anabel", Email = "TWO@EXAMPLE.COM", IsActive = false },
-                new Student { Id = 3, GymId = gym, FirstName = "Bea", LastName = "Three", Email = "ANA@EXAMPLE.COM", IsActive = false },
-                new Student { Id = 4, GymId = other, FirstName = "Ana", LastName = "Four", Email = "ANA@EXAMPLE.COM", IsActive = false });
-            await db.SaveChangesAsync();
-        }
-        foreach (var (filter, expected, total) in new[]
-        {
-            ("", 2, 3), ("&activo=false", 3, 2), ("&activo=true", 0, 1)
-        })
-        {
-            var response = await client.GetAsync($"/api/students?search=%20aNa%20&page=2&pageSize=1&gymId={other}&gimnasioId={other}{filter}");
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.True(response.Headers.CacheControl?.NoStore);
-            var body = (await response.Content.ReadFromJsonAsync<StudentListResponse>())!;
-            Assert.Equal((2, 1, total), (body.Page, body.PageSize, body.TotalCount));
-            if (expected == 0) Assert.Empty(body.Items);
-            else Assert.Equal(expected, Assert.Single(body.Items).Id);
-        }
-    }
-
-    [Fact]
-    public async Task List_DefaultAndExplicitPages_ReturnBoundedOrderedEnvelopeAndTotals()
-    {
-        await using var app = await TestApp.CreateAsync();
-        var gym = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
-        using (var scope = app.Factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            db.Alumnos.AddRange(Enumerable.Range(1, 25).Select(i => new Student
-            { Id = i, GymId = gym, FirstName = "Ana", LastName = "Smith", Email = $"A{i}@EXAMPLE.COM", IsActive = i % 2 == 0 }));
-            await db.SaveChangesAsync();
-        }
-        foreach (var (query, page, size, ids) in new[]
-        {
-            ("", 1, 20, Enumerable.Range(1, 20).ToArray()),
-            ("?page=2", 2, 20, Enumerable.Range(21, 5).ToArray()),
-            ("?page=2&pageSize=1", 2, 1, new[] { 2 }),
-            ("?pageSize=100", 1, 100, Enumerable.Range(1, 25).ToArray()),
-            ("?page=3", 3, 20, Array.Empty<int>()),
-            ("?page=2147483647&pageSize=1", int.MaxValue, 1, Array.Empty<int>()),
-            ("?search=" + new string('a', 320), 1, 20, Array.Empty<int>())
-        })
-        {
-            var response = await client.GetAsync("/api/students" + query);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.True(response.Headers.CacheControl?.NoStore);
-            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal(new[] { "items", "page", "pageSize", "totalCount" }, body.EnumerateObject().Select(p => p.Name).Order());
-            Assert.Equal((page, size, query.Contains("search=", StringComparison.Ordinal) ? 0 : 25), (body.GetProperty("page").GetInt32(), body.GetProperty("pageSize").GetInt32(), body.GetProperty("totalCount").GetInt32()));
-            Assert.Equal(ids, body.GetProperty("items").EnumerateArray().Select(s => s.GetProperty("id").GetInt32()));
-        }
-    }
-
-    [Theory]
-    [InlineData("page=0")]
-    [InlineData("page=-1")]
-    [InlineData("page=bad")]
-    [InlineData("page=2147483648")]
-    [InlineData("page=2147483647&pageSize=100")]
-    [InlineData("pageSize=0")]
-    [InlineData("pageSize=-1")]
-    [InlineData("pageSize=101")]
-    [InlineData("pageSize=bad")]
-    [InlineData("activo=bad")]
-    [InlineData("search-long")]
-    [InlineData("search-long-blank")]
-    public async Task List_InvalidQuery_Returns400Not500(string query)
-    {
-        await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.Trainer);
-        if (query == "search-long") query = "search=" + new string('a', 321);
-        if (query == "search-long-blank") query = "search=" + Uri.EscapeDataString(new string(' ', 321));
-        var response = await client.GetAsync("/api/students?" + query);
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-    }
-
-    [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task AllowedRoles_CreateListFind_UseSessionGymAndReturnOnlyFicha(AccountRole role)
-    {
-        await using var app = await TestApp.CreateAsync();
-        var gym = await app.GymAsync();
-        var other = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, role);
-        var empty = await client.GetAsync("/api/students");
-        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
-        Assert.True(empty.Headers.CacheControl?.NoStore);
-        var emptyPage = await empty.Content.ReadFromJsonAsync<StudentListResponse>();
-        Assert.NotNull(emptyPage);
-        Assert.Empty(emptyPage.Items);
-        Assert.Equal((1, 20, 0), (emptyPage.Page, emptyPage.PageSize, emptyPage.TotalCount));
-
-        var created = await app.PostAsync(client, new
-        {
-            nombre = " Ana ",
-            apellido = " Smith ",
-            email = " Ana@Example.com ",
-            GymId = other,
-            GimnasioId = other
-        });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        Assert.True(created.Headers.CacheControl?.NoStore);
-        var body = await created.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(new[] { "activo", "apellido", "email", "id", "nombre" }, body.EnumerateObject().Select(p => p.Name).Order());
-        Assert.Equal("Ana", body.GetProperty("nombre").GetString());
-        Assert.Equal("Smith", body.GetProperty("apellido").GetString());
-        Assert.Equal("ANA@EXAMPLE.COM", body.GetProperty("email").GetString());
-        var id = body.GetProperty("id").GetInt32();
-        Assert.True(id > 0);
-        Assert.EndsWith($"/api/students/{id}", created.Headers.Location?.ToString());
-        var found = await client.GetAsync(created.Headers.Location);
-        Assert.Equal(HttpStatusCode.OK, found.StatusCode);
-        Assert.True(found.Headers.CacheControl?.NoStore);
-        Assert.Equal(body.ToString(), (await found.Content.ReadFromJsonAsync<JsonElement>()).ToString());
-        var list = await client.GetAsync("/api/students");
-        Assert.True(list.Headers.CacheControl?.NoStore);
-        var page = await list.Content.ReadFromJsonAsync<StudentListResponse>();
-        Assert.NotNull(page);
-        Assert.Equal(id, Assert.Single(page.Items).Id);
-        Assert.Equal(1, page.TotalCount);
-
-        using var scope = app.Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        Assert.Equal(gym, (await db.Alumnos.SingleAsync()).GymId);
-        Assert.Equal(1, await db.Users.CountAsync());
-        Assert.Empty(await db.ActivationInvitations.ToListAsync());
-        Assert.Empty(await db.ActivationOutbox.ToListAsync());
-        Assert.Empty(await db.ProvisioningRequests.ToListAsync());
-    }
-
-    [Fact]
-    public async Task ListAndFind_IsolateGymsAndHideExistence()
-    {
-        await using var app = await TestApp.CreateAsync();
-        using var first = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
-        using var second = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
-        var created = await app.PostAsync(first, Valid());
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        Assert.Empty((await second.GetFromJsonAsync<StudentListResponse>("/api/students"))!.Items);
-        var cross = await second.GetAsync(created.Headers.Location);
-        var missing = await second.GetAsync("/api/students/2147483647");
-        Assert.Equal(HttpStatusCode.NotFound, cross.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.Equal(await missing.Content.ReadAsStringAsync(), await cross.Content.ReadAsStringAsync());
-        Assert.True(cross.Headers.CacheControl?.NoStore);
-        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync(second, Valid())).StatusCode);
-    }
-
-    [Fact]
-    public async Task Reads_IgnoreClientGym_ApplyPaginationWithinSessionGym()
-    {
-        await using var app = await TestApp.CreateAsync();
-        var gym = await app.GymAsync();
-        var otherGym = await app.GymAsync();
-        using var client = await app.LoginAsync(gym, AccountRole.GymAdmin);
-        using var other = await app.LoginAsync(otherGym, AccountRole.GymAdmin);
-        var first = await app.PostAsync(client, Valid());
-        var second = await app.PostAsync(client, new { nombre = "Ben", apellido = "Jones", email = "ben@example.com" });
-        var foreign = await app.PostAsync(other, Valid());
-        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, foreign.StatusCode);
-        var firstId = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        var secondId = (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        var foreignId = (await foreign.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-
-        var response = await client.GetAsync($"/api/students?gymId={otherGym}&gimnasioId={otherGym}&page=2&pageSize=1");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        var students = await response.Content.ReadFromJsonAsync<StudentListResponse>();
-        Assert.NotNull(students);
-        Assert.NotEqual(firstId, secondId);
-        Assert.Equal(secondId, Assert.Single(students.Items).Id);
-        Assert.Equal((2, 1, 2), (students.Page, students.PageSize, students.TotalCount));
-        var crossGym = await client.GetAsync($"/api/students/{foreignId}?gymId={otherGym}&gimnasioId={otherGym}");
-        Assert.Equal(HttpStatusCode.NotFound, crossGym.StatusCode);
-        Assert.True(crossGym.Headers.CacheControl?.NoStore);
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task UnauthorizedRoles_AllEndpointsAreDenied(bool student)
@@ -228,7 +33,7 @@ public sealed partial class StudentHttpTests
         await using var app = await TestApp.CreateAsync();
         using var client = student ? await app.LoginAsync(await app.GymAsync(), AccountRole.Student) : app.Client();
         var expected = student ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized;
-        var list = await client.GetAsync("/api/students");
+        var list = await client.GetAsync("/api/students/roster");
         var find = await client.GetAsync("/api/students/1");
         var create = await app.PostAsync(client, Valid());
         Assert.Equal(expected, list.StatusCode);
@@ -256,7 +61,7 @@ public sealed partial class StudentHttpTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal(0, await app.CountAsync());
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/students/roster")).StatusCode);
     }
 
     [Theory]
@@ -326,7 +131,7 @@ public sealed partial class StudentHttpTests
             membership.Revision = Guid.NewGuid();
             await db.SaveChangesAsync();
         }
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students/roster")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students/1")).StatusCode);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/students") { Content = JsonContent.Create(Valid()) };
         request.Headers.Add("X-CSRF-TOKEN", csrf);
@@ -362,7 +167,7 @@ public sealed partial class StudentHttpTests
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, IdentityConstants.ApplicationScheme)), IdentityConstants.ApplicationScheme);
         using var client = app.Client();
         client.DefaultRequestHeaders.Add("Cookie", $".AspNetCore.Identity.Application={options.TicketDataFormat.Protect(ticket)}");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/students/roster")).StatusCode);
         var update = await app.PutAsync(client, "/api/students/1", Valid());
         Assert.Equal(HttpStatusCode.Unauthorized, update.StatusCode);
         Assert.True(update.Headers.CacheControl?.NoStore);
@@ -381,7 +186,6 @@ public sealed partial class StudentHttpTests
 
     [Theory]
     [InlineData("create")]
-    [InlineData("list")]
     [InlineData("find")]
     [InlineData("update")]
     [InlineData("deactivate")]
@@ -401,9 +205,10 @@ public sealed partial class StudentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task Update_AllowedRoles_NormalizesPersistsAndDoesNotProvision(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task Update_AllowedRoles_NormalizesPersistsAndDoesNotProvision(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
         var otherGym = await app.GymAsync();
@@ -550,7 +355,7 @@ public sealed partial class StudentHttpTests
         int id;
         using (var scope = app.Factory.Services.CreateScope())
         {
-            id = (await scope.ServiceProvider.GetRequiredService<IStudentService>().AddAsync(gym, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com" })).Id;
+            id = (await scope.ServiceProvider.GetRequiredService<IStudentService>().AddAsync(gym, new CreateStudentRequest { Nombre = "Ana", Apellido = "Smith", Email = "ana@example.com", Dni = TestDni.Next() })).Id;
         }
         var url = $"/api/students/{id}";
         using var request = new HttpRequestMessage(HttpMethod.Put, url) { Content = JsonContent.Create(new { nombre = "Changed", apellido = "Changed", email = "changed@example.com" }) };
@@ -576,9 +381,10 @@ public sealed partial class StudentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    public async Task State_AllowedRoles_IdempotentTransitionsPreserveFichaAndInactiveEdits(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    public async Task State_AllowedRoles_IdempotentTransitionsPreserveFichaAndInactiveEdits(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         var gym = await app.GymAsync();
         using var client = await app.LoginAsync(gym, role);
@@ -627,37 +433,6 @@ public sealed partial class StudentHttpTests
         Assert.Empty(await db.ProvisioningRequests.ToListAsync());
     }
 
-    [Fact]
-    public async Task StateFilter_DefaultAll_ExplicitStatesAreScopedOrderedAndStrict()
-    {
-        await using var app = await TestApp.CreateAsync();
-        using var client = await app.LoginAsync(await app.GymAsync(), AccountRole.GymAdmin);
-        var otherGym = await app.GymAsync();
-        using var other = await app.LoginAsync(otherGym, AccountRole.GymAdmin);
-        var first = await app.PostAsync(client, Valid());
-        var second = await app.PostAsync(client, new { nombre = "Ben", apellido = "Jones", email = "ben@example.com" });
-        await app.PostAsync(other, Valid());
-        var firstId = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        var secondId = (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        Assert.Empty((await client.GetFromJsonAsync<StudentListResponse>("/api/students?activo=false"))!.Items);
-        Assert.Equal(HttpStatusCode.OK, (await app.PatchAsync(client, $"{first.Headers.Location}/deactivate")).StatusCode);
-        foreach (var (query, ids) in new[] { ("", new[] { firstId, secondId }), ("&activo=true", new[] { secondId }), ("&activo=false", new[] { firstId }) })
-        {
-            var response = await client.GetAsync($"/api/students?gymId={otherGym}{query}");
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.True(response.Headers.CacheControl?.NoStore);
-            var page = (await response.Content.ReadFromJsonAsync<StudentListResponse>())!;
-            Assert.Equal(ids, page.Items.Select(s => s.Id));
-            Assert.Equal(ids.Length, page.TotalCount);
-        }
-        foreach (var invalid in new[] { "yes", "0", "1", "invalid" })
-        {
-            var response = await client.GetAsync($"/api/students?activo={invalid}");
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.True(response.Headers.CacheControl?.NoStore);
-        }
-    }
-
     [Theory]
     [InlineData("deactivate", "missing")]
     [InlineData("deactivate", "bad")]
@@ -699,10 +474,11 @@ public sealed partial class StudentHttpTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin, "deactivate")]
-    [InlineData(AccountRole.GymAdmin, "reactivate")]
-    public async Task State_MissingCrossGymAndInvalidIds_DoNotMutateOrRevealForeignFicha(AccountRole role, string action)
+    [InlineData(1 /* AccountRole.GymAdmin */, "deactivate")]
+    [InlineData(1 /* AccountRole.GymAdmin */, "reactivate")]
+    public async Task State_MissingCrossGymAndInvalidIds_DoNotMutateOrRevealForeignFicha(int roleValue, string action)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await TestApp.CreateAsync();
         using var client = await app.LoginAsync(await app.GymAsync(), role);
         var otherGym = await app.GymAsync();
@@ -745,21 +521,21 @@ public sealed partial class StudentHttpTests
 
     private sealed class FailingStudents : IStudentService
     {
+        public Task<bool?> DeleteUnlinkedAsync(int gymId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<IReadOnlyList<StudentResponse>?> ExportSelectedAsync(int gymId, string actorId, Guid revision, ExportStudentsRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<StudentTrainerResponse?> ReadTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> AssignTrainerAsync(int gymId, string actorId, Guid revision, int studentId, AssignTrainerRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> ClearTrainerAssignmentAsync(int gymId, string actorId, Guid revision, int studentId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<StudentImportResult>> ImportAsync(int gymId, string actorId, Guid revision, IReadOnlyList<StudentImportRow> rows, bool confirm, CancellationToken ct) => throw new NotSupportedException();
         public Task<StudentProfileResponse?> FindProfileAsync(int gymId, AccountRole role, int studentId, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) =>
             throw new InvalidOperationException("Simulated repository failure.");
         public Task<StudentRosterResponse> ListRosterAsync(int gymId, AccountRole role, StudentRosterRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) =>
             throw new InvalidOperationException("Simulated repository failure.");
         public Task<StudentResponse?> DeactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> ReactivateAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
+        public Task<StudentResponse?> UnenrollAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> UpdateAsync(int gimnasioId, int studentId, UpdateStudentRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse> AddAsync(int gimnasioId, CreateStudentRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException("SELECT secret FROM credentials");
         public Task<StudentResponse?> FindAsync(int gimnasioId, int studentId, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) => throw new InvalidOperationException("SELECT secret FROM credentials");
-        public Task<StudentListResponse> ListAsync(int gimnasioId, StudentListRequest request, CancellationToken cancellationToken = default, string? trainerId = null, Guid? revision = null) => throw new InvalidOperationException("SELECT secret FROM credentials");
     }
 
     private sealed class TestApp : IAsyncDisposable
@@ -855,7 +631,7 @@ public sealed partial class StudentHttpTests
 
         public async Task<HttpResponseMessage> PostAsync(HttpClient client, object body)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/students") { Content = JsonContent.Create(body) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/students") { Content = JsonContent.Create(TestDniBodies.WithDni("/api/students", body)) };
             request.Headers.Add("X-CSRF-TOKEN", await TokenAsync(client));
             return await client.SendAsync(request);
         }

@@ -51,11 +51,11 @@ function Form({ id, profile, showSubmit, onSaved }: { id: string; profile: GymPr
     <form id={id} className={styles.fields} onSubmit={(event) => void submit(event)} noValidate>
       <Field label="Nombre del gimnasio" value={values.displayName} onChange={set('displayName')} error={errors.displayName}
         placeholder={profile.effectiveDisplayName} maxLength={LIMITS.displayName} autoComplete="organization"
-        hint={`Es el nombre que ven tus alumnos y tu equipo. Si lo dejás vacío, usamos ${profile.effectiveDisplayName}.`} />
+        hint="Es el nombre que ven tus alumnos y tu equipo." />
       <div className={styles.two}>
         <Field label="Dirección" value={values.address} onChange={set('address')} error={errors.address}
           maxLength={LIMITS.address} autoComplete="street-address" placeholder="Av. del Parque 123, Rosario" />
-        <Field label="Teléfono o WhatsApp" type="tel" inputMode="tel" value={values.phone} onChange={set('phone')} error={errors.phone}
+        <Field label="Teléfono" type="tel" inputMode="tel" value={values.phone} onChange={set('phone')} error={errors.phone}
           maxLength={LIMITS.phone} autoComplete="tel" placeholder="+54 9 341 555-0187" />
       </div>
       <Field label="Correo de contacto" type="email" value={values.contactEmail} onChange={set('contactEmail')} error={errors.contactEmail}

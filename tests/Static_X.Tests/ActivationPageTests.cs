@@ -90,7 +90,10 @@ public sealed class ActivationPageTests
         Assert.Contains("<input id=\"new-password\" type=\"password\" autocomplete=\"new-password\" required>", body);
         Assert.Contains("role=\"status\"", body);
         Assert.Contains("<html lang=\"es\">", body);
-        Assert.Contains("Activar su cuenta", body);
+        Assert.Contains("Activá tu cuenta", body);
+        Assert.Contains("id=\"repeat-password\"", body);
+        Assert.Contains("id=\"password-rules\"", body);
+        Assert.DoesNotContain("https://", body);
         Assert.Contains("Nueva contraseña", body);
     }
 

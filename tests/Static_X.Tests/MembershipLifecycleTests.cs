@@ -57,7 +57,7 @@ public sealed class MembershipLifecycleTests
         using (var arrange = app.Factory.Services.CreateScope())
         {
             var invitation = await arrange.ServiceProvider.GetRequiredService<IActivationService>().InviteAsync(gym, AccountRole.GymAdmin,
-                new InviteAccountRequest("pending-trainer-state", "pending-trainer@example.invalid", AccountRole.Trainer));
+                TestInvites.Request("pending-trainer-state", "pending-trainer@example.invalid", AccountRole.Trainer));
             personId = invitation!.AccountId;
             revision = (await arrange.ServiceProvider.GetRequiredService<StaticXDbContext>().GymMemberships.SingleAsync()).Revision;
         }
@@ -108,34 +108,6 @@ public sealed class MembershipLifecycleTests
         Assert.False(user.EmailConfirmed);
         Assert.Null((await persisted.ActivationInvitations.SingleAsync()).ConsumedAt);
         Assert.NotEmpty((await persisted.ActivationOutbox.SingleAsync()).ProtectedToken);
-    }
-
-    [Theory]
-    [InlineData("missing")]
-    [InlineData("wrong-role")]
-    [InlineData("already-enabled")]
-    public async Task PendingMembershipIntegrity_ConsistentlyGatesListingReissueAndDelivery(string scenario)
-    {
-        await using var app = await AccountHttpTests.TestApp.CreateAsync(activation: true);
-        var (gym, _) = await app.ProvisionAsync();
-        using (var arrange = app.Factory.Services.CreateScope())
-        {
-            var db = arrange.ServiceProvider.GetRequiredService<StaticXDbContext>();
-            if (scenario == "missing") await db.GymMemberships.ExecuteDeleteAsync();
-            else if (scenario == "wrong-role") await db.GymMemberships.ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, AccountRole.Trainer));
-            else await db.GymMemberships.ExecuteUpdateAsync(s => s.SetProperty(m => m.IsEnabled, true));
-        }
-        var before = await app.LogoutStateAsync();
-        using var check = app.Factory.Services.CreateScope();
-        var persisted = check.ServiceProvider.GetRequiredService<StaticXDbContext>();
-        var person = await persisted.Users.AsNoTracking().SingleAsync();
-        var listing = await check.ServiceProvider.GetRequiredService<IGymRepository>().ListPendingAdministratorsAsync(gym, 0, 20, default);
-        Assert.NotNull(listing);
-        Assert.Empty(listing.Items);
-        Assert.Equal(0, listing.TotalCount);
-        Assert.False(await check.ServiceProvider.GetRequiredService<IActivationService>().ReissueAsync(gym, person.Id));
-        Assert.Null(await check.ServiceProvider.GetRequiredService<IActivationDeliveryRepository>().LeaseDueAsync(DateTimeOffset.UtcNow, default));
-        Assert.True(before == await app.LogoutStateAsync(), "Invalid explicit membership must not cause reissue or delivery mutations.");
     }
 
     [Fact]
@@ -244,7 +216,7 @@ public sealed class MembershipLifecycleTests
             if (pending)
             {
                 var invitation = await arrange.ServiceProvider.GetRequiredService<IActivationService>().InviteAsync(gym, AccountRole.GymAdmin,
-                    new InviteAccountRequest("student-lifecycle", "student-login@example.invalid", AccountRole.Student, studentId));
+                    TestInvites.Request("student-lifecycle", "student-login@example.invalid", AccountRole.Student, studentId));
                 personId = invitation!.AccountId;
             }
             else
@@ -260,7 +232,9 @@ public sealed class MembershipLifecycleTests
             using var change = app.Factory.Services.CreateScope();
             var db = change.ServiceProvider.GetRequiredService<StaticXDbContext>();
             var before = await db.GymMemberships.AsNoTracking().SingleAsync();
-            var result = await change.ServiceProvider.GetRequiredService<IStudentRepository>().SetActiveAsync(gym, studentId, active, default);
+            var repository = change.ServiceProvider.GetRequiredService<IStudentRepository>();
+            // A registered student is unenrolled (never deactivated); unenrollment also deactivates its ficha.
+            var result = !active && !pending ? await repository.UnenrollAsync(gym, studentId, default) : await repository.SetActiveAsync(gym, studentId, active, default);
             Assert.NotNull(result);
             Assert.Equal(active, result.IsActive);
             var after = await db.GymMemberships.AsNoTracking().SingleAsync();
@@ -281,11 +255,12 @@ public sealed class MembershipLifecycleTests
     }
 
     [Theory]
-    [InlineData(AccountRole.GymAdmin)]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task TrustedCredentialCreation_PersistsExplicitMembershipWithUnchangedRole(AccountRole role)
+    [InlineData(1 /* AccountRole.GymAdmin */)]
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task TrustedCredentialCreation_PersistsExplicitMembershipWithUnchangedRole(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync();
         var gym = await app.CreateGymAsync();
         var account = await app.CreateAccountAsync(gym, "created@example.invalid", "CorrectPassword1!", true, role);
@@ -373,10 +348,11 @@ public sealed class MembershipLifecycleTests
     }
 
     [Theory]
-    [InlineData(AccountRole.Trainer)]
-    [InlineData(AccountRole.Student)]
-    public async Task TenantInvitationAndActivation_PersistOnlyExplicitTargetMembership(AccountRole role)
+    [InlineData(2 /* AccountRole.Trainer */)]
+    [InlineData(3 /* AccountRole.Student */)]
+    public async Task TenantInvitationAndActivation_PersistOnlyExplicitTargetMembership(int roleValue)
     {
+        var role = (AccountRole)roleValue;
         await using var app = await AccountHttpTests.TestApp.CreateAsync(activation: true);
         var gym = await app.CreateGymAsync();
         var otherGym = await app.CreateGymAsync();
@@ -396,7 +372,7 @@ public sealed class MembershipLifecycleTests
             }
             var service = invite.ServiceProvider.GetRequiredService<IActivationService>();
             var invited = await service.InviteAsync(gym, AccountRole.GymAdmin,
-                new InviteAccountRequest("membership-invite", "recipient@example.invalid", role, studentId));
+                TestInvites.Request("membership-invite", "recipient@example.invalid", role, studentId));
             Assert.NotNull(invited);
             accountId = invited.AccountId;
             var membership = Assert.Single(await db.GymMemberships.AsNoTracking().ToArrayAsync());
@@ -410,7 +386,7 @@ public sealed class MembershipLifecycleTests
             token = invite.ServiceProvider.GetRequiredService<IDataProtectionProvider>()
                 .CreateProtector("Static-X.ActivationDelivery.v1", invitation.Id.ToString("N")).Unprotect(outbox.ProtectedToken);
             var retry = await service.InviteAsync(gym, AccountRole.GymAdmin,
-                new InviteAccountRequest("membership-invite", "recipient@example.invalid", role, studentId));
+                TestInvites.Request("membership-invite", "recipient@example.invalid", role, studentId));
             Assert.Equal(accountId, retry!.AccountId);
             Assert.Equal(1, await db.GymMemberships.CountAsync());
             Assert.Equal(1, await db.ActivationOutbox.CountAsync());

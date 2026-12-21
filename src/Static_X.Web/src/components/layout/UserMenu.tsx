@@ -4,7 +4,7 @@ import { useMenu } from '@/components/ui/useMenu';
 import { useSession } from '@/app/SessionProvider';
 import { roleLabel } from '@/app/roles';
 import type { Account } from '@/app/session';
-import { useMemberships } from '@/features/memberships/api';
+import { useMemberships, useWorkspaceOptions } from '@/features/memberships/api';
 import { useTheme } from '@/lib/theme';
 import styles from './Layout.module.css';
 
@@ -15,6 +15,7 @@ export function UserMenu({ account }: { account: Account }) {
   const { open, toggle, close, triggerRef, menuRef } = useMenu<HTMLButtonElement>();
   const [theme, setTheme] = useTheme();
   const memberships = useMemberships();
+  const { canSwitch } = useWorkspaceOptions();
   const gym = memberships.data?.find((membership) => membership.gymId === account.gymId);
   const context = [roleLabel(account.role), gym?.gymName].filter(Boolean).join(', ');
   const busy = state.status === 'authenticated' && state.busy;
@@ -36,7 +37,7 @@ export function UserMenu({ account }: { account: Account }) {
           </div>
           <hr className="sx-usermenu-sep" />
           <button type="button" className="sx-usermenu-item" role="menuitem" onClick={() => go('/account')}><Icon name="user" />Mi cuenta</button>
-          {(memberships.data?.length ?? 0) > 1 ? (
+          {canSwitch ? (
             <button type="button" className="sx-usermenu-item" role="menuitem" onClick={() => go('/memberships')}><Icon name="switch" />Cambiar de gimnasio</button>
           ) : null}
           <hr className="sx-usermenu-sep" />
@@ -45,7 +46,6 @@ export function UserMenu({ account }: { account: Account }) {
             <button type="button" role="radio" aria-checked={theme === 'light'} onClick={() => setTheme('light')}><Icon name="sun" />Claro</button>
             <button type="button" role="radio" aria-checked={theme === 'dark'} onClick={() => setTheme('dark')}><Icon name="moon" />Oscuro</button>
           </div>
-          <p className="sx-usermenu-hint">Se guarda en este dispositivo.</p>
           <hr className="sx-usermenu-sep" />
           <button type="button" className="sx-usermenu-item" role="menuitem" disabled={busy}
             onClick={() => { close(false); void session.logout(); }}>

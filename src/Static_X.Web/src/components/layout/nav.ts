@@ -8,17 +8,20 @@ export interface NavSection { label: string; items: NavItem[] }
 /** Sidebar entries, only for features the API exposes, filtered by the selected role. */
 export const NAV_SECTIONS: NavSection[] = [
   {
+    label: 'Paneles',
+    items: [
+      { to: '/dashboard', label: 'Panel', icon: 'home', visible: access.staff },
+      { to: '/reportes', label: 'Reportes', icon: 'chart', visible: access.gymAdmin },
+    ],
+  },
+  {
     label: 'Gestión',
     items: [
-      { to: '/dashboard', label: 'Panel', icon: 'home', visible: access.gymAdmin },
+      { to: '/fichas', label: 'Fichas', icon: 'file', visible: access.staff },
       { to: '/students', label: 'Alumnos', icon: 'users', visible: access.staff },
+      { to: '/entrenadores', label: 'Entrenadores', icon: 'dumbbell', visible: access.gymAdmin },
+      { to: '/invitaciones', label: 'Invitaciones', icon: 'userCheck', visible: access.gymAdmin },
       { to: '/payments', label: 'Cobros', icon: 'card', visible: access.staff },
-      { to: '/clases', label: 'Clases', icon: 'calendar', visible: access.gymAdmin },
-      { to: '/agenda', label: 'Mi agenda', icon: 'calendar', visible: access.trainer },
-      { to: '/videos', label: 'Biblioteca de videos', icon: 'video', visible: access.trainer },
-      { to: '/trainers', label: 'Entrenadores', icon: 'userCheck', visible: access.gymAdmin },
-      { to: '/reportes', label: 'Reportes', icon: 'chart', visible: access.gymAdmin },
-      { to: '/recordatorios', label: 'Recordatorios', icon: 'bell', visible: access.gymAdmin },
     ],
   },
   {
@@ -28,9 +31,9 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: 'Mi entrenamiento',
     items: [
-      { to: '/app', label: 'Mi rutina y cuota', icon: 'dumbbell', visible: access.student },
-      { to: '/app/clases', label: 'Clases', icon: 'calendar', visible: access.student },
-      { to: '/videos', label: 'Biblioteca de videos', icon: 'video', visible: access.student },
+      { to: '/app', label: 'Inicio', icon: 'home', visible: access.student },
+      { to: '/app/rutina', label: 'Mi rutina', icon: 'dumbbell', visible: access.student },
+      { to: '/app/pagos', label: 'Mis pagos', icon: 'card', visible: access.student },
     ],
   },
   {

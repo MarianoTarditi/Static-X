@@ -1,6 +1,15 @@
 /* From the AccountScreen preview. */
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+/* Cards fill the viewport below the page head on desktop: each column stretches its cards to share the height. */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: stretch; min-height: calc(100dvh - 196px); }
+.col { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.col > :global(.sx-card) { flex: 1 1 auto; }
+.cols :global(.sx-card-head) { padding: 24px 32px; }
+.cols :global(.sx-card-head h3) { font-size: 19px; line-height: 26px; }
+.cols :global(.sx-card-head p) { font-size: 13px; }
+.cols :global(.sx-card-body) { padding: 28px 32px; }
+.cols :global(.sx-rows > li) { padding: 18px 32px; }
+.cols :global(.sx-card-foot) { padding: 16px 32px; }
+.sessionsCard, .col > .sessionsCard { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
 .prof { display: flex; gap: 20px; align-items: center; margin-bottom: 20px; }
 .prof strong { display: block; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
 .prof p { margin: 4px 0 0; font-size: 12px; color: var(--text-muted); }
@@ -15,15 +24,13 @@
 .gymName { flex: 1; min-width: 0; }
 .gymName strong { display: block; font-weight: 600; font-size: 14px; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gymName small { font-size: 12px; color: var(--text-muted); }
-.out { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.out p { margin: 0; font-size: 13px; color: var(--text-muted); }
 .formStack { display: flex; flex-direction: column; gap: 16px; }
 .err { margin: 0; color: var(--status-danger-text); font-size: 13px; }
 .f2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .f2 > * { min-width: 0; }
 .foot { display: flex; justify-content: flex-end; gap: 8px; }
 .linkButton { border: 0; background: none; padding: 0; min-height: 0; font: inherit; line-height: inherit; vertical-align: baseline; cursor: pointer; }
-.sesHead { border-top: 1px solid var(--border); }
+.sesViewport { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .ses li { gap: 12px; }
 .di { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--selected); color: var(--primary); flex: none; }
 .d { flex: 1; min-width: 0; }
@@ -31,12 +38,20 @@
 .d small { display: block; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .more { padding: 4px 16px 12px; }
 /* Responsive */
-@media (max-width: 1024px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1024px) {
+  .cols { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 20px; }
+  .col { gap: 20px; }
+  .col > :global(.sx-card) { flex: none; }
+  .sessionsCard, .col > .sessionsCard { flex: none; }
+  .sesViewport { flex: none; max-height: 360px; }
+}
 @media (max-width: 720px) {
+  .cols :global(.sx-card-head), .cols :global(.sx-card-body), .cols :global(.sx-card-foot) { padding-left: 20px; padding-right: 20px; }
+  .cols :global(.sx-rows > li) { padding: 16px 20px; }
   .f2 { grid-template-columns: 1fr; }
   .ses li { flex-wrap: wrap; }
   .ses .d { flex-basis: calc(100% - 48px); }
-  .out { flex-direction: column; align-items: stretch; }
+  .sesViewport { max-height: min(45dvh, 360px); }
   .row { flex-wrap: wrap; }
   .prof { gap: 16px; }
 }
