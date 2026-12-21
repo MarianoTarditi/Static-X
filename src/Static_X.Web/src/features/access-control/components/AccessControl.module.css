@@ -1,0 +1,10 @@
+.matrix { width: 100%; border-collapse: collapse; font-size: 14px; }
+.matrix th, .matrix td { padding: 8px 10px; border-bottom: 1px solid var(--sx-border, #e5e7eb); text-align: center; }
+.matrix th:first-child, .matrix td:first-child { text-align: left; }
+.matrix td small { display: block; color: var(--sx-text-muted, #6b7280); font-size: 12px; }
+.na { color: var(--sx-text-muted, #9ca3af); }
+.stack { display: grid; gap: 16px; }
+.groups { display: grid; gap: 8px; }
+.note { color: var(--sx-text-muted, #6b7280); font-size: 13px; margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--sx-surface-muted, #f3f4f6); }

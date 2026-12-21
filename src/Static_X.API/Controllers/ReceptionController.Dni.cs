@@ -10,6 +10,7 @@ namespace Static_X.API.Controllers;
 
 public sealed partial class ReceptionController
 {
+    [RequirePermission(Modules.Reception, Actions.Create)]
     [HttpPost("dni/attempts")]
     [AdministrativeQueryResponse]
     [RequestSizeLimit(1024)]

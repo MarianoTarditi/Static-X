@@ -141,6 +141,7 @@ public sealed partial class ReceptionController : ControllerBase
         }
     }
 
+    [RequirePermission(Modules.Reception, Actions.Create)]
     [HttpPost("students/{studentId:int}/attempts")]
     [EndpointSummary("Registro manual de un intento de ingreso")]
     [EndpointDescription("Evalúa la ficha y la cobertura vigente del alumno y registra el resultado del intento.")]

@@ -25,6 +25,10 @@ namespace DAL
         public DbSet<GymPassPrice> GymPassPrices => Set<GymPassPrice>();
         public DbSet<StudentRoutine> StudentRoutines => Set<StudentRoutine>();
         public DbSet<GymMembership> GymMemberships => Set<GymMembership>();
+        public DbSet<PermissionGroup> PermissionGroups => Set<PermissionGroup>();
+        public DbSet<PermissionGroupGrant> PermissionGroupGrants => Set<PermissionGroupGrant>();
+        public DbSet<PermissionGroupMember> PermissionGroupMembers => Set<PermissionGroupMember>();
+        public DbSet<MembershipPermission> MembershipPermissions => Set<MembershipPermission>();
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
@@ -63,6 +67,8 @@ namespace DAL
             ByValue<PaymentStatus>(configurationBuilder);
             ByValue<StudentRosterAppAccessState>(configurationBuilder);
             ByValue<GymAvailabilityStatus>(configurationBuilder);
+            ByValue<PermissionModule>(configurationBuilder);
+            ByValue<PermissionAction>(configurationBuilder);
         }
 
         /// <summary>Stores and translates a catalog by its stable name.</summary>
@@ -88,6 +94,7 @@ namespace DAL
             ReceptionConfiguration.Configure(modelBuilder);
             StudentMovementConfiguration.Configure(modelBuilder);
             GymSubscriptionConfiguration.Configure(modelBuilder);
+            AccessControlConfiguration.Configure(modelBuilder);
             modelBuilder.Entity<AccountSession>(session =>
             {
                 session.ToTable("AccountSessions");

@@ -1,3 +1,4 @@
+using Static_X.API.Auth;
 using System.Globalization;
 using System.Security.Claims;
 using BLL.DTOs.Students;
@@ -80,6 +81,7 @@ public sealed partial class StudentsController : ControllerBase
     }
 
     /// <summary>Returns a filtered student roster with coverage and account admission.</summary>
+    [RequirePermission(Modules.Students, Actions.View)]
     [HttpGet("roster")]
     [EndpointSummary("Listado de alumnos del gimnasio seleccionado")]
     [EndpointDescription("Incluye los datos de la ficha, la cobertura y el estado de admisión a la aplicación. La búsqueda solo consulta el nombre completo.")]
@@ -128,6 +130,7 @@ public sealed partial class StudentsController : ControllerBase
     }
 
     /// <summary>Finds a student in the session gym; nonpositive identifiers return 400.</summary>
+    [RequirePermission(Modules.Students, Actions.View)]
     [HttpGet("{id:int}")]
     [ProducesResponseType<StudentResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -143,6 +146,7 @@ public sealed partial class StudentsController : ControllerBase
     }
 
     /// <summary>Returns the roster projection for one exact ficha in the session gym.</summary>
+    [RequirePermission(Modules.Students, Actions.View)]
     [HttpGet("{id:int}/profile")]
     [EndpointSummary("Perfil de un alumno del gimnasio seleccionado")]
     [EndpointDescription("Incluye la ficha, la cobertura y el estado de admisión, sin el historial de pagos.")]

@@ -23,6 +23,8 @@ import { InvitationsScreen } from '@/features/invitations/screens/InvitationsScr
 import { StudentProfileScreen } from '@/features/students/screens/StudentProfileScreen';
 import { StudentsScreen } from '@/features/students/screens/StudentsScreen';
 import { TrainersScreen } from '@/features/trainers/screens/TrainersScreen';
+import { AccessControlScreen } from '@/features/access-control/screens/AccessControlScreen';
+import { PlatformUsersScreen } from '@/features/access-control/screens/PlatformUsersScreen';
 import { access } from './access';
 import { HomeRedirect, RequireAccess, RequireAnonymous, RequireSession, RestrictPlatformOnly } from './guards';
 
@@ -57,6 +59,7 @@ const appRoutes: RouteObject[] = [
           { path: '/invitaciones', element: <InvitationsScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
           { path: '/configuracion', element: <SettingsScreen /> },
+          { path: '/usuarios', element: <AccessControlScreen /> },
         ],
       },
       {
@@ -81,6 +84,7 @@ const appRoutes: RouteObject[] = [
           { path: '/gyms', element: <PlatformGymsScreen /> },
           { path: '/gyms/trial-requests', element: <Navigate to="/gyms" replace /> },
           { path: '/gyms/:id', element: <PlatformGymDetailScreen /> },
+          { path: '/plataforma/usuarios', element: <PlatformUsersScreen /> },
         ],
       },
     ],

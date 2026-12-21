@@ -1,3 +1,4 @@
+using Static_X.API.Auth;
 using BLL.DTOs.Students;
 using Entity;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ namespace Static_X.API.Controllers;
 
 public sealed partial class StudentsController
 {
+    [RequirePermission(Modules.Students, Actions.View)]
     [HttpGet("lookup")]
     [AdministrativeQueryResponse]
     [EndpointSummary("Find a same-gym ficha by exact email to avoid duplicate fichas.")]

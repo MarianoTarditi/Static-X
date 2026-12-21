@@ -23,6 +23,7 @@ public sealed partial class PaymentsController : ControllerBase
     private AccountRole Role => AccountRole.Parse(User.FindFirstValue(ClaimTypes.Role)!, null);
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
+    [RequirePermission(Modules.Payments, Actions.View)]
     [HttpGet("{paymentId:long}/receipt")]
     [AdministrativeQueryResponse]
     [EndpointSummary("Consultar un comprobante de pago para imprimir")]
@@ -128,6 +129,7 @@ public sealed partial class PaymentsController : ControllerBase
     }
 
     /// <summary>Returns active same-gym coverage counts and estimated remaining-month renewals, not debt.</summary>
+    [RequirePermission(Modules.Payments, Actions.View)]
     [HttpGet("summary")]
     [ProducesResponseType<PaymentSummaryResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Summary(CancellationToken cancellationToken) =>
@@ -168,11 +170,13 @@ public sealed partial class PaymentsController : ControllerBase
         Ok(await payments.TransactionsAsync(Gym, Role, request, cancellationToken));
 
     /// <summary>Lists same-gym student coverage with bounded name and status filters.</summary>
+    [RequirePermission(Modules.Payments, Actions.View)]
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] PaymentListRequest request, CancellationToken cancellationToken) =>
         Ok(await payments.ListAsync(Gym, Role, request, cancellationToken));
 
     /// <summary>Returns immutable effective-date tariffs including tomorrow's pending price.</summary>
+    [RequirePermission(Modules.Payments, Actions.View)]
     [HttpGet("prices")]
     public async Task<IActionResult> Prices(CancellationToken cancellationToken) => Ok(await payments.PricesAsync(Gym, Role, cancellationToken));
 
@@ -183,11 +187,13 @@ public sealed partial class PaymentsController : ControllerBase
         Ok(await payments.SetPriceAsync(Gym, Role, Actor, request, cancellationToken));
 
     /// <summary>Previews trusted price and coverage without writing a payment.</summary>
+    [RequirePermission(Modules.Payments, Actions.Create)]
     [HttpPost("students/{studentId:int}/preview")]
     public async Task<IActionResult> Preview(int studentId, PaymentPreviewRequest request, CancellationToken cancellationToken) =>
         Ok(await payments.PreviewAsync(Gym, Role, Actor, studentId, request, cancellationToken));
 
     /// <summary>Confirms a protected preview idempotently and returns its current void state.</summary>
+    [RequirePermission(Modules.Payments, Actions.Create)]
     [HttpPost("students/{studentId:int}")]
     public async Task<IActionResult> Register(int studentId, RegisterPaymentRequest request, CancellationToken cancellationToken)
     {
@@ -196,6 +202,7 @@ public sealed partial class PaymentsController : ControllerBase
     }
 
     /// <summary>Returns a deterministic page of the student's complete manual payment history.</summary>
+    [RequirePermission(Modules.Payments, Actions.View)]
     [HttpGet("students/{studentId:int}")]
     public async Task<IActionResult> History(int studentId, [FromQuery] PaymentListRequest request, CancellationToken cancellationToken) =>
         Ok(await payments.HistoryAsync(Gym, Role, Actor, studentId, request, cancellationToken));
