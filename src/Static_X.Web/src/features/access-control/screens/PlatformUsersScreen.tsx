@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Person, SearchField, useToast, type DataTableColumn } from '@/components/ui';
+import { Badge, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Person, SearchField, useToast, type DataTableColumn } from '@/components/ui';
 import { Icon } from '@/components/ui/Icon';
 import type { MenuAction } from '@/components/ui/Menu';
 import dt from '@/components/ui/DataTable.module.css';
@@ -42,12 +42,12 @@ export function PlatformUsersScreen() {
     { key: 'person', header: 'Cuenta', className: dt.account,
       cell: (user) => <Person name={userName(user)} detail={user.firstName || user.lastName ? user.email : undefined} /> },
     { key: 'memberships', header: 'Gimnasios y roles', cell: (user) => user.isPlatformAdministrator
-      ? <span className={styles.chip}>Administrador de la plataforma{user.isSelf ? ' (vos)' : ''}</span>
+      ? <Badge tone="info">Administrador de la plataforma{user.isSelf ? ' (vos)' : ''}</Badge>
       : user.memberships.length === 0 ? <span className={dt.muted}>Sin gimnasios</span>
       : <span className={styles.chips}>{user.memberships.map((m) =>
-          <span key={m.gymId} className={styles.chip} title={m.isBlocked ? 'Bloqueado en este gimnasio' : undefined}>
-            {m.gymName}: {roleLabel(m.role)}{m.isBlocked ? ' (bloqueado)' : ''}</span>)}</span> },
-    { key: 'state', header: 'Estado', width: '190px', cell: (user) => !user.isEnabled
+          <span key={m.gymId} className={m.isBlocked ? `sx-chip ${styles.blocked}` : 'sx-chip'} title={m.isBlocked ? 'Bloqueado en este gimnasio' : undefined}>
+            {m.isBlocked ? <Icon name="lock" /> : null}{m.gymName} · {roleLabel(m.role)}</span>)}</span> },
+    { key: 'state', header: 'Estado', width: '170px', cell: (user) => !user.isEnabled
       ? <span className="sx-access"><Icon name="lock" />Bloqueada</span>
       : !user.emailConfirmed ? <span className="sx-access is-pending"><Icon name="mail" />Sin activar</span>
       : <span className="sx-access is-on"><Icon name="success" />Activa</span> },
@@ -70,11 +70,15 @@ export function PlatformUsersScreen() {
   }[pending.kind] : null;
 
   return <>
-    <PageHeader title="Usuarios de la plataforma" description={users.data ? `${users.data.totalCount} ${users.data.totalCount === 1 ? 'cuenta' : 'cuentas'} en total.` : 'Cargando…'} />
+    <PageHeader title="Usuarios de la plataforma"
+      description="Todas las cuentas de Static-X con sus gimnasios y roles. Desde acá se bloquea una cuenta en toda la plataforma o se designa otro administrador." />
     <DataTable label="Usuarios de la plataforma" columns={columns} rows={users.data?.items} rowKey={(user) => user.accountId} rowActions={rowActions}
       actionsLabel={(user) => `Más acciones para ${userName(user)}`}
-      toolbar={<SearchField className="grow" label="Buscar cuentas" placeholder="Mail, nombre o apellido" value={search} maxLength={100}
-        onChange={(event) => { setSearch(event.target.value); setPage(1); }} />}
+      toolbar={<>
+        <SearchField className="grow" label="Buscar cuentas" placeholder="Mail, nombre o apellido" value={search} maxLength={100}
+          onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+        {users.data ? <p className={`${styles.hint} ${styles.toolbarEnd}`}>{users.data.totalCount} {users.data.totalCount === 1 ? 'cuenta' : 'cuentas'} en total</p> : null}
+      </>}
       error={users.isError ? <EmptyState title="No pudimos cargar las cuentas" art="error" role="alert"
         action={<Button icon="refresh" onClick={() => void users.refetch()}>Probar de nuevo</Button>}>Revisá tu conexión y probá de nuevo.</EmptyState> : undefined}
       empty={<EmptyState title="Sin resultados" art="search">No encontramos cuentas con esa búsqueda.</EmptyState>}

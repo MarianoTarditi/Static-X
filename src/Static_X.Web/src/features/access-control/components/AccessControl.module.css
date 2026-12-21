@@ -1,10 +1,52 @@
-.matrix { width: 100%; border-collapse: collapse; font-size: 14px; }
-.matrix th, .matrix td { padding: 8px 10px; border-bottom: 1px solid var(--sx-border, #e5e7eb); text-align: center; }
-.matrix th:first-child, .matrix td:first-child { text-align: left; }
-.matrix td small { display: block; color: var(--sx-text-muted, #6b7280); font-size: 12px; }
-.na { color: var(--sx-text-muted, #9ca3af); }
-.stack { display: grid; gap: 16px; }
-.groups { display: grid; gap: 8px; }
-.note { color: var(--sx-text-muted, #6b7280); font-size: 13px; margin: 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--sx-surface-muted, #f3f4f6); }
+/* Usuarios y permisos: tokens only, following the Auditoría and Cobros screens. */
+/* The tabs sit in the table card heading, as in Auditoría. */
+.panel { min-width: 0; }
+.panel :global(.sx-card-head) { padding: 0 var(--space-3); }
+.panel :global(.sx-card-head .sx-tabs) { border-bottom: 0; flex: 1 1 auto; }
+.hint { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-muted); white-space: normal; }
+.toolbarEnd { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* Wide dialogs: the matrix needs room for the five actions. */
+.dialog { max-width: 760px; }
+.stack { display: grid; gap: var(--space-3); min-width: 0; }
+.section { display: grid; gap: var(--space-1); min-width: 0; }
+.sectionHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.sectionHead h3 { margin: 0; font: 600 14px/20px var(--font-sans); color: var(--text-strong); }
+.note { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+
+/* Permission matrix: same look as the list tables. */
+.scroll { overflow-x: auto; }
+.matrix { table-layout: fixed; }
+.matrix th, .matrix td { text-align: center; padding: 10px 8px; }
+.matrix th:first-child, .matrix td:first-child { text-align: left; width: 34%; padding-left: 12px; white-space: normal; }
+.matrix tbody tr:hover { background: transparent; }
+.matrix tbody tr:last-child th { border-bottom: 0; }
+.matrix tbody th { font-weight: 600; font-size: 13px; line-height: 18px; color: var(--text-strong); background: transparent; }
+.matrix tbody th small { display: block; margin-top: 2px; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.cell { display: inline-grid; place-items: center; }
+.na { opacity: .3; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--border-control); background: var(--surface); }
+.swatch.on { background: var(--primary); border-color: var(--primary); }
+.swatch.covered { background: var(--primary); border-color: var(--primary); opacity: .45; }
+.swatch.off { opacity: .3; }
+
+/* Group choices in the trainer dialog: one bordered option per group. */
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-1); }
+.option { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); cursor: pointer; }
+.option:has(input:checked) { border-color: var(--primary); background: var(--selected); }
+.option:has(input:disabled) { cursor: not-allowed; }
+.option b { display: block; font-size: 13px; line-height: 18px; color: var(--text-strong); }
+.option small { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+
+/* Lists */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; }
+.outline { background: transparent; box-shadow: inset 0 0 0 1px var(--border-control); }
+.blocked :global(.sx-icon) { width: 12px; height: 12px; }
+.blocked { background: color-mix(in srgb, var(--status-danger) 10%, var(--surface)); color: var(--status-danger-text); }
+.name { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-strong); }
+.muted { color: var(--text-muted); }
+@media (max-width: 900px) {
+  .options { grid-template-columns: 1fr; }
+}

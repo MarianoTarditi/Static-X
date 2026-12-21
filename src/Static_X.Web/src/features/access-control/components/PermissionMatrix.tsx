@@ -1,13 +1,29 @@
-import type { CatalogModule } from '../api';
+import type { CatalogModule, Permission } from '../api';
 import { ACTION_LABEL, ACTIONS, MODULE_HINT, MODULE_LABEL } from '../labels';
 import styles from './AccessControl.module.css';
 
 const FULL = 5;
 const key = (module: number, action: number) => `${module}:${action}`;
 
-/** Module × action matrix like the security screens of the reference system; "Total" covers every action of its module. */
-export function PermissionMatrix({ catalog, value, onChange, disabled, label }: {
+/** Every module:action key a set of permissions grants, expanding "Total" to the actions of its module. */
+export function expandPermissions(catalog: CatalogModule[], permissions: Permission[]) {
+  const result = new Set<string>();
+  for (const permission of permissions) {
+    const entry = catalog.find((item) => item.module === permission.module);
+    if (!entry || !entry.actions.includes(permission.action)) continue;
+    if (permission.action === FULL) entry.actions.forEach((action) => result.add(key(entry.module, action)));
+    else result.add(key(entry.module, permission.action));
+  }
+  return result;
+}
+
+/**
+ * Module × action matrix like the security screens of the reference system; "Total" covers every action of its module.
+ * Actions that do not apply to a module show a disabled box; `inherited` marks what the user's groups already grant.
+ */
+export function PermissionMatrix({ catalog, value, onChange, disabled, label, inherited }: {
   catalog: CatalogModule[]; value: Set<string>; onChange: (next: Set<string>) => void; disabled?: boolean; label: string;
+  inherited?: Map<string, string>;
 }) {
   const toggle = (module: number, action: number, checked: boolean) => {
     const next = new Set(value);
@@ -15,29 +31,52 @@ export function PermissionMatrix({ catalog, value, onChange, disabled, label }: 
     onChange(next);
   };
   return (
-    <table className={styles.matrix} aria-label={label}>
-      <thead>
-        <tr><th scope="col">Módulo</th>{ACTIONS.map((action) => <th key={action} scope="col">{ACTION_LABEL[action]}</th>)}</tr>
-      </thead>
-      <tbody>
-        {catalog.map((entry) => {
-          const full = value.has(key(entry.module, FULL));
-          return (
-            <tr key={entry.module}>
-              <th scope="row">{MODULE_LABEL[entry.module] ?? `Módulo ${entry.module}`}<small>{MODULE_HINT[entry.module]}</small></th>
-              {ACTIONS.map((action) => entry.actions.includes(action)
-                ? <td key={action}>
-                    <input type="checkbox" className="sx-cb" disabled={disabled || (full && action !== FULL)}
-                      checked={value.has(key(entry.module, action)) || (full && action !== FULL)}
-                      aria-label={`${ACTION_LABEL[action]} en ${MODULE_LABEL[entry.module]}`}
-                      onChange={(event) => toggle(entry.module, action, event.target.checked)} />
-                  </td>
-                : <td key={action} className={styles.na} aria-label="No aplica">—</td>)}
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className={styles.scroll}><div className="sx-table-wrap">
+      <table className={`sx-table ${styles.matrix}`} aria-label={label}>
+        <thead>
+          <tr><th scope="col">Módulo</th>{ACTIONS.map((action) => <th key={action} scope="col">{ACTION_LABEL[action]}</th>)}</tr>
+        </thead>
+        <tbody>
+          {catalog.map((entry) => {
+            const full = value.has(key(entry.module, FULL));
+            const name = MODULE_LABEL[entry.module] ?? `Módulo ${entry.module}`;
+            return (
+              <tr key={entry.module}>
+                <th scope="row">{name}<small>{MODULE_HINT[entry.module]}</small></th>
+                {ACTIONS.map((action) => {
+                  const cellLabel = `${ACTION_LABEL[action]} en ${name}`;
+                  if (!entry.actions.includes(action)) {
+                    return <td key={action}><span className={styles.cell} title="No aplica a este módulo">
+                      <input type="checkbox" className={`sx-cb ${styles.na}`} disabled aria-label={`${cellLabel}: no aplica`} /></span></td>;
+                  }
+                  const own = value.has(key(entry.module, action));
+                  const group = own ? undefined : inherited?.get(key(entry.module, action));
+                  const coveredByTotal = full && action !== FULL;
+                  return (
+                    <td key={action}><span className={styles.cell} title={group ? `Lo otorga el grupo ${group}` : coveredByTotal ? 'Incluido en Total' : undefined}>
+                      <input type="checkbox" className="sx-cb" disabled={disabled || coveredByTotal || Boolean(group)}
+                        checked={own || coveredByTotal || Boolean(group)} aria-label={group ? `${cellLabel}, otorgado por ${group}` : cellLabel}
+                        onChange={(event) => toggle(entry.module, action, event.target.checked)} /></span>
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div></div>
+  );
+}
+
+/** Small key under the matrix explaining the box states. */
+export function MatrixLegend({ inherited }: { inherited?: boolean }) {
+  return (
+    <p className={styles.legend}>
+      <span><i className={`${styles.swatch} ${styles.on}`} />Permitido</span>
+      <span><i className={`${styles.swatch} ${styles.covered}`} />{inherited ? 'Incluido en Total o en un grupo marcado' : 'Incluido en Total'}</span>
+      <span><i className={`${styles.swatch} ${styles.off}`} />No aplica al módulo</span>
+    </p>
   );
 }
 
@@ -46,4 +85,14 @@ export function toPermissions(value: Set<string>) {
   const pairs = [...value].map((item) => item.split(':').map(Number) as [number, number]);
   const full = new Set(pairs.filter(([, action]) => action === FULL).map(([module]) => module));
   return pairs.filter(([module, action]) => action === FULL || !full.has(module)).map(([module, action]) => ({ module, action }));
+}
+
+/** One readable line per module ("Cobros: Consultar, Alta"; "Alumnos: Total") for lists and summaries. */
+export function permissionSummary(permissions: Permission[]) {
+  const byModule = new Map<number, number[]>();
+  for (const p of permissions) byModule.set(p.module, [...(byModule.get(p.module) ?? []), p.action]);
+  return [...byModule.entries()].sort(([a], [b]) => a - b).map(([module, actions]) => ({
+    module,
+    text: `${MODULE_LABEL[module] ?? `Módulo ${module}`}: ${actions.includes(FULL) ? 'Total' : actions.sort((a, b) => a - b).map((a) => ACTION_LABEL[a]).join(', ')}`,
+  }));
 }

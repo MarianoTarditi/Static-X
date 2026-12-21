@@ -58,14 +58,14 @@ it('shows collections, sessions and events with their filters in the audit scree
   await userEvent.click(screen.getByRole('tab', { name: 'Eventos' }));
   const events = await screen.findByRole('table', { name: 'Eventos de sesión' });
   expect(await within(events).findByText('Contraseña incorrecta')).toBeVisible();
-  expect(screen.getByLabelText('Evento')).toBeVisible();
+  expect(screen.getByRole('button', { name: /Evento/ })).toBeVisible();
 });
 
 it('rebuilds a student fee trace with its original, transformed and current states', async () => {
   window.history.pushState({}, '', '/auditoria/alumnos/4');
   auditApi();
   render(<App session={createSession()} />);
-  expect(await screen.findByText('Anterior a la auditoría')).toBeVisible();
+  expect(await screen.findByText('Anterior a la auditoría: sin autor ni fecha')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Transformaciones' })).toBeVisible();
   expect(screen.getByText('2 pagos válidos')).toBeVisible();
 });

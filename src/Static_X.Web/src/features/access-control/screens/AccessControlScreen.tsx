@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Person, TabPanel, Tabs, useToast, type DataTableColumn } from '@/components/ui';
+import { useState, type ReactNode } from 'react';
+import { Badge, Button, ConfirmDialog, DataTable, EmptyState, FilterMenu, PageHeader, Person, SearchField, Tabs, useToast, type DataTableColumn } from '@/components/ui';
 import { Icon } from '@/components/ui/Icon';
 import type { MenuAction } from '@/components/ui/Menu';
 import dt from '@/components/ui/DataTable.module.css';
@@ -8,8 +8,8 @@ import { errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { isAdministrator, useAccessControlMutations, useGymStaff, usePermissionCatalog, usePermissionGroups,
   type PermissionGroup, type StaffMember } from '../api';
-import { ACTION_LABEL, MODULE_LABEL } from '../labels';
 import { BlockMemberDialog, GroupModal, MemberPermissionsModal, personName } from '../components/AccessControlModals';
+import { permissionSummary } from '../components/PermissionMatrix';
 import styles from '../components/AccessControl.module.css';
 
 type Tab = 'users' | 'groups';
@@ -20,14 +20,24 @@ export function AccessControlScreen() {
   const [tab, setTab] = useState<Tab>('users');
   const staff = useGymStaff();
   const groups = usePermissionGroups();
+  // The tabs sit in the table card heading, as in Auditoría and Cobros.
+  const heading = <Tabs label="Secciones de usuarios y permisos" active={tab} onChange={(id) => setTab(id as Tab)}
+    items={[{ id: 'users', label: 'Usuarios', count: staff.data?.length }, { id: 'groups', label: 'Grupos', count: groups.data?.length }]} />;
   return <>
     <PageHeader title="Usuarios y permisos"
       description="Definí qué puede hacer cada entrenador del gimnasio. Los administradores siempre tienen todos los permisos." />
-    <Tabs label="Secciones" active={tab} onChange={(id) => setTab(id as Tab)}
-      items={[{ id: 'users', label: 'Usuarios', count: staff.data?.length }, { id: 'groups', label: 'Grupos', count: groups.data?.length }]} />
-    {tab === 'users' ? <TabPanel label="Usuarios"><UsersTab /></TabPanel> : <TabPanel label="Grupos"><GroupsTab /></TabPanel>}
+    <div role="tabpanel" aria-label={tab === 'users' ? 'Usuarios' : 'Grupos'} className={styles.panel}>
+      {tab === 'users' ? <UsersTab heading={heading} /> : <GroupsTab heading={heading} />}
+    </div>
   </>;
 }
+
+type StateFilter = 'all' | 'active' | 'pending' | 'blocked';
+const STATE_OPTIONS: Array<{ value: StateFilter; label: string }> = [
+  { value: 'all', label: 'Todos' }, { value: 'active', label: 'Activos' }, { value: 'pending', label: 'Invitación pendiente' }, { value: 'blocked', label: 'Bloqueados' },
+];
+const stateOf = (member: StaffMember): StateFilter => member.isBlocked ? 'blocked' : !member.isAccepted ? 'pending' : 'active';
+const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 function stateLabel(member: StaffMember) {
   if (member.isBlocked) return <span className="sx-access"><Icon name="lock" />Bloqueado</span>;
@@ -35,7 +45,7 @@ function stateLabel(member: StaffMember) {
   return <span className="sx-access is-on"><Icon name="success" />Activo</span>;
 }
 
-function UsersTab() {
+function UsersTab({ heading }: { heading: ReactNode }) {
   const toast = useToast();
   const staff = useGymStaff();
   const groups = usePermissionGroups();
@@ -44,6 +54,8 @@ function UsersTab() {
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [blocking, setBlocking] = useState<StaffMember | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [state, setState] = useState<StateFilter>('all');
   const groupName = new Map((groups.data ?? []).map((group) => [group.id, group.name]));
   const defaultName = groups.data?.find((group) => group.isDefault)?.name ?? 'Entrenadores';
 
@@ -60,21 +72,26 @@ function UsersTab() {
     }
   };
 
+  const filtering = search.trim() !== '' || state !== 'all';
+  const term = normalize(search.trim());
+  const rows = staff.data?.filter((member) => (state === 'all' || stateOf(member) === state)
+    && (term === '' || normalize(`${member.firstName} ${member.lastName} ${member.email}`).includes(term)));
+
   const columns: DataTableColumn<StaffMember>[] = [
     { key: 'person', header: 'Usuario', className: dt.account,
       cell: (member) => <Person name={personName(member)} detail={member.firstName || member.lastName ? member.email : undefined} /> },
-    { key: 'role', header: 'Rol', width: '150px', cell: (member) => <>{roleLabel(member.role)}{member.isSelf ? <span className={dt.muted}> (vos)</span> : null}</> },
+    { key: 'role', header: 'Rol', width: '170px', cell: (member) => <>{roleLabel(member.role)}{member.isSelf ? <span className={dt.muted}> (vos)</span> : null}</> },
     { key: 'groups', header: 'Grupos y permisos', cell: (member) => isAdministrator(member)
-      ? <span className={dt.muted}>Todos los permisos</span>
+      ? <span className={styles.chips}><span className="sx-chip">Acceso total</span></span>
       : <span className={styles.chips}>
           {(member.usesDefaultGroup ? [defaultName] : member.groupIds.map((id) => groupName.get(id) ?? '…')).map((name) =>
-            <span key={name} className={styles.chip}>{name}</span>)}
+            <span key={name} className="sx-chip">{name}</span>)}
           {member.directPermissions.length > 0
-            ? <span className={styles.chip} title={member.directPermissions.map((p) => `${MODULE_LABEL[p.module]}: ${ACTION_LABEL[p.action]}`).join(', ')}>
+            ? <span className={`sx-chip ${styles.outline}`} title={permissionSummary(member.directPermissions).map((item) => item.text).join(' · ')}>
                 +{member.directPermissions.length} {member.directPermissions.length === 1 ? 'permiso directo' : 'permisos directos'}</span>
             : null}
         </span> },
-    { key: 'state', header: 'Estado', width: '200px', cell: stateLabel },
+    { key: 'state', header: 'Estado', width: '190px', cell: stateLabel },
   ];
   const rowActions = (member: StaffMember): MenuAction[] => [
     ...(!isAdministrator(member) ? [{ label: 'Editar permisos', icon: 'key' as const, onSelect: () => setEditing(member) }] : []),
@@ -84,11 +101,18 @@ function UsersTab() {
   ];
 
   return <>
-    <DataTable label="Usuarios del gimnasio" columns={columns} rows={staff.data} rowKey={(member) => member.accountId} rowActions={rowActions}
-      actionsLabel={(member) => `Más acciones para ${personName(member)}`}
+    <DataTable label="Usuarios del gimnasio" columns={columns} rows={rows} rowKey={(member) => member.accountId} rowActions={rowActions}
+      actionsLabel={(member) => `Más acciones para ${personName(member)}`} heading={heading} skeletonRows={5}
+      toolbar={<>
+        <SearchField className="grow" label="Buscar usuarios" placeholder="Nombre o mail" value={search} maxLength={100}
+          onChange={(event) => setSearch(event.target.value)} />
+        <FilterMenu label="Estado" value={state} onChange={setState} options={STATE_OPTIONS} />
+        <p className={`${styles.hint} ${styles.toolbarEnd}`}>Los cambios rigen desde la próxima acción del usuario.</p>
+      </>}
       error={staff.isError ? <EmptyState title="No pudimos cargar los usuarios" art="error" role="alert"
         action={<Button icon="refresh" onClick={() => void staff.refetch()}>Probar de nuevo</Button>}>Revisá tu conexión y probá de nuevo.</EmptyState> : undefined}
-      empty={<EmptyState title="Todavía no hay usuarios">Invitá entrenadores desde la sección Entrenadores.</EmptyState>} />
+      empty={filtering ? <EmptyState title="Sin resultados" art="search">No hay usuarios con esa búsqueda o ese estado.</EmptyState>
+        : <EmptyState title="Todavía no hay usuarios">Invitá entrenadores desde la sección Entrenadores.</EmptyState>} />
     {editing && groups.data && catalog.data ? <MemberPermissionsModal member={editing} groups={groups.data} catalog={catalog.data}
       busy={mutations.assign.isPending} onClose={() => setEditing(null)}
       onSave={async (groupIds, permissions) => {
@@ -101,7 +125,7 @@ function UsersTab() {
   </>;
 }
 
-function GroupsTab() {
+function GroupsTab({ heading }: { heading: ReactNode }) {
   const toast = useToast();
   const groups = usePermissionGroups();
   const catalog = usePermissionCatalog();
@@ -115,12 +139,13 @@ function GroupsTab() {
   };
 
   const columns: DataTableColumn<PermissionGroup>[] = [
-    { key: 'name', header: 'Grupo', cell: (group) => <>{group.name}{group.isDefault ? <span className={dt.muted}> · predeterminado</span> : null}</> },
+    { key: 'name', header: 'Grupo', width: '260px', cell: (group) => <span className={styles.name}>{group.name}
+      {group.isDefault ? <Badge tone="info">Predeterminado</Badge> : null}</span> },
     { key: 'permissions', header: 'Permisos', cell: (group) => group.permissions.length === 0
       ? <span className={dt.muted}>Sin permisos</span>
-      : <span className={styles.chips}>{group.permissions.map((p) =>
-          <span key={`${p.module}:${p.action}`} className={styles.chip}>{MODULE_LABEL[p.module]}: {ACTION_LABEL[p.action]}</span>)}</span> },
-    { key: 'members', header: 'Usuarios', numeric: true, width: '110px', cell: (group) => group.memberCount },
+      : <span className={styles.chips}>{permissionSummary(group.permissions).map((item) =>
+          <span key={item.module} className="sx-chip">{item.text}</span>)}</span> },
+    { key: 'members', header: 'Usuarios', numeric: true, width: '100px', cell: (group) => group.memberCount },
   ];
   const rowActions = (group: PermissionGroup): MenuAction[] => [
     { label: 'Editar', icon: 'edit' as const, onSelect: () => setEditing(group) },
@@ -129,9 +154,12 @@ function GroupsTab() {
 
   return <>
     <DataTable label="Grupos de permisos" columns={columns} rows={groups.data} rowKey={(group) => group.id} rowActions={rowActions}
-      actionsLabel={(group) => `Más acciones para ${group.name}`}
-      toolbar={<><p className={`${styles.note} grow`}>Un grupo con usuarios no se puede eliminar: primero quitáselo a cada usuario.</p>
-        <Button variant="primary" icon="plus" onClick={() => setEditing('new')} disabled={!catalog.data}>Nuevo grupo</Button></>}
+      actionsLabel={(group) => `Más acciones para ${group.name}`} heading={heading} skeletonRows={3}
+      toolbar={<>
+        <p className={styles.hint}>El grupo predeterminado lo usan los entrenadores sin grupos ni permisos directos.<br />
+          Un grupo con usuarios no se puede eliminar: primero quitáselo a cada usuario.</p>
+        <span className={styles.toolbarEnd}><Button variant="primary" icon="plus" onClick={() => setEditing('new')} disabled={!catalog.data}>Nuevo grupo</Button></span>
+      </>}
       error={groups.isError ? <EmptyState title="No pudimos cargar los grupos" art="error" role="alert"
         action={<Button icon="refresh" onClick={() => void groups.refetch()}>Probar de nuevo</Button>}>Revisá tu conexión y probá de nuevo.</EmptyState> : undefined}
       empty={<EmptyState title="Todavía no hay grupos">Creá un grupo para asignar permisos a tus entrenadores.</EmptyState>} />
