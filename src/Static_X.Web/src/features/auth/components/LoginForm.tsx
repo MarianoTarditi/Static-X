@@ -31,7 +31,7 @@ export function LoginForm({ busy, error, notice, onSubmit, onForgot }: LoginForm
 
   return (
     <form onSubmit={submit} noValidate aria-busy={busy}>
-      <h2 className={form.title}>Hola de nuevo</h2>
+      <h1 className={form.title}>Hola de nuevo</h1>
       <p className={form.intro}>Entrá con el correo que cargó tu gimnasio.</p>
       {notice ? <p className={form.notice} role="status">{notice}</p> : null}
       <Field className={form.field} label="Correo electrónico" type="email" autoComplete="username" inputMode="email"
