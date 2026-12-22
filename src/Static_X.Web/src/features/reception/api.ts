@@ -114,7 +114,7 @@ function useIdentityKey() {
   return state.status === 'authenticated' ? accountKey(state.account) : [];
 }
 
-/** Today's attempts, newest first (selected GymAdmin only). */
+/** Today's attempts, newest first (Reception:View). */
 export function useReceptionHistory(page: number, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
@@ -125,7 +125,7 @@ export function useReceptionHistory(page: number, enabled = true) {
   });
 }
 
-/** Daily decision counts (selected GymAdmin only). */
+/** Daily decision counts (Reception:View). */
 export function useReceptionSummary(enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
@@ -136,7 +136,7 @@ export function useReceptionSummary(enabled = true) {
   });
 }
 
-/** Admitted visits today per hour, compared with yesterday (selected GymAdmin only). */
+/** Admitted visits today per hour, compared with yesterday (Reception:View). */
 export function useTodayReport(enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
@@ -148,7 +148,7 @@ export function useTodayReport(enabled = true) {
   });
 }
 
-/** Expiry warning settings (selected GymAdmin only). */
+/** Expiry warning settings (Reception:View; saving them needs Reception:Update). */
 export function useReceptionSettings(enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();

@@ -9,8 +9,8 @@ const WARNING_OPTIONS = [
   { value: '0', label: 'Sin aviso' }, { value: '1', label: '1 día' }, { value: '2', label: '2 días' }, { value: '3', label: '3 días' },
 ] satisfies Array<{ value: string; label: string }>;
 
-/** Entry rules: only the expiry warning is configurable. */
-export function RulesCard() {
+/** Entry rules: only the expiry warning is configurable, and only with Reception:Update; otherwise the card just shows it. */
+export function RulesCard({ canEdit }: { canEdit: boolean }) {
   const toast = useToast();
   const settings = useReceptionSettings();
   const { saveSettings } = useReceptionMutations();
@@ -35,17 +35,21 @@ export function RulesCard() {
             : (
               <div className={styles.fld}>
                 <span className="sx-label">Avisar antes del vencimiento</span>
-                <div className={styles.full}>
-                  <Segmented label="Días de aviso antes del vencimiento" options={WARNING_OPTIONS} value={value} onChange={setDraft} />
-                </div>
+                {canEdit ? (
+                  <div className={styles.full}>
+                    <Segmented label="Días de aviso antes del vencimiento" options={WARNING_OPTIONS} value={value} onChange={setDraft} />
+                  </div>
+                ) : <strong>{WARNING_OPTIONS.find((option) => option.value === value)?.label}</strong>}
                 <small className="sx-hint">Quien está por vencer entra igual y ve el aviso «Por vencer».</small>
               </div>
             )}
         <p className={styles.fixed}>La cuota vencida y las fichas sin pagos siempre frenan el ingreso.</p>
       </div>
-      <div className="sx-card-foot">
-        <Button variant="primary" size="sm" icon="check" loading={saveSettings.isPending} disabled={!settings.data || value === saved} onClick={() => void save()}>Guardar reglas</Button>
-      </div>
+      {canEdit ? (
+        <div className="sx-card-foot">
+          <Button variant="primary" size="sm" icon="check" loading={saveSettings.isPending} disabled={!settings.data || value === saved} onClick={() => void save()}>Guardar reglas</Button>
+        </div>
+      ) : null}
     </section>
   );
 }

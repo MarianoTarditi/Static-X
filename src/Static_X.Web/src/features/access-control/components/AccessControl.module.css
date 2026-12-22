@@ -32,8 +32,8 @@
 .swatch.covered { background: var(--primary); border-color: var(--primary); opacity: .45; }
 .swatch.off { opacity: .3; }
 
-/* Group choices in the trainer dialog: one bordered option per group. */
-.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-1); }
+/* Group choices in the trainer dialog: one bordered option per group; a long list scrolls inside its own box. */
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-1); max-height: 260px; overflow-y: auto; }
 .option { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); cursor: pointer; }
 .option:has(input:checked) { border-color: var(--primary); background: var(--selected); }
 .option:has(input:disabled) { cursor: not-allowed; }

@@ -17,7 +17,7 @@ import { PlatformGymsScreen } from '@/features/platform/screens/PlatformGymsScre
 import { ReceptionScreen } from '@/features/reception/screens/ReceptionScreen';
 import { OpenReceptionWindowRoute } from '@/features/reception/floating/OpenReceptionWindowRoute';
 import { ReportsScreen } from '@/features/reports/screens/ReportsScreen';
-import { RoutineBuilderScreen, RoutineTabRedirect } from '@/features/routines/screens/RoutineBuilderScreen';
+import { RoutineBuilderRoute, RoutineTabRedirect } from '@/features/routines/screens/RoutineBuilderScreen';
 import { StudentHomeScreen, StudentPaymentsScreen, StudentRoutineScreen } from '@/features/student-app/screens/StudentAppScreens';
 import { InvitationsScreen } from '@/features/invitations/screens/InvitationsScreen';
 import { StudentProfileScreen } from '@/features/students/screens/StudentProfileScreen';
@@ -27,6 +27,8 @@ import { AccessControlScreen } from '@/features/access-control/screens/AccessCon
 import { PlatformUsersScreen } from '@/features/access-control/screens/PlatformUsersScreen';
 import { AuditScreen } from '@/features/audit/screens/AuditScreen';
 import { StudentTraceScreen } from '@/features/audit/screens/StudentTraceScreen';
+import { Action, Module } from '@/features/access-control/api';
+import { RequirePermission } from '@/features/access-control/components/RequirePermission';
 import { access } from './access';
 import { HomeRedirect, RequireAccess, RequireAnonymous, RequireSession, RestrictPlatformOnly } from './guards';
 
@@ -45,15 +47,28 @@ const appRoutes: RouteObject[] = [
         element: <RequireAccess allow={access.staff} />,
         children: [
           { path: '/dashboard', element: <PanelScreen /> },
-          { path: '/fichas', element: <StudentsScreen key="fichas" segment="fichas" /> },
-          { path: '/students', element: <StudentsScreen key="students" segment="students" /> },
-          { path: '/students/:id', element: <StudentProfileScreen /> },
-          { path: '/payments', element: <PaymentsScreen /> },
-          { path: '/recepcion', element: <ReceptionScreen /> },
-          { path: '/recepcion/modo', element: <OpenReceptionWindowRoute /> },
-          // Trainers reach the audit only with the Auditoría permission; the API enforces it on every request.
-          { path: '/auditoria', element: <AuditScreen key="gym" scope="gym" /> },
-          { path: '/auditoria/alumnos/:id', element: <StudentTraceScreen /> },
+          // Trainers open each screen only with the permission its requests need; the API enforces it on every one.
+          {
+            element: <RequirePermission module={Module.Students} action={Action.View} />,
+            children: [
+              { path: '/fichas', element: <StudentsScreen key="fichas" segment="fichas" /> },
+              { path: '/students', element: <StudentsScreen key="students" segment="students" /> },
+              { path: '/students/:id', element: <StudentProfileScreen /> },
+            ],
+          },
+          { path: '/payments', element: <RequirePermission module={Module.Payments} action={Action.View}><PaymentsScreen /></RequirePermission> },
+          { path: '/recepcion', element: <RequirePermission module={Module.Reception} action={Action.View}><ReceptionScreen /></RequirePermission> },
+          { path: '/recepcion/modo', element: <RequirePermission module={Module.Reception} action={Action.Create}><OpenReceptionWindowRoute /></RequirePermission> },
+          { path: '/invitaciones', element: <RequirePermission module={Module.Invitations} action={Action.View}><InvitationsScreen /></RequirePermission> },
+          { path: '/students/:id/rutina', element: <RequirePermission module={Module.Routines} action={Action.View}><RoutineTabRedirect /></RequirePermission> },
+          { path: '/students/:id/rutina/:routineId', element: <RoutineBuilderRoute /> },
+          {
+            element: <RequirePermission module={Module.Audit} action={Action.View} />,
+            children: [
+              { path: '/auditoria', element: <AuditScreen key="gym" scope="gym" /> },
+              { path: '/auditoria/alumnos/:id', element: <StudentTraceScreen /> },
+            ],
+          },
         ],
       },
       {
@@ -61,17 +76,9 @@ const appRoutes: RouteObject[] = [
         children: [
           { path: '/trainers', element: <Navigate to="/entrenadores" replace /> },
           { path: '/entrenadores', element: <TrainersScreen /> },
-          { path: '/invitaciones', element: <InvitationsScreen /> },
           { path: '/reportes', element: <ReportsScreen /> },
           { path: '/configuracion', element: <SettingsScreen /> },
           { path: '/usuarios', element: <AccessControlScreen /> },
-        ],
-      },
-      {
-        element: <RequireAccess allow={access.staff} />,
-        children: [
-          { path: '/students/:id/rutina', element: <RoutineTabRedirect /> },
-          { path: '/students/:id/rutina/:routineId', element: <RoutineBuilderScreen /> },
         ],
       },
       {
@@ -98,7 +105,9 @@ const appRoutes: RouteObject[] = [
   {
     // Printable receipts are full-page white paper, outside the staff shell and the student frame.
     path: '/payments/:paymentId/recibo',
-    element: <RequireSession><RequireAccess allow={access.staff}><ReceiptScreen scope="staff" /></RequireAccess></RequireSession>,
+    element: <RequireSession><RequireAccess allow={access.staff}>
+      <RequirePermission module={Module.Payments} action={Action.View}><ReceiptScreen scope="staff" /></RequirePermission>
+    </RequireAccess></RequireSession>,
   },
   {
     path: '/app/pagos/:paymentId/recibo',

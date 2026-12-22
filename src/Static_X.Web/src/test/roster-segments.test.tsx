@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { DataTable } from '@/components/ui';
-import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, ALL_PERMISSIONS, empty, json, mockApi, type RecordedCall } from './api-mock';
 
 const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
 const BUSINESS_DATE = '2026-12-03';
@@ -22,6 +22,7 @@ function segmentedApi(account = ADMIN, extra: Record<string, (call: RecordedCall
   const julieta = row(1, 'Julieta', 'Paz', 'Active');
   const api = mockApi({
     'GET /api/account/me': () => json(account),
+    'GET /api/account/permissions': () => json(ALL_PERMISSIONS),
     'GET /api/account/csrf': () => json({ token: 'csrf-token' }),
     'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: account.role }]),
     'GET /api/students/roster': (call) => {
@@ -209,11 +210,11 @@ describe('Fichas and Alumnos segments', () => {
     expect(calls.find((call) => call.method === 'POST')!.body).toMatchObject({ role: 3, studentId: 3 });
   });
 
-  it('orders Fichas, Alumnos and Entrenadores in the sidebar', async () => {
+  it('orders Alumnos, Fichas and Entrenadores in the sidebar', async () => {
     const { NAV_SECTIONS } = await import('@/components/layout/nav');
     const items = NAV_SECTIONS.flatMap((section) => section.items).map((item) => item.to);
-    expect(items.indexOf('/fichas')).toBeLessThan(items.indexOf('/students'));
-    expect(items.indexOf('/students')).toBeLessThan(items.indexOf('/entrenadores'));
+    expect(items.indexOf('/students')).toBeLessThan(items.indexOf('/fichas'));
+    expect(items.indexOf('/fichas')).toBeLessThan(items.indexOf('/entrenadores'));
   });
 });
 

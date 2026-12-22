@@ -5,6 +5,8 @@ import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 import { Button, EmptyState, FeeStatus, FilterMenu, PageHeader, SearchField, Segmented, useToast } from '@/components/ui';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { RegisterPaymentModal } from '@/features/payments/components/RegisterPaymentModal';
 import type { PaymentStudent } from '@/features/payments/components/RegisterPaymentModal';
 import { useCurrentGymName } from '@/features/memberships/api';
@@ -96,6 +98,8 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   usePageTitle(title);
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
+  const { can } = useCan();
+  const canInvite = can(Module.Invitations, Action.Create);
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   // Ficha state applies only to Fichas (Activas / Inactivas); Alumnos filter by system state, since unenrolling deactivates the ficha.
@@ -107,8 +111,8 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
   const defaultSort = DEFAULT_SORT[segment];
   const sort = SEGMENT_SORTS[segment].includes(params.get('sort') as RosterSort) ? params.get('sort') as RosterSort : defaultSort;
   const descending = params.get('descending') === 'true';
-  const isTrainer = access.trainer(account);
-  const routineReviewDue = isTrainer && params.get('rutinas') === 'por-revisar';
+  const reviewsRoutines = access.trainer(account) && can(Module.Routines, Action.View);
+  const routineReviewDue = reviewsRoutines && params.get('rutinas') === 'por-revisar';
   const search = params.get('search') ?? '';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   // «Entrenador: …» chip (GymAdmin): keeps only the fichas assigned to that trainer, linked from /entrenadores.
@@ -251,7 +255,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
       onClick={() => navigate(`/${fichas ? 'students' : 'fichas'}?entrenador=${encodeURIComponent(trainerFilter)}`)}>
       {fichas ? `Ver ${formatCount(otherSegment.data)} en Alumnos` : `Ver ${formatCount(otherSegment.data)} en Fichas`}
     </Button> : null}
-    {isTrainer ? <Button className={styles.reviewAction} size="sm" aria-pressed={routineReviewDue}
+    {reviewsRoutines ? <Button className={styles.reviewAction} size="sm" aria-pressed={routineReviewDue}
       onClick={() => update({ rutinas: routineReviewDue ? null : 'por-revisar', page: null })}>Rutinas por revisar</Button> : null}
   </>;
   const bulkbar = isAdmin && selected > 0 ? (
@@ -268,7 +272,7 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
 
   return (
     <>
-      <PageHeader title={title} description={summary} actions={isAdmin || isTrainer ? <>
+      <PageHeader title={title} description={summary} actions={canInvite ? <>
         {isAdmin && fichas ? <Button variant="secondary" icon="userPlus" onClick={actions.openCreate}>Nueva ficha</Button> : null}
         <Button variant="primary" icon="mail" onClick={() => setInvitingUser({})}>Invitar usuario</Button>
       </> : undefined} />
@@ -278,8 +282,8 @@ export function StudentsScreen({ segment = 'students' }: { segment?: RosterSegme
         pagination={data ? { page: data.page, pageSize: STUDENT_PAGE_SIZE, totalCount: data.totalCount,
           noun: data.totalCount === 1 ? noun : nouns, onPageChange: (next) => update({ page: next > 1 ? String(next) : null }) } : null}
         onSort={(nextSort) => update({ sort: nextSort === defaultSort ? null : nextSort, descending: nextSort === sort && !descending ? 'true' : null, page: null })}
-        onRegister={(student) => setRegistering({ id: student.id, name: fullName(student) })}
-        {...(fichas && (isAdmin || isTrainer) ? { onInvite: (student: RosterStudent) => setInvitingUser({ ficha: student }) } : {})}
+        {...(can(Module.Payments, Action.Create) ? { onRegister: (student: RosterStudent) => setRegistering({ id: student.id, name: fullName(student) }) } : {})}
+        {...(fichas && canInvite ? { onInvite: (student: RosterStudent) => setInvitingUser({ ficha: student }) } : {})}
         {...(isAdmin ? {
           onEdit: actions.openEdit, onDeactivate: actions.openDeactivate,
           onReactivate: (student: RosterStudent) => void actions.reactivate(student), onDelete: actions.openDelete,

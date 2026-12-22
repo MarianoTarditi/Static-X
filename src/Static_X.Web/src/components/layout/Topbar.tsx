@@ -1,25 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SearchField } from '@/components/ui';
-import { access } from '@/app/access';
 import type { Account } from '@/app/session';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { UserMenu } from './UserMenu';
 
-/** 64 px bar: student search for staff (Ctrl K) and the user menu. */
+/** 64 px bar: student search for staff who can see students (Ctrl K) and the user menu. */
 export function Topbar({ account }: { account: Account }) {
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
-  const staff = access.staff(account);
+  const searchable = useCan().can(Module.Students, Action.View);
 
   useEffect(() => {
-    if (!staff) return;
+    if (!searchable) return;
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); input.current?.focus(); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [staff]);
+  }, [searchable]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -29,7 +30,7 @@ export function Topbar({ account }: { account: Account }) {
 
   return (
     <header className="sx-topbar">
-      {staff ? (
+      {searchable ? (
         <form role="search" onSubmit={submit} style={{ display: 'contents' }}>
           <SearchField ref={input} label="Buscar alumnos" placeholder="Buscá un alumno por nombre o email" shortcut="Ctrl K"
             value={query} onChange={(event) => setQuery(event.target.value)} maxLength={320} />

@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Button, FeeBadge, Person, SearchField, Skeleton } from '@/components/ui';
-import { useCoverageList } from '@/features/payments/api';
 import { feeContext } from '@/features/payments/fees';
+import { fullName, useRoster } from '@/features/students/api';
 import { businessToday } from '@/lib/dates';
 import styles from './Reception.module.css';
 
 export interface PickedStudent { id: number; name: string }
 
 /**
- * Name search over the selected gym's fichas (GET /api/payments, read-only). Results only help staff pick a
- * ficha; the reception decision always comes from the server when the attempt is recorded.
+ * Name search over the selected gym's fichas (GET /api/students/roster, read-only: Reception grants imply reading students).
+ * Results only help staff pick a ficha; the reception decision always comes from the server when the attempt is recorded.
  */
-export function StudentSearch({ onPick, busy, placeholder = 'Nombre o apellido', label = 'Buscar alumno', large, autoFocus }: {
+export function StudentSearch({ onPick, busy, placeholder = 'Nombre, apellido o DNI', label = 'Buscar alumno', large, autoFocus }: {
   onPick: (student: PickedStudent) => void; busy?: boolean; placeholder?: string; label?: string; large?: boolean; autoFocus?: boolean;
 }) {
   const [draft, setDraft] = useState('');
@@ -20,7 +20,7 @@ export function StudentSearch({ onPick, busy, placeholder = 'Nombre o apellido',
     const timer = window.setTimeout(() => setSearch(draft.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [draft]);
-  const list = useCoverageList({ search, pageSize: 6 }, search.length > 0);
+  const list = useRoster({ page: 1, pageSize: 6, filter: 'all', search, sort: 'Student' }, search.length > 0);
   const today = businessToday();
   const rows = list.data?.items ?? [];
   return (
@@ -33,16 +33,19 @@ export function StudentSearch({ onPick, busy, placeholder = 'Nombre o apellido',
             : rows.length === 0 ? <p className="sx-hint">No encontramos fichas con “{search}”.</p>
               : (
                 <ul className={`sx-rows ${styles.results}`} aria-label="Resultados de la búsqueda">
-                  {rows.map((row) => (
-                    <li key={row.studentId}>
-                      <Person name={row.fullName} detail={row.active ? feeContext(row.status, row.paidThrough, today) : 'Ficha inactiva'} />
-                      <span className={styles.resultEnd}>
-                        {row.active ? <FeeBadge status={row.status} /> : null}
-                        <Button size="sm" variant="primary" disabled={busy} aria-label={`Registrar el ingreso de ${row.fullName}`}
-                          onClick={() => onPick({ id: row.studentId, name: row.fullName })}>Registrar ingreso</Button>
-                      </span>
-                    </li>
-                  ))}
+                  {rows.map((row) => {
+                    const name = fullName(row);
+                    return (
+                      <li key={row.id}>
+                        <Person name={name} detail={row.activo ? feeContext(row.paymentStatus, row.paidThrough, today) : 'Ficha inactiva'} />
+                        <span className={styles.resultEnd}>
+                          {row.activo ? <FeeBadge status={row.paymentStatus} /> : null}
+                          <Button size="sm" variant="primary" disabled={busy} aria-label={`Registrar el ingreso de ${name}`}
+                            onClick={() => onPick({ id: row.id, name })}>Registrar ingreso</Button>
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
     </div>

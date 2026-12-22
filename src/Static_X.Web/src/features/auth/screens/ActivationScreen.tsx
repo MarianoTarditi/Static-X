@@ -150,7 +150,7 @@ export function ActivationScreen() {
   }
 
   return (
-    <AuthLayout wide headline="Tu primer día" accent="empieza acá." lead="Elegí tu contraseña y en un minuto estás adentro de tu gimnasio.">
+    <AuthLayout wide story={{ headline: 'Tu primer día', accent: 'empieza acá.', lead: 'Elegí tu contraseña y en un minuto estás adentro de tu gimnasio.' }}>
       {content}
     </AuthLayout>
   );

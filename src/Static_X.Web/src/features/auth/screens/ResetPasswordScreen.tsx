@@ -50,7 +50,7 @@ export function ResetPasswordScreen() {
   if (done) {
     content = (
       <>
-        <h2 className={form.title}>Contraseña actualizada.</h2>
+        <h1 className={form.title}>Contraseña actualizada.</h1>
         <p className={form.notice} role="status">Ya podés iniciar sesión con tu contraseña nueva.</p>
         <Button variant="primary" className={form.full} onClick={() => navigate('/login')}>Ir a iniciar sesión</Button>
       </>
@@ -58,7 +58,7 @@ export function ResetPasswordScreen() {
   } else if (!token) {
     content = (
       <>
-        <h2 className={form.title}>Este enlace ya no sirve.</h2>
+        <h1 className={form.title}>Este enlace ya no sirve.</h1>
         <p className={form.err} role="alert">{error ?? 'Abrí el enlace completo del correo o pedí uno nuevo. Los enlaces vencen a los 30 minutos.'}</p>
         <Button variant="primary" className={form.full} onClick={() => navigate('/forgot-password')}>Pedir un enlace nuevo</Button>
         <button type="button" className={`${form.link} ${form.back}`} onClick={() => navigate('/login')}>← Volver a iniciar sesión</button>
@@ -67,7 +67,7 @@ export function ResetPasswordScreen() {
   } else {
     content = (
       <form onSubmit={submit} noValidate aria-busy={busy}>
-        <h2 className={form.title}>Creá una contraseña nueva.</h2>
+        <h1 className={form.title}>Creá una contraseña nueva.</h1>
         <p className={form.intro}>Elegí una contraseña segura para tu cuenta de Static-X.</p>
         <PasswordInput fieldClassName={form.field} label="Contraseña nueva" autoComplete="new-password" value={password}
           onChange={(event) => setPassword(event.target.value)} disabled={busy} showRules error={errors.password} />
@@ -81,7 +81,7 @@ export function ResetPasswordScreen() {
   }
 
   return (
-    <AuthLayout headline="Cobrás en la puerta." accent="Entrenan adentro." lead="Creá tu contraseña nueva y volvé a entrar.">
+    <AuthLayout>
       {content}
     </AuthLayout>
   );

@@ -9,7 +9,7 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { usePlatformUserMutations, usePlatformUsers, type PlatformUser } from '../api';
 import styles from '../components/AccessControl.module.css';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 type Pending = { user: PlatformUser; kind: 'block' | 'grant' | 'revoke' };
 const userName = (user: PlatformUser) => `${user.firstName} ${user.lastName}`.trim() || user.email;
 

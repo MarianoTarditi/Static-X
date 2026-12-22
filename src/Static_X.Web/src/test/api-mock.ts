@@ -30,3 +30,7 @@ export const ADMIN = {
   id: 'person-1', gymId: 7, email: 'agus@example.com', role: 1, isPlatformAdministrator: false,
   membershipRevision: '6f1c2c1e-8a4b-4c55-9a0e-2b7f3d9a1c11',
 };
+
+/** Every pair of the permission catalog, for trainers whose groups are not what the test is about. */
+export const ALL_PERMISSIONS = Object.entries({ 1: [1], 2: [1, 2], 3: [1, 2, 3], 4: [1, 2, 3, 4], 5: [1, 2, 4], 6: [1] })
+  .flatMap(([module, actions]) => actions.map((action) => ({ module: Number(module), action })));

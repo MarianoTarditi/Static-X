@@ -1,4 +1,5 @@
-import { useMyPermissions } from '@/features/access-control/api';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ActionMenu, Badge, Button, EmptyState, FeeStatus, Icon, Pagination, Skeleton, SkeletonRows, useRowContextMenu } from '@/components/ui';
@@ -39,9 +40,9 @@ export function coveragePeriodLabel(start: string, paidThrough: string): string 
   return `${from} – ${pad(ed)}/${pad(em)}/${ey}`;
 }
 
-/** Coverage derived from the student's newest-first ledger (latest valid payment). */
-export function useStudentCoverage(studentId: number) {
-  const history = useStudentHistory(studentId);
+/** Coverage derived from the student's newest-first ledger (latest valid payment); reading it needs Payments:View. */
+export function useStudentCoverage(studentId: number, enabled = true) {
+  const history = useStudentHistory(studentId, enabled);
   const today = businessToday();
   const payments = history.data?.pages.flat() ?? [];
   const firstPage = history.data?.pages[0];
@@ -130,9 +131,8 @@ export function PaymentFactsCard({ latest, payments, complete, today, showHint =
 export function PaymentHistory({ studentId, studentName, coverage }: { studentId: number; studentName: string; coverage: ReturnType<typeof useStudentCoverage> }) {
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
-  const permissions = useMyPermissions(access.trainer(account));
   // The trace is shown only with the Auditoría permission, which administrators always hold.
-  const canAudit = isAdmin || Boolean(permissions.data?.has('6:1'));
+  const canAudit = useCan().can(Module.Audit, Action.View);
   const navigate = useNavigate();
   const [voiding, setVoiding] = useState<VoidTarget | null>(null);
   const { history, payments, latest, today } = coverage;

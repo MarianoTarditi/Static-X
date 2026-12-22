@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { Button, MetricCard, Skeleton, Tabs } from '@/components/ui';
 import { businessToday, monthName, monthStart, monthTitle } from '@/lib/dates';
 import { formatCount, formatMoney, formatTime } from '@/lib/format';
@@ -18,11 +20,12 @@ import styles from './PaymentsScreen.module.css';
 const METHODS: MethodFilter[] = ['cash', 'transfer'];
 const plural = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
 
-/** Cobros: collections, payment table and tariff for GymAdmin; cuota table and registration for both staff roles. */
+/** Cobros: collections, payment table and tariff for GymAdmin; cuota table for staff who can see payments, registration with Payments:Create. */
 export function PaymentsScreen() {
   usePageTitle('Cobros');
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
+  const canRegister = useCan().can(Module.Payments, Action.Create);
   const [params, setParams] = useSearchParams();
   const view = isAdmin && params.get('vista') !== 'cuotas' ? 'payments' : 'coverage';
   const today = businessToday();
@@ -68,9 +71,11 @@ export function PaymentsScreen() {
     <>
       <div className="sx-page-head">
         <div><h1>Cobros</h1><p>{headline}</p></div>
-        <div className="sx-actions">
-          <Button variant="primary" icon="card" onClick={() => setRegistering({ student: null })}>Registrar pago</Button>
-        </div>
+        {canRegister ? (
+          <div className="sx-actions">
+            <Button variant="primary" icon="card" onClick={() => setRegistering({ student: null })}>Registrar pago</Button>
+          </div>
+        ) : null}
       </div>
 
       <section className={styles.g4} aria-label="Resumen de cobros">
@@ -106,7 +111,7 @@ export function PaymentsScreen() {
             ) : (
               <CoveragePanel heading={tabs} fee={feeFilterFromParam(params.get('cuota'))} search={params.get('buscar') ?? ''}
                 page={Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1)} onChange={update}
-                onRegister={(student) => setRegistering({ student })} />
+                onRegister={canRegister ? (student) => setRegistering({ student }) : undefined} />
             )}
           </div>
         </div>

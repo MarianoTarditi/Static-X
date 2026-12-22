@@ -19,8 +19,7 @@ export function LoginScreen() {
   if (state.status === 'authenticated') return <Navigate to={from ?? homePath(state.account)} replace />;
 
   return (
-    <AuthLayout headline="Cobrás en la puerta." accent="Entrenan adentro."
-      lead={<>Entrá para ver quién vino hoy, quién debe<br />y qué clase se está llenando.</>}>
+    <AuthLayout>
       <LoginForm busy={state.busy} error={state.message} notice={state.notice}
         onSubmit={(input) => void session.login(input)} onForgot={() => navigate('/forgot-password')} />
     </AuthLayout>

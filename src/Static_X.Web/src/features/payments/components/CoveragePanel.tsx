@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, DataTable, EmptyState, FeeBadge, FeeStatus, FilterMenu, Person, SearchField, type DataTableColumn } from '@/components/ui';
 import { formatDate, formatMoney } from '@/lib/format';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { useCoverageList, type Coverage } from '../api';
 import type { PaymentStudent } from './RegisterPaymentModal';
 import styles from './Payments.module.css';
@@ -21,10 +23,11 @@ const BODY_MIN_HEIGHT = 593;
 
 export const feeFilterFromParam = (value: string | null): FeeFilter => PARAM[value ?? ''] ?? 'all';
 
-/** Staff coverage table (GET /api/payments): cuota state, covered-until date, last payment and tariff per ficha. */
+/** Staff coverage table (GET /api/payments): cuota state, covered-until date, last payment and tariff per ficha. Without `onRegister` it is read-only. */
 export function CoveragePanel({ fee, search, page, heading, onChange, onRegister }: {
-  fee: FeeFilter; search: string; page: number; heading?: ReactNode; onChange: (changes: Record<string, string | null>) => void; onRegister: (student: PaymentStudent) => void;
+  fee: FeeFilter; search: string; page: number; heading?: ReactNode; onChange: (changes: Record<string, string | null>) => void; onRegister?: (student: PaymentStudent) => void;
 }) {
+  const canOpenProfile = useCan().can(Module.Students, Action.View);
   const [draft, setDraft] = useState(search);
   const [lastSearch, setLastSearch] = useState(search);
   if (search !== lastSearch) { setLastSearch(search); setDraft(search); }
@@ -38,11 +41,12 @@ export function CoveragePanel({ fee, search, page, heading, onChange, onRegister
   const list = useCoverageList({ page, pageSize: PAGE_SIZE, search, status: fee === 'all' ? null : STATUS[fee] });
   const data = list.data;
   const columns: DataTableColumn<Coverage>[] = [
-    { key: 'student', header: 'Alumno', className: dt.account, cell: (item) => (
-      <Link to={`/students/${item.studentId}?tab=pagos`} className={dt.personLink} aria-label={`Ver la ficha de ${item.fullName}`}>
-        <Person name={item.fullName} detail={item.active ? undefined : 'Ficha inactiva'} />
-      </Link>
-    ) },
+    { key: 'student', header: 'Alumno', className: dt.account, cell: (item) => {
+      const person = <Person name={item.fullName} detail={item.active ? undefined : 'Ficha inactiva'} />;
+      return canOpenProfile
+        ? <Link to={`/students/${item.studentId}?tab=pagos`} className={dt.personLink} aria-label={`Ver la ficha de ${item.fullName}`}>{person}</Link>
+        : person;
+    } },
     { key: 'fee', header: 'Cuota', width: '120px', cell: (item) => <FeeBadge status={item.status} /> },
     { key: 'coverage', header: 'Cubierto hasta', width: '120px', numeric: true,
       cell: (item) => item.paidThrough ? formatDate(item.paidThrough) : <span className={dt.muted}>—</span> },
@@ -56,13 +60,16 @@ export function CoveragePanel({ fee, search, page, heading, onChange, onRegister
 
   return (
     <DataTable label="Cuotas" columns={columns} rows={data?.items} rowKey={(item) => item.studentId} skeletonRows={6} heading={heading} bodyMinHeight={BODY_MIN_HEIGHT}
-      rowActions={(item) => item.active ? [{ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister({ id: item.studentId, name: item.fullName }) }] : []}
-      actionsLabel={(item) => `Más acciones para ${item.fullName}`}
-      actionsWidth="96px"
-      quickAction={(item) => item.active ? (
-        <Button variant="ghost" iconOnly icon="card" title="Registrar pago" onClick={() => onRegister({ id: item.studentId, name: item.fullName })}
-          aria-label={`Registrar pago de ${item.fullName}`} />
-      ) : null}
+      {...(onRegister ? {
+        rowActions: (item: Coverage) => item.active
+          ? [{ label: 'Registrar pago', icon: 'card' as const, onSelect: () => onRegister({ id: item.studentId, name: item.fullName }) }] : [],
+        actionsLabel: (item: Coverage) => `Más acciones para ${item.fullName}`,
+        actionsWidth: '96px',
+        quickAction: (item: Coverage) => item.active ? (
+          <Button variant="ghost" iconOnly icon="card" title="Registrar pago" onClick={() => onRegister({ id: item.studentId, name: item.fullName })}
+            aria-label={`Registrar pago de ${item.fullName}`} />
+        ) : null,
+      } : {})}
       toolbar={<>
         <SearchField className="grow" label="Buscar alumnos" placeholder="Nombre o apellido" value={draft} maxLength={320}
           onChange={(event) => setDraft(event.target.value)} />

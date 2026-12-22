@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { ReceptionWindow } from './ReceptionWindow';
 import { RECEPTION_WINDOW_KEY, receptionWindowKey } from './windowStorage';
 
@@ -40,11 +41,11 @@ function writeWindowState(key: string, state: ReceptionWindowState) {
 
 /**
  * Owns the floating reception-mode window at the app-shell level so it survives route changes.
- * The window renders only for staff accounts, the same rule that guards reception mode.
+ * The window renders only for staff who can record entries, the same rule that guards reception mode.
  */
 export function ReceptionWindowProvider({ children }: { children: ReactNode }) {
   const account = useAccount();
-  const allowed = access.staff(account);
+  const allowed = useCan().can(Module.Reception, Action.Create);
   const key = receptionWindowKey(account.id, account.gymId);
   const [scoped, setScoped] = useState(() => ({ key, state: readWindowState(key) }));
   // Switching person or gym reloads that scope's own state instead of carrying the previous one over.

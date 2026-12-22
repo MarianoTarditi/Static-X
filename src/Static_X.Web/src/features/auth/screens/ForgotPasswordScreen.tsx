@@ -35,16 +35,16 @@ export function ForgotPasswordScreen() {
   const back = <button type="button" className={`${form.link} ${form.back}`} onClick={() => navigate('/login')}>← Volver a iniciar sesión</button>;
 
   return (
-    <AuthLayout headline="Cobrás en la puerta." accent="Entrenan adentro." lead="Te mandamos un enlace para que vuelvas a entrar.">
+    <AuthLayout>
       {sent ? (
         <>
-          <h2 className={form.title}>Revisá tu correo.</h2>
+          <h1 className={form.title}>Revisá tu correo.</h1>
           <p className={form.notice} role="status">Si hay una cuenta con ese correo, te van a llegar las instrucciones para restablecer la contraseña. El enlace vence en 30 minutos.</p>
           {back}
         </>
       ) : (
         <form onSubmit={submit} noValidate aria-busy={busy}>
-          <h2 className={form.title}>¿Olvidaste tu contraseña?</h2>
+          <h1 className={form.title}>¿Olvidaste tu contraseña?</h1>
           <p className={form.intro}>Ingresá el correo de tu cuenta y te mandamos un enlace para crear una contraseña nueva.</p>
           <Field className={form.field} label="Correo electrónico" type="email" autoComplete="username" placeholder="usuario@ejemplo.com"
             value={email} onChange={(event) => setEmail(event.target.value)} disabled={busy} error={fieldError} />

@@ -5,7 +5,7 @@ import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { emptyExercise, parseSeconds, parseTarget, rowDefaults, toDraft, toPublish } from '@/features/routines/draft';
 import { CSRF_HEADER } from '@/lib/http';
-import { ADMIN, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, ALL_PERMISSIONS, json, mockApi, type RecordedCall } from './api-mock';
 
 const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
 const REVISION = '0b8f3a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
@@ -22,6 +22,7 @@ const SUMMARY = { id: 5, name: ROUTINE.name, revision: REVISION, dayCount: 1, ex
 function routineApi(extra: Record<string, (call: RecordedCall) => Response> = {}) {
   return mockApi({
     'GET /api/account/me': () => json(TRAINER),
+    'GET /api/account/permissions': () => json(ALL_PERMISSIONS),
     'GET /api/account/csrf': () => json({ token: 'csrf-trainer' }),
     'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 2 }]),
     'GET /api/payments/summary': () => json({ businessDate: '2026-12-03', activeStudents: 0, noValidPayment: 0, expired: 0, dueSoon: 0, current: 0, estimatedRenewalCount: 0, estimatedRenewalCents: null }),

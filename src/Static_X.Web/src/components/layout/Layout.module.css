@@ -14,3 +14,27 @@
 @media (max-width: 720px) {
   .userMenu { right: calc(-1 * var(--space-1)); width: calc(100vw - 16px); top: calc(100% + 6px); }
 }
+
+/* Sidebar density: every entry of an administrator fits without scrolling from 650px of height; the extra class outranks bundle.css. */
+@media (min-width: 721px) {
+  :global(.sx-app) > .sidebar:global(.sx-sidebar) { gap: 2px; padding-top: 12px; padding-bottom: 12px; overflow-x: hidden;
+    /* Fallback for very short windows or browser zoom: a thin bar that matches the dark sidebar. */
+    scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--violet-400) 55%, transparent) transparent; }
+  .sidebar:global(.sx-sidebar) > * { flex-shrink: 0; }
+  .sidebar:global(.sx-sidebar) :global(.sx-sidebar-brand) { padding-bottom: var(--space-1); }
+  .sidebar:global(.sx-sidebar) :global(.sx-sidebar-section) { padding-top: 8px; padding-bottom: 2px; }
+  .sidebar:global(.sx-sidebar) :global(.sx-nav-item) { min-height: 36px; }
+  .sidebar:global(.sx-sidebar) :global(.sx-sidebar-foot) { padding-top: 8px; }
+  .sidebar:global(.sx-sidebar) :global(.sx-sidebar-workspace) { margin-bottom: 0; }
+}
+/* Icon rail: headings are only separators, so the icons keep a 40px target. */
+@media (min-width: 721px) and (max-width: 1024px) {
+  :global(.sx-app) > .sidebar:global(.sx-sidebar) { padding-left: 0; padding-right: 0; }
+  .sidebar:global(.sx-sidebar) :global(.sx-sidebar-section) { height: 0; margin: 4px 0; padding: 0; line-height: 0; }
+  .sidebar:global(.sx-sidebar) :global(.sx-nav-item) { min-height: 40px; }
+}
+/* Short windows (a 768px laptop screen with several browser bars): tighten further. */
+@media (min-width: 1025px) and (max-height: 620px), (min-width: 721px) and (max-width: 1024px) and (max-height: 560px) {
+  :global(.sx-app) > .sidebar:global(.sx-sidebar) { padding-top: 8px; padding-bottom: 8px; }
+  .sidebar:global(.sx-sidebar) :global(.sx-nav-item) { min-height: 34px; }
+}

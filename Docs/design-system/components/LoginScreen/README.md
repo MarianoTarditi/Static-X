@@ -6,7 +6,7 @@ Implementada en `src/Static_X.Web/src/pages/login.tsx`.
 
 ## Anatomía
 
-- **Panel de marca** (55%): degradado `gradient-start` → `violet-600` → `violet-400` a 45°, franjas diagonales al 5% y la marca en blanco como marca de agua grande. Todo el texto en blanco o `violet-100`; el degradado se aclara solo en la esquina superior derecha, donde no hay texto. Wordmark "Static-X" sin punto, igual que en el sidebar y en ActivationScreen. Titular en `display` 64px, en mayúsculas y en dos líneas: "Cobrás en la puerta. / Entrenan adentro.", con la bajada "Entrá para ver quién vino hoy, quién debe y qué clase se está llenando." Sin etiqueta arriba del titular ni pie con numeración ("01 — Acceso"): eran adornos de plantilla.
+- **Panel de marca** (55%): degradado `gradient-start` → `violet-600` → `violet-400` a 45°, franjas diagonales al 5% y la marca en blanco como marca de agua grande. Todo el texto en blanco o `violet-100`; el degradado se aclara solo en la esquina superior derecha, donde no hay texto. Wordmark "Static-X" sin punto, igual que en el sidebar y en ActivationScreen. Sin titular ni bajada: el panel lleva solo la marca, también en recuperación de contraseña. Sin pie con numeración ("01 — Acceso"): eran adornos de plantilla.
 - **Formulario** (45%, máx. 380px): título "Hola de nuevo" en `display`, la bajada "Entrá con el correo que cargó tu gimnasio.", correo, contraseña con el link "¿Olvidaste tu contraseña?" alineado a la derecha de la etiqueta, botón primario a todo el ancho y nota de ayuda.
 - **Celular (menos de 700px):** el panel de marca se oculta y el logo pasa arriba del formulario.
 

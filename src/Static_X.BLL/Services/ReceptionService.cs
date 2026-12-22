@@ -26,8 +26,7 @@ public sealed partial class ReceptionService : IReceptionService
     public async Task<ReceptionReportResponse> GetReportAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         ReceptionReportRequest request, CancellationToken cancellationToken)
     {
-        if (!ValidScope(gymId, actorId, membershipRevision) || role != AccountRole.GymAdmin)
-            throw new UnauthorizedAccessException();
+        ValidateStaff(gymId, role, actorId, membershipRevision);
         ArgumentNullException.ThrowIfNull(request);
         if (!DateOnly.TryParseExact(request.From, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from) ||
             !DateOnly.TryParseExact(request.To, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var to) ||
@@ -65,8 +64,7 @@ public sealed partial class ReceptionService : IReceptionService
     public async Task<ReceptionSummaryResponse> GetSummaryAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         CancellationToken cancellationToken)
     {
-        if (!ValidScope(gymId, actorId, membershipRevision) || role != AccountRole.GymAdmin)
-            throw new UnauthorizedAccessException();
+        ValidateStaff(gymId, role, actorId, membershipRevision);
 
         var today = PaymentCoveragePolicy.BusinessDate(time.GetUtcNow());
         var summary = await repository.GetSummaryAsync(gymId, actorId, membershipRevision, today, cancellationToken);
@@ -74,13 +72,11 @@ public sealed partial class ReceptionService : IReceptionService
             summary.CoverageExpiredDenials, summary.InactiveStudentDenials, summary.NoPaymentDenials, summary.CoverageNotStartedDenials);
     }
 
-    /// <summary>Validates the selected administrator and maps the current Buenos Aires day's persisted decisions.</summary>
+    /// <summary>Validates the selected staff member and maps the current Buenos Aires day's persisted decisions.</summary>
     public async Task<ReceptionHistoryResponse> GetHistoryAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision,
         ReceptionHistoryRequest request, CancellationToken cancellationToken)
     {
-        if (gymId <= 0 || role != AccountRole.GymAdmin || membershipRevision == Guid.Empty ||
-            string.IsNullOrWhiteSpace(actorId) || actorId.Length > 450)
-            throw new UnauthorizedAccessException();
+        ValidateStaff(gymId, role, actorId, membershipRevision);
         ArgumentNullException.ThrowIfNull(request);
         var offset = ((long)request.Page - 1) * request.PageSize;
         if (request.Page < 1 || request.PageSize is < 1 or > 100 || offset > int.MaxValue)
@@ -177,21 +173,21 @@ public sealed partial class ReceptionService : IReceptionService
     /// <summary>Identifies all persisted admission outcomes.</summary>
     private static bool IsAdmitted(ReceptionReason reason) => (reason == ReceptionReason.PaidCoverage || reason == ReceptionReason.CoverageExpiringSoon);
 
-    /// <summary>Reads the expiry warning window for the selected administrator's gym.</summary>
-    public async Task<ReceptionWarningSettingsResponse> ReadWarningDaysAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
+    /// <summary>Reads the expiry warning window for the selected staff member's gym.</summary>
+    public async Task<ReceptionWarningSettingsResponse> ReadWarningDaysAsync(int gymId, AccountRole role, string actorId, Guid revision, CancellationToken cancellationToken)
     {
-        if (!ValidScope(gymId, actorId, revision)) throw new UnauthorizedAccessException();
+        ValidateStaff(gymId, role, actorId, revision);
         return new ReceptionWarningSettingsResponse(await repository.ReadWarningDaysAsync(gymId, actorId, revision, cancellationToken));
     }
 
     /// <summary>Validates and updates the expiry warning window between zero and three days.</summary>
-    public async Task<ReceptionWarningSettingsResponse> SetWarningDaysAsync(int gymId, string actorId, Guid revision,
+    public async Task<ReceptionWarningSettingsResponse> SetWarningDaysAsync(int gymId, AccountRole role, string actorId, Guid revision,
         ReceptionWarningSettingsRequest request, CancellationToken cancellationToken)
     {
-        if (!ValidScope(gymId, actorId, revision)) throw new UnauthorizedAccessException();
+        ValidateStaff(gymId, role, actorId, revision);
         ArgumentNullException.ThrowIfNull(request);
         if (request.WarningDays is not { } days || days is < 0 or > 3)
             throw new ArgumentException("Invalid reception settings.", nameof(request));
-        return new ReceptionWarningSettingsResponse(await repository.SetWarningDaysAsync(gymId, actorId, revision, days, cancellationToken));
+        return new ReceptionWarningSettingsResponse(await repository.SetWarningDaysAsync(gymId, role, actorId, revision, days, cancellationToken));
     }
 }

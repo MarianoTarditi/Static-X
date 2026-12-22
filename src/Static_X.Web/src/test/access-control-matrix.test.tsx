@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import { MemberPermissionsModal } from '@/features/access-control/components/AccessControlModals';
+import userEvent from '@testing-library/user-event';
+import { GroupModal, MemberPermissionsModal } from '@/features/access-control/components/AccessControlModals';
 import { permissionSummary } from '@/features/access-control/components/PermissionMatrix';
 
 const CATALOG = [{ module: 1, actions: [1, 5] }, { module: 2, actions: [1, 2, 5] }, { module: 6, actions: [1] }];
@@ -23,4 +24,20 @@ it('shows what the checked groups grant as fixed boxes and disables the actions 
   expect(inherited).toBeDisabled();
   expect(screen.getByRole('checkbox', { name: 'Consultar en Alumnos' })).toBeChecked();
   expect(screen.getByRole('checkbox', { name: 'Total en Auditoría: no aplica' })).toBeDisabled();
+});
+
+it('checks and fixes the permissions another one implies, and saves only the chosen ones', async () => {
+  const implies = [{ module: 1, action: 1 }, { module: 3, action: 1 }];
+  const catalog = [{ module: 1, actions: [1, 5] }, { module: 3, actions: [1, 2, 3, 5], implications: [{ action: 1, implies: [implies[0]!] }, { action: 2, implies }] }];
+  const onSave = vi.fn(() => Promise.resolve());
+  render(<GroupModal group={{ id: 4, name: 'Mostrador', isDefault: false, memberCount: 0, permissions: [{ module: 3, action: 2 }] }} catalog={catalog} busy={false} onSave={onSave} onClose={vi.fn()} />);
+  const students = screen.getByRole('checkbox', { name: 'Consultar en Alumnos, incluido por recepción' });
+  expect(students).toBeChecked();
+  expect(students).toBeDisabled();
+  expect(students.closest('[title]')).toHaveAttribute('title', 'Incluido por Recepción');
+  expect(screen.getByRole('checkbox', { name: 'Consultar en Recepción, incluido por alta' })).toBeChecked();
+  await userEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+  expect(onSave).toHaveBeenCalledWith('Mostrador', [{ module: 3, action: 2 }]);
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Alta en Recepción' }));
+  expect(screen.getByRole('checkbox', { name: 'Consultar en Alumnos' })).not.toBeChecked();
 });

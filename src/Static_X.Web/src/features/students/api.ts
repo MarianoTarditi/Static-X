@@ -168,7 +168,7 @@ export function useRoster(options: RosterFilters, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
-    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false, options.registered ?? null, options.trainer ?? null, options.routine ?? null],
+    queryKey: ['students', 'roster', ...identity, options.filter, options.search?.trim() ?? '', options.paymentStatus ?? null, options.appAccess ?? null, options.page, options.routineReviewDue ?? false, options.sort ?? 'CoverageEnd', options.descending ?? false, options.registered ?? null, options.trainer ?? null, options.routine ?? null, options.pageSize ?? null],
     queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath(options), signal)),
     placeholderData: keepPreviousData,
     enabled,
@@ -176,12 +176,13 @@ export function useRoster(options: RosterFilters, enabled = true) {
 }
 
 /** Total count for a ficha state and optional system state (pageSize=1), used by the segmented control. */
-export function useRosterCount(filter: StudentFilter, registered?: boolean, appAccess?: AppAccessState, trainer?: string | null) {
+export function useRosterCount(filter: StudentFilter, registered?: boolean, appAccess?: AppAccessState, trainer?: string | null, enabled = true) {
   const { session } = useSession();
   const identity = useIdentityKey();
   return useQuery({
     queryKey: ['students', 'count', ...identity, filter, registered ?? null, appAccess ?? null, trainer ?? null],
     queryFn: async ({ signal }) => parseRosterPage(await session.privateGet(rosterPath({ page: 1, pageSize: 1, filter, registered, appAccess, trainer }), signal)).totalCount,
+    enabled,
   });
 }
 

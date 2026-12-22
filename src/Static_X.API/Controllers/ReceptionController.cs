@@ -21,31 +21,36 @@ public sealed partial class ReceptionController : ControllerBase
         this.reception = reception;
     }
 
+    [RequirePermission(Modules.Reception, Actions.View)]
     [HttpGet("settings/warning")]
-    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [AdministrativeQueryResponse]
     [EndpointSummary("Consultar el plazo de aviso de vencimiento de recepción")]
     [ProducesResponseType<ReceptionWarningSettingsResponse>(StatusCodes.Status200OK)]
     public Task<ActionResult<ReceptionWarningSettingsResponse>> ReadWarningSettings(CancellationToken cancellationToken) =>
-        ExecuteWarningSettingsAsync((gymId, actorId, revision) => reception.ReadWarningDaysAsync(gymId, actorId, revision, cancellationToken));
+        ExecuteWarningSettingsAsync((gymId, role, actorId, revision) => reception.ReadWarningDaysAsync(gymId, role, actorId, revision, cancellationToken));
 
+    [RequirePermission(Modules.Reception, Actions.Update)]
     [HttpPut("settings/warning")]
-    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [AdministrativeQueryResponse]
     [EndpointSummary("Configurar el plazo de aviso de vencimiento de recepción")]
     [ProducesResponseType<ReceptionWarningSettingsResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public Task<ActionResult<ReceptionWarningSettingsResponse>> UpdateWarningSettings([FromBody] ReceptionWarningSettingsRequest request,
         CancellationToken cancellationToken) =>
-        ExecuteWarningSettingsAsync((gymId, actorId, revision) => reception.SetWarningDaysAsync(gymId, actorId, revision, request, cancellationToken));
+        ExecuteWarningSettingsAsync((gymId, role, actorId, revision) => reception.SetWarningDaysAsync(gymId, role, actorId, revision, request, cancellationToken));
+
+    /// <summary>Reads the staff role from the trusted principal of the selected membership.</summary>
+    private AccountRole? StaffRole() => User.IsInRole(nameof(AccountRole.GymAdmin)) ? AccountRole.GymAdmin
+        : User.IsInRole(nameof(AccountRole.Trainer)) ? AccountRole.Trainer : null;
 
     private async Task<ActionResult<ReceptionWarningSettingsResponse>> ExecuteWarningSettingsAsync(
-        Func<int, string, Guid, Task<ReceptionWarningSettingsResponse>> execute)
+        Func<int, AccountRole, string, Guid, Task<ReceptionWarningSettingsResponse>> execute)
     {
-        if (!AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
+        if (StaffRole() is not { } role ||
+            !AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
             User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
             !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision)) return Forbid();
-        try { return Ok(await execute(gymId.Value, actorId, revision)); }
+        try { return Ok(await execute(gymId.Value, role, actorId, revision)); }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (ArgumentException exception) when (exception.ParamName == "request")
         {
@@ -53,8 +58,8 @@ public sealed partial class ReceptionController : ControllerBase
         }
     }
 
+    [RequirePermission(Modules.Reception, Actions.View)]
     [HttpGet("report")]
-    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [EndpointSummary("Informe de ingresos admitidos por día y hora")]
     [EndpointDescription("Cuenta visitas admitidas, no personas únicas, por fecha y hora de Buenos Aires. Compara con el período inmediatamente anterior de igual cantidad de días e informa la variación con signo. Requiere from y to en formato YYYY-MM-DD, con 1 a 366 días inclusivos y un período anterior representable. No incluye atribución a actividades.")]
     [ProducesResponseType<ReceptionReportResponse>(StatusCodes.Status200OK)]
@@ -64,7 +69,7 @@ public sealed partial class ReceptionController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<ReceptionReportResponse>> Report([FromQuery] ReceptionReportRequest request, CancellationToken cancellationToken)
     {
-        if (!User.IsInRole(nameof(AccountRole.GymAdmin)) ||
+        if (StaffRole() is not { } role ||
             !AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
             User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
             !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
@@ -72,7 +77,7 @@ public sealed partial class ReceptionController : ControllerBase
 
         try
         {
-            return Ok(await reception.GetReportAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, request, cancellationToken));
+            return Ok(await reception.GetReportAsync(gymId.Value, role, actorId, revision, request, cancellationToken));
         }
         catch (UnauthorizedAccessException)
         {
@@ -84,8 +89,8 @@ public sealed partial class ReceptionController : ControllerBase
         }
     }
 
+    [RequirePermission(Modules.Reception, Actions.View)]
     [HttpGet("summary")]
-    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [EndpointSummary("Resumen de intentos de ingreso del día")]
     [EndpointDescription("Muestra la ocupación actual y resume los intentos de ingreso y los pagos vinculados no anulados del día de Buenos Aires.")]
     [ProducesResponseType<ReceptionSummaryResponse>(StatusCodes.Status200OK)]
@@ -94,7 +99,7 @@ public sealed partial class ReceptionController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<ReceptionSummaryResponse>> Summary(CancellationToken cancellationToken)
     {
-        if (!User.IsInRole(nameof(AccountRole.GymAdmin)) ||
+        if (StaffRole() is not { } role ||
             !AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
             User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
             !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
@@ -102,7 +107,7 @@ public sealed partial class ReceptionController : ControllerBase
 
         try
         {
-            return Ok(await reception.GetSummaryAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, cancellationToken));
+            return Ok(await reception.GetSummaryAsync(gymId.Value, role, actorId, revision, cancellationToken));
         }
         catch (UnauthorizedAccessException)
         {
@@ -110,8 +115,8 @@ public sealed partial class ReceptionController : ControllerBase
         }
     }
 
+    [RequirePermission(Modules.Reception, Actions.View)]
     [HttpGet("attempts")]
-    [Authorize(Roles = nameof(AccountRole.GymAdmin))]
     [EndpointSummary("Historial de intentos de ingreso del día")]
     [EndpointDescription("Lista los intentos registrados en el gimnasio seleccionado durante la fecha actual de Buenos Aires.")]
     [ProducesResponseType<ReceptionHistoryResponse>(StatusCodes.Status200OK)]
@@ -121,7 +126,7 @@ public sealed partial class ReceptionController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<ReceptionHistoryResponse>> History([FromQuery] ReceptionHistoryRequest request, CancellationToken cancellationToken)
     {
-        if (!User.IsInRole(nameof(AccountRole.GymAdmin)) ||
+        if (StaffRole() is not { } role ||
             !AccountScope.TryGetGymId(User, out var gymId) || gymId is null ||
             User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } actorId ||
             !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
@@ -129,7 +134,7 @@ public sealed partial class ReceptionController : ControllerBase
 
         try
         {
-            return Ok(await reception.GetHistoryAsync(gymId.Value, AccountRole.GymAdmin, actorId, revision, request, cancellationToken));
+            return Ok(await reception.GetHistoryAsync(gymId.Value, role, actorId, revision, request, cancellationToken));
         }
         catch (UnauthorizedAccessException)
         {
@@ -158,9 +163,7 @@ public sealed partial class ReceptionController : ControllerBase
             !Guid.TryParseExact(User.FindFirstValue("membership_revision"), "N", out var revision))
             return Forbid();
 
-        AccountRole? role = User.IsInRole(nameof(AccountRole.GymAdmin)) ? AccountRole.GymAdmin
-            : User.IsInRole(nameof(AccountRole.Trainer)) ? AccountRole.Trainer : null;
-        if (role is null) return Forbid();
+        if (StaffRole() is not { } role) return Forbid();
         if (studentId <= 0) return Problem(statusCode: 400, title: "Se requiere un identificador de alumno positivo.");
         try
         {

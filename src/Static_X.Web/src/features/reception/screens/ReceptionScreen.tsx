@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ActionMenu, Badge, Button, EmptyState, MetricCard, Pagination, Person, SkeletonRows, useRowContextMenu } from '@/components/ui';
-import { access } from '@/app/access';
-import { useAccount } from '@/app/SessionProvider';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { longDate } from '@/lib/dates';
 import { formatCount, formatTime } from '@/lib/format';
 import { usePageTitle } from '@/lib/usePageTitle';
@@ -95,15 +95,15 @@ function HistoryTable() {
 }
 
 /**
- * Check-in and access control (AccessControlScreen). Every selected staff member records entries and exits;
- * the daily history, summary, hourly report and rules are GymAdmin-only reads on the API.
+ * Check-in and access control. The route needs Reception:View, which shows the daily history, summary, hourly report and rules;
+ * recording entries needs Reception:Create and changing the rules Reception:Update.
  */
 export function ReceptionScreen() {
   usePageTitle('Check-in');
-  const account = useAccount();
-  const isAdmin = access.gymAdmin(account);
-  const summary = useReceptionSummary(isAdmin);
-  const report = useTodayReport(isAdmin);
+  const { can } = useCan();
+  const canRecord = can(Module.Reception, Action.Create);
+  const summary = useReceptionSummary();
+  const report = useTodayReport();
   const [manual, setManual] = useState(false);
   const { openWindow } = useReceptionWindow();
 
@@ -112,29 +112,29 @@ export function ReceptionScreen() {
       <div className="sx-page-head">
         <div>
           <h1>Check-in y control de acceso</h1>
-          <p>{isAdmin ? 'Quién entró hoy y a quién frenó la tablet.' : 'Registrá ingresos manuales o abrí el modo recepción.'}</p>
+          <p>Quién entró hoy y a quién frenó la tablet.</p>
         </div>
-        <div className="sx-actions">
-          <Button icon="search" onClick={() => setManual(true)}>Ingreso manual</Button>
-          <Button variant="primary" icon="scan" onClick={openWindow}>Abrir modo recepción</Button>
-        </div>
+        {canRecord ? (
+          <div className="sx-actions">
+            <Button icon="search" onClick={() => setManual(true)}>Ingreso manual</Button>
+            <Button variant="primary" icon="scan" onClick={openWindow}>Abrir modo recepción</Button>
+          </div>
+        ) : null}
       </div>
 
-      {isAdmin ? (
-        <div className={styles.stack}>
-          <Metrics summary={summary.data} />
-          {summary.isError ? <p className={styles.err} role="alert">No pudimos cargar el resumen de hoy.</p> : null}
-          <div className={styles.lay}>
-            <div className={styles.left}>
-              <HistoryTable />
-            </div>
-            <aside className={styles.side} aria-label="Reglas y horarios">
-              <RulesCard />
-              <HoursCard report={report.data} error={report.isError} />
-            </aside>
+      <div className={styles.stack}>
+        <Metrics summary={summary.data} />
+        {summary.isError ? <p className={styles.err} role="alert">No pudimos cargar el resumen de hoy.</p> : null}
+        <div className={styles.lay}>
+          <div className={styles.left}>
+            <HistoryTable />
           </div>
+          <aside className={styles.side} aria-label="Reglas y horarios">
+            <RulesCard canEdit={can(Module.Reception, Action.Update)} />
+            <HoursCard report={report.data} error={report.isError} />
+          </aside>
         </div>
-      ) : null}
+      </div>
 
       {manual ? <ManualEntryModal onClose={() => setManual(false)} /> : null}
     </>

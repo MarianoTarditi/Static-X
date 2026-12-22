@@ -118,7 +118,7 @@ public sealed partial class ReceptionRepository : IReceptionRepository
         return summary;
     }
 
-    /// <summary>Reads a bounded page of the selected gym's daily facts for a live administrator membership.</summary>
+    /// <summary>Reads a bounded page of the selected gym's daily facts for a live staff membership.</summary>
     public async Task<ReceptionHistoryPage> GetHistoryAsync(int gymId, string actorId, Guid membershipRevision, DateOnly businessDate,
         int skip, int take, CancellationToken cancellationToken)
     {
@@ -141,23 +141,23 @@ public sealed partial class ReceptionRepository : IReceptionRepository
         return new ReceptionHistoryPage(page, count);
     }
 
-    /// <summary>Requires the same live selected administrator and exact membership revision for reception reads.</summary>
+    /// <summary>Requires the same live selected staff member and exact membership revision for reception reads.</summary>
     private async Task AuthorizeHistoryAsync(int gymId, string actorId, Guid membershipRevision, CancellationToken cancellationToken)
     {
         var authorized = await AuthorizedHistoryGymQuery(gymId, actorId, membershipRevision).AnyAsync(cancellationToken);
         if (!authorized) throw new UnauthorizedAccessException();
     }
 
-    /// <summary>Composes the shared live administrator and exact selected membership revision predicate.</summary>
+    /// <summary>Composes the shared live administrator or trainer and exact selected membership revision predicate.</summary>
     private IQueryable<int> AuthorizedHistoryGymQuery(int gymId, string actorId, Guid membershipRevision) =>
         from membership in context.GymMemberships
         join gym in context.Gimnasios on membership.GymId equals gym.Id
         where gym.Id == gymId && gym.IsEnabled && membership.AccountId == actorId &&
-            membership.Role == AccountRole.GymAdmin && membership.Revision == membershipRevision &&
+            (membership.Role == AccountRole.GymAdmin || membership.Role == AccountRole.Trainer) && membership.Revision == membershipRevision &&
             membership.IsAccepted && membership.IsEnabled && !membership.IsBlocked && !membership.StudentAccessSuspended
         select membership.GymId;
 
-    /// <summary>Reads the expiry warning window under the live selected administrator predicate.</summary>
+    /// <summary>Reads the expiry warning window under the live selected staff predicate.</summary>
     public async Task<int> ReadWarningDaysAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken)
     {
         var days = await (from id in AuthorizedHistoryGymQuery(gymId, actorId, revision)
@@ -167,10 +167,10 @@ public sealed partial class ReceptionRepository : IReceptionRepository
     }
 
     /// <summary>Updates the expiry warning window under the admission mutex.</summary>
-    public async Task<int> SetWarningDaysAsync(int gymId, string actorId, Guid revision, int warningDays, CancellationToken cancellationToken)
+    public async Task<int> SetWarningDaysAsync(int gymId, AccountRole role, string actorId, Guid revision, int warningDays, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await LockAndAuthorizeAsync(gymId, AccountRole.GymAdmin, actorId, revision, cancellationToken);
+        await LockAndAuthorizeAsync(gymId, role, actorId, revision, cancellationToken);
         var gym = await context.Gimnasios.SingleAsync(row => row.Id == gymId, cancellationToken);
         gym.ReceptionWarningDays = warningDays;
         await context.SaveChangesAsync(cancellationToken);

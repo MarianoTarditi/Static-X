@@ -49,7 +49,7 @@ public sealed class ReceptionHistoryHttpTests
     }
 
     [Fact]
-    public async Task History_RequiresSelectedGymAdministrator_WithoutPlatformOrStaleSessionBypass()
+    public async Task History_RequiresSelectedStaff_WithoutPlatformOrStaleSessionBypass()
     {
         await using var app = await PaymentHttpApp.CreateAsync();
         using var anonymous = app.Factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
@@ -66,10 +66,12 @@ public sealed class ReceptionHistoryHttpTests
         using var unselected = await app.LoginAsync(AccountRole.GymAdmin);
 
         await AssertDeniedAsync(anonymous, HttpStatusCode.Unauthorized);
-        foreach (var client in new[] { trainer, student, platform, unselected })
+        foreach (var client in new[] { student, platform, unselected })
             await AssertDeniedAsync(client, HttpStatusCode.Forbidden);
 
         Assert.Empty(await GetPageAsync(firstGymAdmin, "", day, 1, 20, 0));
+        // The default trainer group includes reading reception, always within its own gym.
+        Assert.Empty(await GetPageAsync(trainer, "?gymId=2", day, 1, 20, 0));
         using var selection = await app.PostAsync(unselected, "/api/account/memberships/select", new { gymId = 2 });
         Assert.Equal(HttpStatusCode.OK, selection.StatusCode);
         var selected = await GetPageAsync(unselected, "?gymId=1", day, 1, 20, 1);

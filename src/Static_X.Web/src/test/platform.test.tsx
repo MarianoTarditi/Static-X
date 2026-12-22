@@ -42,14 +42,14 @@ async function recordPayment() {
 
 const posts = (calls: RecordedCall[]) => calls.filter((call) => call.method === 'POST' && call.path === '/api/gyms/7/subscription/operations');
 
-it('shows only Gimnasios and Mi cuenta to a platform-only session, without summary helper labels', async () => {
+it('shows only the platform entries to a platform-only session, without summary helper labels', async () => {
   window.history.pushState({}, '', '/gyms');
   platformApi();
   render(<App session={createSession()} />);
   const nav = await screen.findByRole('navigation', { name: 'Navegación principal' });
   await within(nav).findByRole('link', { name: 'Gimnasios' });
   const labels = within(nav).getAllByRole('link').map((link) => link.textContent?.trim()).filter((text) => text && !text.startsWith('Static-X'));
-  expect(labels).toEqual(['Gimnasios', 'Usuarios', 'Auditoría', 'Mi cuenta']);
+  expect(labels).toEqual(['Gimnasios', 'Usuarios', 'Auditoría']);
   expect(await screen.findByText('Bulldog Box')).toBeVisible();
   expect(screen.queryByRole('link', { name: 'Solicitudes de prueba' })).not.toBeInTheDocument();
   expect(screen.queryByText(/dados de alta/)).not.toBeInTheDocument();

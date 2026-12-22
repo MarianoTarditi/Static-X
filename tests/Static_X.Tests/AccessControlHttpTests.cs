@@ -22,7 +22,9 @@ public sealed class AccessControlHttpTests
         var gym = await app.CreateGymAsync();
         using var trainer = await SignInAsync(app, gym, "trainer@example.invalid", AccountRole.Trainer);
         var permissions = await trainer.GetFromJsonAsync<JsonElement>("/api/account/permissions");
-        Assert.Equal(16, permissions.GetArrayLength());
+        // Full on five modules; reception now also offers reading its data and changing the warning rule.
+        Assert.Equal(18, permissions.GetArrayLength());
+        Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync("/api/reception/summary")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync("/api/accounts/invitations?role=3")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await trainer.GetAsync("/api/payments/prices")).StatusCode);
     }
@@ -109,6 +111,38 @@ public sealed class AccessControlHttpTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await trainer.GetAsync("/api/accounts/invitations?role=3")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(admin, HttpMethod.Patch, $"/api/gym-users/{trainerId}/unblock", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(admin, HttpMethod.Patch, "/api/gym-users/missing/block", null)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("blocked")]
+    [InlineData("pending")]
+    [InlineData("person")]
+    public async Task InactiveStaff_IsNotListedNorAssignable(string state)
+    {
+        await using var app = await TestApp.CreateAsync();
+        var gym = await app.CreateGymAsync();
+        using var admin = await SignInAsync(app, gym, "admin@example.invalid", AccountRole.GymAdmin);
+        using var trainer = await SignInAsync(app, gym, "trainer@example.invalid", AccountRole.Trainer);
+        var trainerId = await AccountIdAsync(app, "trainer@example.invalid");
+        Assert.Equal(2, (await admin.GetFromJsonAsync<JsonElement>("/api/gym-users")).GetArrayLength());
+        using (var scope = app.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StaticXDbContext>();
+            var membership = await db.GymMemberships.SingleAsync(m => m.GymId == gym && m.AccountId == trainerId);
+            if (state == "person") (await db.Users.SingleAsync(u => u.Id == trainerId)).IsEnabled = false;
+            else
+            {
+                membership.IsEnabled = false;
+                membership.IsBlocked = state == "blocked";
+                membership.IsAccepted = state != "pending";
+            }
+            await db.SaveChangesAsync();
+        }
+        var row = Assert.Single((await admin.GetFromJsonAsync<JsonElement>("/api/gym-users")).EnumerateArray());
+        Assert.True(row.GetProperty("isSelf").GetBoolean());
+        using var assigned = await SendAsync(admin, HttpMethod.Put, $"/api/gym-users/{trainerId}/permissions",
+            new { groupIds = Array.Empty<int>(), permissions = Array.Empty<object>() });
+        Assert.Equal(HttpStatusCode.NotFound, assigned.StatusCode);
     }
 
     [Fact]

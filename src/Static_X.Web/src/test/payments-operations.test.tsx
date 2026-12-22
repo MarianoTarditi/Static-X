@@ -7,7 +7,7 @@ import { parseCashClosing, parsePreview, parseReceipt } from '@/features/payment
 import { businessToday } from '@/lib/dates';
 import { CSRF_HEADER } from '@/lib/http';
 import { GUID } from '@/lib/keys';
-import { ADMIN, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, ALL_PERMISSIONS, json, mockApi, type RecordedCall } from './api-mock';
 
 const methods = (cash: number, transfer: number, card: number) => [
   { method: 1, validCount: cash, validCents: cash * 4_200_000, voidCount: 0, voidCents: 0 },
@@ -125,7 +125,7 @@ describe('Cash closing', () => {
   });
 
   it('is not offered to Trainers', async () => {
-    const { calls } = adminApi({ 'GET /api/account/me': () => json({ ...ADMIN, role: 2 }) });
+    const { calls } = adminApi({ 'GET /api/account/me': () => json({ ...ADMIN, role: 2 }), 'GET /api/account/permissions': () => json(ALL_PERMISSIONS) });
     render(<App session={createSession()} />);
     await screen.findByRole('heading', { name: 'Cobros', level: 1 });
     expect(screen.queryByRole('heading', { name: 'Caja de hoy' })).not.toBeInTheDocument();

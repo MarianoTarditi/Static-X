@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { Button, ConfirmDialog, EmptyState, Icon, Modal, Skeleton, useToast } from '@/components/ui';
 import { useTabNavigation } from '@/components/ui/Tabs';
+import { Action, Module } from '@/features/access-control/api';
+import { RequirePermission } from '@/features/access-control/components/RequirePermission';
+import { useCan } from '@/features/access-control/useCan';
 import { fullName, useStudent } from '@/features/students/api';
 import { ApiError, errorMessage, isAbort } from '@/lib/http';
 import { usePageTitle } from '@/lib/usePageTitle';
@@ -16,7 +19,7 @@ import styles from './RoutineBuilder.module.css';
  * Staff routine builder for one routine of a student: /students/:id/rutina/nueva creates (POST),
  * /students/:id/rutina/:routineId edits (GET/PUT /api/students/{id}/routines/{routineId}).
  */
-export function RoutineBuilderScreen() {
+function RoutineBuilderScreen() {
   const { id, routineId: routineParam } = useParams();
   const studentId = /^\d{1,10}$/.test(id ?? '') ? Number(id) : NaN;
   const creating = routineParam === 'nueva';
@@ -79,6 +82,7 @@ function RoutineEditor({ studentId, studentName, routine, onReload }: {
 }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const canEdit = useCan().can(Module.Routines, Action.Update);
   const publish = useSaveRoutine(studentId, routine?.id ?? null);
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [nameTaken, setNameTaken] = useState(false);
@@ -218,10 +222,11 @@ function RoutineEditor({ studentId, studentName, routine, onReload }: {
     requestAnimationFrame(() => gripRefs.current.get(key)?.focus());
   };
 
-  // After the first publication, continue on the created routine's own address once the saved state settled.
+  // After the first publication, continue on the created routine's own address once the saved state settled;
+  // without permission to edit it, go back to the ficha's Rutina tab, where it already shows.
   useEffect(() => {
-    if (createdId !== null && !dirty) navigate(routineEditorPath(studentId, createdId), { replace: true });
-  }, [createdId, dirty, navigate, studentId]);
+    if (createdId !== null && !dirty) navigate(canEdit ? routineEditorPath(studentId, createdId) : `/students/${studentId}?tab=rutina`, { replace: true });
+  }, [canEdit, createdId, dirty, navigate, studentId]);
 
   const issueText = (issue: DraftIssue) => {
     if (issue.day < 0) return issue.message;
@@ -406,6 +411,16 @@ function RoutineEditor({ studentId, studentName, routine, onReload }: {
         effects={[<>Tenés cambios en la rutina de {studentName || 'este alumno'} que todavía no publicaste.</>,
           'Si descartás, el alumno sigue viendo la última versión publicada.']} />
     </>
+  );
+}
+
+/** Builder route: a new routine needs Routines:Create and an existing one Routines:Update. */
+export function RoutineBuilderRoute() {
+  const { routineId } = useParams();
+  return (
+    <RequirePermission module={Module.Routines} action={routineId === 'nueva' ? Action.Create : Action.Update}>
+      <RoutineBuilderScreen />
+    </RequirePermission>
   );
 }
 

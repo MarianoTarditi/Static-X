@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
@@ -13,7 +13,7 @@ const VOID = {
   changes: [{ field: 'voidReason', before: null, after: 'Cobro duplicado' }], ipAddress: '190.2.3.4', device: 'Chrome · Windows',
 };
 
-function auditApi() {
+function auditApi(extra: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     'GET /api/account/me': () => json(ADMIN),
     'GET /api/account/csrf': () => json({ token: 'csrf-admin' }),
@@ -25,6 +25,7 @@ function auditApi() {
       sessionId: null, failureReason: 3, administratorEmail: null, ipAddress: '10.0.0.1', device: null, userAgent: null }])),
     'GET /api/audit/students/4/trace': () => json({ studentId: 4, studentName: 'Ana Gómez', isDeleted: false, originalPaidUntil: '2026-12-16',
       originalBeforeAudit: true, transformations: [VOID], currentPaidUntil: '2026-12-16', validPayments: 2 }),
+    ...extra,
   });
 }
 
@@ -68,4 +69,61 @@ it('rebuilds a student fee trace with its original, transformed and current stat
   expect(await screen.findByText('Anterior a la auditoría: sin autor ni fecha')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Transformaciones' })).toBeVisible();
   expect(screen.getByText('2 pagos válidos')).toBeVisible();
+});
+
+it('leaves the origin of the records out of every table and detail', async () => {
+  window.history.pushState({}, '', '/auditoria');
+  auditApi();
+  render(<App session={createSession()} />);
+  const headers = (name: string) => within(screen.getByRole('table', { name })).getAllByRole('columnheader').map((header) => header.textContent);
+  expect(await screen.findByText('Pago anulado')).toBeVisible();
+  expect(headers('Auditoría de cobros')).toEqual(['Fecha', 'Evento', 'Alumno', 'Pagado hasta / importe', 'Usuario', 'Acciones']);
+  await userEvent.click(screen.getByRole('button', { name: 'Acciones del registro 9' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Ver detalle' }));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Motivo: Cobro duplicado');
+  expect(document.body).not.toHaveTextContent(/190\.2\.3\.4|Chrome/);
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(screen.getByRole('tab', { name: 'Sesiones' }));
+  expect(await screen.findByText('Cerrada por el usuario')).toBeVisible();
+  expect(headers('Sesiones')).toEqual(['Usuario', 'Inicio', 'Estado', 'Duración', 'Acciones']);
+  await userEvent.click(screen.getByRole('tab', { name: 'Eventos' }));
+  expect(await screen.findByText('Contraseña incorrecta')).toBeVisible();
+  expect(headers('Eventos de sesión')).toEqual(['Fecha', 'Evento', 'Usuario', 'Detalle']);
+  expect(document.body).not.toHaveTextContent(/10\.0\.0\.1|Safari/);
+});
+
+it('asks the server for ten rows per page in every tab', async () => {
+  window.history.pushState({}, '', '/auditoria');
+  const { calls } = auditApi({ 'GET /api/audit/payments': () => json({ ...page([VOID]), pageSize: 10, totalCount: 11 }) });
+  render(<App session={createSession()} />);
+  await userEvent.click(await screen.findByRole('button', { name: /^(Página )?2$/ }));
+  await waitFor(() => expect(calls.some((call) => call.path === '/api/audit/payments?page=2&pageSize=10')).toBe(true));
+  await userEvent.click(screen.getByRole('tab', { name: 'Sesiones' }));
+  await userEvent.click(screen.getByRole('tab', { name: 'Eventos' }));
+  await waitFor(() => expect(calls.some((call) => call.path === '/api/audit/events?page=1&pageSize=10')).toBe(true));
+  expect(calls.some((call) => call.path === '/api/audit/sessions?page=1&pageSize=10')).toBe(true);
+});
+
+it('pages a long trace keeping the order number of each transformation', async () => {
+  window.history.pushState({}, '', '/auditoria/alumnos/4');
+  auditApi({ 'GET /api/audit/students/4/trace': () => json({ studentId: 4, studentName: 'Ana Gómez', isDeleted: false, originalPaidUntil: null, originalBeforeAudit: false,
+    transformations: Array.from({ length: 12 }, (_, index) => ({ ...VOID, id: index + 1 })), currentPaidUntil: null, validPayments: 0 }) });
+  render(<App session={createSession()} />);
+  const table = await screen.findByRole('table', { name: 'Transformaciones' });
+  await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(11));
+  await userEvent.click(screen.getByRole('button', { name: /^(Página )?2$/ }));
+  expect(within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual(['11', '12']);
+});
+
+it('lets a platform administrator open the platform audit offered in the menu', async () => {
+  window.history.pushState({}, '', '/plataforma/auditoria');
+  auditApi({
+    'GET /api/account/me': () => json({ ...ADMIN, gymId: null, role: 4, isPlatformAdministrator: true, membershipRevision: null }),
+    'GET /api/account/memberships': () => json([]),
+    'GET /api/platform/audit/sessions': () => json(page([])),
+  });
+  render(<App session={createSession()} />);
+  expect(await screen.findByRole('heading', { name: 'Auditoría', level: 1 })).toBeVisible();
+  expect(window.location.pathname).toBe('/plataforma/auditoria');
+  expect(await screen.findByText('Sin sesiones')).toBeVisible();
 });
