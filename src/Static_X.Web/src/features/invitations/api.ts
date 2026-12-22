@@ -7,12 +7,15 @@ import { parseInvitationPage, parseTrainerPage, type Invitation, type Trainer } 
 
 const PAGE_SIZE = 100;
 
-/** Reads complete paged gym inventories without mistaking an email for an account identity. */
-export function useInvitationInventory() {
+/**
+ * Reads complete paged gym inventories without mistaking an email for an account identity.
+ * Trainer accounts and their invitations are administrative, so `includeTrainers` is only for administrators.
+ */
+export function useInvitationInventory(includeTrainers: boolean) {
   const { session, state } = useSession();
   const identity = state.status === 'authenticated' ? accountKey(state.account) : [];
   return useQuery({
-    queryKey: ['invitations', 'inventory', ...identity],
+    queryKey: ['invitations', 'inventory', ...identity, includeTrainers],
     queryFn: async ({ signal }) => {
       const trainers: Trainer[] = [];
       const students: RosterStudent[] = [];
@@ -39,7 +42,7 @@ export function useInvitationInventory() {
           if (offset + PAGE_SIZE > 100000) throw new Error('Invitation list exceeds the API paging limit');
         }
       };
-      await Promise.all([trainerRequest(), studentRequest(), invitationRequest(Role.Trainer), invitationRequest(Role.Student)]);
+      await Promise.all([studentRequest(), invitationRequest(Role.Student), ...(includeTrainers ? [trainerRequest(), invitationRequest(Role.Trainer)] : [])]);
       return { trainers, students, invitations };
     },
   });

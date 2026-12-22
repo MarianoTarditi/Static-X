@@ -5,7 +5,21 @@ import styles from './AccessControl.module.css';
 const FULL = 5;
 const key = (module: number, action: number) => `${module}:${action}`;
 
-/** Every module:action key a set of permissions grants, expanding "Total" to the actions of its module. */
+/** What each granted permission brings along, as the server computes it, with the reason to show ("Incluido por Recepción"). */
+export function impliedPermissions(catalog: CatalogModule[], granted: Iterable<string>) {
+  const result = new Map<string, string>();
+  for (const item of granted) {
+    const [module, action] = item.split(':').map(Number) as [number, number];
+    const implication = catalog.find((entry) => entry.module === module)?.implications?.find((entry) => entry.action === action);
+    for (const implied of implication?.implies ?? []) {
+      const impliedKey = key(implied.module, implied.action);
+      if (!result.has(impliedKey)) result.set(impliedKey, `Incluido por ${implied.module === module ? ACTION_LABEL[action] : MODULE_LABEL[module]}`);
+    }
+  }
+  return result;
+}
+
+/** Every module:action key a set of permissions grants: "Total" becomes the actions of its module and implied permissions are added. */
 export function expandPermissions(catalog: CatalogModule[], permissions: Permission[]) {
   const result = new Set<string>();
   for (const permission of permissions) {
@@ -14,17 +28,19 @@ export function expandPermissions(catalog: CatalogModule[], permissions: Permiss
     if (permission.action === FULL) entry.actions.forEach((action) => result.add(key(entry.module, action)));
     else result.add(key(entry.module, permission.action));
   }
+  for (const item of impliedPermissions(catalog, result).keys()) result.add(item);
   return result;
 }
 
 /**
  * Module × action matrix like the security screens of the reference system; "Total" covers every action of its module.
- * Actions that do not apply to a module show a disabled box; `inherited` marks what the user's groups already grant.
+ * Actions another permission implies are checked and fixed. Actions that do not apply to a module show a disabled box; `inherited` marks what the user's groups already grant.
  */
 export function PermissionMatrix({ catalog, value, onChange, disabled, label, inherited }: {
   catalog: CatalogModule[]; value: Set<string>; onChange: (next: Set<string>) => void; disabled?: boolean; label: string;
   inherited?: Map<string, string>;
 }) {
+  const implied = impliedPermissions(catalog, value);
   const toggle = (module: number, action: number, checked: boolean) => {
     const next = new Set(value);
     if (checked) next.add(key(module, action)); else next.delete(key(module, action));
@@ -52,10 +68,12 @@ export function PermissionMatrix({ catalog, value, onChange, disabled, label, in
                   const own = value.has(key(entry.module, action));
                   const group = own ? undefined : inherited?.get(key(entry.module, action));
                   const coveredByTotal = full && action !== FULL;
+                  const reason = coveredByTotal ? 'Incluido en Total' : implied.get(key(entry.module, action));
                   return (
-                    <td key={action}><span className={styles.cell} title={group ? `Lo otorga el grupo ${group}` : coveredByTotal ? 'Incluido en Total' : undefined}>
-                      <input type="checkbox" className="sx-cb" disabled={disabled || coveredByTotal || Boolean(group)}
-                        checked={own || coveredByTotal || Boolean(group)} aria-label={group ? `${cellLabel}, otorgado por ${group}` : cellLabel}
+                    <td key={action}><span className={styles.cell} title={reason ?? (group ? `Lo otorga el grupo ${group}` : undefined)}>
+                      <input type="checkbox" className="sx-cb" disabled={disabled || Boolean(reason) || Boolean(group)}
+                        checked={own || Boolean(reason) || Boolean(group)}
+                        aria-label={reason && !coveredByTotal ? `${cellLabel}, ${reason.toLocaleLowerCase('es-AR')}` : group ? `${cellLabel}, otorgado por ${group}` : cellLabel}
                         onChange={(event) => toggle(entry.module, action, event.target.checked)} /></span>
                     </td>
                   );
@@ -74,7 +92,7 @@ export function MatrixLegend({ inherited }: { inherited?: boolean }) {
   return (
     <p className={styles.legend}>
       <span><i className={`${styles.swatch} ${styles.on}`} />Permitido</span>
-      <span><i className={`${styles.swatch} ${styles.covered}`} />{inherited ? 'Incluido en Total o en un grupo marcado' : 'Incluido en Total'}</span>
+      <span><i className={`${styles.swatch} ${styles.covered}`} />{inherited ? 'Incluido en Total, por otro permiso o en un grupo marcado' : 'Incluido en Total o por otro permiso'}</span>
       <span><i className={`${styles.swatch} ${styles.off}`} />No aplica al módulo</span>
     </p>
   );

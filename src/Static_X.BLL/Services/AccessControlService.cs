@@ -21,7 +21,10 @@ public sealed class AccessControlService : IAccessControlService
 
     /// <summary>Returns every protected module with the actions that apply to it.</summary>
     public IReadOnlyList<PermissionModuleResponse> GetCatalog() =>
-        PermissionCatalog.Modules.Select(m => new PermissionModuleResponse(m.Module, m.Actions)).ToArray();
+        PermissionCatalog.Modules.Select(m => new PermissionModuleResponse(m.Module, m.Actions, m.Actions
+            .Select(action => new PermissionImplicationResponse(action,
+                PermissionCatalog.ImpliedBy(m.Module, action).Select(p => new PermissionDto(p.Module, p.Action)).ToArray()))
+            .Where(implication => implication.Implies.Count > 0).ToArray())).ToArray();
 
     /// <summary>Lists the gym groups, creating the default trainer group the first time.</summary>
     public async Task<IReadOnlyList<PermissionGroupResponse>> ListGroupsAsync(int gymId, AccountRole actorRole, CancellationToken ct = default)
@@ -60,7 +63,7 @@ public sealed class AccessControlService : IAccessControlService
         ThrowOnFailure(await repository.DeleteGroupAsync(gymId, groupId, ct));
     }
 
-    /// <summary>Lists gym administrators and trainers, marking the actor and trainers that use the default group.</summary>
+    /// <summary>Lists active gym administrators and trainers, marking the actor and trainers that use the default group.</summary>
     public async Task<IReadOnlyList<GymStaffResponse>> ListStaffAsync(int gymId, AccountRole actorRole, string actorAccountId, CancellationToken ct = default)
     {
         RequireAdministrator(gymId, actorRole);

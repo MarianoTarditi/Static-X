@@ -4,6 +4,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
 import { ActionMenu, Avatar, Badge, Button, EmptyState, FeeStatus, Icon, Skeleton, Tabs } from '@/components/ui';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { RoutineTab } from '@/features/routines/components/RoutineTab';
 import { RegisterPaymentModal } from '@/features/payments/components/RegisterPaymentModal';
 import { CoverageCard, PaymentFactsCard, PaymentHistory, useStudentCoverage } from '@/features/payments/components/StudentPayments';
@@ -51,7 +53,7 @@ function HeroTrainer({ studentId }: { studentId: number }) {
   return <span><Icon name="userCheck" />{trainer ? `Entrenador: ${displayEmail(trainer.email)}` : 'Entrenador no disponible'}</span>;
 }
 
-/** Student ficha: header with actions, summary, payments (ledger, coverage, void) and the routine. */
+/** Student ficha: header with actions, summary, payments (ledger, coverage, void) and the routine; each tab needs its module's permission. */
 export function StudentProfileScreen() {
   const { id } = useParams();
   const studentId = /^\d{1,10}$/.test(id ?? '') ? Number(id) : NaN;
@@ -60,11 +62,19 @@ export function StudentProfileScreen() {
   const goBack = () => { if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1); else navigate('/students'); };
   const account = useAccount();
   const isAdmin = access.gymAdmin(account);
+  const { can } = useCan();
+  const seesPayments = can(Module.Payments, Action.View);
+  const tabs: Array<{ id: Tab; label: string }> = [
+    { id: 'summary', label: 'Resumen' },
+    ...(seesPayments ? [{ id: 'payments' as const, label: 'Pagos' }] : []),
+    ...(can(Module.Routines, Action.View) ? [{ id: 'routine' as const, label: 'Rutina' }] : []),
+  ];
   const query = useStudentProfile(studentId);
   // A deleted ficha has no profile anymore: return to Fichas.
   const actions = useStudentActions({ onDeleted: () => navigate('/fichas', { replace: true }) });
   const [params, setParams] = useSearchParams();
-  const tab: Tab = TAB_PARAM[params.get('tab') ?? ''] ?? 'summary';
+  const requestedTab = TAB_PARAM[params.get('tab') ?? ''];
+  const tab: Tab = tabs.find((item) => item.id === requestedTab)?.id ?? 'summary';
   const setTab = (next: Tab) => setParams((current) => {
     const nextParams = new URLSearchParams(current);
     if (next === 'summary') nextParams.delete('tab'); else nextParams.set('tab', next === 'payments' ? 'pagos' : 'rutina');
@@ -76,7 +86,7 @@ export function StudentProfileScreen() {
   const closeRegister = () => { setRegistering(false); void queryClient.invalidateQueries({ queryKey: ['students', 'profile'] }); };
   const profile = query.data;
   const student = profile?.student;
-  const coverage = useStudentCoverage(studentId);
+  const coverage = useStudentCoverage(studentId, seesPayments);
   usePageTitle(student ? fullName(student) : 'Ficha del alumno');
 
   const status = query.error instanceof ApiError ? query.error.status : null;
@@ -137,7 +147,7 @@ export function StudentProfileScreen() {
             </div>
             <div className={isAdmin ? `sx-actions ${styles.heroActions}` : 'sx-actions'}>
               {isAdmin ? <Button icon="edit" onClick={() => actions.openEdit(student)}>Editar ficha</Button> : null}
-              {student.activo ? <Button variant="primary" icon="card" onClick={() => setRegistering(true)}>Registrar pago</Button> : null}
+              {student.activo && can(Module.Payments, Action.Create) ? <Button variant="primary" icon="card" onClick={() => setRegistering(true)}>Registrar pago</Button> : null}
               {isAdmin ? (
                 <ActionMenu label="Más acciones" triggerClassName={`sx-btn sx-btn--secondary sx-btn--icon ${styles.moreTrigger}`} actions={[
                   ...(student.registered ? [
@@ -162,11 +172,11 @@ export function StudentProfileScreen() {
       </section>
 
       <Tabs label="Secciones de la ficha" active={tab} onChange={(next) => setTab(next as Tab)}
-        items={[{ id: 'summary', label: 'Resumen' }, { id: 'payments', label: 'Pagos' }, { id: 'routine', label: 'Rutina' }]} />
+        items={tabs} />
 
       <div role="tabpanel" aria-label={tab === 'summary' ? 'Resumen' : tab === 'payments' ? 'Pagos' : 'Rutina'} className={styles.panel}>
         {tab === 'summary' ? (
-          <section className={`${styles.cols} ${styles.summaryCols}`}>
+          <section className={seesPayments ? `${styles.cols} ${styles.summaryCols}` : undefined}>
             <div className={styles.main}>
               <section className={`sx-card ${styles.mainCard}`} aria-labelledby="student-data-title">
                 <div className="sx-card-head"><div><h2 id="student-data-title">Resumen del alumno</h2><p>Datos de la ficha y acceso a la app.</p></div></div>
@@ -184,10 +194,12 @@ export function StudentProfileScreen() {
                 </div>
               </section>
             </div>
-            <aside className={styles.side} aria-label="Cuota y entrenador">
-              <CoverageCard compact latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} onViewHistory={() => setTab('payments')} />
-              {isAdmin && student ? <AssignmentsCard studentId={studentId} studentName={name} /> : null}
-            </aside>
+            {seesPayments ? (
+              <aside className={styles.side} aria-label="Cuota y entrenador">
+                <CoverageCard compact latest={coverage.latest} status={coverage.status} today={coverage.today} loaded={coverage.loaded} onViewHistory={() => setTab('payments')} />
+                {isAdmin && student ? <AssignmentsCard studentId={studentId} studentName={name} /> : null}
+              </aside>
+            ) : null}
           </section>
         ) : tab === 'payments' ? (
           <section className={`${styles.cols} ${styles.summaryCols} ${styles.paymentsCols}`}>

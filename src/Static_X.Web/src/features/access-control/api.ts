@@ -9,7 +9,8 @@ export const Module = { Students: 1, Payments: 2, Reception: 3, Routines: 4, Inv
 export const Action = { View: 1, Create: 2, Update: 3, Delete: 4, Full: 5 } as const;
 
 export interface Permission { module: number; action: number }
-export interface CatalogModule { module: number; actions: number[] }
+/** `implications` lists what each action brings along; the server computes them, so they are never saved. */
+export interface CatalogModule { module: number; actions: number[]; implications?: { action: number; implies: Permission[] }[] }
 export interface PermissionGroup { id: number; name: string; isDefault: boolean; memberCount: number; permissions: Permission[] }
 export interface StaffMember {
   accountId: string; email: string; firstName: string; lastName: string; role: RoleValue; isEnabled: boolean; isAccepted: boolean;
@@ -52,7 +53,13 @@ export function usePermissionCatalog() {
     queryKey: ['access-control', 'catalog', ...identity],
     queryFn: async ({ signal }) => array(await session.privateGet('/permission-groups/catalog', signal)).map((item) => {
       const m = record(item);
-      return { module: m.module as number, actions: array(m.actions).map((action) => action as number) } satisfies CatalogModule;
+      return {
+        module: m.module as number, actions: array(m.actions).map((action) => action as number),
+        implications: array(m.implications ?? []).map((entry) => {
+          const implication = record(entry);
+          return { action: implication.action as number, implies: permissions(implication.implies) };
+        }),
+      } satisfies CatalogModule;
     }),
     staleTime: Infinity,
   });
@@ -72,7 +79,7 @@ export function usePermissionGroups() {
   });
 }
 
-/** Gym administrators and trainers with their groups and direct permissions. */
+/** Active gym administrators and trainers with their groups and direct permissions. */
 export function useGymStaff() {
   const { session } = useSession();
   const identity = useIdentityKey();
@@ -87,10 +94,12 @@ export function useGymStaff() {
         directPermissions: permissions(s.directPermissions),
       } satisfies StaffMember;
     }),
+    // Access is managed in other screens, so a deactivated person must leave the list on the next visit.
+    staleTime: 0,
   });
 }
 
-/** Group, assignment and blocking writes; every success refreshes groups and staff. */
+/** Group and assignment writes; every success refreshes groups and staff. */
 export function useAccessControlMutations() {
   const { session } = useSession();
   const queryClient = useQueryClient();
@@ -113,18 +122,12 @@ export function useAccessControlMutations() {
     },
     onSuccess: refresh,
   });
-  const block = useMutation({
-    mutationFn: async ({ accountId, blocked }: { accountId: string; blocked: boolean }) => {
-      await session.privatePatch(`/gym-users/${encodeURIComponent(accountId)}/${blocked ? 'block' : 'unblock'}`);
-    },
-    onSuccess: () => Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ['trainers'] })]),
-  });
-  return { saveGroup, deleteGroup, assign, block };
+  return { saveGroup, deleteGroup, assign };
 }
 
 /**
- * Effective permissions of the selected membership (GET /api/account/permissions), used only to hide options:
- * the API checks every request on its own. Administrators always hold every permission.
+ * Effective permissions of the selected membership (GET /api/account/permissions), implied ones included.
+ * Screens read them through useCan, which also covers administrators and the loading state.
  */
 export function useMyPermissions(enabled: boolean) {
   const { session } = useSession();

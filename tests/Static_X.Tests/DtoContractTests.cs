@@ -73,6 +73,7 @@ public sealed class DtoContractTests
         typeof(RoutineListResponse), typeof(RoutineSummaryResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
         typeof(RoutineCompletionRequest), typeof(RoutineProgressResponse),
         typeof(BLL.DTOs.AccessControl.PermissionDto), typeof(BLL.DTOs.AccessControl.PermissionModuleResponse),
+        typeof(BLL.DTOs.AccessControl.PermissionImplicationResponse),
         typeof(BLL.DTOs.AccessControl.PermissionGroupRequest), typeof(BLL.DTOs.AccessControl.PermissionGroupResponse),
         typeof(BLL.DTOs.AccessControl.StaffPermissionsRequest), typeof(BLL.DTOs.AccessControl.GymStaffResponse),
         typeof(BLL.DTOs.AccessControl.PlatformUserListRequest), typeof(BLL.DTOs.AccessControl.PlatformUserListResponse),

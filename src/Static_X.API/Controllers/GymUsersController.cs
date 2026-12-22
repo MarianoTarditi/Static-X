@@ -26,7 +26,7 @@ public sealed class GymUsersController : ControllerBase
 
     [HttpGet]
     [AdministrativeQueryResponse]
-    [EndpointSummary("List the administrators and trainers of the selected gym with their groups and direct permissions.")]
+    [EndpointSummary("List the active administrators and trainers of the selected gym with their groups and direct permissions.")]
     [ProducesResponseType<IReadOnlyList<GymStaffResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -36,7 +36,7 @@ public sealed class GymUsersController : ControllerBase
 
     [HttpPut("{accountId}/permissions")]
     [AdministrativeQueryResponse]
-    [EndpointSummary("Replace the groups and direct permissions of a same-gym trainer.")]
+    [EndpointSummary("Replace the groups and direct permissions of an active same-gym trainer.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

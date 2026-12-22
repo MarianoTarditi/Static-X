@@ -1,5 +1,7 @@
 import { Badge, Button, Modal, Person } from '@/components/ui';
 import { RegisterPaymentModal } from '@/features/payments/components/RegisterPaymentModal';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { isChargeableReason } from '../api';
 import type { CoverageTone } from '../labels';
 import { StudentSearch } from './StudentSearch';
@@ -9,11 +11,12 @@ import styles from './Reception.module.css';
 
 export const TONE_BADGE: Record<CoverageTone, 'success' | 'warning' | 'danger'> = { ok: 'success', warn: 'warning', bad: 'danger' };
 
-/** "Ingreso manual": pick a ficha, record the attempt and show the server's decision; denials can be charged here. */
+/** "Ingreso manual": pick a ficha, record the attempt and show the server's decision; denials can be charged here by staff who register payments. */
 export function ManualEntryModal({ onClose }: { onClose: () => void }) {
   const flow = useAttemptFlow();
   const view = useOutcomeView(flow.outcome);
-  const chargeable = flow.outcome !== null && !flow.outcome.receipt.admitted && isChargeableReason(flow.outcome.receipt.reason);
+  const { can } = useCan();
+  const chargeable = can(Module.Payments, Action.Create) && flow.outcome !== null && !flow.outcome.receipt.admitted && isChargeableReason(flow.outcome.receipt.reason);
   const name = view?.name ?? 'Alumno';
 
   return (

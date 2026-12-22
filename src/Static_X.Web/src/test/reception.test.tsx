@@ -8,7 +8,7 @@ import { coverageHeadline, resultBadge } from '@/features/reception/labels';
 import { FeeStatus } from '@/components/ui/Badge';
 import { CSRF_HEADER } from '@/lib/http';
 import { clearReceptionWindowStates, receptionWindowKey } from '@/features/reception/floating/windowStorage';
-import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, ALL_PERMISSIONS, empty, json, mockApi, type RecordedCall } from './api-mock';
 
 const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
 const TRAINER_WINDOW_KEY = receptionWindowKey(TRAINER.id, TRAINER.gymId);
@@ -33,14 +33,15 @@ const REPORT = {
   previousTotalAdmittedVisits: 1, admittedVisitsChange: 1, days: [{ businessDate: '2026-12-03', admittedVisits: 2 }],
   hours: Array.from({ length: 24 }, (_, hour) => ({ hour, admittedVisits: hour === 11 ? 2 : 0 })), weekdayHours: [],
 };
-const COVERAGE_ROW = {
-  studentId: 51, fullName: 'Martina Giménez', active: true, pricePer30DaysCents: 4_200_000, lastPayment: null,
-  businessDate: '2026-12-03', paidThrough: null, coverageEndExclusive: null, status: 0,
+const ROSTER_ROW = {
+  id: 51, nombre: 'Martina', apellido: 'Giménez', email: 'm@example.com', activo: true, paymentStatus: 'NoPayments',
+  paidThrough: null, lastPaidOn: null, lastPaymentMethod: null, appAccessState: 'Active',
 };
 
 function staffApi(account: typeof ADMIN, extra: Record<string, (call: RecordedCall) => Response> = {}) {
   return mockApi({
     'GET /api/account/me': () => json(account),
+    'GET /api/account/permissions': () => json(ALL_PERMISSIONS),
     'GET /api/account/csrf': () => json({ token: 'csrf-staff' }),
     'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: account.role }]),
     'GET /api/payments/summary': () => json({
@@ -50,7 +51,7 @@ function staffApi(account: typeof ADMIN, extra: Record<string, (call: RecordedCa
     'GET /api/reception/summary': () => json(SUMMARY),
     'GET /api/reception/report': () => json(REPORT),
     'GET /api/reception/settings/warning': () => json({ warningDays: 0 }),
-    'GET /api/payments': () => json({ items: [COVERAGE_ROW], page: 1, pageSize: 6, totalCount: 1 }),
+    'GET /api/students/roster': () => json({ items: [ROSTER_ROW], page: 1, pageSize: 6, totalCount: 1, businessDate: '2026-12-03' }),
     'GET /api/students/51': () => json({ id: 51, nombre: 'Martina', apellido: 'Giménez', email: 'm@example.com', activo: true }),
     'GET /api/payments/students/51': () => json([]),
     ...extra,
@@ -124,13 +125,13 @@ describe('ReceptionScreen', () => {
     expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ warningDays: 2 });
   });
 
-  it('gives trainers manual entry without the admin-only reads', async () => {
+  it('gives trainers with the permission the same history, hours and rules', async () => {
     window.history.pushState({}, '', '/recepcion');
-    const { calls } = staffApi(TRAINER);
+    staffApi(TRAINER);
     render(<App session={createSession()} />);
     expect(await screen.findByRole('button', { name: 'Ingreso manual' })).toBeInTheDocument();
-    expect(screen.getByText('Registrá ingresos manuales o abrí el modo recepción.')).toBeInTheDocument();
-    expect(calls.some((call) => /\/api\/reception\/(attempts|summary|report|devices|settings|occupants)/.test(call.path))).toBe(false);
+    expect(await screen.findByText('Julieta Paz')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Guardar reglas' })).toBeInTheDocument();
   });
 });
 

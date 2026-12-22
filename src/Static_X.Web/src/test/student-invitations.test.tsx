@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { CSRF_HEADER } from '@/lib/http';
-import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, ALL_PERMISSIONS, empty, json, mockApi, type RecordedCall } from './api-mock';
 
 const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
 const ROW = (id: number, nombre: string, apellido: string, email: string, appAccessState = 'NoAccount') => ({
@@ -24,6 +24,7 @@ const PREVIEW = {
 function api(extra: Record<string, (call: RecordedCall) => Response> = {}, account = ADMIN) {
   return mockApi({
     'GET /api/account/me': () => json(account),
+    'GET /api/account/permissions': () => json(ALL_PERMISSIONS),
     'GET /api/account/csrf': () => json({ token: 'csrf-admin' }),
     'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: account.role }]),
     'GET /api/students/roster': () => json({ items: ROWS, page: 1, pageSize: 20, totalCount: 3, businessDate: '2026-12-03' }),

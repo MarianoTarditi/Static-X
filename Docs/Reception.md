@@ -4,7 +4,7 @@ For computer check-in by DNI, see the [rollout guide](ReceptionDniRollout.md).
 
 ## Monthly coverage and expiry warnings
 
-`GET` and `PUT /api/reception/settings/warning` (selected `GymAdmin`; `PUT` requires CSRF) read and set `warningDays` (0–3, default 0). With a nonzero setting, a covered ficha in the last configured days before the exclusive end is admitted with `CoverageExpiringSoon`.
+`GET` and `PUT /api/reception/settings/warning` (selected `GymAdmin`, or `Trainer` with Reception View to read and Update to write; `PUT` requires CSRF) read and set `warningDays` (0–3, default 0). With a nonzero setting, a covered ficha in the last configured days before the exclusive end is admitted with `CoverageExpiringSoon`.
 
 Admission always requires current monthly coverage: there are no grace days, administrator exceptions, day passes or QR passes. The `RemoveReceptionExtras` migration maps historical `GracePeriod`, `AuthorizedException` and `DayPass` attempts to `PaidCoverage`, so they still count as admitted visits.
 
@@ -12,7 +12,7 @@ Admission always requires current monthly coverage: there are no grace days, adm
 
 El personal del gimnasio seleccionado puede buscar al alumno mediante `GET /api/students/roster` y consultar la ficha exacta mediante `GET /api/students/{id}/profile`. Esas consultas no registran intentos ni sustituyen la decisión del servidor.
 
-Para registrar un intento, un administrador del gimnasio o entrenador con membresía seleccionada envía `POST /api/reception/students/{studentId}/attempts` sin cuerpo, con la cookie de sesión y el encabezado `X-CSRF-TOKEN` obtenido mediante `GET /api/account/csrf`. La ficha se identifica exclusivamente por el segmento de ruta; gimnasio, rol y actor se obtienen de la sesión. La autoridad de plataforma por sí sola no habilita la operación. Todas las respuestas de recepción incluyen `Cache-Control: no-store`.
+Para registrar un intento, un administrador del gimnasio o entrenador con membresía seleccionada envía `POST /api/reception/students/{studentId}/attempts` sin cuerpo, con la cookie de sesión y el encabezado `X-CSRF-TOKEN` obtenido mediante `GET /api/account/csrf`. La ficha se identifica exclusivamente por el segmento de ruta; gimnasio, rol y actor se obtienen de la sesión. La autoridad de plataforma por sí sola no habilita la operación. Un entrenador necesita además el permiso Alta de Recepción (ver [AccessControl.md](AccessControl.md)). Todas las respuestas de recepción incluyen `Cache-Control: no-store`.
 
 Una ficha local existente devuelve `200 OK` tanto si se admite como si se deniega el ingreso. La respuesta es el comprobante de la operación registrada; no existe una URL para consultarlo posteriormente.
 
@@ -46,7 +46,7 @@ La persistencia usa la transacción serializable y el bloqueo compartido del gim
 
 ## Historial del día
 
-`GET /api/reception/attempts` consulta los intentos registrados para la fecha actual de Buenos Aires según la fecha de negocio almacenada. Solo un administrador con membresía vigente en el gimnasio seleccionado puede consultar el historial. No requiere cuerpo ni encabezado CSRF, no modifica datos y devuelve `Cache-Control: no-store`. La autoridad de plataforma sola no concede acceso. No hay selectores de gimnasio ni fecha.
+`GET /api/reception/attempts` consulta los intentos registrados para la fecha actual de Buenos Aires según la fecha de negocio almacenada. Puede consultarlo un administrador, o un entrenador con el permiso Consultar de Recepción, con membresía vigente en el gimnasio seleccionado. No requiere cuerpo ni encabezado CSRF, no modifica datos y devuelve `Cache-Control: no-store`. La autoridad de plataforma sola no concede acceso. No hay selectores de gimnasio ni fecha.
 
 Los únicos parámetros son `page` (desde 1; predeterminado: 1) y `pageSize` (de 1 a 100; predeterminado: 20). Una página válida sin resultados devuelve `200` con `items` vacío. Una paginación inválida, incluido un desplazamiento mayor a `2147483647`, devuelve `400` con un mensaje en español. Sin sesión válida devuelve `401`; sin el rol seleccionado requerido, `403`.
 
@@ -74,7 +74,7 @@ Los intentos se ordenan por hora registrada en UTC, del más reciente al más an
 
 ## Daily decision summary
 
-`GET /api/reception/summary` returns read-only decision counts for the selected gym's current Buenos Aires business date. It accepts no body, gym selector, date selector or pagination. Like history, it requires a live selected GymAdmin membership with its exact persisted revision; platform authority alone grants no access. It requires no CSRF header and retains the existing reception `Cache-Control: no-store` policy. Missing authentication returns `401`; insufficient or stale selected authority is rejected, never returned as an empty summary.
+`GET /api/reception/summary` returns read-only decision counts for the selected gym's current Buenos Aires business date. It accepts no body, gym selector, date selector or pagination. Like history, it requires a live selected GymAdmin membership, or a Trainer one with Reception View, with its exact persisted revision; platform authority alone grants no access. It requires no CSRF header and retains the existing reception `Cache-Control: no-store` policy. Missing authentication returns `401`; insufficient or stale selected authority is rejected, never returned as an empty summary.
 
 ```json
 {
@@ -152,7 +152,7 @@ The report counts persisted admissions, including historical admissions under th
 
 No percentage field is included. Period membership continues to use stored `BusinessDate`; hour classification uses persisted UTC `OccurredAt` converted through the same canonical `America/Argentina/Buenos_Aires` zone as reception and coverage. It does not infer the hour from the stored date or assume a permanent UTC offset. During historical clock changes, repeated local hours are combined and skipped hours contribute no visits.
 
-The report requires a live selected GymAdmin membership and exact persisted revision, using the same gym-enabled, role, acceptance, membership-enabled, blocking and suspension predicate as daily reads. Each of its three sequential reads (current daily counts, preceding daily counts and current hourly counts) includes that same authority query in its own statement: no authority row is rejected, while an authorized empty period becomes a zero-filled result. Platform authority alone grants no access. Authentication failures retain `401`; insufficient or stale selected authority is rejected rather than reported as zero. No transactionally frozen cross-statement snapshot is promised: concurrent admissions can cause daily and hourly totals to differ during a request. No overlapping operations share the context.
+The report requires a live selected GymAdmin membership, or a Trainer one with Reception View, and exact persisted revision, using the same gym-enabled, role, acceptance, membership-enabled, blocking and suspension predicate as daily reads. Each of its three sequential reads (current daily counts, preceding daily counts and current hourly counts) includes that same authority query in its own statement: no authority row is rejected, while an authorized empty period becomes a zero-filled result. Platform authority alone grants no access. Authentication failures retain `401`; insufficient or stale selected authority is rejected rather than reported as zero. No transactionally frozen cross-statement snapshot is promised: concurrent admissions can cause daily and hourly totals to differ during a request. No overlapping operations share the context.
 
 DAL filters by gym, bounded stored `BusinessDate` and admitted reason, then groups daily counts in SQL, returning at most 366 rows per period. BLL validates independently and fills the current daily series. The weekday comes from the stored business date. The 24-hour totals roll up the same counts used for the weekday grid. No schema or migration changes are needed. Activity/payment-method attribution, unique-attendee counts, occupancy, retention, percentage change and fabricated historical backfill remain out of scope.
 

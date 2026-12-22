@@ -1,5 +1,7 @@
 import { FeeStatus } from '@/components/ui/Badge';
 import { latestValid, useStudentHistory } from '@/features/payments/api';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { fullName, useStudent } from '@/features/students/api';
 import { businessToday } from '@/lib/dates';
 import { formatDate } from '@/lib/format';
@@ -21,12 +23,13 @@ export interface OutcomeView { name: string | null; headline: CoverageHeadline; 
 
 /**
  * Presents a recorded decision: the server reason decides admission and the cuota word; the ficha and its ledger
- * (read-only) only add the name and the covered days.
+ * (read-only, the ledger needs Payments:View) only add the name and the covered days.
  */
 export function useOutcomeView(outcome: AttemptOutcome | null): OutcomeView | null {
   const studentId = outcome?.receipt.studentId ?? 0;
+  const { can } = useCan();
   const student = useStudent(studentId);
-  const history = useStudentHistory(studentId, studentId > 0);
+  const history = useStudentHistory(studentId, studentId > 0 && can(Module.Payments, Action.View));
   if (!outcome) return null;
   const { reason, admitted } = outcome.receipt;
   const latest = history.data ? latestValid(history.data.pages.flat()) : null;

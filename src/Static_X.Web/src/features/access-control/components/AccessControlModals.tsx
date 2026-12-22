@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Button, ConfirmDialog, Field, Modal } from '@/components/ui';
+import { Button, Field, Modal } from '@/components/ui';
 import { errorMessage, isAbort } from '@/lib/http';
 import { permissionKey, type CatalogModule, type Permission, type PermissionGroup, type StaffMember } from '../api';
 import { expandPermissions, MatrixLegend, PermissionMatrix, permissionSummary, toPermissions } from './PermissionMatrix';
@@ -24,7 +24,7 @@ export function GroupModal({ group, catalog, busy, onSave, onClose }: {
   };
   return (
     <Modal open title={group ? `Editar grupo ${group.name}` : 'Nuevo grupo'} onClose={onClose} busy={busy} className={styles.dialog}
-      description="Marcá qué puede hacer cada usuario del grupo en cada módulo. Total incluye todas las acciones del módulo."
+      description="Marcá qué puede hacer cada usuario del grupo en cada módulo. Total incluye todas las acciones del módulo, y algunos permisos suman otros que necesitan para funcionar."
       footer={<><Button onClick={onClose} disabled={busy}>Cancelar</Button>
         <Button variant="primary" loading={busy} onClick={() => void submit()}>Guardar grupo</Button></>}>
       <div className={styles.stack}>
@@ -102,17 +102,5 @@ export function MemberPermissionsModal({ member, groups, catalog, busy, onSave, 
         {error ? <p className="sx-error-text" role="alert">{error}</p> : null}
       </div>
     </Modal>
-  );
-}
-
-/** Confirmation before blocking a gym administrator or trainer. */
-export function BlockMemberDialog({ member, busy, error, onCancel, onConfirm }: {
-  member: StaffMember | null; busy: boolean; error?: string | null; onCancel: () => void; onConfirm: () => void;
-}) {
-  return (
-    <ConfirmDialog open={member !== null} onCancel={onCancel} onConfirm={onConfirm} busy={busy} tone="danger" error={error}
-      title={member ? `¿Bloquear a ${personName(member)}?` : ''} confirmLabel="Bloquear" busyLabel="Bloqueando…"
-      effects={['Se cierra su sesión en este gimnasio y no puede volver a ingresar hasta que lo desbloquees.',
-        'Sus datos y su acceso a otros gimnasios no cambian.']} />
   );
 }

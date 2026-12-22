@@ -6,7 +6,7 @@ import { createSession } from '@/app/session';
 import { FeeStatus } from '@/components/ui';
 import { parseRosterPage, rosterPath } from '@/features/students/api';
 import { CSRF_HEADER } from '@/lib/http';
-import { ADMIN, empty, json, mockApi, type RecordedCall } from './api-mock';
+import { ADMIN, ALL_PERMISSIONS, empty, json, mockApi, type RecordedCall } from './api-mock';
 
 const TRAINER = { ...ADMIN, id: 'person-2', email: 'diego@example.com', role: 2 };
 const BUSINESS_DATE = '2026-12-03';
@@ -41,6 +41,7 @@ function rosterHandler(rows: Array<{ nombre: string; apellido: string }> = ROWS)
 function studentsApi(extra: Record<string, (call: RecordedCall) => Response> = {}, account = ADMIN) {
   return mockApi({
     'GET /api/account/me': () => json(account),
+    'GET /api/account/permissions': () => json(ALL_PERMISSIONS),
     'GET /api/account/csrf': () => json({ token: 'csrf-admin' }),
     'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: account.role }]),
     'GET /api/students/roster': rosterHandler(),

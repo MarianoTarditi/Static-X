@@ -1,38 +1,44 @@
 import type { IconName } from '@/components/ui/Icon';
 import { access } from '@/app/access';
 import type { Account } from '@/app/session';
+import { Action, Module, type Permission } from '@/features/access-control/api';
 
 export interface NavItem {
   to: string; label: string; icon: IconName; visible: (account: Account) => boolean;
-  /** Permission ("module:action") a trainer needs to see the entry; the API enforces it on its own. */
-  permission?: string;
+  /** Permission a trainer needs to see the entry; the API enforces it on its own. */
+  permission?: Permission;
 }
 export interface NavSection { label: string; items: NavItem[] }
 
-/** Sidebar entries, only for features the API exposes, filtered by the selected role. */
+const view = (module: number): Permission => ({ module, action: Action.View });
+
+/** Sidebar entries, only for features the API exposes, filtered by the selected role. "Mi cuenta" lives in the top bar user menu. */
 export const NAV_SECTIONS: NavSection[] = [
   {
-    label: 'Paneles',
+    label: 'Día a día',
     items: [
       { to: '/dashboard', label: 'Panel', icon: 'home', visible: access.staff },
-      { to: '/reportes', label: 'Reportes', icon: 'chart', visible: access.gymAdmin },
-      { to: '/auditoria', label: 'Auditoría', icon: 'eye', visible: access.staff, permission: '6:1' },
+      { to: '/recepcion', label: 'Check-in', icon: 'scan', visible: access.staff, permission: view(Module.Reception) },
+      { to: '/payments', label: 'Cobros', icon: 'card', visible: access.staff, permission: view(Module.Payments) },
     ],
   },
   {
-    label: 'Gestión',
+    label: 'Personas',
     items: [
-      { to: '/fichas', label: 'Fichas', icon: 'file', visible: access.staff, permission: '1:1' },
-      { to: '/students', label: 'Alumnos', icon: 'users', visible: access.staff, permission: '1:1' },
+      { to: '/students', label: 'Alumnos', icon: 'users', visible: access.staff, permission: view(Module.Students) },
+      { to: '/fichas', label: 'Fichas', icon: 'file', visible: access.staff, permission: view(Module.Students) },
       { to: '/entrenadores', label: 'Entrenadores', icon: 'dumbbell', visible: access.gymAdmin },
-      { to: '/invitaciones', label: 'Invitaciones', icon: 'userCheck', visible: access.gymAdmin },
-      { to: '/usuarios', label: 'Usuarios y permisos', icon: 'key', visible: access.gymAdmin },
-      { to: '/payments', label: 'Cobros', icon: 'card', visible: access.staff, permission: '2:1' },
+      { to: '/invitaciones', label: 'Invitaciones', icon: 'userCheck', visible: access.staff, permission: view(Module.Invitations) },
     ],
   },
   {
-    label: 'Recepción',
-    items: [{ to: '/recepcion', label: 'Check-in', icon: 'scan', visible: access.staff, permission: '3:2' }],
+    label: 'Administración',
+    items: [
+      { to: '/reportes', label: 'Reportes', icon: 'chart', visible: access.gymAdmin },
+      { to: '/auditoria', label: 'Auditoría', icon: 'eye', visible: access.staff, permission: view(Module.Audit) },
+      { to: '/usuarios', label: 'Usuarios y permisos', icon: 'key', visible: access.gymAdmin },
+      { to: '/configuracion', label: 'Configuración', icon: 'settings', visible: access.gymAdmin },
+    ],
   },
   {
     label: 'Mi entrenamiento',
@@ -50,19 +56,12 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/plataforma/auditoria', label: 'Auditoría', icon: 'eye', visible: access.platform },
     ],
   },
-  {
-    label: 'Cuenta',
-    items: [
-      { to: '/configuracion', label: 'Configuración', icon: 'settings', visible: access.gymAdmin },
-      { to: '/account', label: 'Mi cuenta', icon: 'user', visible: () => true },
-    ],
-  },
 ];
 
-/** `permissions` is the trainer's effective set; while unknown (or for other roles) permission-gated entries stay visible. */
-export function visibleSections(account: Account, permissions?: Set<string>): NavSection[] {
+/** Entries of the account's role whose permission `can` confirms; while permissions are unknown the gated entries stay hidden. */
+export function visibleSections(account: Account, can: (module: number, action: number) => boolean): NavSection[] {
   return NAV_SECTIONS
     .map((section) => ({ ...section, items: section.items.filter((item) => item.visible(account) &&
-      (!item.permission || !permissions || permissions.has(item.permission))) }))
+      (!item.permission || can(item.permission.module, item.permission.action))) }))
     .filter((section) => section.items.length > 0);
 }

@@ -5,6 +5,8 @@ import { MethodLabel } from '@/features/payments/components/MethodLabel';
 import { formatDate } from '@/lib/format';
 import { canDeleteFicha, canReactivateStudent, canUnenroll, displayEmail, fullName, type RosterSort, type RosterStudent } from '../api';
 import { routineEditorPath } from '@/features/routines/api';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { AppAccess } from './AppAccess';
 import styles from './Students.module.css';
 import dt from '@/components/ui/DataTable.module.css';
@@ -48,10 +50,11 @@ export interface StudentsTableProps extends Pick<DataTableProps<RosterStudent>, 
   onReactivateStudent?: (student: RosterStudent) => void;
 }
 
-/** Roster table shared by Fichas and Alumnos, built on the shared DataTable. */
+/** Roster table shared by Fichas and Alumnos, built on the shared DataTable. Row actions follow the permissions of who looks at it. */
 export function StudentsTable({ students, loading, sort, descending, onSort, label = 'Alumnos', variant = 'students', trainerName, selection, onRegister, onInvite, onEdit, onDeactivate,
   onReactivate, onDelete, onUnenroll, onReactivateStudent, ...shell }: StudentsTableProps) {
   const navigate = useNavigate();
+  const { can } = useCan();
   const manage = Boolean(onEdit && onDeactivate);
   const sortable = (column: RosterSort) => ({ active: sort === column, descending, onSort: () => onSort(column) });
   const fichas = variant === 'fichas';
@@ -113,12 +116,12 @@ export function StudentsTable({ students, loading, sort, descending, onSort, lab
     if (onInvite && student.activo && student.appAccessState === 'NoAccount')
       actions.push({ label: 'Invitar a la app', icon: 'mail', onSelect: () => onInvite(student) });
     // Resending needs the invitation itself: the Invitaciones screen owns resend and revoke.
-    if (fichas && manage && student.activo && (student.appAccessState === 'PendingInvitation' || student.appAccessState === 'InvitationExpired'))
-      actions.push({ label: student.appAccessState === 'InvitationExpired' ? 'Reenviar invitación' : 'Ver invitación', icon: 'mail',
+    if (fichas && can(Module.Invitations, Action.View) && student.activo && (student.appAccessState === 'PendingInvitation' || student.appAccessState === 'InvitationExpired'))
+      actions.push({ label: student.appAccessState === 'InvitationExpired' && can(Module.Invitations, Action.Create) ? 'Reenviar invitación' : 'Ver invitación', icon: 'mail',
         onSelect: () => navigate('/invitaciones') });
     if (onRegister && student.activo) actions.push({ label: 'Registrar pago', icon: 'card', onSelect: () => onRegister(student) });
-    if (manage || student.hasRoutine) actions.push({ label: 'Ver rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}?tab=rutina`) });
-    actions.push({ label: 'Nueva rutina', icon: 'plus', onSelect: () => navigate(routineEditorPath(student.id, 'nueva')) });
+    if (can(Module.Routines, Action.View) && (manage || student.hasRoutine)) actions.push({ label: 'Ver rutina', icon: 'dumbbell', onSelect: () => navigate(`/students/${student.id}?tab=rutina`) });
+    if (can(Module.Routines, Action.Create)) actions.push({ label: 'Nueva rutina', icon: 'plus', onSelect: () => navigate(routineEditorPath(student.id, 'nueva')) });
     if (manage) {
       actions.push({ label: 'Editar ficha', icon: 'edit', onSelect: () => onEdit!(student) });
       // A registered student's ficha is never deactivated: only the student is unenrolled or reactivated.

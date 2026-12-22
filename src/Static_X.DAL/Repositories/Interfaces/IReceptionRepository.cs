@@ -23,7 +23,7 @@ public interface IReceptionRepository
         int skip, int take, CancellationToken cancellationToken);
 
     Task<int> ReadWarningDaysAsync(int gymId, string actorId, Guid revision, CancellationToken cancellationToken);
-    Task<int> SetWarningDaysAsync(int gymId, string actorId, Guid revision, int warningDays, CancellationToken cancellationToken);
+    Task<int> SetWarningDaysAsync(int gymId, AccountRole role, string actorId, Guid revision, int warningDays, CancellationToken cancellationToken);
 
     Task<ReceptionAttempt?> AppendAsync(int gymId, AccountRole role, string actorId, Guid membershipRevision, int studentId,
         Func<bool, DateOnly?, DateOnly?, int, (ReceptionReason Reason, DateTimeOffset OccurredAt, DateOnly BusinessDate)?> decide,

@@ -104,13 +104,14 @@ public sealed class AccessControlRepository : IAccessControlRepository
         return AccessChangeOutcome.Applied;
     }
 
-    /// <summary>Lists gym administrators and trainers with safe person fields, group ids and direct permissions.</summary>
+    /// <summary>Lists active gym administrators and trainers (accepted, unblocked and with an enabled person) with safe person fields, group ids and direct permissions.</summary>
     public async Task<IReadOnlyList<GymStaffProjection>> ListStaffAsync(int gymId, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         var rows = await (from m in context.GymMemberships.AsNoTracking()
                           join u in context.Users.AsNoTracking() on m.AccountId equals u.Id
-                          where m.GymId == gymId && (m.Role == AccountRole.GymAdmin || m.Role == AccountRole.Trainer)
+                          where m.GymId == gymId && (m.Role == AccountRole.GymAdmin || m.Role == AccountRole.Trainer) &&
+                              m.IsAccepted && m.IsEnabled && !m.IsBlocked && u.IsEnabled
                           select new { u.Id, u.Email, u.FirstName, u.LastName, m.Role, m.IsEnabled, m.IsAccepted, m.IsBlocked })
             .ToListAsync(ct);
         var members = await context.PermissionGroupMembers.AsNoTracking().Where(m => m.GymId == gymId).ToListAsync(ct);
@@ -123,14 +124,15 @@ public sealed class AccessControlRepository : IAccessControlRepository
             .ToArray();
     }
 
-    /// <summary>Replaces the groups and direct permissions of a same-gym trainer; unknown or foreign groups are refused.</summary>
+    /// <summary>Replaces the groups and direct permissions of an active same-gym trainer; unknown or foreign groups are refused.</summary>
     public async Task<AccessChangeOutcome> SetStaffPermissionsAsync(int gymId, string accountId, IReadOnlyList<int> groupIds,
         IReadOnlyList<MembershipPermission> permissions, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gymId);
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         if (await TenantAccountLock.AcquireAsync(context, gymId, ct) != 1) return AccessChangeOutcome.NotFound;
-        if (!await context.GymMemberships.AnyAsync(m => m.GymId == gymId && m.AccountId == accountId && m.Role == AccountRole.Trainer, ct))
+        if (!await context.GymMemberships.AnyAsync(m => m.GymId == gymId && m.AccountId == accountId && m.Role == AccountRole.Trainer &&
+                m.IsAccepted && m.IsEnabled && !m.IsBlocked && context.Users.Any(u => u.Id == accountId && u.IsEnabled), ct))
             return AccessChangeOutcome.NotFound;
         var ids = groupIds.Distinct().ToArray();
         if (await context.PermissionGroups.CountAsync(g => g.GymId == gymId && ids.Contains(g.Id), ct) != ids.Length)

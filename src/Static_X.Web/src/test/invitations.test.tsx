@@ -314,8 +314,8 @@ describe('InvitationsScreen trainer management', () => {
     render(<App session={createSession()} />);
     const nav = await screen.findByRole('navigation', { name: 'Navegación principal' });
     expect([...nav.querySelectorAll('.sx-sidebar-section, .sx-nav-item')].map((node) => node.textContent?.trim())).toEqual([
-      'Paneles', 'Panel', 'Reportes', 'Auditoría', 'Gestión', 'Fichas', 'Alumnos', 'Entrenadores', 'Invitaciones', 'Usuarios y permisos', 'Cobros',
-      'Recepción', 'Check-in', 'Cuenta', 'Configuración', 'Mi cuenta',
+      'Día a día', 'Panel', 'Check-in', 'Cobros', 'Personas', 'Alumnos', 'Fichas', 'Entrenadores', 'Invitaciones',
+      'Administración', 'Reportes', 'Auditoría', 'Usuarios y permisos', 'Configuración',
     ]);
     expect(within(nav).getByRole('link', { name: 'Entrenadores' })).toHaveAttribute('href', '/entrenadores');
     expect(within(nav).queryByRole('link', { name: 'Recordatorios' })).not.toBeInTheDocument();

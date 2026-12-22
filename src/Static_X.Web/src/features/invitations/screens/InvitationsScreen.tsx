@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Role } from '@/app/roles';
+import { access } from '@/app/access';
 import { useAccount } from '@/app/SessionProvider';
+import { Action, Module } from '@/features/access-control/api';
+import { useCan } from '@/features/access-control/useCan';
 import { Button, DataTable, EmptyState, PageHeader, Person, Segmented, SearchField, useToast, type DataTableColumn } from '@/components/ui';
 import dt from '@/components/ui/DataTable.module.css';
 import { BulkInviteModal } from '@/features/students/components/BulkInviteModal';
@@ -83,20 +86,25 @@ function entriesFor(students: RosterStudent[], trainers: Trainer[], invitations:
   ];
 }
 
-/** Gym account and invitation overview for selected administrators. */
+/** Gym account and invitation overview: students and trainers for administrators, only students for a trainer with Invitations:View. */
 export function InvitationsScreen() {
   usePageTitle('Invitaciones');
   const toast = useToast();
   const queryClient = useQueryClient();
-  const inventory = useInvitationInventory();
+  const account = useAccount();
+  const isAdmin = access.gymAdmin(account);
+  const { can } = useCan();
+  const canSend = can(Module.Invitations, Action.Create);
+  const canRevoke = can(Module.Invitations, Action.Delete);
+  const inventory = useInvitationInventory(isAdmin);
   const trainerActions = useTrainerMutations();
   const invitationActions = useInvitationActions();
   const [params, setParams] = useSearchParams();
   // `rol` is also read so links created while the role dropdown existed keep working.
-  const filter: Filter = FILTER_FROM_PARAM[params.get('filtro') ?? params.get('rol') ?? ''] ?? 'all';
+  const filter: Filter = (isAdmin ? FILTER_FROM_PARAM[params.get('filtro') ?? params.get('rol') ?? ''] : undefined) ?? 'all';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
-  const account = useAccount();
-  const [inviting, setInviting] = useState(false);
+  // A trainer invites one ficha at a time: from its row the dialog opens with that ficha chosen.
+  const [inviting, setInviting] = useState<{ ficha?: RosterStudent } | null>(null);
   const [studentIds, setStudentIds] = useState<number[] | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const [deactivating, setDeactivating] = useState<Trainer | null>(null);
@@ -172,11 +180,11 @@ export function InvitationsScreen() {
     const revoked = entry.status === 'revoked';
     const canResend = pendingInvitation !== undefined && Date.parse(pendingInvitation.nextResendAt) <= now;
     return [
-      ...(entry.status === 'noAccount' && entry.student?.activo && entry.student.appAccessState === 'NoAccount'
-        ? [{ label: 'Enviar invitación', icon: 'mail' as const, onSelect: () => setStudentIds([entry.student!.id]) }] : []),
-      ...(pendingInvitation ? [{ label: revoked ? 'Enviar invitación' : 'Reenviar invitación', icon: revoked ? 'mail' as const : 'refresh' as const,
+      ...(canSend && entry.status === 'noAccount' && entry.student?.activo && entry.student.appAccessState === 'NoAccount'
+        ? [{ label: 'Enviar invitación', icon: 'mail' as const, onSelect: () => (isAdmin ? setStudentIds([entry.student!.id]) : setInviting({ ficha: entry.student })) }] : []),
+      ...(pendingInvitation && canSend ? [{ label: revoked ? 'Enviar invitación' : 'Reenviar invitación', icon: revoked ? 'mail' as const : 'refresh' as const,
         disabled: !canResend || invitationActions.resend.isPending, onSelect: () => void resend(pendingInvitation, revoked) }] : []),
-      ...(pendingInvitation && !revoked
+      ...(pendingInvitation && canRevoke && !revoked
         ? [{ label: 'Revocar invitación', icon: 'ban' as const, danger: true, onSelect: () => setRevoking(pendingInvitation) }] : []),
       ...(entry.trainer ? [entry.trainer.isEnabled
         ? { label: 'Desactivar acceso', icon: 'ban' as const, danger: true, onSelect: () => setDeactivating(entry.trainer!) }
@@ -187,7 +195,7 @@ export function InvitationsScreen() {
   const columns: DataTableColumn<Entry>[] = [
     { key: 'account', header: 'Cuenta', className: dt.account, title: (entry) => (entry.name === '—' ? entry.email : `${entry.name} · ${entry.email}`),
       cell: (entry) => <Person name={who(entry)} detail={entry.name !== '—' ? entry.email : undefined} /> },
-    { key: 'role', header: 'Rol', width: '140px', className: dt.secondary, cell: (entry) => (entry.role === 'student' ? 'Alumno' : 'Entrenador') },
+    ...(isAdmin ? [{ key: 'role', header: 'Rol', width: '140px', className: dt.secondary, cell: (entry: Entry) => (entry.role === 'student' ? 'Alumno' : 'Entrenador') }] : []),
     { key: 'status', header: 'Estado de la cuenta', width: '240px', cell: (entry) => {
       const status = STATUS[entry.status];
       return <span className={status.tone ? `sx-access ${status.tone}` : 'sx-access'}><Icon name={status.icon} />{status.label}</span>;
@@ -198,19 +206,19 @@ export function InvitationsScreen() {
   ];
 
   return <>
-    <PageHeader title="Invitaciones" description="Estado de las cuentas y los envíos del gimnasio."
-      actions={<Button variant="primary" icon="userPlus" onClick={() => setInviting(true)}>Invitar usuario</Button>} />
+    <PageHeader title="Invitaciones" description={isAdmin ? 'Estado de las cuentas y los envíos del gimnasio.' : 'Estado de las cuentas de los alumnos y sus invitaciones.'}
+      actions={canSend ? <Button variant="primary" icon="userPlus" onClick={() => setInviting({})}>{isAdmin ? 'Invitar usuario' : 'Invitar alumno'}</Button> : undefined} />
     <DataTable label="Invitaciones" columns={columns} rows={inventory.data ? visible : undefined} rowKey={(entry) => entry.key}
-      rowActions={menuFor} actionsLabel={(entry) => `Más acciones para ${who(entry)}`}
-      selection={{ isSelected: (entry) => selected.has(entry.key), onToggle: (entry) => toggle(entry.key), onTogglePage: togglePage,
-        pageLabel: 'Seleccionar todas las cuentas de esta página', rowLabel: (entry) => `Seleccionar ${who(entry)}` }}
+      rowActions={canSend || canRevoke ? menuFor : undefined} actionsLabel={(entry) => `Más acciones para ${who(entry)}`}
+      selection={canSend ? { isSelected: (entry) => selected.has(entry.key), onToggle: (entry) => toggle(entry.key), onTogglePage: togglePage,
+        pageLabel: 'Seleccionar todas las cuentas de esta página', rowLabel: (entry) => `Seleccionar ${who(entry)}` } : undefined}
       toolbar={<>
-        <Segmented label="Filtrar por rol" value={filter} onChange={setRole}
+        {isAdmin ? <Segmented label="Filtrar por rol" value={filter} onChange={setRole}
           options={[
             { value: 'all', label: 'Todos', ...(showCounts ? { count: searched.length } : {}) },
             { value: 'students', label: 'Alumnos', ...(showCounts ? { count: roleCounts.students } : {}) },
             { value: 'trainers', label: 'Entrenadores', ...(showCounts ? { count: roleCounts.trainers } : {}) },
-          ]} />
+          ]} /> : null}
         <SearchField className="grow" label="Buscar cuentas" placeholder="Nombre o email" value={search} maxLength={320}
           onChange={(event) => { setSearch(event.target.value); goToPage(1); }} />
       </>}
@@ -223,12 +231,12 @@ export function InvitationsScreen() {
         action={<Button icon="refresh" onClick={() => void inventory.refetch()}>Probar de nuevo</Button>}>Revisá tu conexión y probá de nuevo.</EmptyState> : undefined}
       empty={term
         ? <EmptyState title="Sin resultados" art="search" action={<Button onClick={() => setSearch('')}>Limpiar búsqueda</Button>}>No encontramos cuentas con “{search.trim()}”.</EmptyState>
-        : <EmptyState title="Todavía no hay cuentas en esta vista">Invitá a un entrenador o a un alumno para empezar.</EmptyState>}
+        : <EmptyState title="Todavía no hay cuentas en esta vista">{isAdmin ? 'Invitá a un entrenador o a un alumno para empezar.' : canSend ? 'Invitá a un alumno para empezar.' : 'Cuando se invite a un alumno, lo vas a ver acá.'}</EmptyState>}
       pagination={inventory.data ? { page: currentPage, pageSize: PAGE_SIZE, totalCount: filtered.length,
         noun: filtered.length === 1 ? 'cuenta' : 'cuentas', onPageChange: goToPage } : null} />
-    {inviting ? <InviteUserDialog allowTrainer={account.role === Role.GymAdmin} singleFicha={account.role !== Role.GymAdmin} onClose={() => setInviting(false)}
-      onSelectFichas={(ids) => { setInviting(false); setStudentIds(ids); }}
-      onInvited={(type, createdFicha) => { setInviting(false); toast({ tone: 'success', title: 'Invitación enviada',
+    {inviting ? <InviteUserDialog allowTrainer={isAdmin} singleFicha={!isAdmin} initialFicha={inviting.ficha} onClose={() => setInviting(null)}
+      onSelectFichas={(ids) => { setInviting(null); setStudentIds(ids); }}
+      onInvited={(type, createdFicha) => { setInviting(null); toast({ tone: 'success', title: 'Invitación enviada',
         description: type === 'student' ? (createdFicha ? 'Creamos la ficha del alumno y le enviamos la invitación.' : 'Le enviamos la invitación al alumno.') : undefined }); }} /> : null}
     {studentIds ? <BulkInviteModal studentIds={studentIds} onClose={() => { setStudentIds(null); void queryClient.invalidateQueries({ queryKey: ['invitations'] }); }} /> : null}
     <CancelInvitationModal invitation={revoking} busy={invitationActions.revoke.isPending} error={confirmError} onCancel={() => { setRevoking(null); setConfirmError(null); }} onConfirm={() => void revoke()} />

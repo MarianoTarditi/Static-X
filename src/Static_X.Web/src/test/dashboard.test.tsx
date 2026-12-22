@@ -4,7 +4,7 @@ import { App } from '@/app/App';
 import { createSession } from '@/app/session';
 import { parseRecentPayments } from '@/features/payments/api';
 import { addDays, businessToday } from '@/lib/dates';
-import { ADMIN, json, mockApi } from './api-mock';
+import { ADMIN, ALL_PERMISSIONS, json, mockApi } from './api-mock';
 
 const today = businessToday();
 const methods = [1, 2, 3].map((method) => ({ method, validCount: 0, validCents: 0, voidCount: 0, voidCents: 0 }));
@@ -153,6 +153,7 @@ const rosterRow = (id: number, nombre: string, appAccessState = 'Active') => ({
 function trainerApi(roster: (params: URLSearchParams) => unknown) {
   return mockApi({
     'GET /api/account/me': () => json(TRAINER),
+    'GET /api/account/permissions': () => json(ALL_PERMISSIONS),
     'GET /api/account/csrf': () => json({ token: 'csrf-trainer' }),
     'GET /api/account/memberships': () => json([{ gymId: 7, gymName: 'Fénix Training Club', role: 2 }]),
     'GET /api/students/roster': (call) => json(roster(new URL(call.path, 'https://localhost').searchParams)),
@@ -172,7 +173,7 @@ describe('Trainer panel', () => {
     expect(await screen.findByRole('heading', { name: 'Panel', level: 1 })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/dashboard');
     expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('href', '/dashboard');
-    const review = screen.getByRole('heading', { name: 'Rutinas por revisar', level: 3 }).closest('.sx-card') as HTMLElement;
+    const review = (await screen.findByRole('heading', { name: 'Rutinas por revisar', level: 3 })).closest('.sx-card') as HTMLElement;
     expect(await within(review).findByRole('link', { name: 'Ver la ficha de Julieta Paz' })).toHaveAttribute('href', '/students/21');
     expect(within(review).getByRole('link', { name: 'Ver las rutinas de Julieta Paz' })).toHaveAttribute('href', '/students/21?tab=rutina');
     expect(within(review).getByRole('link', { name: 'Ver las 3' })).toBeInTheDocument();

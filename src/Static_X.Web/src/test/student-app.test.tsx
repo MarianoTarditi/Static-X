@@ -140,7 +140,7 @@ describe('StudentAppScreen', () => {
     expect(screen.getByRole('link', { name: 'Empezar' })).toHaveAttribute('href', '/app/rutina?rutina=4');
     // Same shell as staff: the sidebar lists only the student's own screens.
     const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
-    expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/app', '/app/rutina', '/app/pagos', '/account']);
+    expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/app', '/app/rutina', '/app/pagos']);
     expect(within(nav).getByRole('link', { name: 'Inicio' })).toHaveClass('is-active');
     expect(within(nav).queryByRole('link', { name: /Alumnos|Cobros|Fichas|Check-in/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('search')).not.toBeInTheDocument();
