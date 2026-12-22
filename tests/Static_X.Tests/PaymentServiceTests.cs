@@ -97,6 +97,35 @@ public sealed class PaymentServiceTests
         Assert.Equal(expected != PaymentStatus.Expired, await fixture.Service.HasCoverageAsync(1, "student", default));
     }
 
+    // Boundary values around the exclusive end (December 15) of a first payment made on November 15.
+    [Theory]
+    [InlineData(14, 2026, 11, 15, 2026, 12, 15, 2027, 1, 14)]
+    [InlineData(15, 2026, 11, 15, 2026, 12, 15, 2027, 1, 14)]
+    [InlineData(16, 2026, 12, 16, 2026, 12, 16, 2027, 1, 15)]
+    public async Task Renewal_AroundCoverageEnd_KeepsOrRestartsTheInterval(int decemberDay,
+        int coverageYear, int coverageMonth, int coverageDay, int extensionYear, int extensionMonth, int extensionDay,
+        int endYear, int endMonth, int endDay)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        await fixture.PayAsync(new DateOnly(2026, 11, 15));
+        fixture.Clock.Now = new DateTimeOffset(2026, 12, decemberDay, 12, 0, 0, TimeSpan.Zero);
+
+        var renewal = await fixture.PayAsync(new DateOnly(2026, 12, decemberDay));
+
+        Assert.Equal((new DateOnly(coverageYear, coverageMonth, coverageDay), new DateOnly(extensionYear, extensionMonth, extensionDay),
+            new DateOnly(endYear, endMonth, endDay)), (renewal.CoverageStart, renewal.ExtensionStart, renewal.CoverageEndExclusive));
+    }
+
+    [Fact]
+    public async Task BackdatedPayment_FromYesterday_IsAcceptedAndCoversFromItsPaidOnDate()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+
+        var payment = await fixture.PayAsync(new DateOnly(2026, 11, 14));
+
+        Assert.Equal((new DateOnly(2026, 11, 14), new DateOnly(2026, 12, 14)), (payment.CoverageStart, payment.CoverageEndExclusive));
+    }
+
     [Fact]
     public async Task ArgentinaMidnight_ExpiresExactlyAtThreeUtcWithoutChangingAccount()
     {
@@ -357,7 +386,7 @@ public sealed class PaymentServiceTests
     [Theory]
     [InlineData(1 /* PaymentMethod.Cash */)]
     [InlineData(2 /* PaymentMethod.Transfer */)]
-    public async Task ManualMethods_RecordFullExactTariffAndMethod(PaymentMethod method) => await RecordAsync(method);
+    public async Task ManualMethods_RecordFullExactTariffAndMethod(int methodValue) => await RecordAsync((PaymentMethod)methodValue);
 
     [Fact]
     public async Task RetiredCardMethod_IsRejectedOnPreviewAndRegisterWithoutLedgerMutation()
