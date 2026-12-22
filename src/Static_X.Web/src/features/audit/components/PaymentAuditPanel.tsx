@@ -3,12 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, DataTable, EmptyState, Modal, Person, type DataTableColumn } from '@/components/ui';
 import type { MenuAction } from '@/components/ui/Menu';
 import { formatDate, formatTime } from '@/lib/format';
-import { usePaymentAudit, type AuditFilters, type PaymentAuditItem } from '../api';
+import { AUDIT_PAGE_SIZE, usePaymentAudit, type AuditFilters, type PaymentAuditItem } from '../api';
 import { PAYMENT_EVENT_LABEL, amount, fieldLabel, fieldValue, paidUntil } from '../labels';
 import { AuditFilterBar, emptyFilters } from './AuditFilters';
 import styles from './Audit.module.css';
 
-const PAGE_SIZE = 20;
 export const PAYMENT_EVENT_TONE: Record<number, 'success' | 'danger' | 'info' | 'neutral'> = { 1: 'success', 2: 'danger', 3: 'info', 4: 'neutral' };
 
 /** Date on the first line and time below, as in the other tables. */
@@ -53,13 +52,13 @@ export function ChangesTable({ item }: { item: PaymentAuditItem }) {
   );
 }
 
-/** Modal with the who, when, where and field changes of one record. */
+/** Modal with the who, when and field changes of one record. */
 export function ChangesModal({ item, onClose }: { item: PaymentAuditItem | null; onClose: () => void }) {
   return (
     <Modal open={item !== null} onClose={onClose} title={item ? PAYMENT_EVENT_LABEL[item.event] ?? 'Registro' : ''}>
       {item ? <>
         <p className={styles.meta}>{formatDate(item.occurredAt)} {formatTime(item.occurredAt)} · {item.actorName}
-          {item.studentName ? ` · ${item.studentName}` : ''}{item.ipAddress ? ` · ${item.ipAddress}` : ''}{item.device ? ` (${item.device})` : ''}
+          {item.studentName ? ` · ${item.studentName}` : ''}
           {item.detail ? <><br />{item.event === 2 ? 'Motivo' : 'Explicación'}: {item.detail}</> : null}</p>
         <ChangesTable item={item} />
       </> : null}
@@ -72,7 +71,7 @@ export function PaymentAuditPanel({ heading }: { heading: ReactNode }) {
   const [filters, setFilters] = useState<AuditFilters>(emptyFilters);
   const [detail, setDetail] = useState<PaymentAuditItem | null>(null);
   const navigate = useNavigate();
-  const report = usePaymentAudit(filters, PAGE_SIZE);
+  const report = usePaymentAudit(filters, AUDIT_PAGE_SIZE);
   const columns: DataTableColumn<PaymentAuditItem>[] = [
     { key: 'when', header: 'Fecha', width: '110px', cell: (item) => <When value={item.occurredAt} /> },
     { key: 'event', header: 'Evento', width: '170px', cell: (item) => <span className={styles.stack}>
@@ -83,8 +82,6 @@ export function PaymentAuditPanel({ heading }: { heading: ReactNode }) {
       : <span className={styles.secondary}>—</span> },
     { key: 'change', header: 'Pagado hasta / importe', width: '230px', cell: (item) => <PaymentAuditSummary item={item} /> },
     { key: 'user', header: 'Usuario', cell: (item) => <Person name={item.actorName} /> },
-    { key: 'origin', header: 'Origen', width: '150px', cell: (item) => <span className={styles.stack}>
-      <span className="sx-num">{item.ipAddress ?? '—'}</span><span className={styles.secondary}>{item.device ?? ''}</span></span> },
   ];
   const actions = (item: PaymentAuditItem): MenuAction[] => [
     { label: 'Ver detalle', icon: 'eye', onSelect: () => setDetail(item) },
@@ -98,7 +95,7 @@ export function PaymentAuditPanel({ heading }: { heading: ReactNode }) {
       error={report.isError ? <EmptyState title="No pudimos cargar la auditoría" art="error" role="alert"
         action={<Button icon="refresh" onClick={() => void report.refetch()}>Probar de nuevo</Button>}>Revisá el período y los filtros, y probá de nuevo.</EmptyState> : undefined}
       empty={<EmptyState title="Sin movimientos" art="search">No hay cobros auditados con esos filtros.</EmptyState>}
-      pagination={data ? { page: filters.page, pageSize: PAGE_SIZE, totalCount: data.totalCount, noun: data.totalCount === 1 ? 'registro' : 'registros',
+      pagination={data ? { page: filters.page, pageSize: AUDIT_PAGE_SIZE, totalCount: data.totalCount, noun: data.totalCount === 1 ? 'registro' : 'registros',
         onPageChange: (page) => setFilters({ ...filters, page }) } : null} />
     <ChangesModal item={detail} onClose={() => setDetail(null)} />
   </>;

@@ -46,7 +46,7 @@ export function HomeRedirect() {
 
 /** Paths a platform administrator may open; the rest (including the gym picker) redirect to /gyms. */
 export function isPlatformOnlyPath(pathname: string): boolean {
-  return pathname === '/gyms' || pathname.startsWith('/gyms/') || pathname === '/plataforma/usuarios' || pathname === '/account';
+  return pathname === '/gyms' || pathname.startsWith('/gyms/') || pathname === '/plataforma/usuarios' || pathname === '/plataforma/auditoria' || pathname === '/account';
 }
 
 /** Sends a platform-only session to /gyms when it opens any path outside its allowed sections. */

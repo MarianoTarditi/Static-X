@@ -2,6 +2,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSession } from '@/app/SessionProvider';
 import { accountKey } from '@/app/session';
 
+/** Rows per page of every audit table. */
+export const AUDIT_PAGE_SIZE = 10;
+
 /** Where the audit is read from: the selected gym or the whole platform (sessions and events only). */
 export type AuditScope = 'gym' | 'platform';
 
@@ -9,15 +12,15 @@ export interface FieldChange { field: string; before: string | null; after: stri
 export interface PaymentAuditItem {
   id: number; event: number; occurredAt: string; actorName: string; studentId: number | null; studentName: string | null;
   paymentId: number | null; amountCents: number | null; method: number | null; paidUntilBefore: string | null; paidUntilAfter: string | null;
-  detail: string | null; changes: FieldChange[]; ipAddress: string | null; device: string | null;
+  detail: string | null; changes: FieldChange[];
 }
 export interface SessionItem {
   sessionId: string; accountId: string | null; email: string; startedAt: string; endedAt: string | null; status: string;
-  durationMinutes: number; ipAddress: string | null; device: string | null;
+  durationMinutes: number;
 }
 export interface SessionEventItem {
   id: number; event: number; occurredAt: string; accountId: string | null; email: string; sessionId: string | null;
-  failureReason: number | null; administratorEmail: string | null; ipAddress: string | null; device: string | null; userAgent: string | null;
+  failureReason: number | null; administratorEmail: string | null;
 }
 export interface AuditPage<T> { items: T[]; from: string; to: string; page: number; pageSize: number; totalCount: number }
 export interface StudentTrace {
@@ -48,7 +51,6 @@ function paymentItem(value: unknown): PaymentAuditItem {
     amountCents: optionalNumber(r.amountCents), method: optionalNumber(r.method), paidUntilBefore: optionalText(r.paidUntilBefore),
     paidUntilAfter: optionalText(r.paidUntilAfter), detail: optionalText(r.detail),
     changes: array(r.changes).map((c) => { const f = record(c); return { field: text(f.field), before: optionalText(f.before), after: optionalText(f.after) }; }),
-    ipAddress: optionalText(r.ipAddress), device: optionalText(r.device),
   };
 }
 
@@ -116,7 +118,6 @@ export function useAuditSessions(scope: AuditScope, filters: AuditFilters, pageS
       return {
         sessionId: text(r.sessionId), accountId: optionalText(r.accountId), email: text(r.email), startedAt: text(r.startedAt),
         endedAt: optionalText(r.endedAt), status: text(r.status), durationMinutes: (r.durationMinutes as number) ?? 0,
-        ipAddress: optionalText(r.ipAddress), device: optionalText(r.device),
       } satisfies SessionItem;
     }),
     placeholderData: keepPreviousData,
@@ -135,7 +136,6 @@ export function useAuditEvents(scope: AuditScope, filters: AuditFilters, pageSiz
         return {
           id: r.id as number, event: r.event as number, occurredAt: text(r.occurredAt), accountId: optionalText(r.accountId), email: text(r.email),
           sessionId: optionalText(r.sessionId), failureReason: optionalNumber(r.failureReason), administratorEmail: optionalText(r.administratorEmail),
-          ipAddress: optionalText(r.ipAddress), device: optionalText(r.device), userAgent: optionalText(r.userAgent),
         } satisfies SessionEventItem;
       }),
     placeholderData: keepPreviousData,
