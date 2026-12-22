@@ -66,18 +66,18 @@ export function PeakHoursReport({ report }: { report: Report }) {
             </ul>
             {dayPeak ? <p className={styles.muted}>Hora pico: {hourRange(dayPeak.hour)}, {formatAverage(dayPeak.averageAdmittedVisits ?? 0)} ingresos en promedio.</p> : null}
             {cells[0]?.dateCount ? (
-              <details key={day}>
+              <details key={day} className={styles.breakdown}>
                 <summary>Desglose por hora</summary>
-                <table aria-label={`Ingresos por hora: ${day}`}>
-                  <thead><tr><th scope="col">Hora</th><th scope="col">Ingresos</th><th scope="col">Promedio</th></tr></thead>
+                <div className="sx-table-wrap"><table className="sx-table" aria-label={`Ingresos por hora: ${day}`}>
+                  <thead><tr><th scope="col">Hora</th><th scope="col" className="sx-num">Ingresos</th><th scope="col" className="sx-num">Promedio</th></tr></thead>
                   <tbody>{cells.map((cell) => (
                     <tr key={cell.hour}>
                       <th scope="row">{startTime(cell.hour)}</th>
-                      <td>{formatCount(cell.admittedVisits)}</td>
-                      <td>{cell.averageAdmittedVisits === null ? '—' : formatAverage(cell.averageAdmittedVisits)}</td>
+                      <td className="sx-num">{formatCount(cell.admittedVisits)}</td>
+                      <td className="sx-num">{cell.averageAdmittedVisits === null ? '—' : formatAverage(cell.averageAdmittedVisits)}</td>
                     </tr>
                   ))}</tbody>
-                </table>
+                </table></div>
               </details>
             ) : null}
           </>

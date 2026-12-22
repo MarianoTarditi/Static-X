@@ -1,3 +1,4 @@
+using Static_X.API.Auth;
 using System.Globalization;
 using System.Security.Claims;
 using BLL.DTOs.Activations;
@@ -22,6 +23,7 @@ public sealed class AccountInvitationsController : ControllerBase
     }
 
     /// <summary>Lists the latest persisted invitation state for an explicitly selected permitted role.</summary>
+    [RequirePermission(Modules.Invitations, Actions.View)]
     [HttpGet]
     [EndpointSummary("List pending, expired and cancelled tenant invitations.")]
     [ProducesResponseType<InvitationListResponse>(StatusCodes.Status200OK)]
@@ -37,6 +39,7 @@ public sealed class AccountInvitationsController : ControllerBase
     }
 
     /// <summary>Queues a replacement link after the persisted one-hour interval.</summary>
+    [RequirePermission(Modules.Invitations, Actions.Create)]
     [HttpPost("{accountId}/resend")]
     [EndpointSummary("Resend a tenant invitation after one hour.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -54,6 +57,7 @@ public sealed class AccountInvitationsController : ControllerBase
     }
 
     /// <summary>Revokes pending links without removing the account or linked student.</summary>
+    [RequirePermission(Modules.Invitations, Actions.Delete)]
     [HttpPost("{accountId}/cancel")]
     [EndpointSummary("Cancel a tenant invitation immediately and idempotently.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -111,6 +115,7 @@ public sealed class AccountInvitationsController : ControllerBase
     }
 
     /// <summary>Queues a tenant invitation for an explicitly selected pending account target.</summary>
+    [RequirePermission(Modules.Invitations, Actions.Create)]
     [HttpPost]
     [ProducesResponseType<AccountInvitationResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

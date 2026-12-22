@@ -41,21 +41,39 @@ public sealed partial class AccountRepository
     {
         var now = SessionNow();
         var active = ActiveSessions(accountId, stamp, now);
-        return await active.Where(row => row.Id == targetId && active.Any(caller => caller.Id == currentId) &&
+        await using var transaction = await OwnTransactionAsync(ct);
+        if (await active.Where(row => row.Id == targetId && active.Any(caller => caller.Id == currentId) &&
             context.Users.Any(person => person.Id == accountId && person.SecurityStamp == stamp && person.IsEnabled && person.EmailConfirmed))
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAtUtc, now), ct) == 1;
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAtUtc, now), ct) != 1) return false;
+        AddSessionAudit(targetId == currentId ? SessionAuditEvent.Logout : SessionAuditEvent.SessionRevoked, accountId,
+            await PersonEmailAsync(accountId, ct), targetId, now: now);
+        await context.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return true;
     }
+
+    /// <summary>Reads the person's current email to freeze it in an audit record.</summary>
+    private async Task<string> PersonEmailAsync(string accountId, CancellationToken ct) =>
+        await context.Users.AsNoTracking().Where(person => person.Id == accountId).Select(person => person.Email).SingleOrDefaultAsync(ct) ?? string.Empty;
 
     /// <summary>Revokes every active session of the caller except the calling one; returns how many were closed, or null if the caller is no longer valid.</summary>
     public async Task<int?> RevokeOtherSessionsAsync(string accountId, string stamp, Guid currentId, CancellationToken ct)
     {
         var now = SessionNow();
         var active = ActiveSessions(accountId, stamp, now);
+        await using var transaction = await OwnTransactionAsync(ct);
         if (!await active.AnyAsync(row => row.Id == currentId, ct) ||
             !await context.Users.AnyAsync(person => person.Id == accountId && person.SecurityStamp == stamp && person.IsEnabled && person.EmailConfirmed, ct))
             return null;
-        return await active.Where(row => row.Id != currentId)
+        var closed = await active.Where(row => row.Id != currentId).Select(row => row.Id).ToArrayAsync(ct);
+        var count = await context.Set<AccountSession>().Where(row => closed.Contains(row.Id))
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAtUtc, now), ct);
+        // One record per closed session, so each session of the report knows how it ended.
+        var email = await PersonEmailAsync(accountId, ct);
+        foreach (var id in closed) AddSessionAudit(SessionAuditEvent.OtherSessionsRevoked, accountId, email, id, now: now);
+        await context.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return count;
     }
 
     /// <summary>Creates a login session or reuses a validated one when selecting a gym.</summary>
@@ -68,13 +86,19 @@ public sealed partial class AccountRepository
 
         var binding = Bind(person.SecurityStamp);
         var superseded = SupersededSessionId(person.Id);
+        await using var transaction = await OwnTransactionAsync(ct);
+        // A sign-in that replaces this browser's still active session ends it; that ending is audited too.
+        if (superseded is Guid replaced && await ActiveSessions(person.Id, person.SecurityStamp, now).AnyAsync(row => row.Id == replaced, ct))
+            AddSessionAudit(SessionAuditEvent.SessionReplaced, person.Id, person.Email, replaced, now: now);
         await context.Set<AccountSession>().Where(row => row.AccountId == person.Id &&
             (row.ExpiresAtUtc <= now || row.RevokedAtUtc != null || row.Id == superseded)).ExecuteDeleteAsync(ct);
         var session = new AccountSession { Id = Guid.NewGuid(), AccountId = person.Id, StampBinding = binding,
             CreatedAtUtc = now, ExpiresAtUtc = now.Add(SessionCookieOptions.ExpireTimeSpan),
             DeviceLabel = DeviceLabelParser.Parse(signIn.Context.Request.Headers.UserAgent.ToString()) };
         context.Add(session);
+        AddSessionAudit(SessionAuditEvent.LoginSucceeded, person.Id, person.Email, session.Id, session.ExpiresAtUtc, now: now);
         await context.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
         return session;
     }
 

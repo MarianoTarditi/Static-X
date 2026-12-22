@@ -71,7 +71,16 @@ public sealed class DtoContractTests
         typeof(ReceptionReportWeekdayHourResponse),
         typeof(PublishRoutineRequest), typeof(RoutineDayRequest), typeof(RoutineExerciseRequest),
         typeof(RoutineListResponse), typeof(RoutineSummaryResponse), typeof(RoutineResponse), typeof(RoutineDayResponse), typeof(RoutineExerciseResponse),
-        typeof(RoutineCompletionRequest), typeof(RoutineProgressResponse)
+        typeof(RoutineCompletionRequest), typeof(RoutineProgressResponse),
+        typeof(BLL.DTOs.AccessControl.PermissionDto), typeof(BLL.DTOs.AccessControl.PermissionModuleResponse),
+        typeof(BLL.DTOs.AccessControl.PermissionGroupRequest), typeof(BLL.DTOs.AccessControl.PermissionGroupResponse),
+        typeof(BLL.DTOs.AccessControl.StaffPermissionsRequest), typeof(BLL.DTOs.AccessControl.GymStaffResponse),
+        typeof(BLL.DTOs.AccessControl.PlatformUserListRequest), typeof(BLL.DTOs.AccessControl.PlatformUserListResponse),
+        typeof(BLL.DTOs.AccessControl.PlatformUserResponse), typeof(BLL.DTOs.AccessControl.PlatformUserMembershipResponse),
+        typeof(BLL.DTOs.Audit.PaymentAuditRequest), typeof(BLL.DTOs.Audit.SessionAuditRequest), typeof(BLL.DTOs.Audit.SessionEventAuditRequest),
+        typeof(BLL.DTOs.Audit.AuditFieldChangeResponse), typeof(BLL.DTOs.Audit.PaymentAuditItemResponse), typeof(BLL.DTOs.Audit.PaymentAuditPageResponse),
+        typeof(BLL.DTOs.Audit.StudentPaymentTraceResponse), typeof(BLL.DTOs.Audit.SessionReportItemResponse),
+        typeof(BLL.DTOs.Audit.SessionReportPageResponse), typeof(BLL.DTOs.Audit.SessionEventItemResponse), typeof(BLL.DTOs.Audit.SessionEventPageResponse)
     ];
 
     [Fact]
@@ -197,7 +206,7 @@ public sealed class DtoContractTests
             .ConfigureServices(services => services.RemoveAll<IHostedService>()));
         var actions = factory.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .Cast<ControllerActionDescriptor>().ToArray();
-        Assert.Equal(104, actions.Length);
+        Assert.Equal(125, actions.Length);
         var movementDetail = Assert.Single(actions, action => action.ControllerTypeInfo.AsType() == typeof(StudentsController) &&
             action.ActionName == nameof(StudentsController.MovementDetails));
         Assert.Equal("api/students/movements/report/detail", movementDetail.AttributeRouteInfo?.Template);

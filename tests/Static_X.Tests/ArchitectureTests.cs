@@ -438,7 +438,22 @@ public class ArchitectureTests
         // Platform gym deletion is logical: only a nullable deletion stamp is added.
         Assert.Equal(["AddColumnOperation:Gimnasios.DeletedAt"],
             Shape(differ.GetDifferences(cleanupDraft.GetRelationalModel(), gymDeletionDraft.GetRelationalModel())));
-        Assert.Empty(differ.GetDifferences(gymDeletionDraft.GetRelationalModel(), snapshot.GetRelationalModel()));
+        var accessControlMigration = assembly.CreateMigration(assembly.Migrations["20261221130659_AddAccessControl"], context.Database.ProviderName!);
+        var accessControlDraft = context.GetService<IModelRuntimeInitializer>().Initialize(accessControlMigration.TargetModel, designTime: true);
+        // Gym permission groups, their grants and members, and direct membership permissions are added as new tables only.
+        Assert.All(differ.GetDifferences(gymDeletionDraft.GetRelationalModel(), accessControlDraft.GetRelationalModel()),
+            operation => Assert.True(operation is Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation
+                or Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation, operation.GetType().Name));
+        var auditMigration = assembly.CreateMigration(assembly.Migrations["20261221141355_AddAudit"], context.Database.ProviderName!);
+        var auditDraft = context.GetService<IModelRuntimeInitializer>().Initialize(auditMigration.TargetModel, designTime: true);
+        // The audit adds two append-only tables and widens the permission module range to include the audit module (6).
+        Assert.All(differ.GetDifferences(accessControlDraft.GetRelationalModel(), auditDraft.GetRelationalModel()),
+            operation => Assert.True(operation is Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation
+                or Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation
+                or Microsoft.EntityFrameworkCore.Migrations.Operations.DropCheckConstraintOperation { Name: "CK_PermissionGroupGrants_Module" or "CK_MembershipPermissions_Module" }
+                or Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation { Name: "CK_PermissionGroupGrants_Module" or "CK_MembershipPermissions_Module", Sql: "[Module] BETWEEN 1 AND 6" },
+                operation.GetType().Name));
+        Assert.Empty(differ.GetDifferences(auditDraft.GetRelationalModel(), snapshot.GetRelationalModel()));
         Assert.Empty(differ.GetDifferences(snapshot.GetRelationalModel(),
             context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model.GetRelationalModel()));
         Assert.False(context.Database.HasPendingModelChanges());
@@ -455,7 +470,10 @@ public class ArchitectureTests
         (typeof(IDashboardService), typeof(DashboardService)),
         (typeof(IPaymentService), typeof(PaymentService)),
         (typeof(IReceptionService), typeof(ReceptionService)),
-        (typeof(IRoutineService), typeof(RoutineService))
+        (typeof(IRoutineService), typeof(RoutineService)),
+        (typeof(IAccessControlService), typeof(AccessControlService)),
+        (typeof(IPlatformUserService), typeof(PlatformUserService)),
+        (typeof(IAuditService), typeof(AuditService))
     ];
 
     private static readonly (Type Contract, Type Implementation)[] DeclaredServices = [.. Services];
@@ -500,7 +518,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(AccountService).Assembly.GetExportedTypes().Where(type => type.IsInterface &&
             type.Namespace is "BLL.Services.Interfaces" or "BLL.Interfaces").ToArray();
-        Assert.Equal(13, contracts.Length);
+        Assert.Equal(16, contracts.Length);
         Assert.Equal(DeclaredServices.Select(pair => pair.Contract)
                 .Concat(new[] { typeof(IActivationEmailSender), typeof(IPasswordRecoveryEmailSender), typeof(ILoginEmailChangeSender) })
                 .OrderBy(type => type.FullName),
@@ -797,7 +815,8 @@ public class ArchitectureTests
         Assert.Equal(typeof(IReadOnlyList<Gym>), typeof(global::DAL.Repositories.Models.GymPage).GetProperty("Items")!.PropertyType);
         var ports = new[] { typeof(IAccountRepository), typeof(IGymRepository),
             typeof(IStudentRepository), typeof(IDashboardRepository), typeof(IActivationRepository),
-            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository) };
+            typeof(IActivationDeliveryRepository), typeof(IPaymentRepository), typeof(IReceptionRepository), typeof(IRoutineRepository),
+            typeof(IAccessControlRepository), typeof(IPlatformUserRepository), typeof(IAuditRepository) };
         Assert.All(ports, port => Assert.Equal("DAL.Repositories.Interfaces", port.Namespace));
         Assert.Equal("BLL.Interfaces", typeof(IActivationEmailSender).Namespace);
         Assert.Equal("BLL.Interfaces", typeof(BLL.Interfaces.IPasswordRecoveryEmailSender).Namespace);
@@ -827,7 +846,8 @@ public class ArchitectureTests
                 .Any(parameter => parameter.ParameterType.Namespace?.StartsWith("BLL", StringComparison.Ordinal) == true));
         Assert.Equal("DAL.Repositories.Interfaces", typeof(ActivationDelivery).Namespace);
         var repositories = new[] { typeof(AccountRepository), typeof(GymRepository), typeof(StudentRepository), typeof(DashboardRepository),
-            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository) };
+            typeof(ActivationRepository), typeof(ActivationDeliveryRepository), typeof(ReceptionRepository), typeof(RoutineRepository),
+            typeof(AccessControlRepository), typeof(PlatformUserRepository), typeof(AuditRepository) };
         Assert.All(repositories, repository => Assert.Equal("DAL.Repositories.Implementation", repository.Namespace));
         Assert.All(repositories.Concat(ports), type => Assert.Same(dataAssembly, type.Assembly));
         Assert.All(DeclaredServices, pair =>
@@ -958,7 +978,8 @@ public class ArchitectureTests
             "20261220042147_RemoveNotificationsAndVideos", "20261220145512_SoftDeleteStudentFichas",
             "20261220165215_AddMultipleStudentRoutines", "20261220181935_AccountProfileAndSessionDevice",
             "20261220223333_RemoveReceptionExtras", "20261220223808_DropUnusedTables",
-            "20261220230424_RemoveVisitsTrialRequestsAndPaymentLinks", "20261220231959_SoftDeleteGyms"
+            "20261220230424_RemoveVisitsTrialRequestsAndPaymentLinks", "20261220231959_SoftDeleteGyms",
+            "20261221130659_AddAccessControl", "20261221141355_AddAudit"
         }, migrations.Migrations.Keys);
         Assert.False(context.Database.HasPendingModelChanges());
         var script = context.GetService<IMigrator>().GenerateScript();

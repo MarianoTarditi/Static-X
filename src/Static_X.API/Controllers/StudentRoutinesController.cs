@@ -22,6 +22,7 @@ public sealed class StudentRoutinesController : ControllerBase
     }
 
     /// <summary>Lists the routines of a profile in the selected staff member's (GymAdmin or Trainer) gym.</summary>
+    [RequirePermission(Modules.Routines, Actions.View)]
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -33,6 +34,7 @@ public sealed class StudentRoutinesController : ControllerBase
     }
 
     /// <summary>Reads one routine and its revision for a profile in the selected staff member's gym.</summary>
+    [RequirePermission(Modules.Routines, Actions.View)]
     [HttpGet("{routineId:int}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -44,6 +46,7 @@ public sealed class StudentRoutinesController : ControllerBase
     }
 
     /// <summary>Creates a new named routine for the profile.</summary>
+    [RequirePermission(Modules.Routines, Actions.Create)]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -57,6 +60,7 @@ public sealed class StudentRoutinesController : ControllerBase
         });
 
     /// <summary>Replaces a complete routine if the observed revision is still current.</summary>
+    [RequirePermission(Modules.Routines, Actions.Update)]
     [HttpPut("{routineId:int}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -70,6 +74,7 @@ public sealed class StudentRoutinesController : ControllerBase
         });
 
     /// <summary>Deletes one routine with its content and progress marks.</summary>
+    [RequirePermission(Modules.Routines, Actions.Delete)]
     [HttpDelete("{routineId:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

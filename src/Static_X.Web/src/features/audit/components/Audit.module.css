@@ -1,0 +1,25 @@
+/* Audit screens: tokens only, following the Cobros and Gimnasios screens. */
+/* The tabs sit in the table card heading, as in Cobros. */
+.panel { min-width: 0; }
+.panel :global(.sx-card-head) { padding: 0 var(--space-3); }
+.panel :global(.sx-card-head .sx-tabs) { border-bottom: 0; flex: 1 1 auto; }
+/* Compact inline date fields inside the filter bar (40px, like the other controls). */
+.date { display: inline-flex; align-items: center; gap: 8px; }
+.date > span { font: 600 13px/16px var(--font-sans); color: var(--text-muted); }
+.date :global(.sx-input) { width: 156px; }
+.student { flex: 0 0 200px; }
+.stack { display: grid; gap: 2px; justify-items: start; min-width: 0; }
+.secondary { font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.before { text-decoration: line-through; color: var(--text-muted); }
+.strong { font-weight: 600; color: var(--text-strong); }
+.link { color: var(--primary); font-weight: 600; text-decoration: none; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.wrap { white-space: normal; }
+.clip { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.meta { margin: 0 0 var(--space-2); font-size: 13px; line-height: 20px; color: var(--text-muted); }
+.g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.trace { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .g3 { grid-template-columns: 1fr; gap: 12px; }
+}

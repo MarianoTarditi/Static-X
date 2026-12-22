@@ -747,6 +747,31 @@ namespace DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entity.MembershipPermission", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Module")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
+                    b.HasKey("AccountId", "GymId", "Module", "Action");
+
+                    b.ToTable("MembershipPermissions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MembershipPermissions_Action", "[Action] BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_MembershipPermissions_Module", "[Module] BETWEEN 1 AND 6");
+                        });
+                });
+
             modelBuilder.Entity("Entity.Payment", b =>
                 {
                     b.Property<long>("Id")
@@ -849,6 +874,171 @@ namespace DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entity.PaymentAuditEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("After")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long?>("AmountCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DeviceLabel")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("Event")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<int?>("Method")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("PaidUntilAfter")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("PaidUntilBefore")
+                        .HasColumnType("date");
+
+                    b.Property<long?>("PaymentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StudentName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GymId", "OccurredAtUtc");
+
+                    b.HasIndex("GymId", "StudentId", "Id");
+
+                    b.ToTable("PaymentAuditEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentAuditEntries_Event", "[Event] BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_PaymentAuditEntries_Gym", "[GymId] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Entity.PermissionGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GymId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PermissionGroups_GymId_Default")
+                        .HasFilter("[IsDefault] = 1");
+
+                    b.HasIndex("GymId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("PermissionGroups", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PermissionGroups_Gym", "[GymId] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Entity.PermissionGroupGrant", b =>
+                {
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Module")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
+                    b.HasKey("GroupId", "Module", "Action");
+
+                    b.ToTable("PermissionGroupGrants", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PermissionGroupGrants_Action", "[Action] BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_PermissionGroupGrants_Module", "[Module] BETWEEN 1 AND 6");
+                        });
+                });
+
+            modelBuilder.Entity("Entity.PermissionGroupMember", b =>
+                {
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("GymId")
+                        .HasColumnType("int");
+
+                    b.HasKey("GroupId", "AccountId");
+
+                    b.HasIndex("AccountId", "GymId");
+
+                    b.HasIndex("GroupId", "GymId");
+
+                    b.ToTable("PermissionGroupMembers", (string)null);
+                });
+
             modelBuilder.Entity("Entity.ReceptionAttempt", b =>
                 {
                     b.Property<long>("Id")
@@ -886,6 +1076,72 @@ namespace DAL.Migrations
                     b.ToTable("ReceptionAttempts", null, t =>
                         {
                             t.HasCheckConstraint("CK_ReceptionAttempts_Reason", "[Reason] IN ('InactiveStudent', 'NoPayment', 'CoverageNotStarted', 'CoverageExpired', 'PaidCoverage', 'CoverageExpiringSoon')");
+                        });
+                });
+
+            modelBuilder.Entity("Entity.SessionAuditEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("AdministratorEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("AdministratorId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("DeviceLabel")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("Event")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FailureReason")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SessionExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAtUtc");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("AccountId", "OccurredAtUtc");
+
+                    b.ToTable("SessionAuditEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SessionAuditEntries_Event", "[Event] BETWEEN 1 AND 9");
                         });
                 });
 
@@ -1376,6 +1632,15 @@ namespace DAL.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Entity.MembershipPermission", b =>
+                {
+                    b.HasOne("Entity.GymMembership", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId", "GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Entity.Payment", b =>
                 {
                     b.HasOne("Entity.GymPassPrice", null)
@@ -1397,6 +1662,40 @@ namespace DAL.Migrations
                         .HasForeignKey("GymId", "StudentId", "PreviousPaymentId")
                         .HasPrincipalKey("GymId", "StudentId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Entity.PermissionGroup", b =>
+                {
+                    b.HasOne("Entity.Gym", null)
+                        .WithMany()
+                        .HasForeignKey("GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.PermissionGroupGrant", b =>
+                {
+                    b.HasOne("Entity.PermissionGroup", null)
+                        .WithMany("Grants")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entity.PermissionGroupMember", b =>
+                {
+                    b.HasOne("Entity.GymMembership", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId", "GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entity.PermissionGroup", null)
+                        .WithMany("Members")
+                        .HasForeignKey("GroupId", "GymId")
+                        .HasPrincipalKey("Id", "GymId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Entity.ReceptionAttempt", b =>
@@ -1523,6 +1822,13 @@ namespace DAL.Migrations
             modelBuilder.Entity("Entity.CashClosing", b =>
                 {
                     b.Navigation("Methods");
+                });
+
+            modelBuilder.Entity("Entity.PermissionGroup", b =>
+                {
+                    b.Navigation("Grants");
+
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("Entity.StudentRoutine", b =>
